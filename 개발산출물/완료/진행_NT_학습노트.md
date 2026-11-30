@@ -3,7 +3,7 @@
 ## 목표와 입력
 
 - 목표: 기존 AI 영상 노트를 그대로 두고, 노트북(폴더) 안에서 ① AI 영상 노트 ② PDF/이미지 자료 노트(GoodNotes형 뷰어·가벼운 주석) ③ 직접 쓰는 블록 노트(Notion형 에디터)를 함께 관리한다(기능확장 D4).
-- 근거 문서: [기능확장.md](../기능확장.md) §1 #5·#6, §3, §4.1~4.2, §5 2순위, §6 D4~D8 · [계획/상용_서비스_계획.md](../계획/상용_서비스_계획.md) §4 · [명세/TB-1](명세/TB-1_구현명세.md)(스토리지·한도 원형) · [.team_docs/rules/backend-kotlin.md](../.team_docs/rules/backend-kotlin.md)
+- 근거 문서: [기능확장.md](../../기능확장.md) §1 #5·#6, §3, §4.1~4.2, §5 2순위, §6 D4~D8 · [계획/상용_서비스_계획.md](../../계획/상용_서비스_계획.md) §4 · [명세/TB-1](../명세/TB-1_구현명세.md)(스토리지·한도 원형) · [.team_docs/rules/backend-kotlin.md](../../.team_docs/rules/backend-kotlin.md)
 - 선행: TB(악보 플레이어) 완료 — PR #71 머지(`65a3657`), 마감 정리 PR #72 머지(`8824cc4`). 기능확장 D1 "TB 완료 뒤 NT".
 - 제외(대기능 전체): 노트 공유·커뮤니티 게시, AI PDF 요약(M2-5), 노트북 중첩, 텍스트 OCR. 폐기 기능 연동은 새 경로에 넣지 않는다.
 
@@ -16,9 +16,9 @@
 
 | Step | 입력 → 결과 | 완료 기준 | 담당 | 상태 | 권장 effort |
 |---|---|---|---|---|---|
-| NT-1 서버 계약·구현 | 기능확장 §3.2·§4·D4~D8, 명세/TB-1 → [명세/NT-1](명세/NT-1_구현명세.md) → [결과/NT-1](결과/NT-1.md) | 명세 §3 N1~N10 승인 → V16·노트북·자료/블록 노트·첨부(업로드·Drive 참조·주소·삭제 정리)·주석(`rev`)·티어 한도·`/me` 사용량 구현, 명세 §12 Kotlin 테스트, PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** — PR #73 머지(`3736831`, 2026-11-26) | high |
-| NT-2a 워크스페이스·업로드 | [명세/NT-2](명세/NT-2_구현명세.md) §4·§6·§7.1·§8.1 + [시안](명세/NT-2_시안.html) → [결과/NT-2a](결과/NT-2a.md) | 노트북 목록(V1 B)·통합 그리드·AI 폼 접힘(V2 B)·노트북 CRUD·순서·자료 올리기(RE:DO·Drive, V7 A)·한도/무료 안내·AI 노트 이동, NT2A ★ 통과 → 전체 회귀·4폭 스크린샷·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #74](https://github.com/choise-hun/doloop/pull/74) 머지 `0165977`. Codex P2 수정 `5203281`, 최신 CI 5/5와 전체 회귀 기록은 결과 파일 참조. | high |
-| NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → [결과/NT-2b](결과/NT-2b.md) | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #75](https://github.com/choise-hun/doloop/pull/75) main 머지 `9d1775c` (2026-11-30 KST) | high |
+| NT-1 서버 계약·구현 | 기능확장 §3.2·§4·D4~D8, 명세/TB-1 → [명세/NT-1](../명세/NT-1_구현명세.md) → [결과/NT-1](../결과/NT-1.md) | 명세 §3 N1~N10 승인 → V16·노트북·자료/블록 노트·첨부(업로드·Drive 참조·주소·삭제 정리)·주석(`rev`)·티어 한도·`/me` 사용량 구현, 명세 §12 Kotlin 테스트, PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** — PR #73 머지(`3736831`, 2026-11-26) | high |
+| NT-2a 워크스페이스·업로드 | [명세/NT-2](../명세/NT-2_구현명세.md) §4·§6·§7.1·§8.1 + [시안](../명세/NT-2_시안.html) → [결과/NT-2a](../결과/NT-2a.md) | 노트북 목록(V1 B)·통합 그리드·AI 폼 접힘(V2 B)·노트북 CRUD·순서·자료 올리기(RE:DO·Drive, V7 A)·한도/무료 안내·AI 노트 이동, NT2A ★ 통과 → 전체 회귀·4폭 스크린샷·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #74](https://github.com/choise-hun/doloop/pull/74) 머지 `0165977`. Codex P2 수정 `5203281`, 최신 CI 5/5와 전체 회귀 기록은 결과 파일 참조. | high |
+| NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → [결과/NT-2b](../결과/NT-2b.md) | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #75](https://github.com/choise-hun/doloop/pull/75) main 머지 `9d1775c` (2026-11-30 KST) | high |
 | NT-3 Notion형 블록 에디터 | NT-1·NT-2 → 에디터 선택(Tiptap vs BlockNote, iOS WebView 키보드 검증) → `명세/NT-3_구현명세.md` → [결과/NT-3](../결과/NT-3.md) | 시안 확정 → 블록 에디터·음악 블록(타임스탬프→PLAYER, 코드 다이어그램)·이미지 블록(NT-1 첨부)·`rev` 충돌 처리 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #78](https://github.com/choise-hun/doloop/pull/78) `main` 머지(`f9708ca`, 2026-11-30 KST). 시니어 3-P `e23d178` CI 5/5 통과 + 후속 Data Router 전환(`ad42fac`, `popstate` 이탈 보호) 완료. 출시 전 확인(E8 iOS 실기기·실서버 통합·NT-1 관리자 role)은 [계획 §4](../../계획/상용_서비스_계획.md#4-유지보수외부-확인-대기-목록) 이월. | high |
 
 - 대기능 NT는 **Step 4개(상한)**다: NT-1·NT-2a·NT-2b·NT-3. NT-2를 골디락스 상한(7 파일) 초과로 2a·2b로 나눴다(사용자 V9 승인, 2026-11-26). 더 나누지 않는다 — NT-3이 커지면 범위를 줄이거나 새 대기능으로 뺀다.
@@ -42,15 +42,15 @@ git switch -c feat/NT-1-note-workspace
 
 | 날짜 | 결정 | 근거 |
 |---|---|---|
-| 2026-11-30 | **확정** NT-3 D1~D4 + D3 반응형 + UI 금지 규칙 안 1 + 첨부 정리 4단 정책: D1 4번째 Step 상한 예외(`[시니어 직접 구현] → 주니어 4단계`), D2 Tiptap 1순위 CSP·iOS WKWebView 실측, D3 **모바일(`≤767px`) A 본문 위 펼침 / 태블릿·데스크톱(`≥768px`) B 왼쪽 `208px` `sticky` 고정 도구 열**·수동 2열 충돌 비교 + **동일 액션 그룹 내 필·사각 버튼 혼용 금지(안 1: 3px 통일 + 대표 채움 1개 + 아웃라인/텍스트 위계, 규칙 파일 반영)**, D4 독립 v1 JSON·`블록` 필터·`imageOnly`·**편집 중 Undo 보호 + 첨부 창 미사용 개별/일괄 삭제 + `저장` 200 확정 시 양쪽 미참조 첨부 자동 삭제(실패 시 1클릭 재정리)** | [명세/NT-3 §2](명세/NT-3_구현명세.md#2-사용자-결정-항목-2026-11-30-확정) · [시안](명세/NT-3_시안.html) · [.team_docs/rules/frontend-design.md](../.team_docs/rules/frontend-design.md) |
-| 2026-11-26 | **확정** NT-2 시안 V1~V9 추천안 그대로: V1 B 왼쪽 노트북 목록, V2 B AI 폼 접힘 상자 유지(대표 필 `＋ 자료 올리기`), V3 A `note.html?doc=`(진입 페이지 무변경), V4 A 한 쪽씩, V5 A 펜·마우스=쓰기·손가락=이동(+`손가락으로 쓰기` 토글), V6 A 새 토큰 `--anno-*`·`--page-paper`, V7 A 올릴 때 저장 위치 선택, V8 A 캐시 계정별 20개·150MB, V9 NT-2a/2b 분할 | [명세/NT-2 §3](명세/NT-2_구현명세.md#3-사용자-결정-2026-11-26-확정--전부-추천안) · [시안](명세/NT-2_시안.html) |
-| 2026-11-26 | **승인** NT-1 사용자 결정 N1~N10 추천안 그대로. 추가: N3·N4 한도는 관리자 계정에서 항상 해제(구현 = `role = owner` → `ownerLimits`). 내용: N1 새 테이블 `note_docs`, N2 무료 기본 노트북만, N3 15/30 평면, N4 30/1000/2000, N5 TAB과 합산 풀, N6 PDF·PNG·JPEG·WebP 20MB·노트당 20개, N7 Drive 참조 포함, N8 다운그레이드 데이터 유지, N9 `rev` 검사, N10 한 Step 커밋 3개 | [명세/NT-1 §3](명세/NT-1_구현명세.md#3-사용자-결정-승인-필요) |
+| 2026-11-30 | **확정** NT-3 D1~D4 + D3 반응형 + UI 금지 규칙 안 1 + 첨부 정리 4단 정책: D1 4번째 Step 상한 예외(`[시니어 직접 구현] → 주니어 4단계`), D2 Tiptap 1순위 CSP·iOS WKWebView 실측, D3 **모바일(`≤767px`) A 본문 위 펼침 / 태블릿·데스크톱(`≥768px`) B 왼쪽 `208px` `sticky` 고정 도구 열**·수동 2열 충돌 비교 + **동일 액션 그룹 내 필·사각 버튼 혼용 금지(안 1: 3px 통일 + 대표 채움 1개 + 아웃라인/텍스트 위계, 규칙 파일 반영)**, D4 독립 v1 JSON·`블록` 필터·`imageOnly`·**편집 중 Undo 보호 + 첨부 창 미사용 개별/일괄 삭제 + `저장` 200 확정 시 양쪽 미참조 첨부 자동 삭제(실패 시 1클릭 재정리)** | [명세/NT-3 §2](../명세/NT-3_구현명세.md#2-사용자-결정-항목-2026-11-30-확정) · [시안](../명세/NT-3_시안.html) · [.team_docs/rules/frontend-design.md](../../.team_docs/rules/frontend-design.md) |
+| 2026-11-26 | **확정** NT-2 시안 V1~V9 추천안 그대로: V1 B 왼쪽 노트북 목록, V2 B AI 폼 접힘 상자 유지(대표 필 `＋ 자료 올리기`), V3 A `note.html?doc=`(진입 페이지 무변경), V4 A 한 쪽씩, V5 A 펜·마우스=쓰기·손가락=이동(+`손가락으로 쓰기` 토글), V6 A 새 토큰 `--anno-*`·`--page-paper`, V7 A 올릴 때 저장 위치 선택, V8 A 캐시 계정별 20개·150MB, V9 NT-2a/2b 분할 | [명세/NT-2 §3](../명세/NT-2_구현명세.md#3-사용자-결정-2026-11-26-확정--전부-추천안) · [시안](../명세/NT-2_시안.html) |
+| 2026-11-26 | **승인** NT-1 사용자 결정 N1~N10 추천안 그대로. 추가: N3·N4 한도는 관리자 계정에서 항상 해제(구현 = `role = owner` → `ownerLimits`). 내용: N1 새 테이블 `note_docs`, N2 무료 기본 노트북만, N3 15/30 평면, N4 30/1000/2000, N5 TAB과 합산 풀, N6 PDF·PNG·JPEG·WebP 20MB·노트당 20개, N7 Drive 참조 포함, N8 다운그레이드 데이터 유지, N9 `rev` 검사, N10 한 Step 커밋 3개 | [명세/NT-1 §3](../명세/NT-1_구현명세.md#3-사용자-결정-승인-필요) |
 
 ## NT-1 확인·구현 기록 (2026-11-26 Mac Claude 시니어)
 
-- U1 버킷 제한 Unset(50MB), U2 Cloud Run 512MiB·1vCPU·요청 32MB(2GiB까지 증설 가능), U3 운영 Postgres 17.11.0.003, U4 스케줄러 4개 ENABLED(일반 키 재시도 매분) — [명세 §13.1](명세/NT-1_구현명세.md#131-확인-결과-2026-11-26).
+- U1 버킷 제한 Unset(50MB), U2 Cloud Run 512MiB·1vCPU·요청 32MB(2GiB까지 증설 가능), U3 운영 Postgres 17.11.0.003, U4 스케줄러 4개 ENABLED(일반 키 재시도 매분) — [명세 §13.1](../명세/NT-1_구현명세.md#131-확인-결과-2026-11-26).
 - 관리자 계정 확인 한계: 연결된 Supabase 계정에서 운영 프로젝트가 보이지 않아 사용자가 말한 관리자 이메일 계정의 `profiles.role`을 확인하지 못했다. 사용자가 SQL 편집기에서 `SELECT p.role FROM profiles p JOIN users u ON u.id = p.id WHERE u.email = '<관리자 이메일>';`로 `owner`인지 확인해야 한다(아니면 노트 한도가 적용된다).
-- 구현: V16, `Tables.kt`, `TierService`(노트 한도·합산 `fileBytes`·`requireTabBytes` 합산), `ProfileService`(`/me` 사용량·계정 삭제 정리), `JsonInput.receiveJsonObjectLimited`, `NoteService.setFolder`·`folderId`, 새 `NoteFolderService`·`NoteDocService`·`NoteFileService`·`NoteFileValidator`·`NoteWorkspaceRoutes`, `NoteRoutes` 한 경로, `Main.kt` 배선. 명세와 다른 점은 [명세 §14](명세/NT-1_구현명세.md#14-구현-기록-2026-11-26-mac-claude-시니어-featnt-1-note-workspace).
+- 구현: V16, `Tables.kt`, `TierService`(노트 한도·합산 `fileBytes`·`requireTabBytes` 합산), `ProfileService`(`/me` 사용량·계정 삭제 정리), `JsonInput.receiveJsonObjectLimited`, `NoteService.setFolder`·`folderId`, 새 `NoteFolderService`·`NoteDocService`·`NoteFileService`·`NoteFileValidator`·`NoteWorkspaceRoutes`, `NoteRoutes` 한 경로, `Main.kt` 배선. 명세와 다른 점은 [명세 §14](../명세/NT-1_구현명세.md#14-구현-기록-2026-11-26-mac-claude-시니어-featnt-1-note-workspace).
 - 표적 테스트: 새 27건(`NoteWorkspaceApiTest` 10·`NoteFileApiTest` 10 등) + 마이그레이션 테스트 통과, 영향 회귀 61건 통과. 전체 `./gradlew test`·PR·CI는 미실행(주니어 4단계).
 - 운영 주의: 20MB 업로드는 서버 메모리에 통째로 올라간다. 512MiB에서 동시 업로드가 겹치면 부족할 수 있어 NT-2 출시 전 관찰 항목으로 둔다.
 
@@ -61,7 +61,7 @@ git switch -c feat/NT-1-note-workspace
 
 ## NT-2a 구현 기록 (2026-11-27 Mac Claude 시니어)
 
-- 파일 18개(§7.1 15 + 사용자 승인 3: `lib/noteWorkspace.mts`, `layout/ui-polish.spec.js` DS24-N1·D1, `xss.spec.js` E10 한 줄). 명세와 다른 점·결정은 [명세/NT-2](명세/NT-2_구현명세.md) §11.
+- 파일 18개(§7.1 15 + 사용자 승인 3: `lib/noteWorkspace.mts`, `layout/ui-polish.spec.js` DS24-N1·D1, `xss.spec.js` E10 한 줄). 명세와 다른 점·결정은 [명세/NT-2](../명세/NT-2_구현명세.md) §11.
 - 표적: `npm test` 555/555, 노트 관련 E2E 105/105(★ NT2A-L1·W1·U1·T1·R1 + W2). 전체 E2E·Gradle 회귀·4폭 Q1~Q9 표·PR·CI는 주니어.
 - 브랜치: `docs/NT-2-spec`(`061b309`, NT-2 시안·명세 문서) 위에 `feat/NT-2a-note-workspace-ui`. PR은 `feat/NT-2a-note-workspace-ui` → `main` 하나로 연다(문서 커밋 포함). `docs/NT-2-spec` 브랜치는 따로 PR을 열지 않는다.
 
@@ -80,12 +80,12 @@ git switch -c feat/NT-1-note-workspace
 
 - 사용자 승인 범위는 뷰어 스타일 검사·P1 수정, 표적 검증, 기존 PR #75 브랜치 커밋·push, 최신 CI·리뷰 확인 또는 4단계 인계다. 기준은 `origin/feat/NT-2b-doc-viewer`의 `a709873`이다.
 - 핀·메모와 문서 캔버스의 치수·좌표를 CSSOM으로 설정했다. 노트북 복귀 링크는 React Router로 연결했고, 뷰어를 떠난 뒤에도 기존 로그인 세션에서 주석 저장과 대기 중인 편집을 순서대로 처리한다.
-- 빌드 성공, 표적 Node 21/21, 관련 E2E 25/25. 명령과 검증 범위는 [결과/NT-2b §6](결과/NT-2b.md#6-시니어-3-p-수정-및-검증)에 기록했다.
+- 빌드 성공, 표적 Node 21/21, 관련 E2E 25/25. 명령과 검증 범위는 [결과/NT-2b §6](../결과/NT-2b.md#6-시니어-3-p-수정-및-검증)에 기록했다.
 
 ## NT-3 명세와 다음 세션 입력 (2026-11-30)
 
 - 선행 확인: [PR #75](https://github.com/choise-hun/doloop/pull/75)(NT-2b) `main` 머지(`9d1775c`, 2026-11-30 15:39:21 KST) 확인 및 이후 [PR #76](https://github.com/choise-hun/doloop/pull/76)(CI 스모크/전체 E2E 분리) 포함 `git pull --ff-only` 안전 동기화 완료(`HEAD = d233e1a`). 열린 PR 0건, 기존 미커밋 문서 보존.
-- 검토 파일: [NT-3 구현명세](명세/NT-3_구현명세.md) (§0 Pre-flight·P1~P13, §2 D1~D4, §3 후보 조사·관문, §4~§8 계약·테스트), [HTML 시안](명세/NT-3_시안.html) (D3 A/B 배치·화면 ①~⑤·저장 상태·라이트/다크 전환). 명세 단계 가드레일에 따라 제품 코드·의존성·테스트 수정 및 빌드·테스트 실행은 하지 않았다.
+- 검토 파일: [NT-3 구현명세](../명세/NT-3_구현명세.md) (§0 Pre-flight·P1~P13, §2 D1~D4, §3 후보 조사·관문, §4~§8 계약·테스트), [HTML 시안](../명세/NT-3_시안.html) (D3 A/B 배치·화면 ①~⑤·저장 상태·라이트/다크 전환). 명세 단계 가드레일에 따라 제품 코드·의존성·테스트 수정 및 빌드·테스트 실행은 하지 않았다.
 - 협업 §1.2 판정: 예상 16파일(핵심 로직 5파일), 약 800~1,200줄(lockfile 제외), 독립 사용자 여정 1개. 파일(7)·줄(600~700) 상한을 넘지만 대기능 `NT`는 이미 4 Step(상한)이므로 하위 분할하지 않는다. 기존 `NotesPage`·`DocViewer`·`NoteUploadDialog` 셀렉터 공존, `rev` CAS 충돌 비교·응답 유실 복구, 계정/업로드 경합 격리, iOS WKWebView 한글 IME 검증이 결합되어 **[시니어 직접 구현] → 주니어 4단계**로 배정한다(상한 예외 승인 또는 별도 대기능 이관은 D1 사용자 결정).
 - 후보 조사 요약: Tiptap(MIT, `injectCSS: false`로 런타임 `<style>` 주입 차단 가능, DS2 토큰·곡률 직접 제어)이 현행 무-`unsafe-inline` `SPA_CSP`와 정합해 1순위(D2 추천). BlockNote(MPL-2.0, Mantine/Floating UI 동적 인라인 `style`·테마 충돌 위험)는 2순위 예비. 실기기 iOS WKWebView 키보드·CSP 위반 0건 실측은 구현 착수 첫 관문(명세 §3.2)으로 수행한다.
 - 확정 완료(2026-11-30): **D1=A · D2=A · D3=반응형(≤767px 모바일 A 본문 위 펼침 / ≥768px 태블릿·데스크톱 B 왼쪽 208px sticky 고정 도구 열) + 안 1(액션 그룹 3px 통일 채움, 필·사각 혼용 금지) · D4=A(① Undo 보호 + ② 첨부 창 미사용 개별/일괄 삭제 + ③ 저장 200 확정 시 양쪽 미참조 첨부 자동 삭제·실패 시 1클릭 재정리)**. 전역 금지 규칙은 `.team_docs/rules/frontend-design.md` · `CLAUDE.md` · `AGENTS.md` · `GEMINI.md`에 반영(중앙 `choise-hun/config` 저장소는 로컬 클론 부재로 추후 동기화 필요).
@@ -108,7 +108,7 @@ git switch -c feat/NT-1-note-workspace
 
 - 명세 §7.1 17개 중 `진행 파일`을 뺀 코드·테스트 15개 + **목록 밖 3개(구현에 필요)**: `frontend/src/pages/NotesPage.module.css`(안 1 `#noteUploadBtn` 3px 채움 `.primaryBtn`), `test/e2e/layout/ui-polish.spec.js`(DS24-N1이 `#noteUploadBtn` 필 곡률을 단언 — 안 1로 3px·`data-primary-cta` 단언으로 갱신), `test/e2e/support/note-editor.js`(두 spec 공용 가짜 API — spec 사이 export 금지 규칙).
 - `DocViewer.tsx`: 문서를 한 번 읽어 `kind`로 나누는 `Viewer`와 기존 자료 뷰어 `DocumentViewer`로 분리(자료 전용 훅·effect 격리, P5). 조회 실패가 네트워크/5xx면 `다시 시도` 버튼(404·401은 기존 `docMissing`).
-- **미저장 이탈 보호:** iOS 스와이프(`useNativeNavigationBlock`)·문서 안 링크 클릭(캡처 단계 confirm, `← 노트북`·`▶ PLAYER`·AppShell 메뉴)·`beforeunload` 연결. **브라우저 뒤로 가기(`popstate`)는 막지 못한다** — `BrowserRouter`(Data Router 아님)가 먼저 경로를 바꿔 에디터가 사라지므로, 막으려면 가짜 history 항목을 넣어야 하고 저장 뒤 뒤로 가기가 한 번 헛돈다. **결정(2026-11-30):** NT-3에서는 가짜 history 꼼수를 넣지 않고 `popstate` 제외 상태로 마감하며, [라우터 전환 후속 작업](완료/진행_라우터_DataRouter전환.md)에서 `createBrowserRouter`와 `useBlocker`로 구현·검증했다.
+- **미저장 이탈 보호:** iOS 스와이프(`useNativeNavigationBlock`)·문서 안 링크 클릭(캡처 단계 confirm, `← 노트북`·`▶ PLAYER`·AppShell 메뉴)·`beforeunload` 연결. **브라우저 뒤로 가기(`popstate`)는 막지 못한다** — `BrowserRouter`(Data Router 아님)가 먼저 경로를 바꿔 에디터가 사라지므로, 막으려면 가짜 history 항목을 넣어야 하고 저장 뒤 뒤로 가기가 한 번 헛돈다. **결정(2026-11-30):** NT-3에서는 가짜 history 꼼수를 넣지 않고 `popstate` 제외 상태로 마감하며, [라우터 전환 후속 작업](진행_라우터_DataRouter전환.md)에서 `createBrowserRouter`와 `useBlocker`로 구현·검증했다.
 - 저장 뒤 자동 정리 대상은 "전송 시점 첨부 목록" ∩ (저장본·현재 초안 미참조)로 좁혔다 — 저장 응답을 기다리는 사이 새로 올린 이미지를 지우지 않기 위해. 지우는 도중 실행 취소로 되살린 파일은 건너뛴다.
 - 새 문구 키 `notes.block.*` 102개(명세 §7.4 전부 + 생성 버튼·오류·표 셀 라벨 등 보조 키), `notes.ws.freeNote` 갱신. 미사용 키 0(`I0-6`).
 - 시안 대비: 삽입 도구 768+는 `<aside>`(항상 펼침), 767 이하는 `<details>`(삽입하면 접히고 새 블록에 포커스). 블록 머리 `blockHead<n>:center-y`는 블록마다 그룹 이름을 달리 했다(같은 이름이면 모든 블록이 한 줄 판정됨).
