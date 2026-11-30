@@ -27,6 +27,17 @@ function gate() {
   return { promise, release };
 }
 
+function waitSettled(page, match) {
+  return Promise.race([
+    page.waitForResponse((response) => match(response.request())),
+    page.waitForEvent('requestfailed', (request) => match(request)),
+  ]);
+}
+
+function nextFrames(page) {
+  return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 test.describe('E1 생성·필터·호환', () => {
   test('E1 무료 계정도 블록 노트를 한 번만 만들고 빈 {} 문서는 열기만으로 PATCH 0건 · 종류 필터', async ({ page }) => {
     const db = {
@@ -192,7 +203,10 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     page.on('dialog', (dialog) => { dialogs.push(dialog.message()); void dialog.accept(); });
     await page.goto(path);
     await typeAtEnd(page, 0, ' + 내 수정');
+    const conflictPatch = page.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/v1/note-docs/' + docId && r.status() === 409);
+    const conflictReload = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/note-docs/' + docId && r.status() === 200);
     await page.locator('#blockSaveBtn').click();
+    await Promise.all([conflictPatch, conflictReload]);
     const panel = page.locator('#blockConflictPanel');
     await expect(panel).toBeVisible();
     await expect(page.locator('#blockConflictTitle')).toBeFocused();
@@ -200,7 +214,7 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     await expect(page.locator('#blockConflictServer')).toContainText('iPad에서 고친 본문');
     await expect(page.locator('#blockConflictMine')).toContainText('내 기기 원본 + 내 수정');
     await expect(page.locator('#blockSaveBtn')).toBeDisabled();
-    await page.waitForTimeout(300);
+    await nextFrames(page);
     expect(patches(db)).toHaveLength(1); // 자동 재PATCH 0건
     expect(reads(db).length).toBe(2); // 열기 1 + 충돌 재조회 1
     expect(dialogs).toEqual([]);
@@ -294,9 +308,11 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
           return route.fulfill({ json: { ...file, url: 'https://vefrfhafmiiivpgjhqiu.supabase.co/test-note-file/' + id, expiresIn: 300 } });
         },
       });
+      const urlSettled = waitSettled(page, (req) => req.method() === 'GET' && new URL(req.url()).pathname === '/api/v1/note-files/' + fileId(1) + '/url');
       await page.goto(path);
       await expect(page.locator('#blockEditorContent [data-block-type="image"]')).toHaveCount(1);
       await typeAtEnd(page, 0, ' 수정');
+      const patchSettled = waitSettled(page, (req) => req.method() === 'PATCH' && new URL(req.url()).pathname === '/api/v1/note-docs/' + docId);
       await page.locator('#blockSaveBtn').click();
       await expect(status(page)).toHaveText('저장 중…');
       const before = db.calls.length;
@@ -311,8 +327,9 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
       await expect(page.locator('#blockEditor')).toHaveCount(0);
       patchGate.release();
       urlGate.release();
+      await Promise.all([patchSettled, urlSettled]);
       await expect.poll(() => db.doc.rev).toBe(3);
-      await page.waitForTimeout(500);
+      await nextFrames(page);
       const after = db.calls.slice(before).filter(([method, p]) => p.startsWith('/api/v1/note-docs/' + docId) || p.startsWith('/api/v1/note-files/') || method === 'DOWNLOAD');
       expect(after.filter(([method]) => method !== 'PATCH')).toEqual([]); // 재조회·이미지 내려받기·첨부 자동 삭제 0건
       expect(deletes(db)).toEqual([]);
@@ -336,6 +353,7 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
     page.on('dialog', (dialog) => void dialog.accept());
     await page.goto(path);
     await typeAtEnd(page, 0, ' 수정');
+    const patchSettled = waitSettled(page, (req) => req.method() === 'PATCH' && new URL(req.url()).pathname === '/api/v1/note-docs/' + docId);
     await page.locator('#blockSaveBtn').click();
     await page.evaluate((id) => {
       window.history.pushState(null, '', '/note.html?doc=' + id);
@@ -343,8 +361,9 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
     }, other);
     await expect(textboxes(page).first()).toHaveText('둘째 본문');
     patchGate.release();
+    await patchSettled;
     await expect.poll(() => db.doc.rev).toBe(3);
-    await page.waitForTimeout(300);
+    await nextFrames(page);
     await expect(status(page)).toHaveText('변경 없음');
     await expect(textboxes(page).first()).toHaveText('둘째 본문');
   });
@@ -411,7 +430,8 @@ test.describe('E5 이미지 첨부·정리 정책', () => {
     await expect(status(page)).toHaveText('저장됨 · rev 3');
     expect(deletes(db)).toEqual([]);
     await image.getByRole('button', { name: '블록 제거' }).click();
-    await page.waitForTimeout(200);
+    await expect(image).toHaveCount(0);
+    await expect(status(page)).toHaveText('저장할 변경 있음');
     expect(deletes(db)).toEqual([]);
     await page.getByRole('button', { name: '실행 취소', exact: true }).click();
     await expect(image.locator('canvas')).toBeVisible();
@@ -571,7 +591,8 @@ test.describe('E7 XSS·외부 요청·CSP', () => {
     expect(await page.locator('#blockEditorContent img:not(.ProseMirror-separator), #blockEditorContent script, #blockEditorContent [style*="color"]').count()).toBe(0);
     await page.locator('#blockEditorContent [data-block-type="table"]').getByRole('button', { name: '＋행' }).click();
     await page.locator('#blockInsertTools [data-insert="table"]').click();
-    await page.waitForTimeout(300);
+    await expect(page.locator('#blockEditorContent [data-block-type="table"]')).toHaveCount(2);
+    await nextFrames(page);
     expect(external).toEqual([]);
     expect(await page.evaluate(() => window.__noteCsp)).toEqual([]);
     expect(consoleViolations).toEqual([]);
