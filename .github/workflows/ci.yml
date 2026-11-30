@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # labeled: PR에 full-e2e 라벨을 붙이면 push 없이 바로 전체 E2E로 다시 돈다(다른 라벨도 재실행되지만 결과는 같다)
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 concurrency:
@@ -25,6 +27,8 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       backend: ${{ steps.diff.outputs.backend }}
+      # 전체 E2E(npm run test:e2e)는 main push·workflow_dispatch·full-e2e 라벨 PR에서만. 그 밖의 PR은 스모크(test:e2e:smoke)
+      full_e2e: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -86,8 +90,10 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  # 평소 PR: 핵심 스모크만(xss.spec.js = XSS 페이로드·CSP 위반 감시, layout/shell.spec.js = 앱 셸 4개 폭). 약 77개
+  # 전체 test/e2e/(약 990개)는 main push·workflow_dispatch·full-e2e 라벨 PR에서 돈다 — 화면·흐름을 크게 바꾼 PR은 라벨을 붙인다
   e2e-security:
-    name: E2E XSS & CSP (Playwright, spa)
+    name: E2E ${{ needs.changes.outputs.full_e2e == 'true' && 'full' || 'smoke (XSS·CSP·shell)' }} (Playwright, spa)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     # Playwright가 ubuntu 26.04를 지원하지 않아(2026-11-11 새 레포 CI에서 확인) 24.04로 고정한다
@@ -112,7 +118,11 @@ jobs:
           echo "package.json=$want installed=$have image=v1.51.1"
           test "$want" = "1.51.1" && test "$have" = "1.51.1"
       - run: npm run build
-      - run: npm run test:e2e
+      - name: E2E 실행 (full_e2e=${{ needs.changes.outputs.full_e2e }})
+        env:
+          FULL_E2E: ${{ needs.changes.outputs.full_e2e }}
+        run: |
+          if [ "$FULL_E2E" = "true" ]; then npm run test:e2e; else npm run test:e2e:smoke; fi
 
   # Kotlin 서버(K0-1 이후). gradlew가 생기면 CI 수정 없이 ./gradlew test가 돌기 시작합니다
   kotlin:
