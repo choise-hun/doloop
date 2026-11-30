@@ -19,7 +19,7 @@
 | NT-1 서버 계약·구현 | 기능확장 §3.2·§4·D4~D8, 명세/TB-1 → [명세/NT-1](명세/NT-1_구현명세.md) → [결과/NT-1](결과/NT-1.md) | 명세 §3 N1~N10 승인 → V16·노트북·자료/블록 노트·첨부(업로드·Drive 참조·주소·삭제 정리)·주석(`rev`)·티어 한도·`/me` 사용량 구현, 명세 §12 Kotlin 테스트, PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** — PR #73 머지(`3736831`, 2026-11-26) | high |
 | NT-2a 워크스페이스·업로드 | [명세/NT-2](명세/NT-2_구현명세.md) §4·§6·§7.1·§8.1 + [시안](명세/NT-2_시안.html) → [결과/NT-2a](결과/NT-2a.md) | 노트북 목록(V1 B)·통합 그리드·AI 폼 접힘(V2 B)·노트북 CRUD·순서·자료 올리기(RE:DO·Drive, V7 A)·한도/무료 안내·AI 노트 이동, NT2A ★ 통과 → 전체 회귀·4폭 스크린샷·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #74](https://github.com/choise-hun/doloop/pull/74) 머지 `0165977`. Codex P2 수정 `5203281`, 최신 CI 5/5와 전체 회귀 기록은 결과 파일 참조. | high |
 | NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → [결과/NT-2b](결과/NT-2b.md) | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #75](https://github.com/choise-hun/doloop/pull/75) main 머지 `9d1775c` (2026-11-30 KST) | high |
-| NT-3 Notion형 블록 에디터 | NT-1·NT-2 → 에디터 선택(Tiptap vs BlockNote, iOS WebView 키보드 검증) → `명세/NT-3_구현명세.md` → `결과/NT-3.md` | 시안 확정 → 블록 에디터·음악 블록(타임스탬프→PLAYER, 코드 다이어그램)·이미지 블록(NT-1 첨부)·`rev` 충돌 처리 | [시니어 직접 구현] → 주니어 4단계 | **시니어 구현·표적 검증 완료(2026-11-30)** · 브랜치 `feat/NT-3-block-editor` push · **주니어 4단계 대기**(전체 회귀·4폭 Q1~Q9·`결과/NT-3.md`·PR/CI) | high |
+| NT-3 Notion형 블록 에디터 | NT-1·NT-2 → 에디터 선택(Tiptap vs BlockNote, iOS WebView 키보드 검증) → `명세/NT-3_구현명세.md` → [결과/NT-3](결과/NT-3.md) | 시안 확정 → 블록 에디터·음악 블록(타임스탬프→PLAYER, 코드 다이어그램)·이미지 블록(NT-1 첨부)·`rev` 충돌 처리 | [시니어 직접 구현] → 주니어 4단계 | **4단계 회귀·문서 완료(결함 2건 시니어 3-P 인계 대기)** · PR/CI 확인 진행 중 | high |
 
 - 대기능 NT는 **Step 4개(상한)**다: NT-1·NT-2a·NT-2b·NT-3. NT-2를 골디락스 상한(7 파일) 초과로 2a·2b로 나눴다(사용자 V9 승인, 2026-11-26). 더 나누지 않는다 — NT-3이 커지면 범위를 줄이거나 새 대기능으로 뺀다.
 
@@ -108,7 +108,7 @@ git switch -c feat/NT-1-note-workspace
 
 - 명세 §7.1 17개 중 `진행 파일`을 뺀 코드·테스트 15개 + **목록 밖 3개(구현에 필요)**: `frontend/src/pages/NotesPage.module.css`(안 1 `#noteUploadBtn` 3px 채움 `.primaryBtn`), `test/e2e/layout/ui-polish.spec.js`(DS24-N1이 `#noteUploadBtn` 필 곡률을 단언 — 안 1로 3px·`data-primary-cta` 단언으로 갱신), `test/e2e/support/note-editor.js`(두 spec 공용 가짜 API — spec 사이 export 금지 규칙).
 - `DocViewer.tsx`: 문서를 한 번 읽어 `kind`로 나누는 `Viewer`와 기존 자료 뷰어 `DocumentViewer`로 분리(자료 전용 훅·effect 격리, P5). 조회 실패가 네트워크/5xx면 `다시 시도` 버튼(404·401은 기존 `docMissing`).
-- **미저장 이탈 보호:** iOS 스와이프(`useNativeNavigationBlock`)·문서 안 링크 클릭(캡처 단계 confirm, `← 노트북`·`▶ PLAYER`·AppShell 메뉴)·`beforeunload` 연결. **브라우저 뒤로 가기(`popstate`)는 막지 못한다** — `BrowserRouter`(Data Router 아님)가 먼저 경로를 바꿔 에디터가 사라지므로, 막으려면 가짜 history 항목을 넣어야 하고 저장 뒤 뒤로 가기가 한 번 헛돈다. 명세 §6.2-3의 `popstate` 확인은 **미구현(후속 결정 필요)**.
+- **미저장 이탈 보호:** iOS 스와이프(`useNativeNavigationBlock`)·문서 안 링크 클릭(캡처 단계 confirm, `← 노트북`·`▶ PLAYER`·AppShell 메뉴)·`beforeunload` 연결. **브라우저 뒤로 가기(`popstate`)는 막지 못한다** — `BrowserRouter`(Data Router 아님)가 먼저 경로를 바꿔 에디터가 사라지므로, 막으려면 가짜 history 항목을 넣어야 하고 저장 뒤 뒤로 가기가 한 번 헛돈다. **결정(2026-11-30):** NT-3에서는 가짜 history 꼼수를 넣지 않고 `popstate` 제외 상태로 마감하며, 후속 작업([진행_라우터_DataRouter전환.md](진행_라우터_DataRouter전환.md))에서 `createBrowserRouter` 전환과 함께 `useBlocker`로 구현한다.
 - 저장 뒤 자동 정리 대상은 "전송 시점 첨부 목록" ∩ (저장본·현재 초안 미참조)로 좁혔다 — 저장 응답을 기다리는 사이 새로 올린 이미지를 지우지 않기 위해. 지우는 도중 실행 취소로 되살린 파일은 건너뛴다.
 - 새 문구 키 `notes.block.*` 102개(명세 §7.4 전부 + 생성 버튼·오류·표 셀 라벨 등 보조 키), `notes.ws.freeNote` 갱신. 미사용 키 0(`I0-6`).
 - 시안 대비: 삽입 도구 768+는 `<aside>`(항상 펼침), 767 이하는 `<details>`(삽입하면 접히고 새 블록에 포커스). 블록 머리 `blockHead<n>:center-y`는 블록마다 그룹 이름을 달리 했다(같은 이름이면 모든 블록이 한 줄 판정됨).
