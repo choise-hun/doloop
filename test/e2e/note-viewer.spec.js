@@ -38,11 +38,21 @@ test('NT2B-Z1 ★ production CSP and worker · NT2B-V1 ★ PDF pages, query and 
       directive: event.effectiveDirective, blocked: event.blockedURI,
     }));
   });
-  await mockViewer(page);
+  await mockViewer(page, { annotations: (route) => route.fulfill({ json: { pages: [{
+    page: 1, rev: 1, data: { v: 1, strokes: [], pins: [{ id: 'n_csp', x: 0.4, y: 0.85, text: 'Pin memo' }] },
+  }] } }) });
   const worker = page.waitForEvent('worker', (item) => new URL(item.url()).pathname === '/pdf/pdf.worker.min.mjs');
   await page.goto(path + '&id=' + FIXTURES.note.id);
   await expect(page.locator('#noteTitle')).toHaveCount(0);
   await expect(currentCanvas(page, 1)).toBeVisible();
+  const pin = page.locator('#docPaper button[aria-expanded]');
+  await expect(pin).toHaveAttribute('aria-expanded', 'false');
+  expect(await pin.evaluate((element) => [element.style.left, element.style.top])).toEqual(['40%', '85%']);
+  await pin.click();
+  const memo = page.locator('#docPaper form');
+  await expect(memo.locator('textarea')).toHaveValue('Pin memo');
+  expect(await memo.evaluate((element) => element.style.top)).toBe('72%');
+  await memo.locator('textarea').press('Escape');
   expect(await pixel(currentCanvas(page, 1))).toEqual([255, 0, 0, 255]);
   const jpxPixel = await currentCanvas(page, 1).evaluate((element) => [
     ...element.getContext('2d').getImageData(Math.floor(element.width * 56 / 300), Math.floor(element.height * 324 / 420), 1, 1).data,
@@ -210,6 +220,58 @@ test('NT2B-S1 ★ erasing the final local stroke and leaving the page preserves 
   await page.getByRole('button', { name: '‹ 이전', exact: true }).click();
   await expect(paths(page)).toHaveCount(1);
 });
+
+for (const inFlight of [false, true]) {
+  test(`NT2B-R1 leaving the viewer saves ${inFlight ? 'edits queued behind an in-flight write' : 'edits before debounce'}`, async ({ page }) => {
+    let releaseFirst;
+    const firstResponse = new Promise((resolve) => { releaseFirst = resolve; });
+    const writes = [];
+    let stored;
+    const doc = await mockViewer(page, { annotations: async (route, id, number) => {
+      const request = route.request();
+      if (request.method() === 'GET') return route.fulfill({ json: { pages: stored ? [stored] : [] } });
+      writes.push({ id, number, ...request.postDataJSON() });
+      if (inFlight && writes.length === 1) await firstResponse;
+      const { rev, data } = request.postDataJSON();
+      expect(request.method()).toBe('PUT');
+      expect(rev).toBe(stored?.rev ?? 0);
+      stored = { page: Number(number), rev: rev + 1, data };
+      await route.fulfill({ json: stored });
+    } });
+    await page.goto(path);
+    await tool(page, 'pen').click();
+    await expect(page.locator('#docAnnotationLayer')).toBeVisible();
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    await stroke(page, 'pen', 1);
+    if (inFlight) {
+      await page.clock.runFor(1200);
+      await expect.poll(() => writes.length).toBe(1);
+      await stroke(page, 'pen', 2, 0.1);
+    }
+    await expect(paths(page)).toHaveCount(inFlight ? 2 : 1);
+    expect(writes).toHaveLength(inFlight ? 1 : 0);
+    const documentStart = await page.evaluate(() => performance.timeOrigin);
+    try {
+      await page.locator('a[href="/notes.html?folder=none"]').click();
+      await expect(page).toHaveURL(/\/notes\.html\?folder=none$/);
+      await expect(page.locator('#docAnnotationLayer')).toHaveCount(0);
+      expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart);
+    } finally {
+      releaseFirst();
+    }
+    const expectedCount = inFlight ? 2 : 1;
+    await expect.poll(() => stored?.data.strokes.length).toBe(expectedCount);
+    expect(writes.map(({ id, number, rev }) => [id, number, rev]))
+      .toEqual(Array.from({ length: expectedCount }, (_, rev) => [doc.files[0].id, '1', rev]));
+    if (inFlight) expect(stored.data.strokes[0]).toEqual(writes[0].data.strokes[0]);
+    await page.clock.resume();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp('/note\\.html'));
+    await expect(paths(page)).toHaveCount(expectedCount);
+  });
+}
 
 async function cacheKeys(page) {
   return page.evaluate(() => new Promise((resolve, reject) => {

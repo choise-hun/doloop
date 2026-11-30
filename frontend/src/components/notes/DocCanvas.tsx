@@ -88,7 +88,12 @@ export function DocCanvas({ source, page, width, scale, onError, children }: Pro
 
   const visible = shown.current?.number === page && ready?.page === page;
   return <div id="docPaper" className={styles.paper} data-page={visible ? page : undefined}
-    style={{ width, aspectRatio: `1 / ${ready?.ratio ?? 1.414}`, transform: `scale(${scale})` }}>
+    ref={(paper) => {
+      if (!paper) return;
+      paper.style.width = `${width}px`;
+      paper.style.aspectRatio = `1 / ${ready?.ratio ?? 1.414}`;
+      paper.style.transform = `scale(${scale})`;
+    }}>
     <div className={styles.canvas} ref={host} />
     {visible && children(ready.ratio)}
   </div>;

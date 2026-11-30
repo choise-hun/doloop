@@ -72,3 +72,12 @@
 - **리뷰 확인 (`chatgpt-codex-connector[bot]`):**
   - **P1** [`useDocAnnotations.ts:59`](https://github.com/choise-hun/doloop/pull/75): 뷰어 언마운트 시 `controller.abort()`·타이머 해제·`files.current.clear()`로 인해 1.2초 디바운스 대기 중이거나 진행 중인 주석 저장이 유실될 수 있음.
   - **판정:** 실제 코드(`useDocAnnotations.ts:51-61`) 대조 결과 **타당**. 주니어 4단계 제품 코드 무수정 범위에 따라 시니어 §3-P 핀포인트 수정으로 인계(머지 보류).
+
+## 6. 시니어 3-P 수정 및 검증
+
+- `AnnotationLayer.tsx`의 핀·메모 위치와 표적 검사에서 추가로 발견한 `DocCanvas.tsx`의 문서 치수·확대 값을 CSSOM으로 설정했다. `NT2B-Z1`에서 핀 위치와 메모 위치 상한을 확인했고 CSP 위반은 0건이다.
+- P1 대응으로 `DocViewer.tsx`의 노트북 복귀를 동일 문서 라우팅으로 연결했다. `useDocAnnotations.ts`는 언마운트 후에도 같은 로그인 세션에서 디바운스 대기 중인 저장과 진행 중인 PUT 뒤의 편집을 처리한다. 후속 저장은 직전 응답의 `rev`를 사용하며, 세션이 바뀌면 남은 처리를 중단한다.
+- `NT2B-R1`은 노트북 복귀 전 시계를 멈추고 두 저장 경로를 검증한다. 동일 문서 조건에서 이전 저장 훅은 2건 모두 실패했고 수정 후 2건 모두 통과했다. 재진입한 뷰어에서 서버에 저장된 획을 확인했다.
+- `npm run build` 통과. `node --test test/r0_core.test.js test/r1_settings_notes.test.js test/rz2_deploy.test.js test/nt2b_annotations.test.js` **21/21**. `R0-T4`와 `R1-S7 & R1-S8`는 각각 `r0_core.test.js`와 `r1_settings_notes.test.js`에 있다.
+- `LAYOUT_SHOTS=1 npx playwright test test/e2e/note-viewer.spec.js test/e2e/layout/note-viewer.spec.js test/e2e/notes-workspace.spec.js` **25/25**. 4개 폭 및 1280px 다크 레이아웃 검사를 포함한다.
+- 전체 회귀 및 최신 HEAD CI 최종 판정은 PR #75에서 확인한다. 브라우저 탭 강제 종료, 네트워크 장애, iPad 실기기는 이번 검증 범위 밖이다.

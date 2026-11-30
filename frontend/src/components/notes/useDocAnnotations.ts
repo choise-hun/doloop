@@ -24,6 +24,8 @@ interface PageEntry {
   timer?: number;
 }
 
+type FileEntries = Map<string, Map<number, PageEntry>>;
+
 const api = apiClient.noteWorkspace;
 const empty = emptyAnnotations();
 const SAVE_DELAY = 1200;
@@ -37,48 +39,49 @@ function pageEntry(remote?: NoteAnnotationDto): PageEntry {
 }
 
 export function useDocAnnotations(uid: string, fileId: string | undefined, page: number, onMissing: (id: string) => void) {
-  const files = useRef(new Map<string, Map<number, PageEntry>>());
-  const lifetime = useRef<AbortController>();
+  const files = useRef<FileEntries>(new Map());
   const generation = useRef(auth.getSessionGeneration());
   const [, setTick] = useState(0);
   const [loadFailed, setLoadFailed] = useState<string>();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [notice, setNotice] = useState<{ fileId: string; page: number; kind: 'limit' | 'merged' }>();
   const changed = () => setTick((tick) => tick + 1);
-  const live = (signal: AbortSignal) => !signal.aborted && auth.getUser()?.id === uid &&
+  const sameSession = () => auth.getUser()?.id === uid &&
     auth.getSessionGeneration() === generation.current;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    return () => {
-      controller.abort();
-      for (const pages of files.current.values()) {
-        for (const entry of pages.values()) window.clearTimeout(entry.timer);
+  useEffect(() => () => {
+    // Finish pending writes in their original cache, isolated from any new mount.
+    const closing = files.current;
+    files.current = new Map();
+    for (const [id, pages] of closing) {
+      for (const [number, entry] of pages) {
+        window.clearTimeout(entry.timer);
+        if (sameSession() && entry.pending.length) void flush(id, number, entry, closing);
+        else pages.delete(number);
       }
-      files.current.clear();
-    };
+      if (!pages.size) closing.delete(id);
+    }
   }, []);
 
   useEffect(() => {
     if (!fileId || files.current.has(fileId)) return;
     const controller = new AbortController();
+    const live = () => !controller.signal.aborted && sameSession();
     void api.listNoteAnnotations(fileId, controller.signal).then((items) => {
-      if (!live(controller.signal)) return;
+      if (!live()) return;
       files.current.set(fileId, new Map(items.map((item) => [item.page, pageEntry(item)])));
       changed();
     }).catch((error: ApiClientError) => {
-      if (!live(controller.signal)) return;
+      if (!live()) return;
       if (error.status === 404) onMissing(fileId);
       else setLoadFailed(fileId);
     });
     return () => controller.abort();
   }, [fileId, loadAttempt]);
 
-  const flush = async (id: string, number: number, entry: PageEntry) => {
-    const signal = lifetime.current?.signal;
-    if (!signal) return;
-    const current = () => live(signal) && files.current.get(id)?.get(number) === entry;
+  const flush = async (id: string, number: number, entry: PageEntry, cache = files.current) => {
+    const mounted = () => files.current === cache;
+    const current = () => sameSession() && cache.get(id)?.get(number) === entry;
     if (!current()) return;
     window.clearTimeout(entry.timer);
     entry.timer = undefined;
@@ -89,7 +92,7 @@ export function useDocAnnotations(uid: string, fileId: string | undefined, page:
     }
     entry.flight = true;
     entry.failed = false;
-    changed();
+    if (mounted()) changed();
     const sent = entry.pending.length;
     const ops = entry.pending.slice(0, sent).flat();
     let hadConflict = false;
@@ -100,25 +103,25 @@ export function useDocAnnotations(uid: string, fileId: string | undefined, page:
         try {
           // An empty PUT still checks rev. The existing DELETE endpoint cannot
           // protect a concurrent addition when the last local mark is erased.
-          const remote = await api.putNoteAnnotation(id, number, payload, entry.rev, signal);
+          const remote = await api.putNoteAnnotation(id, number, payload, entry.rev);
           if (!current()) return;
           entry.base = readAnnotations(remote.data);
           entry.rev = remote.rev;
           entry.pending.splice(0, sent);
           entry.data = applyAnnotationOps(entry.base, entry.pending.flat());
-          if (hadConflict) setNotice({ fileId: id, page: number, kind: 'merged' });
+          if (hadConflict && mounted()) setNotice({ fileId: id, page: number, kind: 'merged' });
           break;
         } catch (error) {
           if (!current()) return;
           const e = error as ApiClientError;
           if (e.status !== 409 || e.code !== 'NOTE_REV_CONFLICT' || hadConflict) throw error;
           hadConflict = true;
-          const fresh = (await api.listNoteAnnotations(id, signal)).find((item) => item.page === number);
+          const fresh = (await api.listNoteAnnotations(id)).find((item) => item.page === number);
           if (!current()) return;
           entry.base = fresh ? readAnnotations(fresh.data) : empty;
           entry.rev = fresh?.rev ?? 0;
           entry.data = applyAnnotationOps(entry.base, entry.pending.flat());
-          changed();
+          if (mounted()) changed();
         }
       }
     } catch (error) {
@@ -129,19 +132,28 @@ export function useDocAnnotations(uid: string, fileId: string | undefined, page:
         entry.data = applyAnnotationOps(entry.base, entry.pending.flat());
         entry.undo = [];
         entry.redo = [];
-        setNotice({ fileId: id, page: number, kind: 'limit' });
-        if (entry.pending.length) schedule(id, number, entry);
+        if (mounted()) {
+          setNotice({ fileId: id, page: number, kind: 'limit' });
+          if (entry.pending.length) schedule(id, number, entry);
+        } else if (entry.pending.length) {
+          entry.flushAfterFlight = true;
+        }
       } else {
         entry.failed = true;
-        if (status === 404) onMissing(id);
+        if (status === 404 && mounted()) onMissing(id);
       }
     } finally {
       entry.flight = false;
       const again = entry.flushAfterFlight;
       entry.flushAfterFlight = false;
-      if (current()) {
-        changed();
-        if (again && !entry.failed) void flush(id, number, entry);
+      const stillCurrent = current();
+      if (stillCurrent && mounted()) changed();
+      if (stillCurrent && again && !entry.failed && entry.pending.length) {
+        void flush(id, number, entry, cache);
+      } else if (!mounted()) {
+        const pages = cache.get(id);
+        pages?.delete(number);
+        if (!pages?.size) cache.delete(id);
       }
     }
   };

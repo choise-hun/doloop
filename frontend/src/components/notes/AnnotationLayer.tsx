@@ -135,11 +135,16 @@ export function AnnotationLayer({ ratio, tool, color, finger, penDown, enabled, 
       {preview && <StrokePath stroke={preview} ratio={ratio} />}
     </svg>
     {data.pins.map((pin, index) => <button type="button" key={pin.id} className={styles.pin}
-      style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }}
+      ref={(button) => {
+        if (!button) return;
+        button.style.left = `${pin.x * 100}%`;
+        button.style.top = `${pin.y * 100}%`;
+      }}
       aria-label={t('notes.viewer.pinNumber', { n: index + 1 })}
       aria-expanded={memo?.id === pin.id} onClick={() => { if (enabled && !penDown.current) setMemo(pin); }}
     >{index + 1}</button>)}
-    {memo && <form className={styles.memo} style={{ top: `${Math.min(memo.y * 100, 72)}%` }}
+    {memo && <form className={styles.memo}
+      ref={(form) => { if (form) form.style.top = `${Math.min(memo.y * 100, 72)}%`; }}
       onSubmit={(event) => {
         event.preventDefault();
         const text = memo.text.trim();

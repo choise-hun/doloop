@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient, type NoteDocDetailDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, useAuth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import { PEN_COLORS, type PenColor } from '../../lib/annotations.mts';
@@ -328,7 +328,7 @@ function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile 
   const saveStatus = annotation.loadFailed ? 'failed' : annotation.status;
   return <section id="docViewer" className={styles.viewer} ref={viewer}>
     <header id="docBar" className={styles.bar}>
-      <SafeLink href={back} className={styles.button} data-align-group="docBar:center-y">← {folderName}</SafeLink>
+      <Link to={back} className={styles.button} data-align-group="docBar:center-y">← {folderName}</Link>
       <h1 data-align-group="docBar:center-y">
         <button type="button" className={styles.title} onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>
       </h1>
