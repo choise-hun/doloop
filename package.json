@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && vite build",
     "build:app": "npm run build && node scripts/build-app-web.mjs",
     "test": "node --test test/*.test.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test test/e2e/xss.spec.js test/e2e/layout/shell.spec.js"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
