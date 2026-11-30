@@ -18,7 +18,7 @@
 |---|---|---|---|---|---|
 | NT-1 서버 계약·구현 | 기능확장 §3.2·§4·D4~D8, 명세/TB-1 → [명세/NT-1](명세/NT-1_구현명세.md) → [결과/NT-1](결과/NT-1.md) | 명세 §3 N1~N10 승인 → V16·노트북·자료/블록 노트·첨부(업로드·Drive 참조·주소·삭제 정리)·주석(`rev`)·티어 한도·`/me` 사용량 구현, 명세 §12 Kotlin 테스트, PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** — PR #73 머지(`3736831`, 2026-11-26) | high |
 | NT-2a 워크스페이스·업로드 | [명세/NT-2](명세/NT-2_구현명세.md) §4·§6·§7.1·§8.1 + [시안](명세/NT-2_시안.html) → [결과/NT-2a](결과/NT-2a.md) | 노트북 목록(V1 B)·통합 그리드·AI 폼 접힘(V2 B)·노트북 CRUD·순서·자료 올리기(RE:DO·Drive, V7 A)·한도/무료 안내·AI 노트 이동, NT2A ★ 통과 → 전체 회귀·4폭 스크린샷·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #74](https://github.com/choise-hun/doloop/pull/74) 머지 `0165977`. Codex P2 수정 `5203281`, 최신 CI 5/5와 전체 회귀 기록은 결과 파일 참조. | high |
-| NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → `결과/NT-2b.md` | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **시니어 표적 검증 완료 · 주니어 4단계 대기** · `feat/NT-2b-doc-viewer` | high |
+| NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → [결과/NT-2b](결과/NT-2b.md) | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **주니어 4단계 검증 완료 · 결함 시니어 인계 대기** (`feat/NT-2b-doc-viewer`, `AnnotationLayer.tsx` `style={{` 3건 실패) | high |
 | NT-3 Notion형 블록 에디터 | NT-1·NT-2 → 에디터 선택(Tiptap vs BlockNote, iOS WebView 키보드 검증) → `명세/NT-3_구현명세.md` → `결과/NT-3.md` | 시안 확정 → 블록 에디터·음악 블록(타임스탬프→PLAYER, 코드 다이어그램)·이미지 블록(NT-1 첨부)·`rev` 충돌 처리 | 명세 때 판정 | 대기(NT-2b 머지 뒤) | high |
 
 - 대기능 NT는 **Step 4개(상한)**다: NT-1·NT-2a·NT-2b·NT-3. NT-2를 골디락스 상한(7 파일) 초과로 2a·2b로 나눴다(사용자 V9 승인, 2026-11-26). 더 나누지 않는다 — NT-3이 커지면 범위를 줄이거나 새 대기능으로 뺀다.
@@ -77,8 +77,7 @@ git switch -c feat/NT-1-note-workspace
 
 ## 다음 세션 시작 지시
 
-- 주니어 4단계(NT-2b): 시작 전 브랜치·HEAD·status·diff를 확인하고 기존 변경을 보존한다. 원격 `feat/NT-2b-doc-viewer` 최신 HEAD를 동기화하여 `npm ci`, `npm run build`, `npm test`, `npm run test:e2e`, `./gradlew test`를 실행한다. `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/note-viewer.spec.js`에서 390·768·1150·1280 및 다크 모드 Q1~Q9를 확인한다. iPad Safari·WKWebView에서 U5(Apple Pencil 스크롤·팜 리젝션)와 NT2B-M1(30쪽·파일 3개·메모리)을 확인하거나, 기기가 없으면 결과에 출시 전 관문으로 남긴다.
-- `결과/NT-2b.md`와 진행 표에 성공·실패·미실행 범위를 구분해 기록한다. main 대상 PR을 생성하고 최신 HEAD의 CI와 리뷰 스레드를 확인한다. 제품 결함은 재현과 영향 범위를 시니어에게 인계한다. 머지는 사용자 담당이다.
-- NT-3 명세는 NT-2b PR의 실제 머지 확인 및 로컬 main의 안전한 동기화 뒤에 착수한다.
+- 시니어 3-P 핀포인트 수정(NT-2b): `AnnotationLayer.tsx:138, 142`의 인라인 `style={{` 제거(`R0-T4`, `R1-S7 & R1-S8`, `RZ2-4` 해소) 및 PR 리뷰 코멘트·CI 확인.
+- NT-3 명세 착수 조건: NT-2b PR의 실제 머지 확인 및 로컬 `main`의 안전한 동기화(`git pull --ff-only`) 뒤에 착수한다. (NT-3이 남아 있으므로 `진행_NT_학습노트.md`는 `완료/`로 이동하지 않는다.)
 - Mac 함정: TB 머지 뒤 `node_modules`에 alphatab이 없으면 `vite build`가 `vite.config.ts` `tabAssets()`에서 ENOENT로 실패한다 → `npm ci`.
 - `docs/NT-1-spec` 로컬 브랜치는 문서 초안만 있던 브랜치다. 지워도 된다.
