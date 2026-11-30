@@ -67,11 +67,19 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- **PR:** [#75](https://github.com/choise-hun/doloop/pull/75) (`feat/NT-2b-doc-viewer` → `main`, 결과 반영 전 head `362393f`)
-- **CI (`362393f`):** `Detect code changes` **pass** (5s) · `Kotlin test (JDK 21)` **pass** (2m 11s) · `E2E XSS & CSP (Playwright, spa)` **pass** (11m 48s) · `Test (Node 22)` **fail** (48s, 555 pass / 3 fail — `AnnotationLayer.tsx` `style={{` 3건) · `Docker build & smoke test` **skipping** · `CI ok` **fail** (4s)
+- **PR:** [#75](https://github.com/choise-hun/doloop/pull/75) (`feat/NT-2b-doc-viewer` → `main`)
+- **이전 HEAD CI (`362393f`):** `Detect code changes` **pass** (5s) · `Kotlin test (JDK 21)` **pass** (2m 11s) · `E2E XSS & CSP (Playwright, spa)` **pass** (11m 48s) · `Test (Node 22)` **fail** (48s, 555 pass / 3 fail — `AnnotationLayer.tsx` `style={{` 3건) · `Docker build & smoke test` **skipping** · `CI ok` **fail** (4s)
+- **최신 HEAD CI (`0383663`, [run 46365375701](https://github.com/choise-hun/doloop/actions/runs/46365375701)):**
+  - `Detect code changes`: **pass** (5s)
+  - `Kotlin test (JDK 21)`: **pass** (2m 4s)
+  - `Test (Node 22)`: **pass** (47s)
+  - `Docker build & smoke test`: **pass** (2m 7s)
+  - `E2E XSS & CSP (Playwright, spa)`: **pass** (13m 44s)
+  - `CI ok`: **pass** (3s)
 - **리뷰 확인 (`chatgpt-codex-connector[bot]`):**
-  - **P1** [`useDocAnnotations.ts:59`](https://github.com/choise-hun/doloop/pull/75): 뷰어 언마운트 시 `controller.abort()`·타이머 해제·`files.current.clear()`로 인해 1.2초 디바운스 대기 중이거나 진행 중인 주석 저장이 유실될 수 있음.
-  - **판정:** 실제 코드(`useDocAnnotations.ts:51-61`) 대조 결과 **타당**. 주니어 4단계 제품 코드 무수정 범위에 따라 시니어 §3-P 핀포인트 수정으로 인계(머지 보류).
+  - **P1** [`useDocAnnotations.ts:59`](https://github.com/choise-hun/doloop/pull/75) (커밋 `362393f` 기준): 뷰어 언마운트 시 `controller.abort()`·타이머 해제·`files.current.clear()`로 인해 1.2초 디바운스 대기 중이거나 진행 중인 주석 저장이 유실될 수 있음.
+  - **판정 및 처리:** **해소됨** — 시니어 3-P 수정(`0383663`)에서 `DocViewer.tsx`의 노트북 복귀 동일 문서 라우팅 연결 및 `useDocAnnotations.ts`의 언마운트 후 동일 로그인 세션 내 디바운스 대기 저장·진행 중 PUT 후속 편집 순차 처리, `NT2B-R1` 회귀 테스트로 해결됨(봇 코멘트 스레드의 미해결 표시는 수동 resolve 전 상태).
+  - **새 리뷰/코멘트:** `0383663` 이후 추가 리뷰·코멘트 없음.
 
 ## 6. 시니어 3-P 수정 및 검증
 
