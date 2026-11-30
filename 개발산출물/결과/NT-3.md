@@ -75,7 +75,7 @@
 
 ## 4. 미구현 · 미실행 범위
 
-- **`popstate` 미저장 이탈 확인 (명세 §6.2-3): 미구현** — 현행 `BrowserRouter` 구조상 가짜 history 꼼수 없이 처리 불가하므로 NT-3에서는 제외 확정(2026-11-30). 후속 작업([진행_라우터_DataRouter전환.md](../진행_라우터_DataRouter전환.md))에서 `createBrowserRouter` + `useBlocker`로 구현 예정.
+- **`popstate` 미저장 이탈 확인 (명세 §6.2-3): NT-3 범위에서 제외** — 당시 `BrowserRouter` 구조에서 가짜 history 항목을 두면 저장 후 뒤로 가기에 한 번 더 입력이 필요했다. [라우터 전환 후속 작업](../완료/진행_라우터_DataRouter전환.md)에서 `createBrowserRouter`와 `useBlocker`로 구현·검증했다.
 - **E8 iOS WKWebView 실기기 한글 IME·키보드 검증: 미실행** — Windows 환경 실기기 미확보. Mac 실기기(최저 iOS 15.x·최신 iPhone/iPad)에서 출시 전 관문(NT2B-M1 동일 수준)으로 확인 필요.
 - **실서버(`/api/v1`)·실계정 통합 저장/첨부 삭제 확인: 미실행** — 가짜 API(`note-editor.js`) 기반 E2E만 실행.
 
