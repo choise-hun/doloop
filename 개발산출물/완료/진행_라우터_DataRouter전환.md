@@ -21,7 +21,7 @@
 - **선행 조건:** `NT-3` PR(`feat/NT-3-block-editor`)이 `main`에 머지되고 로컬 `main`이 최신으로 동기화된 상태.
 - **참조 문서:**
   - [NT-3 구현명세](../명세/NT-3_구현명세.md) (P11, §6.2-3)
-  - [진행_NT_학습노트.md](../진행_NT_학습노트.md) (`NT-3 시니어 구현 기록` — 미저장 이탈 보호 결정)
+  - [진행_NT_학습노트.md](진행_NT_학습노트.md) (`NT-3 시니어 구현 기록` — 미저장 이탈 보호 결정)
 - **`react-router-dom` 사용 파일 (5개):**
   - `frontend/src/App.tsx` (`BrowserRouter`, `Routes`, `Route`, `Navigate`)
   - `frontend/src/components/notes/BlockEditor.tsx` (`Link`, `useNavigate` → `useBlocker` 추가)
