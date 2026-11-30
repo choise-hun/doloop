@@ -47,13 +47,16 @@
 | Q8 | 곡률(`--radius-block` 3px)·`1px` 줄눈 일관성 | ○ | ○ | ○ | ○ | ○ |
 | Q9 | 다크 모드 막대·글자·테두리 대비 및 종이(`--page-paper`) 밝음 유지 | - | - | - | - | ○ |
 
-## 3. 결함 인계 (제품 코드 무수정 규칙에 따라 시니어 인계)
+## 3. 결함 인계 (제품 코드 무수정 규칙에 따라 시니어 3-P 인계)
 
 1. **`AnnotationLayer.tsx` 인라인 `style={{` 금지 위반 (`R0-T4`, `R1-S7 & R1-S8`, `RZ2-4`):**
    - 위치: `frontend/src/components/notes/AnnotationLayer.tsx:138` (핀 버튼 `style={{ left: ..., top: ... }}`), `:142` (메모 폼 `style={{ top: ... }}`).
-   - 영향: `npm test` 및 CI `Test (Node 22)`에서 정적 보안/스타일 검사 3건이 실패함.
-2. **`NA-4 복사 성공` 재실행 실패 (`test/e2e/note-actions.spec.js:92`):**
-   - NT-2b에서 `NoteDetailPage.tsx`는 `?doc=` 분기 8줄만 추가되었으나, Windows Chromium Headless 환경에서 `NA-4` 클립보드 `startsWith('# 테스트 화성 노트\n')`가 재현 실패함(Linux CI 통과 여부 확인 필요).
+   - 영향: 로컬 `npm test` 및 CI `Test (Node 22)`에서 정적 보안/스타일 검사 3건이 실패함(555 pass / 3 fail).
+2. **`useDocAnnotations.ts` 언마운트 시 미저장 주석 유실 위험 (PR #75 Codex P1 리뷰):**
+   - 위치: `frontend/src/components/notes/useDocAnnotations.ts:51-61` (특히 `:55-59`).
+   - 내용: 1.2초 저장 디바운스 만료 전이나 저장 진행 중 뷰어 언마운트(같은 문서/SPA 라우팅 이동 포함) 시 `controller.abort()`와 `files.current.clear()`가 실행되어 `flushPage()`로 저장될 기회 없이 미저장 주석이 버려짐(`visibilitychange`는 같은 탭 라우팅 이동에서 발동하지 않음). 코드 대조 결과 **타당**.
+3. **로컬 Windows 환경 차이 (Linux CI에서는 통과):**
+   - 로컬 Windows의 `CH-2c-1-1`, `CH-2c-3-2`, `LA-1`(CRLF 차이) 및 `NA-4`(E2E)는 Linux CI(`Test (Node 22)` 555/558, `E2E XSS & CSP` pass)에서 모두 통과함.
 
 ## 4. 미실행 범위 · 출시 전 관문
 
@@ -64,4 +67,8 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- (PR 생성 및 CI 대기 후 아래에 갱신 예정)
+- **PR:** [#75](https://github.com/choise-hun/doloop/pull/75) (`feat/NT-2b-doc-viewer` → `main`, 결과 반영 전 head `362393f`)
+- **CI (`362393f`):** `Detect code changes` **pass** (5s) · `Kotlin test (JDK 21)` **pass** (2m 11s) · `E2E XSS & CSP (Playwright, spa)` **pass** (11m 48s) · `Test (Node 22)` **fail** (48s, 555 pass / 3 fail — `AnnotationLayer.tsx` `style={{` 3건) · `Docker build & smoke test` **skipping** · `CI ok` **fail** (4s)
+- **리뷰 확인 (`chatgpt-codex-connector[bot]`):**
+  - **P1** [`useDocAnnotations.ts:59`](https://github.com/choise-hun/doloop/pull/75): 뷰어 언마운트 시 `controller.abort()`·타이머 해제·`files.current.clear()`로 인해 1.2초 디바운스 대기 중이거나 진행 중인 주석 저장이 유실될 수 있음.
+  - **판정:** 실제 코드(`useDocAnnotations.ts:51-61`) 대조 결과 **타당**. 주니어 4단계 제품 코드 무수정 범위에 따라 시니어 §3-P 핀포인트 수정으로 인계(머지 보류).
