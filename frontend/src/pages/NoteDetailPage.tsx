@@ -1,9 +1,11 @@
 // frontend/src/pages/NoteDetailPage.tsx
 import { useNativeNavigationBlock } from '../lib/nativeNavigation';
 import React, { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { SanitizedSvg } from '../components/common/SanitizedSvg';
+import { DocViewer } from '../components/notes/DocViewer';
 import { auth, useAuth } from '../lib/auth';
 import { apiClient, NoteDetailDto } from '../lib/apiClient';
 import { safeUrl } from '../lib/security';
@@ -40,6 +42,12 @@ function TimestampCell({ ts, videoId }: { ts?: string; videoId?: string }): Reac
 }
 
 export function NoteDetailPage(): React.ReactElement {
+  const [query] = useSearchParams();
+  const doc = query.get('doc');
+  return doc !== null ? <DocViewer docId={doc} /> : <AiNoteDetail />;
+}
+
+function AiNoteDetail(): React.ReactElement {
   useEffect(() => {
     document.title = '학습 노트 상세 · RE:DO'; // i18n-keep: RZ3-4 소스 문자열 단언
   }, []);

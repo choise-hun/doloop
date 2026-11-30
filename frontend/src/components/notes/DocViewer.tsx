@@ -1,0 +1,450 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { apiClient, type NoteDocDetailDto, type NoteFolderDto } from '../../lib/apiClient';
+import { auth, useAuth, type ApiClientError, type MeProfile } from '../../lib/auth';
+import { PEN_COLORS, type PenColor } from '../../lib/annotations.mts';
+import { t } from '../../lib/i18n.mts';
+import { evictNoteDoc, evictNoteFile, fetchNoteFileBytes, NoteFileError } from '../../lib/noteFiles';
+import { NOTE_FILES_PER_DOC, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts';
+import { openImage, openPdf, type DocumentSurface } from '../../lib/pdfDoc';
+import { SafeLink } from '../common/SafeLink';
+import { AppShell } from '../layout/AppShell';
+import { AnnotationLayer, type DocTool } from './AnnotationLayer';
+import { DocCanvas } from './DocCanvas';
+import { NoteUploadDialog } from './NoteUploadDialog';
+import { useDocAnnotations } from './useDocAnnotations';
+import styles from './DocViewer.module.css';
+
+const api = apiClient.noteWorkspace;
+const toolLabel = {
+  view: 'notes.viewer.view', pen: 'notes.viewer.pen', hl: 'notes.viewer.hl',
+  erase: 'notes.viewer.erase', pin: 'notes.viewer.pin',
+} as const;
+const colorLabel = {
+  ink: 'notes.viewer.ink', red: 'notes.viewer.red', blue: 'notes.viewer.blue', green: 'notes.viewer.green',
+} as const;
+const message = {
+  missing: 'notes.viewer.missing', drive: 'notes.viewer.drive', download: 'notes.viewer.download', pdf: 'notes.viewer.pdf',
+  saving: 'notes.viewer.saving', saved: 'notes.viewer.saved', merged: 'notes.viewer.merged', limit: 'notes.viewer.limit',
+  writeFailed: 'notes.viewer.writeFailed', cleared: 'notes.viewer.cleared',
+} as const;
+type LoadError = 'missing' | 'drive' | 'download' | 'pdf';
+const fitZoom = 100;
+const clampZoom = (value: number) => Math.round(Math.max(50, Math.min(300, value)));
+
+export function DocViewer({ docId }: { docId: string }): React.ReactElement {
+  const authState = useAuth();
+  const uid = authState.user?.id;
+  const previous = useRef(uid);
+  const navigate = useNavigate();
+  const accountChanged = Boolean(previous.current && previous.current !== uid);
+  useEffect(() => {
+    if (accountChanged) navigate('/notes.html', { replace: true });
+    else previous.current = uid;
+  }, [uid, accountChanged, navigate]);
+
+  return <AppShell activeNav="notes">
+    {!accountChanged && (uid
+      ? <Viewer key={uid + ':' + docId} uid={uid} docId={docId} me={authState.me} />
+      : <p role="status">{t('notes.viewer.signIn')}</p>)}
+  </AppShell>;
+}
+
+function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile | null }) {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [doc, setDoc] = useState<NoteDocDetailDto>();
+  const [folders, setFolders] = useState<NoteFolderDto[]>([]);
+  const [selection, setSelection] = useState<string>();
+  const [loaded, setLoaded] = useState<{ id: string; source: DocumentSurface }>();
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [errors, setErrors] = useState<Record<string, LoadError>>({});
+  const [docError, setDocError] = useState(false);
+  const [action, setAction] = useState<'rename' | 'move'>();
+  const [field, setField] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<'writeFailed' | 'cleared'>();
+  const [upload, setUpload] = useState<HTMLElement>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [tool, setTool] = useState<DocTool>('view');
+  const [color, setColor] = useState<PenColor>('ink');
+  const [finger, setFinger] = useState(false);
+  const [zoom, setZoom] = useState(fitZoom);
+  const [previewZoom, setPreviewZoom] = useState(fitZoom);
+  const [width, setWidth] = useState(0);
+  const [input, setInput] = useState<string>();
+  const stage = useRef<HTMLDivElement>(null);
+  const viewer = useRef<HTMLElement>(null);
+  const fileRequest = useRef<{ id: string; controller: AbortController }>();
+  const penDown = useRef(false);
+  const zoomTimer = useRef<number>();
+  const zoomRef = useRef({ zoom, previewZoom });
+  zoomRef.current = { zoom, previewZoom };
+
+  const generation = useRef(auth.getSessionGeneration()).current;
+  const live = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+  const folderName = folders.find((folder) => folder.id === doc?.folderId)?.name ?? t('notes.ws.defaultFolder');
+  const back = '/notes.html?folder=' + encodeURIComponent(doc?.folderId ?? 'none');
+  const file = doc?.files.find((item) => item.id === selection) ?? doc?.files[0];
+  const fileId = file?.id;
+  const fileError = fileId ? errors[fileId] : undefined;
+  const source = loaded?.id === fileId && !fileError ? loaded?.source : undefined;
+  const rawPage = Number(params.get('page'));
+  const requestedPage = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const page = source ? Math.min(source.pages, requestedPage) : requestedPage;
+  const annotation = useDocAnnotations(uid, fileId, page, (id) => {
+    if (fileRequest.current?.id === id) fileRequest.current.controller.abort();
+    void evictNoteFile(uid, id);
+    setErrors((current) => ({ ...current, [id]: 'missing' }));
+  });
+
+  useEffect(() => {
+    if (doc?.title) document.title = doc.title + ' · RE:DO';
+  }, [doc?.title]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && live();
+    void api.getNoteDoc(docId, controller.signal).then((result) => {
+      if (!current()) return;
+      if (result?.kind === 'document') setDoc(result);
+      else setDocError(true);
+    }).catch(() => { if (current()) setDocError(true); });
+    return () => controller.abort();
+  }, [docId, generation]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.listNoteFolders(controller.signal).then((items) => {
+      if (!controller.signal.aborted && live()) setFolders(items);
+    }).catch(() => {
+      if (!controller.signal.aborted && live()) setNotice('writeFailed');
+    });
+    return () => controller.abort();
+  }, [generation]);
+
+  useEffect(() => {
+    if (!file) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fileRequest.current = { id: file.id, controller };
+    const current = () => !signal.aborted && live();
+    let opened: DocumentSurface | undefined;
+    let parsing = false;
+    void fetchNoteFileBytes(uid, file, signal).then(async (bytes) => {
+      if (!current()) return;
+      parsing = true;
+      opened = file.mime === 'application/pdf' ? await openPdf(bytes, signal) : await openImage(bytes, file.mime, signal);
+      if (!current()) {
+        opened.close();
+        return;
+      }
+      setCounts((previousCounts) => ({ ...previousCounts, [file.id]: opened!.pages }));
+      setLoaded({ id: file.id, source: opened });
+    }).catch((error: Error) => {
+      if (!current()) return;
+      if (parsing) void evictNoteFile(uid, file.id);
+      const kind = error instanceof NoteFileError ? error.kind : parsing && file.mime === 'application/pdf' ? 'pdf' : 'download';
+      setErrors((previousErrors) => ({ ...previousErrors, [file.id]: kind }));
+    });
+    return () => {
+      controller.abort();
+      opened?.close();
+      if (fileRequest.current?.controller === controller) fileRequest.current = undefined;
+    };
+  }, [fileId, file?.mime, file?.sizeBytes, loadAttempt, generation]);
+
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const resize = () => setWidth(Math.max(0, Math.min(620, element.clientWidth - 32)));
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [Boolean(doc)]);
+
+  const finishZoom = (value: number) => {
+    window.clearTimeout(zoomTimer.current);
+    setZoom(value);
+    setPreviewZoom(value);
+  };
+  const queueZoom = (value: number) => {
+    zoomRef.current.previewZoom = value;
+    setPreviewZoom(value);
+    window.clearTimeout(zoomTimer.current);
+    zoomTimer.current = window.setTimeout(() => finishZoom(value), 200);
+  };
+  useEffect(() => {
+    const element = stage.current;
+    if (!element || !source) return;
+    let pinch: { distance: number; zoom: number } | undefined;
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      queueZoom(clampZoom(zoomRef.current.previewZoom * Math.exp(-event.deltaY / 350)));
+    };
+    const distance = (touches: TouchList) => Math.hypot(
+      touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY,
+    );
+    const start = (event: TouchEvent) => {
+      if (penDown.current || finger && tool !== 'view' || event.touches.length !== 2) return;
+      pinch = { distance: Math.max(1, distance(event.touches)), zoom: zoomRef.current.previewZoom };
+    };
+    const move = (event: TouchEvent) => {
+      if (penDown.current) {
+        if (event.cancelable) event.preventDefault();
+        return;
+      }
+      if (!pinch || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      const value = clampZoom(pinch.zoom * distance(event.touches) / pinch.distance);
+      window.clearTimeout(zoomTimer.current);
+      zoomRef.current.previewZoom = value;
+      setPreviewZoom(value);
+    };
+    const end = (event: TouchEvent) => {
+      if (!pinch || event.touches.length >= 2) return;
+      pinch = undefined;
+      queueZoom(zoomRef.current.previewZoom);
+    };
+    element.addEventListener('wheel', wheel, { passive: false });
+    element.addEventListener('touchstart', start, { passive: true });
+    element.addEventListener('touchmove', move, { passive: false });
+    element.addEventListener('touchend', end);
+    element.addEventListener('touchcancel', end);
+    return () => {
+      element.removeEventListener('wheel', wheel);
+      element.removeEventListener('touchstart', start);
+      element.removeEventListener('touchmove', move);
+      element.removeEventListener('touchend', end);
+      element.removeEventListener('touchcancel', end);
+    };
+  }, [source, finger, tool]);
+  useEffect(() => () => window.clearTimeout(zoomTimer.current), []);
+
+  const changePage = (number: number) => {
+    const next = new URLSearchParams(params);
+    next.set('page', String(number));
+    setInput(undefined);
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (source && params.get('page') !== null && params.get('page') !== String(page)) changePage(page);
+  }, [source, page, params]);
+  useEffect(() => { penDown.current = false; }, [fileId, page]);
+
+  const selectFile = (id: string) => {
+    if (id === fileId) return;
+    fileRequest.current?.controller.abort();
+    annotation.flushPage();
+    finishZoom(fitZoom);
+    setLoaded(undefined);
+    setSelection(id);
+    if (stage.current) stage.current.scrollTo(0, 0);
+    changePage(1);
+  };
+  const retryFile = () => {
+    if (!fileId) return;
+    setLoaded(undefined);
+    setErrors(({ [fileId]: unused, ...other }) => other);
+    setLoadAttempt((attempt) => attempt + 1);
+    if (annotation.loadFailed) annotation.retry();
+  };
+  const perform = async (work: () => Promise<void>) => {
+    if (!live() || busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      await work();
+    } catch {
+      if (live()) setNotice('writeFailed');
+    } finally {
+      if (live()) setBusy(false);
+    }
+  };
+  const deleteFile = (id: string, name: string) => {
+    if (!doc || !window.confirm(t('notes.viewer.deleteFileConfirm', { name }))) return;
+    void perform(async () => {
+      await api.deleteNoteFile(id);
+      if (fileRequest.current?.id === id) fileRequest.current.controller.abort();
+      annotation.discard(id);
+      await evictNoteFile(uid, id);
+      if (!live()) return;
+      setDoc((current) => {
+        if (!current) return current;
+        const files = current.files.filter((item) => item.id !== id);
+        return { ...current, files, fileCount: files.length };
+      });
+      if (fileRequest.current?.id === id) {
+        setLoaded(undefined);
+        setSelection(undefined);
+        changePage(1);
+      }
+    });
+  };
+  const deleteDoc = () => {
+    if (!doc || !window.confirm(t('notes.ws.deleteDocConfirm', { title: doc.title }))) return;
+    void perform(async () => {
+      await api.deleteNoteDoc(docId);
+      fileRequest.current?.controller.abort();
+      await evictNoteDoc(uid, doc.files.map((item) => item.id));
+      if (live()) navigate(back, { replace: true });
+    });
+  };
+  const clearFiles = () => void perform(async () => {
+    await evictNoteDoc(uid, doc?.files.map((item) => item.id) ?? []);
+    if (live()) setNotice('cleared');
+  });
+  const updateDoc = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (action === 'rename' && !field.trim()) return;
+    void perform(async () => {
+      const result = await api.updateNoteDoc(docId, action === 'rename' ? { title: field.trim() } : { folderId: field || null });
+      if (!live()) return;
+      if (!result) throw new Error('Missing updated note');
+      setDoc(result);
+      setAction(undefined);
+    });
+  };
+  const applyPage = () => {
+    const number = Number(input);
+    if (source && input?.trim() && Number.isSafeInteger(number)) {
+      changePage(Math.max(1, Math.min(source.pages, number)));
+    } else setInput(undefined);
+  };
+  const toggleFullscreen = () => void perform(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await viewer.current?.requestFullscreen();
+  });
+  const closeMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.closest('details')?.removeAttribute('open');
+  };
+
+  if (docError) return <p role="alert">{t('notes.viewer.docMissing')} <SafeLink href="notes.html">{t('nav.notes')}</SafeLink></p>;
+  if (!doc) return <p role="status">{t('note.loading')}</p>;
+  const canUpload = me !== null && me.limits?.noteFiles !== false && doc.files.length < NOTE_FILES_PER_DOC;
+  const ready = Boolean(source && annotation.ready);
+  const saveStatus = annotation.loadFailed ? 'failed' : annotation.status;
+  return <section id="docViewer" className={styles.viewer} ref={viewer}>
+    <header id="docBar" className={styles.bar}>
+      <Link to={back} className={styles.button} data-align-group="docBar:center-y">← {folderName}</Link>
+      <h1 data-align-group="docBar:center-y">
+        <button type="button" className={styles.title} onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>
+      </h1>
+      <button type="button" id="docAddFile" data-align-group="docBar:center-y" disabled={!canUpload || busy}
+        onClick={(event) => setUpload(event.currentTarget)}>{t('notes.viewer.addFile')}</button>
+      <details className={styles.menu} data-align-group="docBar:center-y">
+        <summary aria-label={t('notes.viewer.noteActions')}>⋯</summary>
+        <div className={styles.menuItems}>
+          <button type="button" onClick={(event) => {
+            closeMenu(event); setField(doc.folderId ?? ''); setAction('move');
+          }}>{t('notes.ws.moveTo')}</button>
+          <button type="button" disabled={busy} onClick={(event) => { closeMenu(event); deleteDoc(); }}>{t('notes.ws.delete')}</button>
+          <button type="button" disabled={busy || Boolean(file && !source && !fileError)} onClick={(event) => {
+            closeMenu(event); clearFiles();
+          }}>{t('notes.viewer.clearCopy')}</button>
+          {doc.files.length === 1 && file && <button type="button" disabled={busy}
+            onClick={(event) => { closeMenu(event); deleteFile(file.id, file.fileName); }}>{t('notes.viewer.deleteFile')}</button>}
+        </div>
+      </details>
+    </header>
+    {action && <form className={styles.actions} onSubmit={updateDoc}>
+      {action === 'rename'
+        ? <label>{t('notes.ws.rename')} <input autoFocus value={field} maxLength={NOTE_TITLE_MAX} onChange={(event) => setField(event.target.value)} /></label>
+        : <label>{t('notes.ws.moveTo')} <select autoFocus value={field} onChange={(event) => setField(event.target.value)}>
+          <option value="">{t('notes.ws.defaultFolder')}</option>
+          {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+        </select></label>}
+      <button type="submit" disabled={busy}>{t('notes.viewer.done')}</button>
+      <button type="button" onClick={() => setAction(undefined)}>{t('notes.ws.cancel')}</button>
+    </form>}
+    {notice && <p role="status">{t(message[notice])}</p>}
+    {doc.files.length > 1 && <div className={styles.files} aria-label={t('notes.viewer.files')}>
+      {doc.files.map((item, index) => <div className={styles.file} key={item.id}>
+        <button type="button" className={styles.fileName} aria-pressed={fileId === item.id} onClick={() => selectFile(item.id)}>
+          {index + 1} · {item.fileName}{counts[item.id] && item.mime === 'application/pdf'
+            ? ' (' + t('notes.viewer.pageCount', { n: counts[item.id] }) + ')' : ''}
+        </button>
+        <details className={styles.menu}>
+          <summary aria-label={t('notes.viewer.fileActions', { name: item.fileName })}>⋯</summary>
+          <div className={styles.menuItems}>
+            <button type="button" disabled={busy} onClick={(event) => {
+              closeMenu(event); deleteFile(item.id, item.fileName);
+            }}>{t('notes.viewer.deleteFile')}</button>
+          </div>
+        </details>
+      </div>)}
+    </div>}
+    <div id="docTools" role="toolbar" aria-label={t('notes.viewer.tools')} className={styles.tools}>
+      <div className={styles.controlGroup} data-align-group="docTools:center-y@601">
+        {(Object.keys(toolLabel) as DocTool[]).map((mode) => <button key={mode} type="button" data-tool={mode} aria-pressed={tool === mode}
+          disabled={!ready} onClick={() => { penDown.current = false; setTool(mode); }}>{t(toolLabel[mode])}</button>)}
+      </div>
+      {tool === 'pen' && <div className={styles.controlGroup} data-align-group="docTools:center-y@601">
+        {PEN_COLORS.map((item) => <button key={item} type="button" className={styles.swatch} data-color={item}
+          aria-label={t(colorLabel[item])} aria-pressed={item === color} onClick={() => setColor(item)} />)}
+      </div>}
+      <div className={styles.controlGroup} data-align-group="docTools:center-y@601">
+        <button type="button" aria-label={t('notes.viewer.undo')} disabled={!ready || !annotation.canUndo} onClick={annotation.undo}>↶</button>
+        <button type="button" aria-label={t('notes.viewer.redo')} disabled={!ready || !annotation.canRedo} onClick={annotation.redo}>↷</button>
+      </div>
+      <span id="docSaveStatus" data-align-group="docTools:center-y@601" className={styles.save} role="status">
+        {saveStatus === 'failed'
+          ? <button type="button" onClick={annotation.retry}>{t('notes.viewer.failed')}</button>
+          : saveStatus !== 'idle' && t(message[saveStatus])}
+      </span>
+      <label className={styles.finger}>
+        <input type="checkbox" checked={finger} onChange={(event) => setFinger(event.target.checked)} /> {t('notes.viewer.finger')}
+      </label>
+    </div>
+    {annotation.notice && <div role="status" className={styles.actions}>
+      {t(message[annotation.notice])}
+      <button type="button" onClick={annotation.dismiss}>{t('notes.viewer.ok')}</button>
+    </div>}
+    <div className={styles.stageFrame}><div id="docStage" className={styles.stage} ref={stage}>
+      {source && <div className={styles.stageInner}>
+        <DocCanvas key={fileId} source={source} page={page} width={width * zoom / 100} scale={previewZoom / zoom}
+          onError={() => {
+            if (!fileId) return;
+            void evictNoteFile(uid, fileId);
+            setErrors((current) => ({ ...current, [fileId]: file?.mime === 'application/pdf' ? 'pdf' : 'download' }));
+          }}>
+          {(ratio) => <AnnotationLayer key={page + ':' + tool} ratio={ratio} tool={tool} color={color} finger={finger}
+            penDown={penDown} enabled={annotation.ready} data={annotation.data} edit={annotation.edit} />}
+        </DocCanvas>
+      </div>}
+      {!source && <div className={styles.state} role={fileError ? 'alert' : 'status'}>
+        {fileError ? t(message[fileError]) : t(file ? 'notes.viewer.loading' : 'notes.viewer.empty')}
+        {fileError === 'drive' && <SafeLink className={styles.button} href="settings.html#account">{t('notes.viewer.reconnect')}</SafeLink>}
+        {fileError === 'missing' && <SafeLink className={styles.button} href={back}>{t('nav.notes')}</SafeLink>}
+        {fileError && fileError !== 'missing' && <button type="button" onClick={retryFile}>{t('notes.viewer.retry')}</button>}
+      </div>}
+    </div></div>
+    {source && <div id="docPager" className={styles.pager}>
+      <div className={styles.controlGroup} data-align-group="docPager:center-y">
+        <button type="button" disabled={page <= 1} onClick={() => changePage(page - 1)}>{t('notes.viewer.previous')}</button>
+        <input id="docPageNumber" aria-label={t('notes.viewer.page')} inputMode="numeric"
+          value={input ?? page} onChange={(event) => setInput(event.target.value)} onBlur={applyPage}
+          onKeyDown={(event) => { if (event.key === 'Enter') applyPage(); }} />
+        <span className={styles.meta}>/ {source.pages}</span>
+        <button type="button" disabled={page >= source.pages} onClick={() => changePage(page + 1)}>{t('notes.viewer.next')}</button>
+      </div>
+      <div className={styles.controlGroup} data-align-group="docPager:center-y">
+        <button type="button" aria-label={t('notes.viewer.zoomOut')} disabled={previewZoom <= 50}
+          onClick={() => finishZoom(clampZoom(previewZoom - 25))}>−</button>
+        <button type="button" onClick={() => finishZoom(fitZoom)}>{t('notes.viewer.fit')} · {previewZoom}%</button>
+        <button type="button" aria-label={t('notes.viewer.zoomIn')} disabled={previewZoom >= 300}
+          onClick={() => finishZoom(clampZoom(previewZoom + 25))}>＋</button>
+      </div>
+      {document.fullscreenEnabled && <button type="button" data-align-group="docPager:center-y"
+        onClick={toggleFullscreen}>{t('notes.viewer.fullscreen')}</button>}
+    </div>}
+    {upload && <NoteUploadDialog uid={uid} me={me} folders={folders} folder={doc.folderId ?? 'none'} targetDoc={doc}
+      trigger={upload} onClose={() => setUpload(undefined)} onUploaded={(fresh) => {
+        if (!live()) return;
+        setDoc(fresh);
+        void auth.fetchMe();
+      }} />}
+  </section>;
+}

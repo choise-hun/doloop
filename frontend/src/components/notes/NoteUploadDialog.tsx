@@ -1,7 +1,7 @@
 // NT-2a: 자료 올리기 대화상자. 명세/NT-2_구현명세.md §4.3(흐름·오류 문구) · §4.4(Drive 학습자료 폴더) · V7 A(올릴 때 저장 위치 선택)
 // 노트 생성 → 파일마다 순서대로 RE:DO(multipart) 또는 Drive(올리기 → 등록). 첫 파일부터 실패하면 빈 노트를 지운다(보상)
 import React, { useEffect, useRef, useState } from 'react';
-import { apiClient, type NoteDocDetailDto, type NoteFolderDto } from '../../lib/apiClient';
+import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import { drive, DRIVE_NOTES_FOLDER_NAME } from '../../lib/drive';
 import { t } from '../../lib/i18n.mts';
@@ -13,6 +13,7 @@ import {
   FILE_ISSUE_KEY,
   formatBytes,
   NOTE_FILE_ACCEPT,
+  NOTE_FILES_PER_DOC,
   NOTE_TITLE_MAX,
   noteFileMime,
   type FolderPick,
@@ -28,8 +29,9 @@ export interface NoteUploadDialogProps {
   /** 지금 선택한 노트북(전체면 기본 노트북) */
   folder: FolderPick;
   trigger: HTMLElement | null;
+  targetDoc?: NoteDocDetailDto;
   onClose(): void;
-  /** 노트를 만들었고 파일이 1개 이상 올라갔다(부분 성공 포함) */
+  /** 노트에 파일이 1개 이상 올라갔다(부분 성공 포함) */
   onUploaded(doc: NoteDocDetailDto): void;
 }
 
@@ -60,7 +62,7 @@ interface RunState {
   name: string;
 }
 
-export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
+export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,7 +80,7 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
   const [error, setError] = useState<UploadErrorText | null>(null);
   const [partial, setPartial] = useState<{ n: number; m: number; failed: string[] } | null>(null);
   // 부분 성공 뒤 남은 파일을 다시 올리면 같은 노트에 붙인다
-  const docRef = useRef<NoteDocDetailDto | null>(null);
+  const docRef = useRef<NoteDocDetailDto | null>(targetDoc ?? null);
 
   const fileLimit = typeof limits?.fileBytes === 'number' ? limits.fileBytes : null;
   const usedBytes = typeof me?.usage?.fileBytes === 'number' ? me.usage.fileBytes : 0;
@@ -88,7 +90,9 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
   const effectiveStorage: NoteStorage = redoBlocked && driveUsable ? 'drive' : storage;
   const effectiveCheck = effectiveStorage === storage ? check : checkUploadFiles(files, effectiveStorage, remaining);
   const busy = run !== null;
-  const canSubmit = effectiveCheck.ok && !busy && Boolean(title.trim()) && !(redoBlocked && effectiveStorage === 'supabase');
+  const tooMany = effectiveCheck.tooMany || files.length + (docRef.current?.fileCount ?? 0) > NOTE_FILES_PER_DOC;
+  const canSubmit = effectiveCheck.ok && !tooMany && !busy && Boolean(docRef.current || title.trim()) &&
+    !(redoBlocked && effectiveStorage === 'supabase');
 
   useEffect(() => {
     const el = dialog.current;
@@ -124,7 +128,7 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
     const into = effectiveStorage;
     let doc = docRef.current;
     let createdNow = false;
-    let okCount = 0;
+    const uploaded: NoteFileDto[] = [];
     const failed: File[] = [];
     let firstError: UploadErrorText | null = null;
     try {
@@ -149,7 +153,7 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
         const mime = noteFileMime(file.name) || file.type;
         try {
           if (into === 'supabase') {
-            await apiClient.noteWorkspace.uploadNoteFile(doc.id, file, ctl.signal);
+            uploaded.push(await apiClient.noteWorkspace.uploadNoteFile(doc.id, file, ctl.signal));
           } else {
             const driveId = await drive.uploadBlob(file, file.name, mime, driveFolder);
             if (!live()) {
@@ -157,17 +161,16 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
               break;
             }
             try {
-              await apiClient.noteWorkspace.registerDriveNoteFile(
+              uploaded.push(await apiClient.noteWorkspace.registerDriveNoteFile(
                 doc.id,
                 { storageKey: driveId, fileName: file.name, mime, sizeBytes: file.size },
                 ctl.signal,
-              );
+              ));
             } catch (err) {
               void drive.deleteFile(driveId); // 서버 등록 실패 → Drive에 남은 파일 정리(녹음 Drive 업로드와 같은 정리)
               throw err;
             }
           }
-          okCount += 1;
         } catch (err) {
           if (!live()) break;
           failed.push(file);
@@ -184,10 +187,10 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
         }
       }
       if (!live()) {
-        if (createdNow && okCount === 0 && sameAccount()) void apiClient.noteWorkspace.deleteNoteDoc(doc.id).catch(() => {});
+        if (createdNow && uploaded.length === 0 && sameAccount()) void apiClient.noteWorkspace.deleteNoteDoc(doc.id).catch(() => {});
         return;
       }
-      if (okCount === 0) {
+      if (uploaded.length === 0) {
         if (createdNow) {
           await apiClient.noteWorkspace.deleteNoteDoc(doc.id).catch(() => {}); // 보상: 파일 없는 빈 노트를 남기지 않는다
           docRef.current = null;
@@ -195,20 +198,26 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
         if (live()) setError(firstError ?? { text: t('notes.upload.err.storage'), upgrade: false, suggestDrive: false });
         return;
       }
-      const fresh = (await apiClient.noteWorkspace.getNoteDoc(doc.id).catch(() => null)) ?? doc;
+      const fresh = (await apiClient.noteWorkspace.getNoteDoc(doc.id, ctl.signal).catch(() => null)) ??
+        {
+          ...doc,
+          files: [...doc.files, ...uploaded],
+          fileCount: doc.fileCount + uploaded.length,
+          firstFile: doc.firstFile ?? { id: uploaded[0].id, mime: uploaded[0].mime },
+        };
       if (!live()) return;
-      onUploaded({ ...fresh, fileCount: fresh.files?.length ?? fresh.fileCount + okCount });
+      onUploaded(fresh);
       if (failed.length === 0) {
         onClose();
         return;
       }
       docRef.current = fresh;
       setFiles(failed);
-      setPartial({ n: queue.length, m: okCount, failed: failed.map((f) => f.name) });
+      setPartial({ n: queue.length, m: uploaded.length, failed: failed.map((f) => f.name) });
       setError(firstError);
     } catch (err) {
       if (!live()) return;
-      if (createdNow && doc && okCount === 0) {
+      if (createdNow && doc && uploaded.length === 0) {
         await apiClient.noteWorkspace.deleteNoteDoc(doc.id).catch(() => {});
         docRef.current = null;
       }
@@ -231,7 +240,7 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
     <dialog ref={dialog} className={styles.dialog} id="noteUploadDialog" aria-labelledby="noteUploadTitle" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <form className={styles.dialogForm} onSubmit={(e) => void submit(e)}>
         <div className={styles.dialogHead}>
-          <h2 id="noteUploadTitle">{t('notes.upload.title')}</h2>
+          <h2 id="noteUploadTitle">{t(targetDoc ? 'notes.viewer.addFile' : 'notes.upload.title')}</h2>
         </div>
         <div
           className={styles.drop}
@@ -262,19 +271,21 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, onClose, o
             })}
           </ul>
         )}
-        {effectiveCheck.tooMany && <p className={styles.error} id="noteUploadTooMany">{t('notes.upload.err.count')}</p>}
-        <label>
-          {t('notes.upload.labTitle')}
-          <input type="text" id="noteUploadDocTitle" value={title} maxLength={NOTE_TITLE_MAX} disabled={busy || Boolean(docRef.current)}
-            onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} />
-        </label>
-        <label>
-          {t('notes.upload.labFolder')}
-          <select id="noteUploadFolder" value={folderId} disabled={busy || Boolean(docRef.current)} onChange={(e) => setFolderId(e.target.value)}>
-            <option value="none">{t('notes.ws.defaultFolder')}</option>
-            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
-        </label>
+        {tooMany && <p className={styles.error} id="noteUploadTooMany">{t('notes.upload.err.count')}</p>}
+        {!targetDoc && <>
+          <label>
+            {t('notes.upload.labTitle')}
+            <input type="text" id="noteUploadDocTitle" value={title} maxLength={NOTE_TITLE_MAX} disabled={busy || Boolean(docRef.current)}
+              onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} />
+          </label>
+          <label>
+            {t('notes.upload.labFolder')}
+            <select id="noteUploadFolder" value={folderId} disabled={busy || Boolean(docRef.current)} onChange={(e) => setFolderId(e.target.value)}>
+              <option value="none">{t('notes.ws.defaultFolder')}</option>
+              {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </label>
+        </>}
         <fieldset id="noteUploadStorage">
           <legend>{t('notes.upload.storage')}</legend>
           <label className={styles.radio}>

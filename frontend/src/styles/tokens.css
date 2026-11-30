@@ -78,6 +78,12 @@
   --fill3: #8BA1A8;
   --section-spine: var(--fill1);
   --panel-frosted: #EFF1F4;
+  --anno-ink: #1D1D1F;
+  --anno-red: #C62828;
+  --anno-blue: #1F4FC3;
+  --anno-green: #2E7D32;
+  --anno-hl: #F5D90A;
+  --page-paper: #FBFBF8;
   --seam-hairline: #CBCDCF;
   --seam-highlight: #F1F4F7BF;
   --relief-bottom-mid: #BCBFC4;
@@ -128,6 +134,12 @@
     --fill3: #6C7D72;
     --section-spine: var(--fill1);
     --panel-frosted: #1E1E1D;
+    --anno-ink: #1D1D1F;
+    --anno-red: #C62828;
+    --anno-blue: #1F4FC3;
+    --anno-green: #2E7D32;
+    --anno-hl: #F5D90A;
+    --page-paper: #FBFBF8;
     --seam-hairline: #30302E;
     --seam-highlight: #242422BF;
     --relief-bottom-mid: #444340;
@@ -179,6 +191,12 @@
   --fill3: #6C7D72;
   --section-spine: var(--fill1);
   --panel-frosted: #1E1E1D;
+  --anno-ink: #1D1D1F;
+  --anno-red: #C62828;
+  --anno-blue: #1F4FC3;
+  --anno-green: #2E7D32;
+  --anno-hl: #F5D90A;
+  --page-paper: #FBFBF8;
   --seam-hairline: #30302E;
   --seam-highlight: #242422BF;
   --relief-bottom-mid: #444340;

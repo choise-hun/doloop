@@ -352,19 +352,21 @@ function createDriveModule() {
     }
   }
 
-  async function fetchMediaBlob(fileId: string): Promise<Blob> {
+  async function fetchMediaBlob(fileId: string, signal?: AbortSignal): Promise<Blob> {
     if (!fileId) throw new Error(t('drive.fileIdReq'));
     const token = await requestToken();
+    if (signal?.aborted) throw new DOMException('Obsolete Drive download', 'AbortError');
     const res = await fetch(
       'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media',
       {
+        signal,
         headers: {
           Authorization: 'Bearer ' + token,
         },
       }
     );
     if (!res.ok) {
-      throw new Error(t('drive.loadFileFailed', { status: res.status }));
+      throw Object.assign(new Error(t('drive.loadFileFailed', { status: res.status })), { status: res.status });
     }
     return await res.blob();
   }
