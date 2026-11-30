@@ -34,6 +34,7 @@ COPY --from=build /workspace/build/install/ulevelp-server/lib ./lib
 COPY public ./public
 COPY --from=frontend-build /workspace/dist/assets ./public/assets
 COPY --from=frontend-build /workspace/dist/at ./public/at
+COPY --from=frontend-build /workspace/dist/pdf ./public/pdf
 COPY --from=frontend-build /workspace/dist/index.html ./public/spa.html
 
 USER app

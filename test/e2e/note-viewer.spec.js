@@ -1,0 +1,302 @@
+'use strict';
+const { test, expect } = require('@playwright/test');
+const { FIXTURES, DEFAULT_ME } = require('./support/mock-app');
+const { fixture, mockViewer, path } = require('./support/note-viewer');
+
+test.use({ hasTouch: true });
+
+const currentCanvas = (page, number) => page.locator(`#docPaper[data-page="${number}"] canvas`);
+const paths = (page) => page.locator('#docAnnotationLayer path');
+const tool = (page, mode) => page.locator(`#docTools button[data-tool="${mode}"]`);
+const file = (page, name) => page.getByRole('button', { name: new RegExp(name) }).first();
+const pixel = (canvas) => canvas.evaluate((element) => [
+  ...element.getContext('2d').getImageData(Math.floor(element.width / 2), Math.floor(element.height / 2), 1, 1).data,
+]);
+
+async function stroke(page, pointerType, pointerId, offset = 0, ending = 'pointerup') {
+  const layer = page.locator('#docAnnotationLayer');
+  const bounds = await layer.boundingBox();
+  const sample = (x, y, buttons) => ({
+    pointerId, pointerType, bubbles: true, cancelable: true, button: 0, buttons,
+    clientX: bounds.x + bounds.width * x, clientY: bounds.y + bounds.height * y,
+  });
+  await layer.dispatchEvent('pointerdown', sample(0.2, 0.2 + offset, 1));
+  await layer.dispatchEvent('pointermove', sample(0.3, 0.25 + offset, 1));
+  await layer.dispatchEvent(ending, sample(0.4, 0.3 + offset, 0));
+}
+
+test('NT2B-Z1 ★ production CSP and worker · NT2B-V1 ★ PDF pages, query and image pixels', async ({ page }) => {
+  const consoleViolations = [];
+  const errors = [];
+  page.on('console', (message) => {
+    if (/content security policy|violates.+directive/i.test(message.text())) consoleViolations.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.__noteCsp = [];
+    window.addEventListener('securitypolicyviolation', (event) => window.__noteCsp.push({
+      directive: event.effectiveDirective, blocked: event.blockedURI,
+    }));
+  });
+  await mockViewer(page);
+  const worker = page.waitForEvent('worker', (item) => new URL(item.url()).pathname === '/pdf/pdf.worker.min.mjs');
+  await page.goto(path + '&id=' + FIXTURES.note.id);
+  await expect(page.locator('#noteTitle')).toHaveCount(0);
+  await expect(currentCanvas(page, 1)).toBeVisible();
+  expect(await pixel(currentCanvas(page, 1))).toEqual([255, 0, 0, 255]);
+  const jpxPixel = await currentCanvas(page, 1).evaluate((element) => [
+    ...element.getContext('2d').getImageData(Math.floor(element.width * 56 / 300), Math.floor(element.height * 324 / 420), 1, 1).data,
+  ]);
+  expect(jpxPixel).toEqual([0, 128, 0, 255]);
+  expect(new URL((await worker).url()).pathname).toBe('/pdf/pdf.worker.min.mjs');
+  const base = new URL(page.url()).origin;
+  const cmap = await page.request.get(base + '/pdf/cmaps/Adobe-Korea1-UCS2.bcmap');
+  expect(cmap.ok()).toBe(true);
+  expect(cmap.headers()['content-type']).toContain('application/octet-stream');
+  for (const name of ['openjpeg', 'jbig2']) {
+    const decoder = await page.request.get(base + '/pdf/wasm/' + name + '_nowasm_fallback.js');
+    expect(decoder.ok()).toBe(true);
+    expect(decoder.headers()['content-type']).toContain('javascript');
+  }
+  await page.getByRole('button', { name: '다음 ›', exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(currentCanvas(page, 2)).toBeVisible();
+  expect(await pixel(currentCanvas(page, 2))).toEqual([0, 0, 255, 255]);
+  await page.locator('#docPageNumber').fill('1');
+  await page.locator('#docPageNumber').press('Enter');
+  await expect(page).toHaveURL(/page=1/);
+  await expect(currentCanvas(page, 1)).toBeVisible();
+  await file(page, 'photo.png').click();
+  await expect(file(page, 'photo.png')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => pixel(currentCanvas(page, 1))).toEqual([255, 255, 255, 255]);
+  expect(await page.evaluate(() => window.__noteCsp)).toEqual([]);
+  expect(consoleViolations).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('NT2B-V1 ★ adds a file to the open document through the existing upload dialog', async ({ page }) => {
+  const doc = await mockViewer(page);
+  const added = { ...doc.files[0], id: '00000000-0000-4000-8000-000000005013', fileName: 'new-score.pdf' };
+  const writes = [];
+  await page.route((url) => url.pathname.startsWith('/api/v1/note-docs'), async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    writes.push(new URL(request.url()).pathname);
+    if (!request.url().endsWith('/' + doc.id + '/files')) return route.fulfill({ status: 400, json: {} });
+    expect(request.headers()['content-type']).toContain('multipart/form-data');
+    doc.files.push(added);
+    doc.fileCount = doc.files.length;
+    return route.fulfill({ status: 201, json: { file: added } });
+  });
+  await page.goto(path);
+  await expect(currentCanvas(page, 1)).toBeVisible();
+  await page.locator('#docAddFile').click();
+  await expect(page.locator('#noteUploadDocTitle')).toHaveCount(0);
+  await page.setInputFiles('#noteUploadInput', {
+    name: added.fileName, mimeType: added.mime, buffer: Buffer.from('%PDF-1.4\n'),
+  });
+  await page.locator('#noteUploadSubmit').click();
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  await expect(file(page, added.fileName)).toBeVisible();
+  expect(writes).toEqual(['/api/v1/note-docs/' + doc.id + '/files']);
+});
+
+test('NT2B-P1 ★ pen and mouse write, touch requires opt-in, palm and cancelled stroke are ignored', async ({ page }) => {
+  await mockViewer(page);
+  await page.goto(path);
+  await tool(page, 'pen').click();
+  await expect(page.locator('#docAnnotationLayer')).toBeVisible();
+  await stroke(page, 'touch', 10);
+  await expect(paths(page)).toHaveCount(0);
+  await stroke(page, 'pen', 11);
+  await stroke(page, 'mouse', 12, 0.1);
+  await expect(paths(page)).toHaveCount(2);
+  await page.getByRole('checkbox', { name: '손가락으로 쓰기' }).check();
+  await stroke(page, 'touch', 13, 0.2);
+  await expect(paths(page)).toHaveCount(3);
+  await stroke(page, 'pen', 14, 0.3, 'pointercancel');
+  await expect(paths(page)).toHaveCount(3);
+  const layer = page.locator('#docAnnotationLayer');
+  const rect = await layer.boundingBox();
+  const pen = { pointerId: 15, pointerType: 'pen', button: 0, clientX: rect.x + 25, clientY: rect.y + 25 };
+  await layer.dispatchEvent('pointerdown', pen);
+  await stroke(page, 'touch', 16, 0.4);
+  await layer.dispatchEvent('pointerup', { ...pen, clientX: rect.x + 40 });
+  await expect(paths(page)).toHaveCount(4);
+  await page.getByRole('button', { name: '되돌리기', exact: true }).click();
+  await expect(paths(page)).toHaveCount(3);
+  await page.getByRole('button', { name: '다시', exact: true }).click();
+  await expect(paths(page)).toHaveCount(4);
+});
+
+for (const doubleConflict of [false, true]) {
+  test(`NT2B-S1 ★ ${doubleConflict ? 'second 409 stops until retry' : 'debounce and conflict merge with the new rev'}`, async ({ page }) => {
+    let reads = 0;
+    const writes = [];
+    const remote = { id: 's_remote', t: 'pen', c: 'ink', w: 0.004, p: [0.6, 0.6, 0.75, 0.75] };
+    await mockViewer(page, { annotations: async (route, id, number) => {
+      const request = route.request();
+      if (request.method() === 'GET') {
+        reads++;
+        return route.fulfill({ json: { pages: reads === 1 ? [] : [
+          { page: 1, rev: 21, data: { v: 1, strokes: [remote], pins: [] } },
+        ] } });
+      }
+      expect(request.method()).toBe('PUT');
+      const record = request.postDataJSON();
+      writes.push({ record, time: Date.now() });
+      if (writes.length === 1 || (doubleConflict && writes.length === 2)) {
+        return route.fulfill({ status: 409, json: { code: 'NOTE_REV_CONFLICT' } });
+      }
+      return route.fulfill({ json: { page: Number(number), data: record.data, rev: 22 } });
+    } });
+    await page.goto(path);
+    await tool(page, 'pen').click();
+    await expect(page.locator('#docAnnotationLayer')).toBeVisible();
+    const began = Date.now();
+    await stroke(page, 'pen', 1);
+    await stroke(page, 'pen', 2, 0.1);
+    await expect.poll(() => writes.length).toBe(2);
+    expect(writes[0].time - began).toBeGreaterThanOrEqual(1150);
+    expect(reads).toBe(2);
+    const first = writes[0].record;
+    expect(first.rev).toBe(0);
+    expect(first.data.strokes).toHaveLength(2);
+    expect(writes[1].record).toEqual({ rev: 21, data: { ...first.data, strokes: [remote, ...first.data.strokes] } });
+    if (doubleConflict) {
+      await expect(page.locator('#docSaveStatus')).toContainText('저장 안 됨');
+      await page.locator('#docSaveStatus button').click();
+      await expect(page.locator('#docSaveStatus')).toContainText('저장됨');
+      expect(writes).toHaveLength(3);
+    } else {
+      await expect(page.getByText('다른 기기에서 이 쪽을 고쳤습니다.', { exact: false })).toBeVisible();
+      await expect(page.locator('#docSaveStatus')).toContainText('저장됨');
+      expect(writes).toHaveLength(2);
+    }
+    await expect(paths(page)).toHaveCount(3);
+  });
+}
+
+test('NT2B-S1 ★ erasing the final local stroke and leaving the page preserves a concurrent stroke', async ({ page }) => {
+  const erased = { id: 's_erased', t: 'pen', c: 'ink', w: 0.004, p: [0.2, 0.2, 0.4, 0.3] };
+  const added = { ...erased, id: 's_added', p: [0.6, 0.6, 0.75, 0.75] };
+  const writes = [];
+  let rev = 1;
+  await mockViewer(page, { annotations: async (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { pages: [{
+        page: 1, rev, data: { v: 1, strokes: rev === 1 ? [erased] : [erased, added], pins: [] },
+      }] } });
+    }
+    expect(route.request().method()).toBe('PUT');
+    const record = route.request().postDataJSON();
+    writes.push(record);
+    if (record.rev === 1) {
+      rev = 2;
+      return route.fulfill({ status: 409, json: { code: 'NOTE_REV_CONFLICT' } });
+    }
+    return route.fulfill({ json: { page: 1, rev: 3, data: record.data } });
+  } });
+  await page.goto(path);
+  await tool(page, 'erase').click();
+  await expect(paths(page)).toHaveCount(1);
+  await stroke(page, 'pen', 7);
+  await expect(paths(page)).toHaveCount(0);
+  await page.getByRole('button', { name: '다음 ›', exact: true }).click();
+  await expect.poll(() => writes).toEqual([
+    { rev: 1, data: { v: 1, strokes: [], pins: [] } },
+    { rev: 2, data: { v: 1, strokes: [added], pins: [] } },
+  ]);
+  await page.getByRole('button', { name: '‹ 이전', exact: true }).click();
+  await expect(paths(page)).toHaveCount(1);
+});
+
+async function cacheKeys(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('ulp-note-files', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const keys = db.transaction('files').objectStore('files').getAllKeys();
+      keys.onsuccess = () => { db.close(); resolve(keys.result); };
+      keys.onerror = () => { db.close(); reject(keys.error); };
+    };
+  }));
+}
+
+test('NT2B-C1 ★ second open uses cache, file deletion and A→B evict A entries', async ({ page }) => {
+  const urls = [];
+  const downloads = [];
+  const doc = await mockViewer(page, { urls, downloads });
+  const [pdf, png] = doc.files;
+  await page.goto(path);
+  await expect(currentCanvas(page, 1)).toBeVisible();
+  await file(page, 'photo.png').click();
+  await expect.poll(() => pixel(currentCanvas(page, 1))).toEqual([255, 255, 255, 255]);
+  const a = DEFAULT_ME.id;
+  await expect.poll(() => cacheKeys(page)).toEqual([[a, pdf.id], [a, png.id]]);
+  await page.reload();
+  await expect(currentCanvas(page, 1)).toBeVisible();
+  expect(urls).toEqual([pdf.id, png.id]);
+  expect(downloads).toEqual([pdf.id, png.id]);
+  await page.getByLabel('photo.png 파일 메뉴').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: '파일 삭제', exact: true }).click();
+  await expect.poll(() => cacheKeys(page)).toEqual([[a, pdf.id]]);
+  await page.evaluate(() => window.__supabaseAuthListener('SIGNED_IN', {
+    access_token: 'fake-b', user: { id: '00000000-0000-4000-8000-000000000002', email: 'b@example.com' },
+  }));
+  await expect(page).toHaveURL(/\/notes\.html$/);
+  await expect.poll(() => cacheKeys(page)).toEqual([]);
+});
+
+for (const bySize of [false, true]) {
+  test(`NT2B-C1 ★ LRU evicts the oldest on the ${bySize ? '150 MiB cap' : '21st file'}`, async ({ page }) => {
+    const doc = await mockViewer(page);
+    await page.goto(path);
+    await expect(currentCanvas(page, 1)).toBeVisible();
+    await page.evaluate(({ uid, bySize, first }) => new Promise((resolve, reject) => {
+      const request = indexedDB.open('ulp-note-files', 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('files', 'readwrite');
+        const store = tx.objectStore('files');
+        store.delete([uid, first]);
+        const count = bySize ? 2 : 20;
+        const sizeBytes = bySize ? 75 * 1024 * 1024 : 1;
+        const bytes = new ArrayBuffer(sizeBytes);
+        for (let index = 0; index < count; index++) {
+          store.put({ uid, fileId: 'seed-' + String(index).padStart(2, '0'), used: index, mime: 'image/png', sizeBytes, bytes });
+        }
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }), { uid: DEFAULT_ME.id, bySize, first: doc.files[0].id });
+    await file(page, 'photo.png').click();
+    await expect.poll(() => pixel(currentCanvas(page, 1))).toEqual([255, 255, 255, 255]);
+    const keys = await cacheKeys(page);
+    expect(keys).toHaveLength(bySize ? 2 : 20);
+    expect(keys).not.toContainEqual([DEFAULT_ME.id, 'seed-00']);
+    expect(keys).toContainEqual([DEFAULT_ME.id, 'seed-01']);
+    expect(keys).toContainEqual([DEFAULT_ME.id, doc.files[1].id]);
+  });
+}
+
+test('NT2B-C2 obsolete file response cannot change the canvas or populate the cache', async ({ page }) => {
+  const doc = fixture();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const downloads = [];
+  await mockViewer(page, { doc, downloads, holdDownload: (id) => id === doc.files[0].id ? gate : undefined });
+  await page.goto(path);
+  try {
+    await expect.poll(() => downloads).toEqual([doc.files[0].id]);
+    await file(page, 'photo.png').click();
+    await expect.poll(() => pixel(currentCanvas(page, 1))).toEqual([255, 255, 255, 255]);
+  } finally {
+    release();
+  }
+  expect(await cacheKeys(page)).toEqual([[DEFAULT_ME.id, doc.files[1].id]]);
+  expect(await pixel(currentCanvas(page, 1))).toEqual([255, 255, 255, 255]);
+});

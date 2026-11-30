@@ -6,6 +6,7 @@ import { communityEnabled } from './lib/features';
 import { onLangChange } from './lib/i18n.mts';
 import { auth } from './lib/auth';
 import { clearOtherTabAccounts } from './lib/tabFiles';
+import { clearOtherNoteAccounts } from './lib/noteFiles';
 import { HomePage } from './pages/HomePage';
 import { ChordsPage } from './pages/ChordsPage';
 import { PracticePage } from './pages/PracticePage';
@@ -41,6 +42,7 @@ export function App(): React.ReactElement {
         if (previous === uid) return;
         previous = uid;
         void clearOtherTabAccounts(uid);
+        void clearOtherNoteAccounts(uid);
       });
     };
     void auth.getAccessToken().then(subscribe, subscribe);

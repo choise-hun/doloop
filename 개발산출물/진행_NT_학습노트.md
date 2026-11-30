@@ -17,8 +17,8 @@
 | Step | 입력 → 결과 | 완료 기준 | 담당 | 상태 | 권장 effort |
 |---|---|---|---|---|---|
 | NT-1 서버 계약·구현 | 기능확장 §3.2·§4·D4~D8, 명세/TB-1 → [명세/NT-1](명세/NT-1_구현명세.md) → [결과/NT-1](결과/NT-1.md) | 명세 §3 N1~N10 승인 → V16·노트북·자료/블록 노트·첨부(업로드·Drive 참조·주소·삭제 정리)·주석(`rev`)·티어 한도·`/me` 사용량 구현, 명세 §12 Kotlin 테스트, PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** — PR #73 머지(`3736831`, 2026-11-26) | high |
-| NT-2a 워크스페이스·업로드 | [명세/NT-2](명세/NT-2_구현명세.md) §4·§6·§7.1·§8.1 + [시안](명세/NT-2_시안.html) → [결과/NT-2a](결과/NT-2a.md) | 노트북 목록(V1 B)·통합 그리드·AI 폼 접힘(V2 B)·노트북 CRUD·순서·자료 올리기(RE:DO·Drive, V7 A)·한도/무료 안내·AI 노트 이동, NT2A ★ 통과 → 전체 회귀·4폭 스크린샷·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **PR #74 3-P 반영·CI 통과 · 머지 대기(2026-11-27)**: `loadWorkspace` 조회 중 쓰기(`foldersSeqRef`) 재조회 수정 + E2E `NT2A-R2` 반영(`5203281`), `build` 0 · `notes-workspace` 8/8 · `npm test` 555/555 · `test:e2e` 992/992 · PR #74 CI 5/5 통과 및 Codex P2 스레드 답변 완료(기존 4폭 Q1~Q9 ○ · `./gradlew test` 유지) | high |
-| NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → `결과/NT-2b.md` | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | 대기(NT-2a 머지 뒤) | high |
+| NT-2a 워크스페이스·업로드 | [명세/NT-2](명세/NT-2_구현명세.md) §4·§6·§7.1·§8.1 + [시안](명세/NT-2_시안.html) → [결과/NT-2a](결과/NT-2a.md) | 노트북 목록(V1 B)·통합 그리드·AI 폼 접힘(V2 B)·노트북 CRUD·순서·자료 올리기(RE:DO·Drive, V7 A)·한도/무료 안내·AI 노트 이동, NT2A ★ 통과 → 전체 회귀·4폭 스크린샷·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **완료** · [PR #74](https://github.com/choise-hun/doloop/pull/74) 머지 `0165977`. Codex P2 수정 `5203281`, 최신 CI 5/5와 전체 회귀 기록은 결과 파일 참조. | high |
+| NT-2b 뷰어·주석·캐시·CSP | 명세/NT-2 §5·§7.2·§8.2·§9 U1~U5 + NT-2a 결과 → `결과/NT-2b.md` | `note.html?doc=` 뷰어(V3 A)·pdfjs/이미지 캔버스·한 쪽씩(V4 A)·주석(V5 A·V6 A 토큰)·`rev` 합치기·기기 캐시(V8 A)·CSP 위반 0, NT2B ★ 통과 → 전체 회귀·PR CI 통과 | [시니어 직접 구현] → 주니어 4단계 | **시니어 표적 검증 완료 · 주니어 4단계 대기** · `feat/NT-2b-doc-viewer` | high |
 | NT-3 Notion형 블록 에디터 | NT-1·NT-2 → 에디터 선택(Tiptap vs BlockNote, iOS WebView 키보드 검증) → `명세/NT-3_구현명세.md` → `결과/NT-3.md` | 시안 확정 → 블록 에디터·음악 블록(타임스탬프→PLAYER, 코드 다이어그램)·이미지 블록(NT-1 첨부)·`rev` 충돌 처리 | 명세 때 판정 | 대기(NT-2b 머지 뒤) | high |
 
 - 대기능 NT는 **Step 4개(상한)**다: NT-1·NT-2a·NT-2b·NT-3. NT-2를 골디락스 상한(7 파일) 초과로 2a·2b로 나눴다(사용자 V9 승인, 2026-11-26). 더 나누지 않는다 — NT-3이 커지면 범위를 줄이거나 새 대기능으로 뺀다.
@@ -64,9 +64,21 @@ git switch -c feat/NT-1-note-workspace
 - 표적: `npm test` 555/555, 노트 관련 E2E 105/105(★ NT2A-L1·W1·U1·T1·R1 + W2). 전체 E2E·Gradle 회귀·4폭 Q1~Q9 표·PR·CI는 주니어.
 - 브랜치: `docs/NT-2-spec`(`061b309`, NT-2 시안·명세 문서) 위에 `feat/NT-2a-note-workspace-ui`. PR은 `feat/NT-2a-note-workspace-ui` → `main` 하나로 연다(문서 커밋 포함). `docs/NT-2-spec` 브랜치는 따로 PR을 열지 않는다.
 
+## NT-2b 시니어 구현 기록 (2026-11-30 Windows Codex)
+
+- 착수 기준은 `main` 및 원격 `main` `0165977`(PR #74 머지)과 깨끗한 작업 트리다. 사용자 요청으로 시니어 핵심 구현·표적 검증·작업 브랜치 커밋 및 push를 수행한다. 전체 회귀·4폭 스크린샷·PR·CI는 주니어 4단계에 인계한다.
+- U1: npm 최신 안정판 `pdfjs-dist@6.5.438`(Apache-2.0)을 고정했다. 공식 legacy 빌드의 Safari 하한은 18이다. Vite가 legacy 디스플레이 모듈을 번들링하고, legacy 워커는 `safari15` 구문으로 변환한다. iOS 15.x WKWebView 런타임 호환성은 실기기에서 확인해야 한다. [릴리스](https://github.com/mozilla/pdf.js/releases/tag/v6.5.438) · [지원 브라우저](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#which-browsersenvironments-are-supported)
+- U2·U3: `useWasm: false`로 OpenJPEG·JBIG2 JavaScript 디코더를 배치했다. JPEG 2000 픽셀 렌더를 실측했다. PDF.js 6에는 옛 `isEvalSupported` 옵션이 없으며, 내장 스크립트 런타임 없이 캔버스를 그리고 `disableFontFace: true`를 적용한다. 현행 정책에서 NT2B-Z1 콘솔 및 `securitypolicyviolation` 모두 0건이다. WASM을 사용하는 ICC 색 변환은 비활성이다. [디코더 구현](https://github.com/mozilla/pdf.js/blob/v6.5.438/src/core/wasm_image.js) · [getDocument API](https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html)
+- U4: Vite와 빌드 산출물의 모듈·디코더 `text/javascript`, CMap·표준 글꼴 `application/octet-stream`을 확인했다. Docker 이미지에 `dist/pdf`를 복사하고 앱 조립본 워커 SHA-256이 빌드 원본과 같은 것을 확인했다. 배포된 Ktor 및 실제 기기 동작은 미검증이다.
+- 명세 §5.5의 빈 주석 삭제는 `rev`를 검사하는 빈 `PUT`으로 처리한다. 현재 서버 `DELETE`는 `rev` 없이 지우기 때문에 마지막 로컬 획 삭제와 다른 기기의 획 추가가 겹치면 서버 획이 유실될 수 있다. E2E에서 빈 PUT → 409 → 새 `rev`로 서버 획 보존을 검증했다. §8.2 NT2B-S1의 두 번째 409에서 자동 재시도를 멈추고 수동 재시도를 제공한다.
+- 구현 파일의 추가 배선은 같은 노트 대상 `NoteUploadDialog`, Drive 다운로드 취소 신호, `server.js`와 `Dockerfile`의 `/pdf/` 제공이다. Kotlin, DB 및 HTTP API 계약은 그대로다.
+- 검증: `npm run build` 성공(기존 Vite 대형 청크 경고와 PDF.js 별도 청크 경고). `node --test test/nt2b_annotations.test.js test/design_rules.test.js test/security.test.js test/nt2a_note_upload.test.js` 42/42. i18n 14/14는 Windows CRLF 체크아웃의 영향을 배제한 LF 임시 사본에서 실행했다.
+- Playwright 빌드 산출물(Windows, Chromium Headless 134.0.6998.35, 격리 서버 포트 5319) 14/14. `test/e2e/note-viewer.spec.js` 10건(★ V1·Z1·P1·S1·C1 및 C2), L1 390·768 두 폭 자동 단언 2건, NT2A-U1 영향 회귀 2건. 390 배치 테스트는 이전 빌드에서 캔버스 부재로 실패 후 통과했다.
+
 ## 다음 세션 시작 지시
 
-- 주니어 4단계(NT-2a): `feat/NT-2a-note-workspace-ui`를 받아 `npm ci` → `npm run build` → `npm test` → `npm run test:e2e` → `./gradlew test` → `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/notes.spec.js`로 4폭(390·768·1150·1280)×상태(ws·free·userData + 다크) Q1~Q9 표 → main 대상 PR 생성 → `gh pr checks --watch` → 리뷰 확인 → `결과/NT-2a.md` → 이 표의 NT-2a 행 갱신. 제품 코드는 고치지 않고 실패는 시니어에게 인계한다.
-- NT-2b는 NT-2a 머지 뒤. 착수 전에 명세 §9 U1~U4(`pdfjs-dist` 버전·WASM·CSP·MIME)를 공식 문서로 확인한다. `'wasm-unsafe-eval'`이 필요하면 사용자에게 먼저 묻는다.
+- 주니어 4단계(NT-2b): 시작 전 브랜치·HEAD·status·diff를 확인하고 기존 변경을 보존한다. 원격 `feat/NT-2b-doc-viewer` 최신 HEAD를 동기화하여 `npm ci`, `npm run build`, `npm test`, `npm run test:e2e`, `./gradlew test`를 실행한다. `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/note-viewer.spec.js`에서 390·768·1150·1280 및 다크 모드 Q1~Q9를 확인한다. iPad Safari·WKWebView에서 U5(Apple Pencil 스크롤·팜 리젝션)와 NT2B-M1(30쪽·파일 3개·메모리)을 확인하거나, 기기가 없으면 결과에 출시 전 관문으로 남긴다.
+- `결과/NT-2b.md`와 진행 표에 성공·실패·미실행 범위를 구분해 기록한다. main 대상 PR을 생성하고 최신 HEAD의 CI와 리뷰 스레드를 확인한다. 제품 결함은 재현과 영향 범위를 시니어에게 인계한다. 머지는 사용자 담당이다.
+- NT-3 명세는 NT-2b PR의 실제 머지 확인 및 로컬 main의 안전한 동기화 뒤에 착수한다.
 - Mac 함정: TB 머지 뒤 `node_modules`에 alphatab이 없으면 `vite build`가 `vite.config.ts` `tabAssets()`에서 ENOENT로 실패한다 → `npm ci`.
 - `docs/NT-1-spec` 로컬 브랜치는 문서 초안만 있던 브랜치다. 지워도 된다.
