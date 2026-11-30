@@ -1,5 +1,6 @@
 // frontend/src/pages/NotesPage.tsx
 import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { auth, canUseAi, useAuth } from '../lib/auth';
@@ -18,10 +19,12 @@ import {
   folderFromSearch,
   folderToQuery,
   moveId,
+  NOTE_TITLE_MAX,
   workspaceItems,
   type FolderPick,
   type NoteKindFilter,
 } from '../lib/noteWorkspace.mts';
+import noteStyles from '../components/notes/notes.module.css';
 import styles from './NotesPage.module.css';
 
 export const NOTE_FORM_TAGS: ReadonlyArray<string> = [
@@ -122,6 +125,7 @@ export function NotesPage(): React.ReactElement {
   const [uploadTrigger, setUploadTrigger] = useState<HTMLElement | null | false>(false); // false = 닫힘
   const [folderDialog, setFolderDialog] = useState<{ mode: 'create' | 'rename' | 'color'; folder?: NoteFolderDto; trigger: HTMLElement | null } | null>(null);
   const [proDialog, setProDialog] = useState<{ kind: 'folders' | 'upload'; trigger: HTMLElement | null } | null>(null);
+  const [blockTrigger, setBlockTrigger] = useState<HTMLElement | null | false>(false); // NT-3 블록 노트 만들기(false = 닫힘)
   const [wsBusy, setWsBusy] = useState(false);
   const [wsMsg, setWsMsg] = useState('');
 
@@ -309,6 +313,7 @@ export function NotesPage(): React.ReactElement {
     setWsLoadedFor(null);
     setNotesLoadedFor(null);
     setUploadTrigger(false);
+    setBlockTrigger(false);
     setFolderDialog(null);
     setProDialog(null);
     setAiOpenChoice(null);
@@ -526,8 +531,18 @@ export function NotesPage(): React.ReactElement {
               </button>
               <button
                 type="button"
-                className={`pillBtn ${styles.headBtn}`}
+                className={`ghostBtn ${styles.headBtn}`}
+                id="noteBlockAddBtn"
+                data-align-group="notesActions:center-y"
+                onClick={(e) => setBlockTrigger(e.currentTarget)}
+              >
+                {t('notes.block.create')}
+              </button>
+              <button
+                type="button"
+                className={`ghostBtn ${styles.headBtn} ${styles.primaryBtn}`}
                 id="noteUploadBtn"
+                data-primary-cta="true"
                 data-align-group="notesActions:center-y"
                 data-locked={uploadLocked || undefined}
                 onClick={(e) => openUpload(e.currentTarget)}
@@ -874,7 +889,7 @@ export function NotesPage(): React.ReactElement {
           </div>
           {wsMsg && <p className="msg err" id="noteWsMsg" role="alert">{wsMsg}</p>}
           <div className={styles.filterTags} id="noteKindFilter" role="group" aria-label={t('notes.ws.ariaKind')}>
-            {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc']] as const).map(([k, key]) => (
+            {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc'], ['block', 'notes.ws.kindBlock']] as const).map(([k, key]) => (
               <button key={k} type="button" className={styles.filterBtn} data-kind={k} aria-pressed={kind === k} onClick={() => chooseKind(k)}>
                 {t(key)}
               </button>
@@ -1005,7 +1020,99 @@ export function NotesPage(): React.ReactElement {
         />
       )}
       {proDialog && <ProDialog kind={proDialog.kind} trigger={proDialog.trigger} onClose={() => setProDialog(null)} />}
+      {blockTrigger !== false && activeUid && (
+        <BlockCreateDialog
+          uid={activeUid}
+          folders={folders}
+          folder={effectivePick}
+          trigger={blockTrigger}
+          onClose={() => setBlockTrigger(false)}
+          onFolderMissing={() => void reloadFolders(activeUid)}
+        />
+      )}
     </AppShell>
+  );
+}
+
+/** NT-3: 블록 노트 만들기(무료도 30개까지 — 잠금 없음). 만들면 에디터(note.html?doc=)로 간다. 명세/NT-3 §5 */
+function BlockCreateDialog({ uid, folders, folder, trigger, onClose, onFolderMissing }: {
+  uid: string;
+  folders: ReadonlyArray<NoteFolderDto>;
+  folder: FolderPick;
+  trigger: HTMLElement | null;
+  onClose(): void;
+  onFolderMissing(): void;
+}): React.ReactElement {
+  const navigate = useNavigate();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const sending = useRef(false);
+  const [title, setTitle] = useState('');
+  const [folderId, setFolderId] = useState(folder === 'all' ? 'none' : folder);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const el = dialog.current;
+    if (el && !el.open && typeof el.showModal === 'function') el.showModal();
+    return () => {
+      if (trigger && trigger.isConnected) trigger.focus();
+    };
+  }, [trigger]);
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = title.trim().slice(0, NOTE_TITLE_MAX);
+    if (!name || sending.current) return; // 생성 중 두 번 눌러도 한 번만 보낸다
+    sending.current = true;
+    const generation = auth.getSessionGeneration();
+    const live = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+    setBusy(true);
+    setError('');
+    try {
+      const doc = await apiClient.noteWorkspace.createNoteDoc({ kind: 'block', title: name, folderId: folderId === 'none' ? null : folderId });
+      if (!live()) return;
+      navigate('/note.html?doc=' + encodeURIComponent(doc.id));
+    } catch (err) {
+      if (!live()) return;
+      const e = err as { code?: string; status?: number; data?: unknown };
+      if (e?.status === 404) {
+        setFolderId('none');
+        setError(t('notes.block.folderMissing'));
+        onFolderMissing();
+      } else {
+        setError(e && (e.code || e.status) ? describeUploadError(e).text : t('notes.block.createFailed'));
+      }
+    } finally {
+      sending.current = false;
+      if (live()) setBusy(false);
+    }
+  };
+  return (
+    <dialog ref={dialog} className={noteStyles.dialog} id="noteBlockDialog" aria-labelledby="noteBlockDialogTitle"
+      onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <form className={noteStyles.dialogForm} onSubmit={(e) => void submit(e)}>
+        <div className={noteStyles.dialogHead}>
+          <h2 id="noteBlockDialogTitle">{t('notes.block.createTitle')}</h2>
+        </div>
+        <label>
+          {t('notes.upload.labTitle')}
+          <input type="text" id="noteBlockTitle" value={title} maxLength={NOTE_TITLE_MAX} autoFocus disabled={busy}
+            placeholder={t('notes.block.titlePlaceholder')} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        {folders.length > 0 && (
+          <label>
+            {t('notes.upload.labFolder')}
+            <select id="noteBlockFolder" value={folderId} disabled={busy} onChange={(e) => setFolderId(e.target.value)}>
+              <option value="none">{t('notes.ws.defaultFolder')}</option>
+              {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </label>
+        )}
+        {error && <p className={noteStyles.error} id="noteBlockError" role="alert">{error}</p>}
+        <div className={noteStyles.dialogActs}>
+          <button type="button" className="ghostBtn" id="noteBlockCancel" onClick={onClose}>{t('notes.ws.cancel')}</button>
+          <button type="submit" className="ghostBtn" id="noteBlockSubmit" disabled={busy || !title.trim()}>{t('notes.block.createSubmit')}</button>
+        </div>
+      </form>
+    </dialog>
   );
 }
 

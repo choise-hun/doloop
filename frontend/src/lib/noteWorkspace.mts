@@ -9,6 +9,8 @@ export const NOTE_FILES_PER_DOC = 20;
 export const NOTE_TITLE_MAX = 300;
 export const NOTE_FOLDER_NAME_MAX = 60;
 export const NOTE_FILE_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp';
+/** NT-3: 블록 노트 이미지 첨부(PDF 제외) */
+export const NOTE_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp';
 
 /** 노트북 색 키(서버 color 칸) → CSS `data-fold` 값. 새 토큰 없음(§4.1) */
 export const NOTE_FOLDER_COLORS = ['orange', 'slate', 'sage'] as const;
@@ -58,11 +60,17 @@ export interface UploadCheck {
  * 클라이언트 사전 검사(§4.3-4). remainingBytes: RE:DO 남은 용량, null = 제한 없음.
  * file.type이 비어 있는 기기(일부 WebView)는 확장자로만 본다
  */
-export function checkUploadFiles(files: ReadonlyArray<PickedFile>, storage: NoteStorage, remainingBytes: number | null): UploadCheck {
+export function checkUploadFiles(
+  files: ReadonlyArray<PickedFile>,
+  storage: NoteStorage,
+  remainingBytes: number | null,
+  options?: { imageOnly?: boolean },
+): UploadCheck {
   let left = remainingBytes;
   const issues = files.map((f): NoteFileIssue => {
     const mime = noteFileMime(f.name);
     if (!mime || (f.type && f.type !== mime)) return 'type';
+    if (options?.imageOnly && mime === 'application/pdf') return 'type';
     if (!(f.size > 0)) return 'empty';
     if (storage === 'drive') return f.size > NOTE_DRIVE_MAX_BYTES ? 'driveBig' : '';
     if (f.size > NOTE_FILE_MAX_BYTES) return 'big';
@@ -171,7 +179,7 @@ export function folderToQuery(pick: FolderPick): string | null {
   return pick === 'all' ? null : pick;
 }
 
-export type NoteKindFilter = 'all' | 'ai' | 'doc';
+export type NoteKindFilter = 'all' | 'ai' | 'doc' | 'block';
 
 interface AiLike {
   id: string;
@@ -195,7 +203,7 @@ const timeOf = (iso: string): number => {
 
 /**
  * 통합 그리드(§4.1): AI 노트(createdAt) + 자료 노트(updatedAt)를 최근순으로 합친다.
- * 노트북·종류는 클라이언트에서 거른다(§4.2). 'doc' 필터는 자료(document)만 — 블록(NT-3)은 '전체'에만 보인다
+ * 노트북·종류는 클라이언트에서 거른다(§4.2). 'doc' 필터는 자료(document)만, 'block'은 블록 노트만(NT-3 D4)
  */
 export function workspaceItems<A extends AiLike, D extends DocLike>(
   notes: ReadonlyArray<A>,
@@ -206,12 +214,13 @@ export function workspaceItems<A extends AiLike, D extends DocLike>(
   const inFolder = (id: string | null | undefined): boolean =>
     folder === 'all' ? true : folder === 'none' ? !id : id === folder;
   const out: WorkspaceItem<A, D>[] = [];
-  if (kind !== 'doc') {
+  if (kind === 'all' || kind === 'ai') {
     for (const n of notes) if (inFolder(n.folderId)) out.push({ type: 'ai', key: 'ai:' + n.id, time: timeOf(n.createdAt), note: n });
   }
   if (kind !== 'ai') {
     for (const d of docs) {
       if (kind === 'doc' && d.kind !== 'document') continue;
+      if (kind === 'block' && d.kind !== 'block') continue;
       if (inFolder(d.folderId)) out.push({ type: 'doc', key: 'doc:' + d.id, time: timeOf(d.updatedAt), doc: d });
     }
   }

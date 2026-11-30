@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient, type NoteDocDetailDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, useAuth, type ApiClientError, type MeProfile } from '../../lib/auth';
@@ -30,6 +30,8 @@ const message = {
 } as const;
 type LoadError = 'missing' | 'drive' | 'download' | 'pdf';
 const fitZoom = 100;
+// NT-3: 블록 노트 에디터(Tiptap)는 블록 노트를 열 때만 내려받는다
+const BlockEditor = React.lazy(() => import('./BlockEditor').then((module) => ({ default: module.BlockEditor })));
 const clampZoom = (value: number) => Math.round(Math.max(50, Math.min(300, value)));
 
 export function DocViewer({ docId }: { docId: string }): React.ReactElement {
@@ -50,16 +52,68 @@ export function DocViewer({ docId }: { docId: string }): React.ReactElement {
   </AppShell>;
 }
 
+/** NT-3: 노트를 한 번 읽어 종류로 나눈다 — 자료(document)는 기존 뷰어, 블록(block)은 블록 에디터(명세/NT-3 §5·P5) */
 function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile | null }) {
+  const [loaded, setLoaded] = useState<NoteDocDetailDto>();
+  const [folders, setFolders] = useState<NoteFolderDto[]>([]);
+  const [foldersFailed, setFoldersFailed] = useState(false);
+  const [docError, setDocError] = useState<'missing' | 'failed'>();
+  const [attempt, setAttempt] = useState(0);
+  const generation = useRef(auth.getSessionGeneration()).current;
+  const live = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && live();
+    void api.getNoteDoc(docId, controller.signal).then((result) => {
+      if (!current()) return;
+      if (result?.kind === 'document' || result?.kind === 'block') setLoaded(result);
+      else setDocError('missing');
+    }).catch((error: ApiClientError) => {
+      if (current()) setDocError(error?.status === 404 || error?.status === 401 ? 'missing' : 'failed');
+    });
+    return () => controller.abort();
+  }, [docId, generation, attempt]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.listNoteFolders(controller.signal).then((items) => {
+      if (!controller.signal.aborted && live()) setFolders(items);
+    }).catch(() => {
+      if (!controller.signal.aborted && live()) setFoldersFailed(true);
+    });
+    return () => controller.abort();
+  }, [generation]);
+
+  if (docError) return <p role="alert">{t('notes.viewer.docMissing')} <SafeLink href="notes.html">{t('nav.notes')}</SafeLink>
+    {docError === 'failed' && <> <button type="button" onClick={() => { setDocError(undefined); setAttempt((n) => n + 1); }}>
+      {t('notes.viewer.retry')}</button></>}</p>;
+  if (!loaded) return <p role="status">{t('note.loading')}</p>;
+  if (loaded.kind === 'block') {
+    return <Suspense fallback={<p role="status">{t('note.loading')}</p>}>
+      <BlockEditor uid={uid} initialDoc={loaded} folders={folders} me={me} />
+    </Suspense>;
+  }
+  return <DocumentViewer uid={uid} docId={docId} me={me} initialDoc={loaded} folders={folders} foldersFailed={foldersFailed} />;
+}
+
+interface DocumentViewerProps {
+  uid: string;
+  docId: string;
+  me: MeProfile | null;
+  initialDoc: NoteDocDetailDto;
+  folders: NoteFolderDto[];
+  foldersFailed: boolean;
+}
+
+function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: DocumentViewerProps) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const [doc, setDoc] = useState<NoteDocDetailDto>();
-  const [folders, setFolders] = useState<NoteFolderDto[]>([]);
+  const [doc, setDoc] = useState<NoteDocDetailDto | undefined>(initialDoc);
   const [selection, setSelection] = useState<string>();
   const [loaded, setLoaded] = useState<{ id: string; source: DocumentSurface }>();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [errors, setErrors] = useState<Record<string, LoadError>>({});
-  const [docError, setDocError] = useState(false);
   const [action, setAction] = useState<'rename' | 'move'>();
   const [field, setField] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,25 +157,8 @@ function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile 
   }, [doc?.title]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const current = () => !controller.signal.aborted && live();
-    void api.getNoteDoc(docId, controller.signal).then((result) => {
-      if (!current()) return;
-      if (result?.kind === 'document') setDoc(result);
-      else setDocError(true);
-    }).catch(() => { if (current()) setDocError(true); });
-    return () => controller.abort();
-  }, [docId, generation]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.listNoteFolders(controller.signal).then((items) => {
-      if (!controller.signal.aborted && live()) setFolders(items);
-    }).catch(() => {
-      if (!controller.signal.aborted && live()) setNotice('writeFailed');
-    });
-    return () => controller.abort();
-  }, [generation]);
+    if (foldersFailed && live()) setNotice('writeFailed');
+  }, [foldersFailed]);
 
   useEffect(() => {
     if (!file) return;
@@ -321,7 +358,6 @@ function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile 
     event.currentTarget.closest('details')?.removeAttribute('open');
   };
 
-  if (docError) return <p role="alert">{t('notes.viewer.docMissing')} <SafeLink href="notes.html">{t('nav.notes')}</SafeLink></p>;
   if (!doc) return <p role="status">{t('note.loading')}</p>;
   const canUpload = me !== null && me.limits?.noteFiles !== false && doc.files.length < NOTE_FILES_PER_DOC;
   const ready = Boolean(source && annotation.ready);

@@ -333,6 +333,17 @@
   white-space: nowrap;
 }
 
+/* NT-3 안 1: 헤더 액션 그룹 곡률 3px 통일 — 대표 주 행동(＋ 자료 올리기) 1개만 강한 채움 */
+.primaryBtn {
+  background: var(--fill1);
+  border-color: var(--ink);
+  color: var(--ink-strong);
+}
+
+.primaryBtn:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
 .proMark {
   font-family: var(--font-mono);
   font-size: 12px;
