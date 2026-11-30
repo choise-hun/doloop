@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DO.LOOP · 커뮤니티 부활 시안 (확정 반영)</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eceef0;color:#1d1d1f;font:16px/1.55 system-ui,-apple-system,sans-serif;word-break:keep-all}
+  main,header>div{max-width:1000px;margin:auto;padding:20px}
+  header{background:#191b1f;color:#f1f4f7}
+  header>div,.bar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  header span,small,.mono{font:12px/1.5 ui-monospace,SFMono-Regular,monospace}
+  button,input,select,textarea{font:inherit;color:inherit}
+  button,select,input,textarea{border:1px solid #a9afb8;border-radius:3px;min-height:44px;padding:7px 12px;background:#f1f4f7}
+  textarea{min-height:84px;width:100%;resize:vertical}
+  button{cursor:pointer}
+  button:hover,button:focus-visible{outline:2px solid #61656c}
+  button[aria-pressed=true]{background:#26292e;color:#f1f4f7;border-color:#26292e}
+  .primary{border-radius:9999px;background:#26292e;color:#f1f4f7;border-color:#26292e;padding:8px 18px}
+  .owner-btn{background:#26292e;color:#f1f4f7;border-color:#26292e;font-size:14px;padding:7px 14px}
+  .ghost{background:transparent}
+  h1{font-size:32px;letter-spacing:-.05em;margin:0}
+  h2{font-size:22px;font-weight:500;letter-spacing:-.03em;margin:0 0 12px}
+  h3{font-size:17px;margin:4px 0}
+  p{margin:8px 0}
+  small,.meta{color:#50565d}
+  .controls{justify-content:flex-start;border-bottom:1px solid #c7ccd3;padding-bottom:14px;margin-bottom:18px}
+  .head-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0 12px}
+  .panel{margin:16px 0;background:#f1f4f7;padding:20px;border:1px solid #c7ccd3;border-left:3px solid #929d91;border-radius:3px;box-shadow:0 4px 12px #191b1f0c}
+  .band{border-bottom:1px solid #a9afb8;padding:8px 0 16px}
+  .rail-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .rail-head h2{margin:0}
+  .rail-wrap{position:relative}
+  .rail-arrow{position:absolute;top:76px;transform:translateY(-50%);z-index:2;width:40px;height:40px;min-height:40px;padding:0;border-radius:9999px;display:grid;place-items:center;background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.78);box-shadow:0 4px 14px rgba(18,22,28,.16);color:#1d1d1f;transition:background .15s,transform .15s,opacity .15s}
+  .rail-arrow:hover{background:rgba(255,255,255,.9);outline:none}
+  .rail-arrow:focus-visible{outline:2px solid #26292e;outline-offset:2px}
+  .rail-arrow.prev{left:8px}
+  .rail-arrow.next{right:8px}
+  .rail-arrow svg{width:18px;height:18px;display:block}
+  .rail{display:flex;align-items:flex-start;overflow-x:auto;gap:16px;padding:3px 3px 6px;scroll-snap-type:x proximity;scroll-behavior:smooth;scrollbar-width:none;-ms-overflow-style:none}
+  .rail::-webkit-scrollbar{display:none}
+  .tile{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;padding:0;text-align:left;background:transparent;flex:0 0 min(22%,180px);scroll-snap-align:start;min-height:auto}
+  .tile b,.tile small{display:block;width:100%}
+  .tile b{margin-bottom:2px;font-size:15px;line-height:1.35}
+  .cover{display:grid;width:100%;align-content:space-between;aspect-ratio:1;padding:12px;margin-bottom:8px;color:#25292b;border-radius:3px;background:repeating-radial-gradient(ellipse at 85% 112%,transparent 0 12px,#353941 13px 15px,transparent 16px 22px),#b3bfb5}
+  .cover strong{font:700 clamp(22px,4vw,32px)/1 Georgia,serif;letter-spacing:-.05em}
+  .cover i{font:11px ui-monospace,monospace;font-style:normal}
+  .cover.song-cover{background:linear-gradient(145deg,#25292b 0%,#3a4047 100%);color:#f1f4f7}
+  .cover.song-cover.s1{background:linear-gradient(145deg,#3b4a42 0%,#232b27 100%)}
+  .cover.song-cover.s2{background:linear-gradient(145deg,#5a4636 0%,#2b231d 100%)}
+  .cover.song-cover.s3{background:linear-gradient(145deg,#3e4756 0%,#20252e 100%)}
+  .cover.song-cover.s4{background:linear-gradient(145deg,#4f3f4a 0%,#282026 100%)}
+  .c0{background-color:#b3bfb5}
+  .c1{background-color:#edc9a9;background-position:35px -15px}
+  .c2{background-color:#e9c970;background-position:-25px 0}
+  .c3{background-color:#c7ccd3;background-position:45px -30px}
+  .match-tag{display:inline-block;margin-top:4px;padding:2px 6px;border-radius:3px;background:#dfe5e0;color:#25292b;font:11px/1.4 ui-monospace,monospace}
+  .chip-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #a9afb8;border-radius:3px;background:#fff;font-size:14px;min-height:38px}
+  .chip[aria-pressed=true]{background:#dfe5e0;color:#1d1d1f;border-color:#61656c;font-weight:600}
+  .priority-box{display:flex;gap:8px;flex-wrap:wrap;min-height:52px;padding:8px;border:1px dashed #797f85;border-radius:3px;background:#e6eaee;align-items:center}
+  .prio-tag{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #26292e;border-radius:3px;background:#f1f4f7;color:#1d1d1f;font-size:14px;cursor:grab;user-select:none}
+  .prio-tag.dragging{opacity:.45;cursor:grabbing}
+  .prio-tag.drag-over{outline:2px solid #26292e;outline-offset:2px}
+  .prio-rank{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:3px;background:#26292e;color:#f1f4f7;font:600 11px/1 ui-monospace,monospace}
+  .prio-x{border:0;background:transparent;min-height:24px;padding:0 4px;font-size:15px;line-height:1;color:#50565d}
+  .prio-x:hover{color:#1d1d1f;outline:none}
+  .cand{display:flex;gap:10px;align-items:flex-start;border-top:1px solid #c7ccd3;padding:10px 0}
+  .cand.dup-song{opacity:.72}
+  .cand input{min-height:20px;width:20px;margin-top:2px;flex:0 0 auto}
+  .badge{display:inline-block;padding:1px 6px;border-radius:3px;background:#e2e6ea;color:#33383e;font:11px/1.5 ui-monospace,monospace;margin-right:4px}
+  .badge.upl{background:#f3e2c7;color:#4a3414}
+  .badge.dup{background:#f0d8d8;color:#6b1e1e}
+  .feed{border-top:1px solid #c7ccd3;padding:12px 0}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .stack{display:grid;gap:12px}
+  .stack input:not([type=checkbox]),.stack select{width:100%}
+  .row-inline{display:flex;gap:8px;flex-wrap:wrap}
+  .row-inline input{flex:1 1 260px}
+  .ch-item{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #c7ccd3;padding:10px 0}
+  #search{width:min(100%,460px)}
+  dialog{width:min(92vw,540px);max-height:84vh;background:#f1f4f7;color:#1d1d1f;border:1px solid #797f85;padding:24px;border-radius:3px}
+  dialog::backdrop{background:#12141888}
+  [hidden]{display:none!important}
+  .note{font-size:14px;color:#50565d}
+  @media(max-width:600px){
+    main,header>div{padding:14px}
+    .panel{padding:14px}
+    .tile{flex-basis:144px}
+    .controls{gap:6px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <b>DO.LOOP</b>
+    <span>커뮤니티 부활 시안 · 확정안 반영(A안 · 곡 단위 이달의 곡 · 다중 검증 채널)</span>
+  </div>
+</header>
+
+<main>
+  <div class="bar controls" aria-label="화면 전환">
+    <button aria-pressed="true" data-view="home">커뮤니티 홈 (A안)</button>
+    <button aria-pressed="false" data-view="ops">운영자 큐레이션 등록</button>
+    <button aria-pressed="false" data-view="settings">SETTING · 검증 채널 관리</button>
+    <label class="note" style="margin-left:auto;display:flex;align-items:center;gap:6px">
+      <input type="checkbox" id="isOwner" checked style="min-height:18px;width:18px"> owner 권한 시뮬레이션
+    </label>
+  </div>
+
+  <!-- 1. 커뮤니티 홈 (A안 확정) -->
+  <section id="view-home">
+    <div class="head-row">
+      <h1>커뮤니티</h1>
+      <button id="ownerEntry" class="owner-btn" type="button">+ 큐레이션 관리</button>
+    </div>
+
+    <div class="band">
+      <label for="search">공개 재생목록 찾기</label><br>
+      <input id="search" type="search" placeholder="폴더명, 아티스트 또는 수록곡 제목 (예: Snow, Neon, RHCP)">
+      <p class="note" style="margin-top:6px">공개 폴더명·아티스트명뿐 아니라 수록 영상 제목으로 검색해도 해당 폴더를 찾아줍니다.</p>
+    </div>
+
+    <section id="results" class="panel" hidden>
+      <div class="rail-head">
+        <h2>검색 결과</h2>
+      </div>
+      <div class="rail-wrap">
+        <button class="rail-arrow prev" type="button" data-rail-prev="matches" aria-label="검색 결과 이전" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <div id="matches" class="rail"></div>
+        <button class="rail-arrow next" type="button" data-rail-next="matches" aria-label="검색 결과 다음" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+      </div>
+      <p id="empty" hidden>일치하는 공개 폴더가 없습니다.</p>
+    </section>
+
+    <div id="sections">
+      <section class="panel">
+        <div class="rail-head">
+          <h2>DO.LOOP 큐레이션</h2>
+          <small>아티스트·테마별 공개 폴더</small>
+        </div>
+        <div class="rail-wrap">
+          <button class="rail-arrow prev" type="button" data-rail-prev="folderCovers" aria-label="큐레이션 이전" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <div id="folderCovers" class="rail"></div>
+          <button class="rail-arrow next" type="button" data-rail-next="folderCovers" aria-label="큐레이션 다음" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="rail-head">
+          <h2>이달의 곡</h2>
+          <small>운영자 선곡 · 곡 단위 큐레이션</small>
+        </div>
+        <div class="rail-wrap">
+          <button class="rail-arrow prev" type="button" data-rail-prev="songCovers" aria-label="이달의 곡 이전" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+          <div id="songCovers" class="rail"></div>
+          <button class="rail-arrow next" type="button" data-rail-next="songCovers" aria-label="이달의 곡 다음" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>최근 공유된 연습 기록</h2>
+        <article class="feed">
+          <small>리듬수집가 · 2시간 전</small>
+          <h3>Sweet November</h3>
+          <p>셔플이 밀리는 두 마디만 느리게 반복했어요.</p>
+          <p class="meta">0:27–1:07 · 0.75× · 6회 반복</p>
+          <div class="actions">
+            <button data-msg="작성자가 공개한 녹음 사본 1개를 재생하는 자리입니다.">녹음 듣기</button>
+            <button data-msg="Sweet November의 공개 구간을 내 연습곡에 담는 예시입니다.">곡 담기</button>
+          </div>
+        </article>
+        <article class="feed">
+          <small>저녁기타 · 어제</small>
+          <h3>Neon</h3>
+          <p>엄지로 베이스를 짚는 타이밍을 맞췄어요.</p>
+          <p class="meta">0:38–0:55 · 0.8× · 12회 반복</p>
+          <div class="actions">
+            <button data-msg="Neon의 공개 구간을 내 연습곡에 담는 예시입니다.">곡 담기</button>
+          </div>
+        </article>
+      </section>
+    </div>
+  </section>
+
+  <!-- 2. 운영자 큐레이션 등록 -->
+  <section id="view-ops" hidden>
+    <div class="head-row">
+      <h1>운영자 큐레이션 등록</h1>
+      <button class="ghost" type="button" data-view="home">← 커뮤니티로</button>
+    </div>
+
+    <section class="panel stack">
+      <h2>1. 기본 정보</h2>
+      <div class="row-inline">
+        <label style="flex:1 1 200px">유형
+          <select id="opsKind">
+            <option value="curated">아티스트·테마 폴더 (curated)</option>
+            <option value="monthly_pick">이달의 곡 (monthly_pick)</option>
+          </select>
+        </label>
+        <label style="flex:2 1 300px">등록할 폴더명
+          <input id="folderName" value="RHCP · 펑크 록 타브 모음">
+        </label>
+      </div>
+    </section>
+
+    <section class="panel stack">
+      <div class="bar">
+        <h2>2. 검증 채널에서 키워드로 모으기</h2>
+        <button class="ghost" type="button" data-view="settings">검증 채널 관리 열기</button>
+      </div>
+      <p class="note" style="margin-top:-6px">
+        등록 시점에만 각 검증 채널의 재생목록 + 업로드(uploads)를 실시간 조회해 후보를 모읍니다. DB에 채널 전체를 미리 적재하지 않으며, 선택한 곡만 폴더에 저장합니다.
+      </p>
+
+      <div>
+        <div class="meta" style="margin-bottom:4px">1) 조회할 검증 채널 선택 (클릭해 추가·해제)</div>
+        <div id="channelChecks" class="chip-row"></div>
+      </div>
+
+      <div>
+        <div class="meta" style="margin-bottom:4px">2) 채널 간 우선순위 (태그를 드래그앤드랍으로 순서 변경 · 왼쪽일수록 높은 우선순위)</div>
+        <div id="priorityList" class="priority-box" aria-label="선택된 채널 우선순위"></div>
+      </div>
+
+      <label>키워드 · 별칭 (쉼표로 구분)
+        <div class="row-inline" style="margin-top:4px">
+          <input id="keywords" value="RHCP, Red Hot Chili Peppers" placeholder="예: RHCP, Red Hot Chili Peppers">
+          <button id="fetchBtn" class="primary" type="button">선택 채널에서 후보 조회</button>
+        </div>
+      </label>
+
+      <div id="candSummary" class="note"></div>
+      <div id="candidates"></div>
+    </section>
+
+    <section class="panel stack">
+      <h2>3. 수동 링크 추가 (기존 방식 유지)</h2>
+      <label>YouTube 영상 또는 재생목록 링크 (줄바꿈으로 여러 개 입력 가능)
+        <textarea id="manualLinks" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+      </label>
+      <div>
+        <button id="preview" class="primary" type="button">선택 곡 + 수동 링크 미리보기</button>
+      </div>
+    </section>
+  </section>
+
+  <!-- 3. SETTING 관리자 설정 · 검증 채널 관리 -->
+  <section id="view-settings" hidden>
+    <div class="head-row">
+      <h1>SETTING · 관리자 설정</h1>
+      <button class="ghost" type="button" data-view="ops">운영자 등록으로 →</button>
+    </div>
+
+    <section class="panel stack">
+      <h2>검증 채널 관리</h2>
+      <p class="note" style="margin-top:-6px">
+        유튜브 채널 링크를 등록하면 서버가 채널 ID와 업로드 목록 ID만 저장합니다. 운영자 큐레이션 등록 시 선택 가능한 채널 목록에 즉시 반영됩니다.
+      </p>
+      <div class="row-inline">
+        <input id="newChannelUrl" placeholder="예: https://www.youtube.com/@CarlBrownGuitarLessons365">
+        <input id="newChannelLabel" placeholder="표시 이름 (선택, 비우면 채널명 자동 조회)" style="flex:0 1 260px">
+        <button id="addChannelBtn" class="primary" type="button">검증 채널 추가</button>
+      </div>
+      <div id="channelList"></div>
+    </section>
+  </section>
+
+  <details style="margin-top:18px">
+    <summary>시안 크기·정책 및 추후 확장 메모</summary>
+    <p class="note">
+      가로는 본문 최대 1000px, 모바일 표지 144px(1:1 정사각), 조작 높이는 최소 44px입니다.
+      글자는 제목 32px, 구역 22px, 본문 16px, 메타 12px입니다.<br>
+      • <b>담기 Top 5:</b> 초기 사용자 확보 전까지 화면 비노출(추후 확장 시 이달의 곡과 동일한 곡 단위 카드 레일로 확장). 단, DB 곡 단위 담기 이력 기록은 이번 계약에 선반영합니다.<br>
+      • <b>YouTube API 정책:</b> 채널 전체 사전 DB 적재 금지 → 운영자 등록 시 온디맨드 조회·선별 저장 + DB 저장 곡은 30일 주기 <code>videos.list</code>(50곡/1 unit) 일괄 갱신.
+    </p>
+  </details>
+</main>
+
+<dialog id="sheet">
+  <div id="detail"></div>
+  <form method="dialog" style="margin-top:16px"><button>닫기</button></form>
+</dialog>
+
+<script>
+const el = id => document.getElementById(id);
+
+const curatedFolders = [
+  { name: 'RHCP · 펑크 록 타브', cover: 'RHCP', owner: '운영자', artist: 'Red Hot Chili Peppers', tracks: ['Snow (Hey Oh)', 'Can’t Stop', 'Under the Bridge', 'Scar Tissue'] },
+  { name: '가을 어쿠스틱', cover: 'Autumn', owner: '운영자', artist: 'John Mayer', tracks: ['Neon', 'Stop This Train', 'Slow Dancing in a Burning Room'] },
+  { name: '네오소울 입문', cover: 'Neo Soul', owner: '운영자', artist: 'Tom Misch', tracks: ['Movie', 'It Runs Through Me'] },
+  { name: '느린 셔플 연습', cover: 'Shuffle', owner: '크리에이터 루프킴', artist: 'SZA', tracks: ['Sweet November', 'Good Days'] },
+];
+
+const monthlySongs = [
+  { title: 'Snow (Hey Oh)', artist: 'Red Hot Chili Peppers', source: 'GuitarZero2Hero', loop: '0:00–0:24 · 0.75×', cls: 's1' },
+  { title: 'Neon (Live Intro)', artist: 'John Mayer', source: 'Paul Davids', loop: '0:38–0:55 · 0.8×', cls: 's2' },
+  { title: 'Playing God', artist: 'Polyphia', source: 'Nikola Gugoski', loop: '0:12–0:31 · 0.6×', cls: 's3' },
+  { title: 'Sweet November', artist: 'SZA', source: 'Acoustic Room', loop: '0:27–1:07 · 0.75×', cls: 's4' },
+  { title: 'Isn’t She Lovely', artist: 'Stevie Wonder', source: 'Studio Tab', loop: '0:15–0:42 · 0.85×', cls: 's1' },
+];
+
+let verifiedChannels = [
+  { id: 'UC_guitarzero2hero', name: 'GuitarZero2Hero', url: 'https://www.youtube.com/@GuitarZero2Hero' },
+  { id: 'UC_martymusic', name: 'Marty Music', url: 'https://www.youtube.com/@MartyMusic' },
+  { id: 'UC_nikolagugoski', name: 'Nikola Gugoski Tabs', url: 'https://www.youtube.com/@NikolaGugoski' },
+];
+let selectedChannelOrder = ['UC_guitarzero2hero', 'UC_martymusic', 'UC_nikolagugoski'];
+
+const sampleCatalog = [
+  { vid: 'rhcp1', songKey: 'snow (hey oh)', channelId: 'UC_guitarzero2hero', source: '재생목록: Red Hot Chili Peppers Tutorials', isUploadFallback: false, title: 'Red Hot Chili Peppers - Snow (Hey Oh) Guitar Tab Lesson' },
+  { vid: 'rhcp2', songKey: 'cant stop', channelId: 'UC_guitarzero2hero', source: 'uploads 누락 보완', isUploadFallback: true, title: 'RHCP - Can’t Stop Main Riff & Funk Strumming TAB' },
+  { vid: 'rhcp3', songKey: 'under the bridge', channelId: 'UC_martymusic', source: '재생목록: RHCP Lessons', isUploadFallback: false, title: 'Red Hot Chili Peppers - Under The Bridge Guitar Lesson' },
+  { vid: 'rhcp2_m', songKey: 'cant stop', channelId: 'UC_martymusic', source: '재생목록: RHCP Lessons', isUploadFallback: false, title: 'RHCP - Can’t Stop Full Guitar Lesson (Marty)' },
+  { vid: 'rhcp1_n', songKey: 'snow (hey oh)', channelId: 'UC_nikolagugoski', source: 'uploads 누락 보완', isUploadFallback: true, title: 'RHCP - Snow (Hey Oh) Full Guitar Tab Cover' },
+  { vid: 'rhcp4', songKey: 'scar tissue', channelId: 'UC_nikolagugoski', source: 'uploads 누락 보완', isUploadFallback: true, title: 'RHCP - Scar Tissue Guitar Tab + Backing Track' },
+  { vid: 'jm1', songKey: 'neon', channelId: 'UC_guitarzero2hero', source: '재생목록: John Mayer', isUploadFallback: false, title: 'John Mayer - Neon Acoustic Tab Lesson' },
+];
+
+function showModal(title, message, extraNodes = []) {
+  const h = document.createElement('h2');
+  const p = document.createElement('p');
+  h.textContent = title;
+  p.textContent = message;
+  el('detail').replaceChildren(h, p, ...extraNodes);
+  el('sheet').showModal();
+}
+
+function renderFolders(container, query = '') {
+  container.replaceChildren();
+  const q = query.toLowerCase();
+  curatedFolders.forEach((f, i) => {
+    const folderMatch = !q || (f.name + ' ' + f.artist).toLowerCase().includes(q);
+    const matchedTracks = q ? f.tracks.filter(t => t.toLowerCase().includes(q)) : [];
+    if (!folderMatch && !matchedTracks.length) return;
+
+    const b = document.createElement('button');
+    b.className = 'tile';
+    b.type = 'button';
+    const matchHtml = matchedTracks.length
+      ? `<span class="match-tag">일치 곡: ${matchedTracks[0]}${matchedTracks.length > 1 ? ' 외 ' + (matchedTracks.length - 1) + '곡' : ''}</span>`
+      : '';
+    b.innerHTML = `<span class="cover c${i % 4}"><i>DO.LOOP</i><strong>${f.cover}</strong></span><b>${f.name}</b><small>${f.owner} · ${f.tracks.length}곡</small>${matchHtml}`;
+    b.onclick = () => {
+      const rows = f.tracks.map(t => {
+        const p = document.createElement('p');
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.textContent = '곡 담기';
+        add.style.marginLeft = '8px';
+        add.onclick = () => { add.textContent = '담음 (이력 기록 예시)'; add.disabled = true; };
+        p.append(t, add);
+        return p;
+      });
+      showModal(f.name, `${f.artist} · ${f.owner}`, rows);
+    };
+    container.append(b);
+  });
+}
+
+function renderMonthlySongs() {
+  const box = el('songCovers');
+  box.replaceChildren();
+  monthlySongs.forEach(song => {
+    const b = document.createElement('button');
+    b.className = 'tile';
+    b.type = 'button';
+    b.innerHTML = `<span class="cover song-cover ${song.cls}"><i>이달의 곡</i><strong>${song.title.split(' ')[0]}</strong><small style="color:#d6dce2">${song.loop}</small></span><b>${song.title}</b><small>${song.artist} · ${song.source}</small>`;
+    b.onclick = () => {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'primary';
+      add.textContent = '내 연습곡에 담기';
+      add.onclick = () => { add.textContent = '담음 (곡 단위 이력 기록)'; add.disabled = true; };
+      showModal(song.title, `${song.artist} · 추천 구간 ${song.loop} · 출처 ${song.source}`, [add]);
+    };
+    box.append(b);
+  });
+}
+
+function switchView(view) {
+  ['home', 'ops', 'settings'].forEach(v => {
+    el('view-' + v).hidden = v !== view;
+  });
+  document.querySelectorAll('[data-view]').forEach(btn => {
+    if (btn.parentElement.classList.contains('controls')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.view === view));
+    }
+  });
+}
+
+function renderChannelChecks() {
+  const box = el('channelChecks');
+  box.replaceChildren();
+  verifiedChannels.forEach(ch => {
+    const active = selectedChannelOrder.includes(ch.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip';
+    btn.setAttribute('aria-pressed', String(active));
+    btn.textContent = (active ? '✓ ' : '+ ') + ch.name;
+    btn.onclick = () => {
+      if (active) {
+        selectedChannelOrder = selectedChannelOrder.filter(id => id !== ch.id);
+      } else {
+        selectedChannelOrder = [...selectedChannelOrder, ch.id];
+      }
+      renderChannelChecks();
+      renderPriorityList();
+      fetchCandidates();
+    };
+    box.append(btn);
+  });
+}
+
+let dragChannelId = null;
+
+function renderPriorityList() {
+  const box = el('priorityList');
+  box.replaceChildren();
+  if (!selectedChannelOrder.length) {
+    const span = document.createElement('span');
+    span.className = 'note';
+    span.textContent = '위에서 채널을 선택하면 여기에 우선순위 태그가 표시됩니다.';
+    box.append(span);
+    return;
+  }
+  selectedChannelOrder.forEach((id, idx) => {
+    const ch = verifiedChannels.find(c => c.id === id);
+    if (!ch) return;
+    const tag = document.createElement('div');
+    tag.className = 'prio-tag';
+    tag.draggable = true;
+    tag.dataset.id = id;
+    tag.title = '드래그해서 우선순위 순서를 바꾸세요';
+
+    const rank = document.createElement('span');
+    rank.className = 'prio-rank';
+    rank.textContent = String(idx + 1);
+
+    const grip = document.createElement('span');
+    grip.textContent = '≡ ' + ch.name;
+
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'prio-x';
+    rm.setAttribute('aria-label', ch.name + ' 제외');
+    rm.textContent = '×';
+    rm.onclick = e => {
+      e.stopPropagation();
+      selectedChannelOrder = selectedChannelOrder.filter(x => x !== id);
+      renderChannelChecks();
+      renderPriorityList();
+      fetchCandidates();
+    };
+
+    tag.addEventListener('dragstart', e => {
+      dragChannelId = id;
+      tag.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+    });
+    tag.addEventListener('dragend', () => {
+      dragChannelId = null;
+      tag.classList.remove('dragging');
+      box.querySelectorAll('.drag-over').forEach(n => n.classList.remove('drag-over'));
+    });
+    tag.addEventListener('dragover', e => {
+      e.preventDefault();
+      if (dragChannelId && dragChannelId !== id) tag.classList.add('drag-over');
+    });
+    tag.addEventListener('dragleave', () => tag.classList.remove('drag-over'));
+    tag.addEventListener('drop', e => {
+      e.preventDefault();
+      tag.classList.remove('drag-over');
+      if (!dragChannelId || dragChannelId === id) return;
+      const from = selectedChannelOrder.indexOf(dragChannelId);
+      const to = selectedChannelOrder.indexOf(id);
+      if (from < 0 || to < 0) return;
+      const next = [...selectedChannelOrder];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      selectedChannelOrder = next;
+      renderPriorityList();
+      fetchCandidates();
+    });
+
+    tag.append(rank, grip, rm);
+    box.append(tag);
+  });
+}
+
+function renderChannelList() {
+  const box = el('channelList');
+  box.replaceChildren();
+  verifiedChannels.forEach(ch => {
+    const row = document.createElement('div');
+    row.className = 'ch-item';
+    const info = document.createElement('div');
+    info.innerHTML = `<b>${ch.name}</b><br><small>${ch.url} · ID: ${ch.id}</small>`;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '삭제';
+    del.onclick = () => {
+      verifiedChannels = verifiedChannels.filter(x => x.id !== ch.id);
+      selectedChannelOrder = selectedChannelOrder.filter(x => x !== ch.id);
+      renderChannelList();
+      renderChannelChecks();
+      renderPriorityList();
+      fetchCandidates();
+    };
+    row.append(info, del);
+    box.append(row);
+  });
+}
+
+function fetchCandidates() {
+  const rankMap = new Map(selectedChannelOrder.map((id, idx) => [id, idx]));
+  const terms = el('keywords').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+  const seenVid = new Set();
+  const matched = [];
+
+  for (const item of sampleCatalog) {
+    if (!rankMap.has(item.channelId)) continue;
+    const text = (item.title + ' ' + item.source).toLowerCase();
+    if (terms.length && !terms.some(t => text.includes(t))) continue;
+    if (seenVid.has(item.vid)) continue;
+    seenVid.add(item.vid);
+    matched.push(item);
+  }
+
+  // 채널 우선순위 순으로 정렬
+  matched.sort((a, b) => rankMap.get(a.channelId) - rankMap.get(b.channelId));
+
+  // 같은 곡(songKey)이 상위 우선순위 채널에 이미 있으면 하위 채널 곡은 기본 체크 해제 + 중복 표시
+  const winnerBySong = new Map();
+  let dupSongCount = 0;
+  const enriched = matched.map(item => {
+    const winner = winnerBySong.get(item.songKey);
+    if (!winner) {
+      winnerBySong.set(item.songKey, item);
+      return { ...item, isDupSong: false, winnerChannel: null };
+    }
+    dupSongCount++;
+    const winCh = verifiedChannels.find(c => c.id === winner.channelId);
+    return { ...item, isDupSong: true, winnerChannel: winCh ? winCh.name : winner.channelId };
+  });
+
+  el('candSummary').textContent = `실시간 조회 결과: ${enriched.length}건 (우선순위 채널 대표 ${enriched.length - dupSongCount}곡 자동 선택 · 타 채널 동일곡 중복 ${dupSongCount}건 기본 해제)`;
+  const box = el('candidates');
+  box.replaceChildren();
+  if (!enriched.length) {
+    const p = document.createElement('p');
+    p.className = 'note';
+    p.textContent = '선택한 검증 채널에서 키워드와 일치하는 곡이 없습니다.';
+    box.append(p);
+    return;
+  }
+  enriched.forEach(item => {
+    const ch = verifiedChannels.find(c => c.id === item.channelId);
+    const prioNum = rankMap.get(item.channelId) + 1;
+    const row = document.createElement('label');
+    row.className = 'cand' + (item.isDupSong ? ' dup-song' : '');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !item.isDupSong;
+    cb.value = item.title;
+    const body = document.createElement('div');
+    const dupBadge = item.isDupSong
+      ? `<span class="badge dup">중복 · ${item.winnerChannel} 우선 선택됨</span>`
+      : '';
+    body.innerHTML = `<div><b>${item.title}</b></div><div style="margin-top:4px"><span class="badge">#${prioNum} ${ch ? ch.name : item.channelId}</span><span class="badge ${item.isUploadFallback ? 'upl' : ''}">${item.source}</span>${dupBadge}</div>`;
+    row.append(cb, body);
+    box.append(row);
+  });
+}
+
+el('search').oninput = () => {
+  const q = el('search').value.trim();
+  el('sections').hidden = !!q;
+  el('results').hidden = !q;
+  renderFolders(el('matches'), q);
+  el('empty').hidden = !!el('matches').children.length;
+  requestAnimationFrame(() => syncRailButtons('matches'));
+};
+
+el('isOwner').onchange = () => {
+  el('ownerEntry').hidden = !el('isOwner').checked;
+};
+
+el('ownerEntry').onclick = () => switchView('ops');
+document.querySelectorAll('[data-view]').forEach(btn => {
+  btn.onclick = () => switchView(btn.dataset.view);
+});
+document.querySelectorAll('[data-msg]').forEach(btn => {
+  btn.onclick = () => showModal(btn.textContent, btn.dataset.msg);
+});
+
+el('fetchBtn').onclick = fetchCandidates;
+
+el('addChannelBtn').onclick = () => {
+  const url = el('newChannelUrl').value.trim();
+  if (!url) { showModal('입력 확인', '유튜브 채널 링크를 입력해 주세요.'); return; }
+  const handle = (url.split('/').pop() || 'channel').replace(/^@/, '');
+  const label = el('newChannelLabel').value.trim() || handle;
+  const newId = 'UC_' + handle.toLowerCase();
+  verifiedChannels.push({ id: newId, name: label, url });
+  selectedChannelOrder.push(newId);
+  el('newChannelUrl').value = '';
+  el('newChannelLabel').value = '';
+  renderChannelList();
+  renderChannelChecks();
+  renderPriorityList();
+};
+
+el('preview').onclick = () => {
+  const name = el('folderName').value.trim();
+  const checked = [...el('candidates').querySelectorAll(':checked')].map(c => c.value);
+  const manual = el('manualLinks').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const total = [...checked, ...manual];
+  if (!name || !total.length) {
+    showModal('입력 확인', '폴더명과 한 곡 이상을 선택하거나 수동 링크를 입력해 주세요.');
+    return;
+  }
+  const ul = document.createElement('ul');
+  total.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.append(li); });
+  showModal(name, `총 ${total.length}곡 · 공개 전 미리보기 (운영자 선별 저장, 30일 주기 videos.list 메타 갱신 대상)`, [ul]);
+};
+
+function syncRailButtons(railId) {
+  const rail = el(railId);
+  const prev = document.querySelector(`[data-rail-prev="${railId}"]`);
+  const next = document.querySelector(`[data-rail-next="${railId}"]`);
+  if (!rail || !prev || !next) return;
+  const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+  prev.hidden = rail.scrollLeft <= 2;
+  next.hidden = maxScroll <= 2 || rail.scrollLeft >= maxScroll - 2;
+}
+
+['matches', 'folderCovers', 'songCovers'].forEach(railId => {
+  const rail = el(railId);
+  const prev = document.querySelector(`[data-rail-prev="${railId}"]`);
+  const next = document.querySelector(`[data-rail-next="${railId}"]`);
+  const step = () => Math.max(200, Math.floor(rail.clientWidth * 0.8));
+  prev.onclick = () => rail.scrollBy({ left: -step(), behavior: 'smooth' });
+  next.onclick = () => rail.scrollBy({ left: step(), behavior: 'smooth' });
+  rail.addEventListener('scroll', () => syncRailButtons(railId), { passive: true });
+});
+window.addEventListener('resize', () => ['matches', 'folderCovers', 'songCovers'].forEach(syncRailButtons));
+
+renderFolders(el('folderCovers'));
+renderMonthlySongs();
+renderChannelList();
+renderChannelChecks();
+renderPriorityList();
+fetchCandidates();
+requestAnimationFrame(() => ['matches', 'folderCovers', 'songCovers'].forEach(syncRailButtons));
+</script>
+</body>
+</html>
