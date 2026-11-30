@@ -72,5 +72,14 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- **PR:** (생성 후 기록 예정)
-- **CI·리뷰:** (대기 후 기록 예정)
+- **PR:** [#78](https://github.com/choise-hun/doloop/pull/78) (`feat/NT-3-block-editor` → `main`, `full-e2e` 라벨)
+- **HEAD `0ebd29f` CI ([run 46385799661](https://github.com/choise-hun/doloop/actions/runs/46385799661)):**
+  - `Detect code changes`: **pass** (5s)
+  - `Test (Node 22)`: **fail** (44s, 566 pass / 1 fail — `guardrail_checklist.test.js:42` `note-editor.spec.js` `waitForTimeout` 5건)
+  - `E2E XSS & CSP (Playwright, spa)` (`full_e2e=true`): **fail** (12m 13s, 1041 passed / 1 failed — `notes-form.spec.js:42` `N1 390 첫 화면` `Expected: <= 787`)
+  - `Kotlin test (JDK 21)`: **skipping** (선행 `Test (Node 22)` 실패)
+  - `Docker build & smoke test`: **skipping** (선행 `Test (Node 22)` 실패)
+  - `CI ok`: **fail** (2s)
+- **리뷰 확인 (`chatgpt-codex-connector[bot]`):**
+  - 사용 한도 초과로 자동 코드 리뷰 미완료 (`We couldn’t complete this review` — `You have reached your Codex usage limits for code reviews`).
+- **다음 단계:** 시니어 3-P에서 위 결함 2건(`note-editor.spec.js` `waitForTimeout` 제거, `NotesPage.tsx` 390px `N1` 높이 초과 해소) 수정 후 주니어 4단계 재검증 및 CI 통과 확인 필요.
