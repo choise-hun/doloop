@@ -2,7 +2,7 @@
 // 글 입력 칸은 Tiptap(ProseMirror, injectCSS: false — 런타임 <style> 주입 없음)으로, 블록 목록·순서·undo는 이 파일이 관리한다.
 // 본문은 라이브러리와 무관한 v1 JSON(blockNoteBody.mts)으로만 저장한다(D4 ①).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { EditorContent, useEditor } from '@tiptap/react';
 import Document from '@tiptap/extension-document';
 import Paragraph from '@tiptap/extension-paragraph';
@@ -435,7 +435,15 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     if (conflict) conflictHeading.current?.focus();
   }, [conflict?.serverRev]);
 
-  // 미저장 이탈 보호(§6.2-3): iOS 가장자리 스와이프 · 문서 안 링크 · 새로고침/닫기
+  // 미저장 이탈 보호(§6.2-3): 라우터 이동·뒤로 가기, 문서 이동, iOS 가장자리 스와이프
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => hasUnsaved && !leaveConfirmedRef.current
+    && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(t('notes.block.confirmLeaveDirty'))) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
+
   useNativeNavigationBlock(hasUnsaved);
   useEffect(() => {
     if (!hasUnsaved) return;
@@ -447,7 +455,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     const click = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+      if (!anchor || anchor.hasAttribute('data-router-link') || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
       const url = new URL(anchor.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
@@ -546,7 +554,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   return <section id="blockEditor" className={styles.editor} data-block-doc={docId}>
     <header id="blockDocBar" className={styles.bar}>
       <div className={styles.barLeft}>
-        <Link to={back} className={styles.backBtn} data-align-group="editorHeaderLeft:center-y">← {folderName}</Link>
+        <Link to={back} className={styles.backBtn} data-router-link data-align-group="editorHeaderLeft:center-y">← {folderName}</Link>
         <h1 className={styles.titleWrap} data-align-group="editorHeaderLeft:center-y">
           <button type="button" className={styles.title} id="blockDocTitle"
             onClick={() => { setField(meta.title); setAction('rename'); }}>{meta.title}</button>

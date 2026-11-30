@@ -20,10 +20,9 @@ test('CM-UI 계약 1: 라우트 등록 전수 검증 (Main.kt, server.js, App.ts
   assert.ok(mainKt.includes('"community.html"'), 'Main.kt SPA_ENTRY_PAGES에 community.html 등록 필수');
   assert.ok(serverJs.includes("'/community.html'"), 'server.js SPA_PAGES에 /community.html 등록 필수');
   // 2026-11-15 커뮤니티 숨김: 라우트는 남기고 communityEnabled() 스위치가 꺼져 있으면 홈으로 보낸다
-  assert.ok(
-    appTsx.includes('<Route path="/community.html" element={communityEnabled() ? <CommunityPage /> : <Navigate to="/" replace />} />'),
-    'App.tsx에 CommunityPage 라우트 등록 필수(숨김 스위치로 가림)'
-  );
+  assert.ok(appTsx.includes('<Route path="/community.html" element={<CommunityRoute />} />'),
+    'App.tsx에 커뮤니티 진입 라우트 등록 필수');
+  assert.match(appTsx, /function CommunityRoute\(\)[^{]*\{\s*return communityEnabled\(\) \? <CommunityPage \/> : <Navigate to="\/" replace \/>;/);
 });
 
 test('CM-UI 계약 2: AppShell COMMUNITY 내비게이션 항목 유지 + 숨김 스위치로 거름', () => {

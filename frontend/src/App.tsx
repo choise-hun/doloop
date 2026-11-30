@@ -1,9 +1,9 @@
 // frontend/src/App.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router-dom';
 import { communityEnabled } from './lib/features';
-import { onLangChange } from './lib/i18n.mts';
+import { getLang, onLangChange } from './lib/i18n.mts';
 import { auth } from './lib/auth';
 import { clearOtherTabAccounts } from './lib/tabFiles';
 import { clearOtherNoteAccounts } from './lib/noteFiles';
@@ -28,9 +28,39 @@ const queryClient = new QueryClient({
   },
 });
 
+function CommunityRoute(): React.ReactElement {
+  return communityEnabled() ? <CommunityPage /> : <Navigate to="/" replace />;
+}
+
+function LocalizedPage({ page }: { page: React.ReactNode }): React.ReactNode {
+  useSyncExternalStore(onLangChange, getLang);
+  // Route definitions are static. Render a fresh element when the language changes.
+  return React.isValidElement(page) ? React.cloneElement(page) : page;
+}
+
+const routes = createRoutesFromElements(
+  <>
+    <Route path="/" element={<HomePage />} />
+    <Route path="/index.html" element={<HomePage />} />
+    <Route path="/chords.html" element={<ChordsPage />} />
+    <Route path="/practice.html" element={<PracticePage />} />
+    <Route path="/log.html" element={<LogPage />} />
+    <Route path="/progressions.html" element={<ProgressionsPage />} />
+    <Route path="/notes.html" element={<NotesPage />} />
+    <Route path="/note.html" element={<NoteDetailPage />} />
+    <Route path="/settings.html" element={<SettingsPage />} />
+    <Route path="/privacy.html" element={<PrivacyPage />} />
+    <Route path="/community.html" element={<CommunityRoute />} />
+    <Route path="/profile.html" element={<ProfilePage />} />
+  </>,
+);
+
+const router = createBrowserRouter([
+  ...routes.map((route) => ({ ...route, element: <LocalizedPage page={route.element} /> })),
+  { path: '*', element: null },
+]);
+
 export function App(): React.ReactElement {
-  const [, setLangTick] = useState(0);
-  useEffect(() => onLangChange(() => setLangTick((n) => n + 1)), []);
   useEffect(() => {
     let stopped = false;
     let unsubscribe: (() => void) | undefined;
@@ -51,22 +81,7 @@ export function App(): React.ReactElement {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/index.html" element={<HomePage />} />
-          <Route path="/chords.html" element={<ChordsPage />} />
-          <Route path="/practice.html" element={<PracticePage />} />
-          <Route path="/log.html" element={<LogPage />} />
-          <Route path="/progressions.html" element={<ProgressionsPage />} />
-          <Route path="/notes.html" element={<NotesPage />} />
-          <Route path="/note.html" element={<NoteDetailPage />} />
-          <Route path="/settings.html" element={<SettingsPage />} />
-          <Route path="/privacy.html" element={<PrivacyPage />} />
-          <Route path="/community.html" element={communityEnabled() ? <CommunityPage /> : <Navigate to="/" replace />} />
-          <Route path="/profile.html" element={<ProfilePage />} />
-        </Routes>
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   );
 }
