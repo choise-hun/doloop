@@ -104,16 +104,19 @@ layoutSuite({
   dark: 'ws',
 });
 
-// NT2A-L1: 대표 필은 `＋ 자료 올리기` 하나(Q1), 961 이상 왼쪽 노트북 목록 · 960 이하 위 칩 줄
+// NT2A-L1: 대표 주 행동은 `＋ 자료 올리기` 하나(Q1), 961 이상 왼쪽 노트북 목록 · 960 이하 위 칩 줄
+// NT-3 안 1(2026-11-30): 헤더 액션 그룹은 3px 통일 — 대표 채움(data-primary-cta) 1개, 같은 그룹 필·사각 혼용 0건
 for (const width of [390, 768, 1150, 1280]) {
-  test(`NT2A-L1 notes ws ${width}px 필 1개 · 노트북 목록/칩 줄 전환`, async ({ page }) => {
+  test(`NT2A-L1 notes ws ${width}px 대표 채움 1개 · 노트북 목록/칩 줄 전환`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, WS.mock);
     await page.goto('/notes.html', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
     await notesReady(page, 'ws');
-    const pills = await page.locator('main .pillBtn').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.id));
-    expect(pills).toEqual(['noteUploadBtn']);
+    const primary = await page.locator('main [data-primary-cta="true"]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.id));
+    expect(primary).toEqual(['noteUploadBtn']);
+    const radii = await page.locator('#noteFolderAddBtn, #noteBlockAddBtn, #noteUploadBtn').evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopLeftRadius));
+    expect(radii).toEqual(['3px', '3px', '3px']);
     await expect(page.locator('#aiNoteBox')).not.toHaveAttribute('open', ''); // 노트가 있으면 AI 상자는 접힘(V2 B)
     if (width >= 961) {
       await expect(page.locator('#noteFolders')).toBeVisible();

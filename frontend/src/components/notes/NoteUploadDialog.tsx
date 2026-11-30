@@ -14,6 +14,7 @@ import {
   formatBytes,
   NOTE_FILE_ACCEPT,
   NOTE_FILES_PER_DOC,
+  NOTE_IMAGE_ACCEPT,
   NOTE_TITLE_MAX,
   noteFileMime,
   type FolderPick,
@@ -30,6 +31,8 @@ export interface NoteUploadDialogProps {
   folder: FolderPick;
   trigger: HTMLElement | null;
   targetDoc?: NoteDocDetailDto;
+  /** NT-3: 블록 노트 이미지 첨부 — PNG·JPEG·WebP만 고르고 PDF는 미리 막는다(기본 false = 기존 그대로) */
+  imageOnly?: boolean;
   onClose(): void;
   /** 노트에 파일이 1개 이상 올라갔다(부분 성공 포함) */
   onUploaded(doc: NoteDocDetailDto): void;
@@ -62,7 +65,7 @@ interface RunState {
   name: string;
 }
 
-export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
+export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -85,10 +88,11 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
   const fileLimit = typeof limits?.fileBytes === 'number' ? limits.fileBytes : null;
   const usedBytes = typeof me?.usage?.fileBytes === 'number' ? me.usage.fileBytes : 0;
   const remaining = fileLimit === null ? null : Math.max(0, fileLimit - usedBytes);
-  const check = checkUploadFiles(files, storage, remaining);
+  const checkOptions = { imageOnly };
+  const check = checkUploadFiles(files, storage, remaining, checkOptions);
   const redoBlocked = check.needsDrive;
   const effectiveStorage: NoteStorage = redoBlocked && driveUsable ? 'drive' : storage;
-  const effectiveCheck = effectiveStorage === storage ? check : checkUploadFiles(files, effectiveStorage, remaining);
+  const effectiveCheck = effectiveStorage === storage ? check : checkUploadFiles(files, effectiveStorage, remaining, checkOptions);
   const busy = run !== null;
   const tooMany = effectiveCheck.tooMany || files.length + (docRef.current?.fileCount ?? 0) > NOTE_FILES_PER_DOC;
   const canSubmit = effectiveCheck.ok && !tooMany && !busy && Boolean(docRef.current || title.trim()) &&
@@ -250,8 +254,8 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
           onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}
         >
           <b>{t('notes.upload.drop')}</b>
-          <span className={styles.meta}>{t('notes.upload.formats')}</span>
-          <input ref={inputRef} id="noteUploadInput" type="file" accept={NOTE_FILE_ACCEPT} multiple hidden disabled={busy}
+          <span className={styles.meta}>{t(imageOnly ? 'notes.block.imageFormats' : 'notes.upload.formats')}</span>
+          <input ref={inputRef} id="noteUploadInput" type="file" accept={imageOnly ? NOTE_IMAGE_ACCEPT : NOTE_FILE_ACCEPT} multiple hidden disabled={busy}
             onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           <button type="button" className="ghostBtn" id="noteUploadPick" disabled={busy} onClick={() => inputRef.current?.click()}>
             {t('notes.upload.pick')}
@@ -264,7 +268,7 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
               return (
                 <li key={`${f.name}-${i}`} data-file-issue={issue || undefined}>
                   <span>{f.name} · {formatBytes(f.size)}</span>
-                  {issue && <span className={styles.error}>{t(FILE_ISSUE_KEY[issue])}</span>}
+                  {issue && <span className={styles.error}>{t(imageOnly && issue === 'type' ? 'notes.block.imageFileErrType' : FILE_ISSUE_KEY[issue])}</span>}
                   <button type="button" className={styles.textBtn} disabled={busy} onClick={() => removeAt(i)}>{t('notes.upload.remove')}</button>
                 </li>
               );
