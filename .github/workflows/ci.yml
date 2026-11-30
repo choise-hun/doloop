@@ -93,7 +93,8 @@ jobs:
   # 평소 PR: 핵심 스모크만(xss.spec.js = XSS 페이로드·CSP 위반 감시, layout/shell.spec.js = 앱 셸 4개 폭). 약 77개
   # 전체 test/e2e/(약 990개)는 main push·workflow_dispatch·full-e2e 라벨 PR에서 돈다 — 화면·흐름을 크게 바꾼 PR은 라벨을 붙인다
   e2e-security:
-    name: E2E ${{ needs.changes.outputs.full_e2e == 'true' && 'full' || 'smoke (XSS·CSP·shell)' }} (Playwright, spa)
+    # 이름은 test/rz3_spa.test.js(RZ3-3) 계약으로 고정. smoke/full 구분은 아래 'E2E 실행' 단계 이름에 찍힌다
+    name: E2E XSS & CSP (Playwright, spa)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     # Playwright가 ubuntu 26.04를 지원하지 않아(2026-11-11 새 레포 CI에서 확인) 24.04로 고정한다
