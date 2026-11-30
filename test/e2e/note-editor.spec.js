@@ -13,6 +13,7 @@ const patches = (db) => db.calls.filter(([method, p]) => method === 'PATCH' && p
 const reads = (db) => db.calls.filter(([method, p]) => method === 'GET' && p === '/api/v1/note-docs/' + docId);
 const deletes = (db) => db.calls.filter(([method, p]) => method === 'DELETE' && p.startsWith('/api/v1/note-files/'));
 const status = (page) => page.locator('#blockSaveStatus');
+const leaveMessage = '저장하지 않은 변경 사항이 있습니다. 저장하지 않고 이동할까요?';
 
 async function typeAtEnd(page, index, text) {
   const box = textboxes(page).nth(index);
@@ -559,7 +560,72 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     await page.locator('[data-player-link]').click();
     await expect(page).toHaveURL(new RegExp('/note\\.html\\?doc=' + docId));
     await expect(textboxes(page).first()).toHaveText('메모 미저장');
-    expect(dialogs).toEqual(['저장하지 않은 변경 사항이 있습니다. 저장하지 않고 이동할까요?', '저장하지 않은 변경 사항이 있습니다. 저장하지 않고 이동할까요?']);
+    expect(dialogs).toEqual([leaveMessage, leaveMessage]);
+  });
+
+  for (const discard of [false, true]) {
+    test(`E6 브라우저 뒤로 가기 ${discard ? '확인으로 초안 폐기' : '취소로 초안 유지 후 저장하고 한 번에 복귀'}`, async ({ page }) => {
+      const db = { doc: null };
+      await mockEditor(page, db);
+      await page.goto('/notes.html');
+      await page.locator('#noteFolders [data-folder-pick="none"]').click();
+      await expect(page).toHaveURL(/\/notes\.html\?folder=none$/);
+      await page.locator('#noteBlockAddBtn').click();
+      await page.locator('#noteBlockTitle').fill('뒤로 가기 검증');
+      await page.locator('#noteBlockSubmit').click();
+      await expect(page).toHaveURL(new RegExp('/note\\.html\\?doc=' + docId + '$'));
+      await typeAtEnd(page, 0, 'draft');
+      await expect(status(page)).toHaveAttribute('data-state', 'dirty');
+
+      const dialogs = [];
+      page.on('dialog', async (dialog) => {
+        dialogs.push([dialog.type(), dialog.message()]);
+        if (discard) await dialog.accept();
+        else await dialog.dismiss();
+      });
+      const prompted = page.waitForEvent('dialog', { timeout: 5000 });
+      await page.evaluate(() => window.history.back());
+      await prompted;
+
+      if (!discard) {
+        await expect(page).toHaveURL(new RegExp('/note\\.html\\?doc=' + docId + '$'));
+        await expect(textboxes(page).first()).toHaveText('draft');
+        expect(patches(db)).toEqual([]);
+        await page.locator('#blockSaveBtn').click();
+        await expect(status(page)).toHaveAttribute('data-state', 'saved');
+        expect(db.doc.body).toEqual(paragraphBody('draft'));
+        await page.evaluate(() => window.history.back());
+      } else {
+        expect(patches(db)).toEqual([]);
+      }
+
+      await expect(page).toHaveURL(/\/notes\.html\?folder=none$/);
+      await expect(page.locator('#notesList .note-card')).toContainText('뒤로 가기 검증');
+      expect(dialogs).toEqual([['confirm', leaveMessage]]);
+    });
+  }
+
+  test('E6 일반 링크로 연 기존 노트에서 문서 간 뒤로 가기는 beforeunload 한 번으로 차단', async ({ page }) => {
+    const db = { doc: blockDoc() };
+    await mockEditor(page, db);
+    await page.goto('/notes.html');
+    await page.locator('#notesList .note-card-title a').click();
+    await typeAtEnd(page, 0, 'draft');
+    await expect(status(page)).toHaveAttribute('data-state', 'dirty');
+
+    const dialogs = [];
+    page.on('dialog', async (dialog) => {
+      dialogs.push(dialog.type());
+      await dialog.dismiss();
+    });
+    const prompted = page.waitForEvent('dialog');
+    await page.evaluate(() => window.history.back());
+    await prompted;
+
+    await expect(page).toHaveURL(new RegExp('/note\\.html\\?doc=' + docId + '$'));
+    await expect(textboxes(page).first()).toHaveText('draft');
+    expect(dialogs).toEqual(['beforeunload']);
+    expect(patches(db)).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 // frontend/src/pages/NotesPage.tsx
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { auth, canUseAi, useAuth } from '../lib/auth';
@@ -76,6 +76,8 @@ function formatAgo(iso?: string | null): string {
 }
 
 export function NotesPage(): React.ReactElement {
+  const navigate = useNavigate();
+  const { search } = useLocation();
   useEffect(() => {
     document.title = '학습 노트 · RE:DO'; // i18n-keep: RZ3-4 소스 문자열 단언
   }, []);
@@ -117,7 +119,7 @@ export function NotesPage(): React.ReactElement {
   const [notesLoadedFor, setNotesLoadedFor] = useState<string | null>(null);
   const wsSeqRef = useRef(0);
   const foldersSeqRef = useRef(0);
-  const [pick, setPick] = useState<FolderPick>(() => folderFromSearch(window.location.search));
+  const pick = folderFromSearch(search);
   const [kind, setKind] = useState<NoteKindFilter>('all');
   const [aiOpenChoice, setAiOpenChoice] = useState<boolean | null>(null);
   const aiOpenRef = useRef(false);
@@ -196,16 +198,9 @@ export function NotesPage(): React.ReactElement {
     if (initialUrl) {
       setUrlVal(initialUrl);
       q.delete('url'); // NT-2a: ?folder=는 남긴다
-      window.history.replaceState(null, '', window.location.pathname + (q.toString() ? '?' + q.toString() : ''));
+      navigate({ pathname: window.location.pathname, search: q.toString() }, { replace: true });
     }
-  }, []);
-
-  // NT-2a: 뒤로 가기로 고른 노트북을 되돌린다(pushState와 짝)
-  useEffect(() => {
-    const onPop = () => setPick(folderFromSearch(window.location.search));
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [navigate]);
 
   const loadNotesOnly = async (tag: string, uid: string | null) => {
     if (!uid || !apiClient.isLoggedIn()) {
@@ -434,12 +429,12 @@ export function NotesPage(): React.ReactElement {
 
   const choosePick = (next: FolderPick) => {
     if (next === effectivePick) return;
-    setPick(next);
-    const q = new URLSearchParams(window.location.search);
+    const q = new URLSearchParams(search);
     const v = folderToQuery(next);
     if (v) q.set('folder', v);
     else q.delete('folder');
-    window.history.pushState(null, '', window.location.pathname + (q.toString() ? '?' + q.toString() : ''));
+    // Create a router history entry so BlockEditor can block back navigation to this folder.
+    navigate({ pathname: window.location.pathname, search: q.toString() });
   };
 
   const chooseKind = (next: NoteKindFilter) => {

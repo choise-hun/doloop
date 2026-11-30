@@ -1,6 +1,6 @@
 # 진행: 프론트엔드 라우터 Data Router(`createBrowserRouter`) 전환 및 `popstate` 미저장 이탈 보호
 
-- **상태:** 대기 (`NT-3` PR 머지 후 착수)
+- **상태:** 로컬 구현·검증 완료, PR CI·리뷰 확인 대기
 - **작성일:** 2026-11-30
 - **완료 처리:** 작업 및 PR/CI 검증이 끝나면 이 파일을 `개발산출물/완료/진행_라우터_DataRouter전환.md`로 이동한다.
 
@@ -36,11 +36,11 @@
 
 | 단계 | 작업 내용 | 상태 |
 |---|---|---|
-| 1 | `main` 동기화 및 `feat/router-data-router` 브랜치 생성, 기존 라우트·테스트 구조 확인 | 대기 |
-| 2 | `App.tsx`를 `createBrowserRouter` + `RouterProvider`로 전환 (12개 라우트 + `communityEnabled()` 분기 유지) | 대기 |
-| 3 | `BlockEditor.tsx`에 `useBlocker` 연동 (`hasUnsaved && !leaveConfirmedRef.current` 조건, `window.confirm(t('notes.block.confirmLeaveDirty'))` 확인 시 `blocker.proceed()`, 취소 시 `blocker.reset()`) | 대기 |
-| 4 | `BlockEditor` 단위/E2E 테스트에 Data Router 컨텍스트 반영 및 `popstate`(브라우저 뒤로 가기) 미저장 차단·저장 후 정상 뒤로 가기 검증 | 대기 |
-| 5 | 전체 회귀(`npx tsc --noEmit`, `vite build`, `npm test`, 관련 E2E), 결과 기록, 이 파일을 `개발산출물/완료/`로 이동, 커밋·push·PR·CI 확인 | 대기 |
+| 1 | `main` 동기화 및 `feat/router-data-router` 브랜치 생성, 기존 라우트·테스트 구조 확인 | 완료 |
+| 2 | `App.tsx`를 `createBrowserRouter` + `RouterProvider`로 전환 (12개 라우트 + `communityEnabled()` 분기 유지) | 완료 |
+| 3 | `BlockEditor.tsx`에 `useBlocker` 연동 (`hasUnsaved && !leaveConfirmedRef.current` 조건, `window.confirm(t('notes.block.confirmLeaveDirty'))` 확인 시 `blocker.proceed()`, 취소 시 `blocker.reset()`) | 완료 |
+| 4 | `BlockEditor` 단위/E2E 테스트에 Data Router 컨텍스트 반영 및 `popstate`(브라우저 뒤로 가기) 미저장 차단·저장 후 정상 뒤로 가기 검증 | 완료 |
+| 5 | 전체 회귀(`npx tsc --noEmit`, `vite build`, `npm test`, 관련 E2E), 결과 기록, 이 파일을 `개발산출물/완료/`로 이동, 커밋·push·PR·CI 확인 | PR 검증 대기 |
 
 ### 주의 사항 (함정)
 - `App.tsx`의 `<Route path="/community.html" element={communityEnabled() ? <CommunityPage /> : <Navigate to="/" replace />} />` 등 12개 경로와 fallback/리다이렉트 동작이 기존과 100% 동일해야 한다.
@@ -49,31 +49,25 @@
 
 ---
 
-## 4. 검증 명령
+## 4. 구현·검증 기록
 
-```bash
-cd frontend
-npx tsc --noEmit
-npm run build
-npm test
-npx playwright test test/e2e/note-editor.spec.js test/e2e/note-viewer.spec.js test/e2e/notes-workspace.spec.js
-```
+- [PR #78](https://github.com/choise-hun/doloop/pull/78)의 실제 머지 커밋 `f9708ca`가 `main`에 있는 것을 확인했다. `git switch main && git pull --ff-only` 후 `feat/router-data-router`를 생성했다.
+- 사용자가 이번 세션에서 구현, 전체 회귀, 문서 이동, 커밋·push·`main` PR·CI 확인을 승인했다. PR 머지와 배포는 작업 범위에서 제외했다.
+- [App.tsx](../frontend/src/App.tsx#L31-L61)에 12개 경로, 커뮤니티 비활성 시 홈으로 replace, 미등록 SPA 경로의 빈 렌더를 유지했다. 정적 라우트에서도 언어 변경 시 현재 화면을 다시 렌더한다.
+- [BlockEditor.tsx](../frontend/src/components/notes/BlockEditor.tsx#L438-L476)의 Data Router 이탈은 `useBlocker`에서 확인·재개·취소한다. 일반 링크의 캡처, 문서 간 이동의 `beforeunload`, iOS 스와이프 잠금을 유지하고 에디터의 복귀 `Link`는 캡처 단계 확인에서 제외했다.
+- [NotesPage.tsx](../frontend/src/pages/NotesPage.tsx#L193-L203)의 초기 `?url=` 정리와 [노트북 선택](../frontend/src/pages/NotesPage.tsx#L430-L438)을 Data Router로 처리한다. 노트북 URL이 뒤로 가기 대상일 때도 라우터가 해당 히스토리 인덱스를 추적한다.
+- [커뮤니티 라우트 단위 테스트](../test/cm_ui.test.js#L15-L26)는 라우트 등록과 스위치·replace 분기 단언을 갱신했다. 블록 본문 단위 테스트는 UI 렌더러 없이 동작하며, 에디터는 Playwright에서 실제 `RouterProvider`를 통해 렌더한다.
 
----
+| 검증 | 실제 결과 |
+|---|---|
+| `npx tsc --noEmit`, `npm run build` | 통과. Vite 번들 크기 경고 유지 |
+| `npm test` | 567건 통과 |
+| `CI=1 npx playwright test test/e2e/note-editor.spec.js test/e2e/note-viewer.spec.js test/e2e/notes-workspace.spec.js test/e2e/layout/note-editor.spec.js test/e2e/i18n-lang.spec.js test/e2e/layout/ui-polish.spec.js` | 77건 통과. 문서 간 뒤로 가기 검증 추가 전 실행 |
+| `npx playwright test test/e2e/note-editor.spec.js -g 'E6.*(미저장 상태\|브라우저 뒤로 가기\|문서 간 뒤로 가기)'` | 최종 이탈 보호 표적 4건 통과. 전환 전 격리 워크트리에서 동일 문서 POP 2건은 확인창 미발생으로 실패 |
+| 로컬 Chromium에서 매칭되지 않는 URL에 SPA 진입 HTML 응답 | `#root` 빈 상태, URL 유지, 브라우저 오류 없음 |
 
-## 5. 다음 세션 시작 지시
+Playwright는 로컬 Node 서버와 가짜 노트 API를 사용했다. 스와이프 잠금 상태는 Chromium에서 확인했다. iOS 실기기, 실제 API·DB 및 운영 배포 검증은 미실행이다.
 
-`NT-3` PR이 `main`에 머지된 뒤, 아래 멘트를 새 세션에 그대로 붙여 넣어 시작한다. (권장 Effort: `중간`)
+## 5. 다음 행동
 
-```text
-# 라우터 Data Router(createBrowserRouter) 전환 및 popstate 미저장 이탈 보호 구현
-AGENTS.md, GEMINI.md, 개발산출물/진행_라우터_DataRouter전환.md를 읽고 작업을 진행한다.
-
-- 선행 조건: NT-3 PR이 main에 머지되었는지 확인하고, 미커밋 변경이 없으면 main으로 전환해 git pull --ff-only로 동기화한 뒤 새 브랜치(feat/router-data-router)에서 시작한다.
-- 이번 세션 범위:
-  1. frontend/src/App.tsx의 <BrowserRouter>를 createBrowserRouter + <RouterProvider>로 전환한다(기존 12개 라우트 및 communityEnabled() 분기 유지).
-  2. frontend/src/components/notes/BlockEditor.tsx에 useBlocker를 연결해 미저장 상태(hasUnsaved)에서 브라우저 뒤로 가기(popstate) 경고를 구현하고, 저장 후 뒤로 가기가 헛돌지 않으며 기존 링크(<a href>/Link) 클릭과 중복 confirm이 뜨지 않는지 확인한다.
-  3. 브라우저 뒤로 가기 차단 및 저장 후 정상 이동 테스트를 추가하고, tsc / build / 단위 테스트 / 관련 E2E를 통과시킨다.
-  4. 검증 완료 후 진행_라우터_DataRouter전환.md를 갱신해 개발산출물/완료/로 이동하고 커밋·push·PR 생성 및 CI 통과까지 확인한다.
-- 금지 범위: NT-3에 이미 구현된 블록 에디터 기능/UI/명세 계약 임의 변경 금지, force push·직접 머지 금지.
-```
+`main` PR에 `full-e2e` 라벨을 적용해 전체 Playwright 회귀를 실행한다. 최신 커밋 CI 및 리뷰를 확인한 뒤 진행 파일을 완료로 이동한다.
