@@ -1,18 +1,20 @@
 // frontend/src/pages/CommunityPage.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './CommunityPage.module.css';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth, auth } from '../lib/auth';
 import { apiClient, type PracticeLogDto } from '../lib/apiClient';
 import { communityErrorKey } from '../lib/community.mts';
-import { t } from '../lib/i18n.mts';
+import { getLang, t } from '../lib/i18n.mts';
 import { CurationRows } from '../components/community/CurationRows';
 import { MySharesPanel } from '../components/community/MySharesPanel';
 import { PublicNameModal } from '../components/community/PublicNameModal';
 import { LogCard } from '../components/community/CommunityParts';
 import { EpisodeLogFeed } from '../components/community/EpisodeLogFeed';
+import { communityOpsLabels, OpsFolders } from '../components/ops/OpsFolders';
+import { FORBIDDEN_TEXT, isOpsForbidden } from '../components/ops/OpsVerifiedChannels';
 
-type CommunityTab = 'all' | 'logs' | 'summary' | 'my-shares';
+type CommunityTab = 'all' | 'logs' | 'summary' | 'my-shares' | 'ops';
 
 // CMR-2 D6·D7: 이름 모달 건너뛰기 기억 (계정별, sessionStorage 예외는 "기억 안 됨")
 type NameGate = { reason: 'first' | 'share'; pending: 'navigate' | null; returnFocus: HTMLElement | null } | null;
@@ -31,6 +33,7 @@ function parseTabFromHash(): CommunityTab {
   if (h === '#logs' || h === '#log') return 'logs';
   if (h === '#summary') return 'summary';
   if (h === '#my-shares') return 'my-shares';
+  if (h === '#ops') return 'ops';
   return 'all';
 }
 
@@ -43,7 +46,14 @@ function OwnedCommunityPage(): React.ReactElement {
   const authState = useAuth();
   const currentUid = authState.user?.id || null;
 
-  const [activeTab, setActiveTab] = useState<CommunityTab>(() => parseTabFromHash());
+  const [hashTab, setHashTab] = useState<CommunityTab>(parseTabFromHash);
+  const [opsForbidden, setOpsForbidden] = useState(false);
+  const ownerEntry = useRef<HTMLButtonElement>(null);
+  const onOpsForbidden = useCallback((error: unknown) => {
+    if (!isOpsForbidden(error)) return false;
+    setOpsForbidden(true);
+    return true;
+  }, []);
 
   // 84일 집계 (summary) 상태
   const [summaryScope, setSummaryScope] = useState<'all' | 'following'>('all');
@@ -66,15 +76,19 @@ function OwnedCommunityPage(): React.ReactElement {
 
   // CMR-2: 이름 모달·공유 가드 (명세 D2·D3·D6~D10)
   const readyMe = currentUid && authState.me && authState.me.id === currentUid ? authState.me : null;
+  const isOwner = readyMe?.role === 'owner';
+  const activeTab = hashTab === 'ops' && !isOwner ? 'all' : hashTab;
+  const ops = activeTab === 'ops';
+  const opsLabels = communityOpsLabels[getLang()];
   const hasName = Boolean(readyMe?.publicName);
   const [gate, setGate] = useState<NameGate>(null);
   useEffect(() => {
-    if (!currentUid || !readyMe || readyMe.publicName || readSkip(currentUid)) return;
+    if (ops || !currentUid || !readyMe || readyMe.publicName || readSkip(currentUid)) return;
     setGate((g) => g ?? {
       reason: 'first', pending: null,
       returnFocus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
     });
-  }, [currentUid, readyMe?.id, readyMe?.publicName]);
+  }, [ops, currentUid, readyMe?.id, readyMe?.publicName]);
 
   // 모달이 떠 있거나, 프로필 준비 전이거나, 같은 커밋에서 첫 모달이 열릴 조건이면 true(자식 effect가 부모보다 먼저 돈다)
   const nameGatePending = Boolean(gate) || !readyMe
@@ -109,14 +123,14 @@ function OwnedCommunityPage(): React.ReactElement {
   // hashchange 이벤트 감지
   useEffect(() => {
     const handleHashChange = () => {
-      setActiveTab(parseTabFromHash());
+      setHashTab(parseTabFromHash());
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
   const switchTab = (tab: CommunityTab) => {
-    setActiveTab(tab);
+    setHashTab(tab);
     if (tab === 'all') {
       window.location.hash = '#all';
     } else {
@@ -185,13 +199,19 @@ function OwnedCommunityPage(): React.ReactElement {
     <AppShell activeNav="community">
       <div className={styles.container} id="communityPage">
         <header className={styles.header} id="communityHeader">
-          <h1 className={styles.title} id="communityTitle">
+          <h1 className={styles.title} id="communityTitle" data-align-group="communityHead:center-y">
             {t('episode.heading')}
           </h1>
+          {isOwner && (
+            <button type="button" id="communityOwnerEntry" ref={ownerEntry} data-align-group="communityHead:center-y"
+              className={`ghostBtn ${styles.ownerEntry}`} onClick={() => switchTab('ops')}>
+              {opsLabels.entry}
+            </button>
+          )}
         </header>
 
         {/* CMR-2 D1·D2: 소개 + 내 연습 공유하기 (모든 상태에서 탭보다 먼저) */}
-        <section className={styles.intro} id="communityIntro">
+        {!ops && <section className={styles.intro} id="communityIntro">
           <p className={styles.introDesc} id="communityIntroDesc" data-align-group="communityIntro:center-y@768">
             {t('community.introDesc')}
           </p>
@@ -203,10 +223,22 @@ function OwnedCommunityPage(): React.ReactElement {
               <p className={styles.introHint} id="communityShareHint">{t('community.shareCtaHint')}</p>
             </div>
           ) : null}
-        </section>
+        </section>}
 
         {/* 비로그인 화면 */}
-        {!authState.user ? (
+        {ops ? (
+          <section className={styles.opsPane} id="communityOpsPane" aria-labelledby="communityOpsHeading">
+            <div className={styles.opsHeading}>
+              <button type="button" className="ghostBtn" id="communityOpsBack" onClick={() => {
+                switchTab('all');
+                ownerEntry.current?.focus();
+              }}>{opsLabels.back}</button>
+              <h2 className={styles.sectionTitle} id="communityOpsHeading">{opsLabels.heading}</h2>
+            </div>
+            {opsForbidden ? <p className="msg err" id="opsForbidden" role="status">{FORBIDDEN_TEXT}</p>
+              : <OpsFolders open onForbidden={onOpsForbidden} />}
+          </section>
+        ) : !authState.user ? (
           <div className={`card ${styles.guestCard}`} id="communityGuest">
             <h2 className={styles.guestTitle}>{t('nav.community')}</h2>
             <p className={styles.guestDesc}>{t('community.guestDesc')}</p>
@@ -409,7 +441,7 @@ function OwnedCommunityPage(): React.ReactElement {
           </>
         )}
 
-        {gate && readyMe ? (
+        {!ops && gate && readyMe ? (
           <PublicNameModal me={readyMe} reason={gate.reason} onDismiss={dismissGate} onSaved={onNameSaved} />
         ) : null}
       </div>

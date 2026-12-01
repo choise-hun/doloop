@@ -68,7 +68,11 @@ const OWNER_ADMIN_USERS_ROUTE = [
       }),
     }),
 ];
-const USER_OWNER = { ...STATES.user, me: { role: 'owner' }, routes: [OWNER_ADMIN_USERS_ROUTE] };
+const EMPTY_CHANNELS_ROUTE = [
+  url => url.pathname === '/api/v1/admin/verified-channels',
+  route => route.fulfill({ json: { channels: [] } }),
+];
+const USER_OWNER = { ...STATES.user, me: { role: 'owner' }, routes: [OWNER_ADMIN_USERS_ROUTE, EMPTY_CHANNELS_ROUTE] };
 // M2-4b: owner + 운영자 폴더 2개(이달의 곡 5곡·공개, 큐레이션 초안), 긴 제목 — 이달의 곡을 골라 편집 화면까지
 const LONG = 'Neo-Soul Practice Session With A Very Long Title That Should Never Break The Card Layout';
 const OPS_FOLDER = (over) => ({
@@ -103,7 +107,29 @@ const OWNER_FOLDERS_ROUTE = [
       }),
     }),
 ];
-const USER_OWNER_DATA = { ...STATES.user, me: { role: 'owner' }, routes: [OWNER_FOLDERS_ROUTE] };
+const USER_OWNER_DATA = { ...STATES.user, me: { role: 'owner' }, routes: [OWNER_FOLDERS_ROUTE, EMPTY_CHANNELS_ROUTE] };
+const layoutChannelIds = ['UC' + 'A'.repeat(22), 'UC' + 'B'.repeat(22)];
+const layoutChannels = layoutChannelIds.map((channelId, i) => ({
+  id: `00000000-0000-4000-8000-00000000030${i}`, channelId, title: `기타 레슨 채널 ${i + 1}`,
+  uploadsPlaylistId: 'UU' + channelId.slice(2), handle: null, createdAt: '2026-12-01T00:00:00Z',
+  channelUrl: 'https://www.youtube.com/channel/' + channelId,
+}));
+const layoutCandidates = layoutChannels.map(({ channelId, title }, i) => ({
+  channelId, channelTitle: title, videoId: `abcdefghij${i}`, title: `RHCP - Can't Stop (${i ? 'Lesson' : 'Tab'})`,
+  priorityRank: i + 1, songKey: 'cant stop', sourceLabel: i ? 'uploads 누락 보완' : '재생목록: RHCP 기타 레슨',
+  isUploadFallback: Boolean(i), isDuplicateSong: Boolean(i),
+  winnerChannelId: i ? layoutChannelIds[0] : null, winnerChannelTitle: i ? layoutChannels[0].title : null,
+}));
+const USER_OWNER_CHANNELS = {
+  ...USER_OWNER_DATA,
+  routes: [
+    ...USER_OWNER_DATA.routes,
+    [url => url.pathname === '/api/v1/admin/verified-channels', route => route.fulfill({ json: { channels: layoutChannels } })],
+    [url => url.pathname === '/api/v1/admin/verified-channels/candidates', route => route.fulfill({
+      json: { candidates: layoutCandidates, channelStats: [], selectedCount: 1, duplicateSongCount: 1 },
+    })],
+  ],
+};
 const COMMUNITY_FREE = { ...STATES.user, me: COMMUNITY_FREE_ME, routes: communityRoutes() };
 const COMMUNITY_PRO = { ...STATES.user, me: COMMUNITY_PRO_ME, routes: [CREDITS_ROUTE, ...communityRoutes()] };
 const SETTINGS_STATES = {
@@ -135,6 +161,28 @@ async function settingsReady(page, state) {
     await page.locator('#hOps').click();
     await page.locator('.opsFolderRow .opsFolderPick').first().click();
     await expect(page.locator('.opsItem')).toHaveCount(5);
+  }
+  if (state === 'userOwnerChannels') {
+    await page.locator('#hOps').click();
+    await page.locator('.opsFolderRow .opsFolderPick').first().click();
+    await page.locator('.opsChChip').nth(0).click({ timeout: 5000 });
+    await page.locator('.opsChChip').nth(1).click();
+    await page.locator('#opsKeywords').fill('RHCP');
+    await page.locator('#opsFetchCandidates').click();
+    await expect(page.locator('.opsCandRow')).toHaveCount(2);
+    const narrow = page.viewportSize().width < 768;
+    const [url, label, add] = await Promise.all(['#opsChUrl', '#opsChLabel', '#opsChAdd'].map(id => page.locator(id).boundingBox()));
+    if (narrow) {
+      expect(url.width).toBe(label.width);
+      expect(label.width).toBe(add.width);
+      expect(url.y).toBeLessThan(label.y);
+      expect(label.y).toBeLessThan(add.y);
+    } else {
+      expect(label.width).toBe(220);
+      expect(url.y).toBe(label.y);
+      expect(label.y).toBe(add.y);
+    }
+    expect(await page.evaluate(collectGapProblems, SCALE)).toEqual([]);
   }
 }
 
@@ -769,6 +817,14 @@ layoutSuite({
   dark: 'userPro',
 });
 
+layoutSuite({
+  name: 'settings',
+  path: '/settings.html',
+  states: [{ name: 'userOwnerChannels', mock: USER_OWNER_CHANNELS }],
+  ready: settingsReady,
+  dark: 'userOwnerChannels',
+});
+
 // M1-3c: Gemini 키 칸·키 발급 모달이 없고, 크레딧 칸이 티어별 문구를 보인다
 for (const state of ['guest', 'user', 'userPro', 'userGrace']) {
   test(`M1-3c settings ${state} 크레딧 칸(Gemini 키 칸 없음)`, async ({ page }) => {
@@ -949,7 +1005,7 @@ const ST1_RENDERED = [
   { renderKey: 'advanced', targetId: 'advanced', availability: 'always', kind: 'fixed',
     descendantIds: ["advNotion", "hAdvanced", "btnNotionTemplate", "notion", "notionKeyStatus", "ntnGuide", "ntnToken", "ntnSongsDb", "ntnSessionsDb", "ntnNotesDb", "btnSaveNotionKey", "btnCheckNotionKey", "btnDelNotionKey", "ntnKeyMsg", "notionSyncPanel", "syncStatusText", "syncErrorText", "btnSyncEnable", "btnSyncDisable", "btnSyncPull", "btnSyncPush", "syncMsg", "inpImportZip", "btnPreviewZip", "nxPreviewBox", "nxPreviewSummary", "nxPreviewList", "btnConfirmZip", "btnCancelZip", "links", "hLinks", "nlPractice", "nlNotes", "nlSave", "nlMsg"] },
   { renderKey: 'opsHost', targetId: 'ops', availability: 'owner', kind: 'dynamicHost',
-    descendantIds: ["opsDetails", "hOps", "opsForbidden", "opsCreator", "opsEmail", "opsSearch", "opsNoUser", "opsCreatorForm", "opsUserInfo", "opsIsCreator", "opsBadge", "opsBio", "opsReason", "opsCreatorSave", "opsMsg"] },
+    descendantIds: ["opsDetails", "hOps", "opsForbidden", "opsCreator", "opsEmail", "opsSearch", "opsNoUser", "opsCreatorForm", "opsUserInfo", "opsIsCreator", "opsBadge", "opsBio", "opsReason", "opsCreatorSave", "opsMsg", "opsVerifiedChannels", "opsFolders"] },
 ];
 
 async function st1Modules() {

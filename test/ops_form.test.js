@@ -11,6 +11,43 @@ before(async () => {
 
 const row = (over = {}) => ({ ...F.newRow('abcdefghij1'), ...over });
 
+test('CV2-U1 normalizes and reranks alternate versions without matching short titles', () => {
+  const keywords = ['RHCP', 'Red Hot Chili Peppers'];
+  const candidates = [
+    { videoId: 'abcdefghij1', channelId: 'a', channelTitle: 'Tutor One', title: 'ＲＨＣＰ - Can’t Stop (Guitar Tab)' },
+    { videoId: 'abcdefghij2', channelId: 'b', channelTitle: 'Tutor Two', title: "Red Hot Chili Peppers - Can't Stop [Lesson]" },
+    { videoId: 'abcdefghij3', channelId: 'b', channelTitle: 'Tutor Two', title: 'X' },
+  ];
+  assert.equal(F.normalizeCandidateSongKey(candidates[0].title, 'Tutor One', keywords, candidates[0].videoId), 'cant stop');
+  const ranked = (order) => F.rankCandidatesByPriority(candidates, order, keywords)
+    .map(({ videoId, priorityRank, songKey, isDuplicateSong, winnerChannelTitle }) =>
+      [videoId, priorityRank, songKey, isDuplicateSong, winnerChannelTitle]);
+  assert.deepEqual(ranked(['a', 'b']), [
+    ['abcdefghij1', 1, 'cant stop', false, null],
+    ['abcdefghij2', 2, 'cant stop', true, 'Tutor One'],
+    ['abcdefghij3', 2, 'vid:abcdefghij3', false, null],
+  ]);
+  assert.deepEqual(ranked(['b', 'a']), [
+    ['abcdefghij2', 1, 'cant stop', false, null],
+    ['abcdefghij3', 1, 'vid:abcdefghij3', false, null],
+    ['abcdefghij1', 2, 'cant stop', true, 'Tutor Two'],
+  ]);
+});
+
+test('CV2-U2 separates manual links and reports original invalid line numbers', () => {
+  const playlist = 'https://www.youtube.com/playlist?list=PL123';
+  assert.deepEqual(F.parseManualLinks([
+    ' https://www.youtube.com/watch?v=abcdefghij1 ', '', 'https://youtu.be/abcdefghij2?t=4',
+    playlist, 'https://example.com/watch?v=abcdefghij3', 'https://youtu.be/abcdefghij12',
+    'https://www.youtube.com:443/watch?v=abcdefghij3', 'https://www.youtube.com/playlist?list=%50L123',
+  ].join('\r\n')), {
+    videoIds: ['abcdefghij1', 'abcdefghij2'], playlistUrls: [playlist], invalidLines: [5, 6, 7, 8],
+  });
+  const reason = F.defaultChannelReason('delete', '가'.repeat(250));
+  assert.equal(reason.length, 200);
+  assert.match(reason, /^검증 채널 '가+' 삭제$/);
+});
+
 test('M24b-1 mergeI18n: ko만 바꾸고 en·ja는 그대로, 빈 값은 키를 뺀다, 모르는 키는 버린다', () => {
   assert.deepEqual(F.mergeI18n({ ko: '옛 제목', en: 'Old', ja: '古い' }, 'ko', ' 새 제목 '), { ko: '새 제목', en: 'Old', ja: '古い' });
   assert.deepEqual(F.mergeI18n({ ko: '설명', en: 'Desc' }, 'ko', '   '), { en: 'Desc' });

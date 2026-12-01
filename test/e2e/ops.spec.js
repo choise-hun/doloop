@@ -26,6 +26,8 @@ function json(route, body, status = 200) {
 }
 
 const isAdmin = (url) => url.pathname.startsWith('/api/v1/admin/');
+const channelsPath = '/api/v1/admin/verified-channels';
+const emptyChannels = [url => url.pathname === channelsPath, route => json(route, { channels: [] })];
 
 test('ST3-05 operations: lazy read, mounted draft and owner identity reset', async ({ page }) => {
   const folders = [];
@@ -69,7 +71,7 @@ test('ST3-05 operations: lazy read, mounted draft and owner identity reset', asy
 
 async function open(page, opts) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, opts);
+  await mockApp(page, { ...opts, routes: [emptyChannels, ...(opts.routes ?? [])] });
   await page.goto('/settings.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
   await expect(page.locator('#accEmail')).toHaveText('a@example.com');
@@ -231,6 +233,242 @@ function folderDto(over) {
 function itemDto(videoId, i, over = {}) {
   return { videoId, position: i, title: `YouTube 제목 ${videoId}`, artist: '채널', a: null, b: null, rate: 1, noteI18n: {}, ...over };
 }
+
+const CHANNELS = ['A', 'B'].map((letter, index) => ({
+  id: `00000000-0000-4000-8000-00000000080${index}`, channelId: 'UC' + letter.repeat(22),
+  uploadsPlaylistId: 'UU' + letter.repeat(22), title: `Tutor ${letter}`,
+  channelUrl: `https://www.youtube.com/@Tutor${letter}`, handle: `@Tutor${letter}`, createdAt: '2026-12-01T00:00:00Z',
+}));
+
+test('CV2-E1 settings loads channels only on open and updates the audited list', async ({ page }) => {
+  const adminRequests = [], changes = [];
+  let added = false;
+  page.on('request', request => {
+    if (isAdmin(new URL(request.url()))) adminRequests.push(request.method() + ' ' + new URL(request.url()).pathname);
+  });
+  await open(page, {
+    ...STATES.user, me: { role: 'owner' },
+    routes: [
+      [url => url.pathname === channelsPath, route => {
+        if (route.request().method() === 'GET') return json(route, { channels: added ? [CHANNELS[0]] : [] });
+        changes.push(route.request().postDataJSON());
+        if (added) return json(route, { code: 'CHANNEL_ALREADY_EXISTS', message: '이미 등록된 검증 채널이에요.' }, 409);
+        added = true;
+        return json(route, CHANNELS[0], 201);
+      }],
+      [url => url.pathname === channelsPath + '/' + CHANNELS[0].id, route => {
+        expect(route.request().method()).toBe('DELETE');
+        changes.push(route.request().postDataJSON());
+        added = false;
+        return json(route, { id: CHANNELS[0].id, deleted: true });
+      }],
+    ],
+  });
+  await expect(page.locator('#opsDetails')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#opsChUrl')).toBeHidden();
+  expect(adminRequests).toEqual([]);
+  await page.locator('#hOps').click();
+  await expect(page.locator('#opsVerifiedChannels')).toBeVisible();
+  await page.locator('#opsChUrl').fill('@TutorA');
+  await page.locator('#opsChLabel').fill('Tutor A');
+  await expect(page.locator('#opsChReason')).toHaveValue("검증 채널 'Tutor A' 추가");
+  await page.locator('#opsChReason').fill('첫 검증 완료');
+  await page.locator('#opsChAdd').click();
+  const channel = page.locator(`.opsChRow[data-channel-id="${CHANNELS[0].channelId}"]`);
+  await expect(channel).toContainText('Tutor A');
+  await page.locator('#opsChUrl').fill('@TutorA');
+  await page.locator('#opsChAdd').click();
+  await expect(page.locator('#opsChMsg')).toHaveText('이미 등록된 검증 채널이에요.');
+  await expect(page.locator('.opsChRow')).toHaveCount(1);
+  page.once('dialog', dialog => dialog.accept());
+  await channel.locator('.opsChDelete').click();
+  await expect(channel).toHaveCount(0);
+  await expect(page.locator('#opsChMsg')).toHaveText('검증 채널을 삭제했어요.');
+  expect(changes).toEqual([
+    { url: '@TutorA', label: 'Tutor A', reason: '첫 검증 완료' },
+    { url: '@TutorA', reason: "검증 채널 '@TutorA' 추가" },
+    { reason: "검증 채널 'Tutor A' 삭제" },
+  ]);
+  expect(adminRequests.filter(request => request === 'GET ' + channelsPath)).toHaveLength(1);
+  await expect(page.locator('#opsToCommunityOps')).toHaveAttribute('href', 'community.html#ops');
+  await page.goto('/settings.html#opsVerifiedChannels');
+  await expect(page.locator('#opsDetails')).toHaveAttribute('open', '');
+  await expect(page.locator('#opsVerifiedChannels')).toBeFocused();
+  await page.goto('/settings.html#opsFolders');
+  await expect(page.locator('#opsFolders')).toBeFocused();
+});
+
+for (const [role, state, fallback] of [
+  ['guest', STATES.guest, '#communityGuest'],
+  ['user', { ...STATES.user, me: { role: 'user', publicName: 'Guitar' } }, '#chipAll'],
+  ['creator', { ...STATES.user, me: { role: 'user', isCreator: true, publicName: 'Guitar' } }, '#chipAll'],
+]) {
+  test(`CV2-E2 community denies ${role} including direct #ops`, async ({ page }) => {
+    const admin = [];
+    page.on('request', request => { if (isAdmin(new URL(request.url()))) admin.push(request.url()); });
+    await mockApp(page, state);
+    await page.goto('/community.html#ops', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator(fallback)).toBeVisible();
+    await expect(page.locator('#communityOwnerEntry')).toHaveCount(0);
+    await expect(page.locator('#communityOpsPane')).toHaveCount(0);
+    expect(admin).toEqual([]);
+  });
+}
+
+test('CV2-E2 owner reranks locally, expands manual playlists and saves only selected tracks', async ({ page }) => {
+  const folder = folderDto({ titleI18n: { ko: '기타 연습' } });
+  const server = folderServer([{ folder, items: [] }]);
+  const reqs = [], linkReqs = [];
+  const videos = ['abcdefghij1', 'abcdefghij2'];
+  const titles = ["RHCP - Can't Stop Tab", 'Red Hot Chili Peppers - Can’t Stop Lesson'];
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mockApp(page, {
+    ...STATES.user, me: { role: 'owner', publicName: 'Guitar' },
+    routes: [
+      server.route,
+      [url => url.pathname === channelsPath, route => json(route, { channels: CHANNELS })],
+      [url => url.pathname === channelsPath + '/candidates', route => {
+        const input = route.request().postDataJSON();
+        reqs.push(input);
+        return json(route, {
+          candidates: input.channelIds.map((id, rank) => {
+            const i = CHANNELS.findIndex(channel => channel.channelId === id);
+            const isFirst = rank === 0;
+            const winner = CHANNELS.find(channel => channel.channelId === input.channelIds[0]);
+            return {
+              videoId: videos[i], title: titles[i], channelId: id, channelTitle: CHANNELS[i].title,
+              priorityRank: rank + 1, songKey: 'cant stop', sourceLabel: i ? 'uploads 누락 보완' : '재생목록: RHCP',
+              isUploadFallback: Boolean(i), isDuplicateSong: !isFirst,
+              winnerChannelId: isFirst ? null : winner.channelId, winnerChannelTitle: isFirst ? null : winner.title,
+            };
+          }),
+          channelStats: CHANNELS.map(channel => ({
+            channelId: channel.channelId, channelTitle: channel.title, uploadsTruncated: !input.uploadsMaxPages,
+            matchedPlaylists: 1, scannedUploadPages: input.uploadsMaxPages ?? 10,
+          })),
+          selectedCount: 1, duplicateSongCount: 1,
+        });
+      }],
+      [url => url.pathname === '/api/v1/admin/youtube/resolve-links', route => {
+        linkReqs.push(route.request().postDataJSON());
+        if (linkReqs.length === 1) return json(route, { code: 'YOUTUBE_UNAVAILABLE', message: 'YouTube를 사용할 수 없어요.' }, 503);
+        return json(route, { items: [
+          { videoId: 'abcdefghij3', title: '', artist: '' },
+          { videoId: 'abcdefghij4', title: 'Playlist track', artist: 'Tutor C' },
+          { videoId: 'abcdefghij2', title: 'Already selected', artist: 'Tutor B' },
+        ] });
+      }],
+    ],
+  });
+  await page.goto('/community.html', { waitUntil: 'domcontentloaded' });
+  const entry = page.locator('#communityOwnerEntry');
+  await expect(entry).toHaveText('+ 큐레이션 관리');
+  const [titleBox, entryBox] = await Promise.all([page.locator('#communityTitle').boundingBox(), entry.boundingBox()]);
+  expect(entryBox.x).toBeGreaterThan(titleBox.x);
+  expect(Math.abs((titleBox.y + titleBox.height / 2) - (entryBox.y + entryBox.height / 2))).toBeLessThan(1);
+  await entry.click();
+  await expect(page).toHaveURL(/#ops$/);
+  await expect(page.locator('#communityOpsPane')).toBeVisible();
+  await page.locator('.opsFolderPick').click();
+  await expect(page.locator('#opsChannelGather a')).toHaveAttribute('href', 'settings.html#opsVerifiedChannels');
+  for (const name of ['Tutor A', 'Tutor B']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  }
+  await page.locator('#opsKeywords').fill('RHCP, Red Hot Chili Peppers');
+  await page.locator('#opsFetchCandidates').click();
+  const [a, b] = videos.map(videoId => page.locator(`.opsCandRow[data-video-id="${videoId}"]`));
+  await expect(a.getByRole('checkbox')).toBeChecked();
+  await expect(b.getByRole('checkbox')).not.toBeChecked();
+  await expect(b).toContainText('중복 · Tutor A 우선 선택됨');
+  const [firstTag, secondTag] = CHANNELS.map(channel => page.locator(`.opsPrioTag[data-channel-id="${channel.channelId}"]`));
+  await secondTag.locator(':scope > span').dragTo(firstTag.locator(':scope > span'));
+  await expect(page.locator('.opsPrioTag').first()).toHaveAttribute('data-channel-id', CHANNELS[1].channelId);
+  await expect(b.getByRole('checkbox')).toBeChecked();
+  await expect(a.getByRole('checkbox')).not.toBeChecked();
+  await expect(a).toContainText('중복 · Tutor B 우선 선택됨');
+  await firstTag.getByRole('button', { name: 'Tutor A 우선순위 올리기' }).click();
+  await expect(a.getByRole('checkbox')).toBeChecked();
+  await expect(b.getByRole('checkbox')).not.toBeChecked();
+  await a.getByRole('checkbox').uncheck();
+  await firstTag.getByRole('button', { name: 'Tutor A 우선순위 내리기' }).click();
+  await secondTag.getByRole('button', { name: 'Tutor B 우선순위 내리기' }).click();
+  await expect(a.getByRole('checkbox')).not.toBeChecked();
+  expect(reqs).toEqual([{ channelIds: CHANNELS.map(channel => channel.channelId), keywords: ['RHCP', 'Red Hot Chili Peppers'] }]);
+  await secondTag.getByRole('button', { name: 'Tutor B 우선순위 올리기' }).click();
+  await page.locator('#opsScanMore').click();
+  await expect(page.locator('#opsScanMore')).toHaveCount(0);
+  expect(reqs[1]).toEqual({ channelIds: [CHANNELS[1].channelId, CHANNELS[0].channelId], keywords: reqs[0].keywords, uploadsMaxPages: 20 });
+  await page.locator('#opsApplyCandidates').click();
+  await expect(page.locator('#opsItems')).toContainText(titles[1]);
+  await expect(page.locator('#opsItems')).toContainText('Tutor B');
+  const links = ['https://youtu.be/abcdefghij3', 'https://www.youtube.com/playlist?list=PL123'];
+  await page.locator('#opsManualLinks').fill([links[0], '', 'https://example.com/watch?v=abcdefghij9', links[1]].join('\n'));
+  await page.locator('#opsAddManualLinks').click();
+  await expect(page.locator('#opsFolderMsg')).toContainText('3번째 줄');
+  expect(linkReqs).toEqual([]);
+  await page.locator('#opsManualLinks').fill(links.join('\n'));
+  await page.locator('#opsAddManualLinks').click();
+  await expect(page.locator('#opsFolderMsg')).toHaveText('YouTube를 사용할 수 없어요.');
+  await expect(page.locator('.opsItem')).toHaveCount(1);
+  await page.locator('#opsAddManualLinks').click();
+  await expect(page.locator('.opsItem')).toHaveCount(3);
+  await expect(page.locator('#opsItems')).toContainText('Playlist track');
+  expect(linkReqs).toEqual([{ urls: links }, { urls: links }]);
+  await page.locator('#opsItemsSave').click();
+  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
+  expect(server.calls.filter(call => call.method === 'PUT').map(call => call.body.items.map(item => item.videoId)))
+    .toEqual([['abcdefghij2', 'abcdefghij3', 'abcdefghij4']]);
+  await page.locator('#communityOpsBack').click();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(entry).toBeFocused();
+});
+
+test('CV2-E2 cancels obsolete candidate queries and hides the editor on owner permission loss', async ({ page }) => {
+  const folder = folderDto({ titleI18n: { ko: '연습' } });
+  const server = folderServer([{ folder, items: [] }]);
+  let delayedRoute;
+  const oldArrived = new Promise(resolve => { delayedRoute = resolve; });
+  await mockApp(page, {
+    ...STATES.user, me: { role: 'owner', publicName: 'Guitar' },
+    routes: [
+      server.route,
+      [url => url.pathname === channelsPath, route => json(route, { channels: CHANNELS })],
+      [url => url.pathname === channelsPath + '/candidates', route => {
+        const { keywords } = route.request().postDataJSON();
+        if (keywords[0] === 'Old') return delayedRoute(route);
+        if (keywords[0] === 'Forbidden') return json(route, { code: 'FORBIDDEN' }, 403);
+        return json(route, {
+          candidates: [{
+            videoId: 'abcdefghij8', title: 'New practice', channelId: CHANNELS[0].channelId, channelTitle: CHANNELS[0].title,
+            priorityRank: 1, songKey: 'practice', sourceLabel: '재생목록: New', isUploadFallback: false,
+            isDuplicateSong: false, winnerChannelId: null, winnerChannelTitle: null,
+          }],
+          channelStats: [], selectedCount: 1, duplicateSongCount: 0,
+        });
+      }],
+    ],
+  });
+  await page.goto('/community.html#ops', { waitUntil: 'domcontentloaded' });
+  await page.locator('.opsFolderPick').click();
+  await page.locator('.opsChChip').first().click();
+  const keywords = page.locator('#opsKeywords');
+  const fetchCandidates = page.locator('#opsFetchCandidates');
+  await keywords.fill('Old');
+  await fetchCandidates.click();
+  const oldRoute = await oldArrived;
+  const cancelled = page.waitForEvent('requestfailed', { predicate: request => request === oldRoute.request() });
+  await keywords.fill('New');
+  await cancelled;
+  await fetchCandidates.click();
+  await expect(page.locator('#opsCandidateList')).toHaveText(/New practice/);
+  await oldRoute.abort();
+  await expect(page.locator('#opsCandidateList')).toHaveText(/New practice/);
+  await keywords.fill('Forbidden');
+  await fetchCandidates.click();
+  await expect(page.locator('#communityOpsPane #opsForbidden')).toHaveText('owner 권한이 없어요. 계정 역할이 바뀌었으면 다시 로그인해 주세요.');
+  await expect(page.locator('#opsEditor')).toHaveCount(0);
+});
 
 /** 가짜 /admin/shared-folders 서버(상태 있음). 요청은 calls에 쌓는다 */
 function folderServer(initial) {

@@ -2,15 +2,15 @@
 // 설정 맨 아래 "운영 (owner 전용)" 접힘 섹션 (M2-4a 크리에이터 지정, M2-4b 큐레이션·이달의 곡 = OpsFolders.tsx, 개발산출물/진행_운영화면.md §2 O1~O4).
 // 보일지는 /me role로 정하지만 권한 판정은 서버(/admin OwnerOnlyPlugin)다. 펼치기 전에는 /admin 요청을 보내지 않는다.
 // 문구는 한국어 고정(O2 — owner 혼자 쓴다). L1-2a 하드코딩 한글 검사에서 components/ops/는 예외
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { apiClient, AdminUserDto } from '../../lib/apiClient';
 import { tierLabel } from '../../lib/jobError.mts';
 import { t } from '../../lib/i18n.mts';
 import s from '../../pages/SettingsPage.module.css';
 import o from './Ops.module.css';
 import { OpsFolders } from './OpsFolders';
+import { FORBIDDEN_TEXT, isOpsForbidden, OpsVerifiedChannels, useVerifiedChannels } from './OpsVerifiedChannels';
 
-const FORBIDDEN_TEXT = 'owner 권한이 없어요. 계정 역할이 바뀌었으면 다시 로그인해 주세요.';
 const BADGE_MAX = 20;
 const BIO_MAX = 200;
 const REASON_MAX = 200;
@@ -42,13 +42,14 @@ export function OpsPanel(): React.ReactElement {
   const [msg, setMsg] = useState<{ text: string; kind: '' | 'ok' | 'err' }>({ text: '', kind: '' });
 
   // /admin 403 = 역할이 바뀐 경우 → 폼을 숨기고 안내 한 줄(폴더 편집 OpsFolders도 같은 판정을 쓴다)
-  const isForbidden = (e: any): boolean => {
-    if (e && e.status === 403) {
+  const isForbidden = useCallback((e: unknown): boolean => {
+    if (isOpsForbidden(e)) {
       setForbidden(true);
       return true;
     }
     return false;
-  };
+  }, []);
+  const channelCatalog = useVerifiedChannels(open && !forbidden, isForbidden);
   const handleError = (e: any, fallback: string): void => {
     if (isForbidden(e)) return;
     setMsg({ text: errText(e, fallback), kind: 'err' });
@@ -212,7 +213,8 @@ export function OpsPanel(): React.ReactElement {
                   {msg.text}
                 </p>
               </div>
-              <OpsFolders open={open} onForbidden={isForbidden} />
+              <OpsVerifiedChannels open={open} onForbidden={isForbidden} catalog={channelCatalog} />
+              <OpsFolders open={open} onForbidden={isForbidden} sharedChannels={channelCatalog.channels} />
             </>
           )}
         </div>
