@@ -1,5 +1,5 @@
 // frontend/src/pages/HomePage.tsx
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { BrandLogo } from '../components/common/BrandLogo';
@@ -520,85 +520,81 @@ export function HomePage(): React.ReactElement {
       });
   }, [activeUid]);
 
+  const resetTakeSource = useCallback((audio: HTMLAudioElement | null) => {
+    takePlaySeqRef.current++;
+    const src = takeSrcRef.current;
+    takeSrcRef.current = null;
+    if (audio && src) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    if (src?.blob) URL.revokeObjectURL(src.url);
+  }, []);
+
   // WP-2: uid·녹음이 바뀌거나 화면을 떠나면 재생을 멈추고 URL을 해제한다(frontend-state.md §3)
   const recentTakeId = recentTake ? recentTake.take.id : null;
   useEffect(() => {
+    const audio = takeAudioRef.current;
     setTakeStatus('idle');
     setTakeTime(0);
     setTakeMsg('');
-    return () => {
-      takePlaySeqRef.current++;
-      const audio = takeAudioRef.current;
-      if (audio) {
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-      }
-      const src = takeSrcRef.current;
-      takeSrcRef.current = null;
-      if (src && src.blob) URL.revokeObjectURL(src.url);
-    };
-  }, [activeUid, recentTakeId]);
+    return () => resetTakeSource(audio);
+  }, [activeUid, recentTakeId, resetTakeSource]);
+
+  const failRecentTake = (audio: HTMLAudioElement, message: string) => {
+    resetTakeSource(audio);
+    setTakeStatus('idle');
+    setTakeTime(0);
+    setTakeMsg(message);
+  };
 
   const handleRecentTakePlay = async () => {
     const audio = takeAudioRef.current;
     const take = recentTake ? recentTake.take : null;
     if (!audio || !take || takeStatus === 'loading') return;
-    if (takeSrcRef.current) {
-      if (takeStatus === 'playing') {
-        audio.pause();
-        setTakeStatus('paused');
-        return;
-      }
-      const mySeq = takePlaySeqRef.current;
-      try {
-        await audio.play();
-        if (takePlaySeqRef.current !== mySeq) return;
-        setTakeStatus('playing');
-      } catch (err: any) {
-        if (takePlaySeqRef.current !== mySeq) return;
-        setTakeStatus('paused');
-        setTakeMsg((err && err.message) || t('record.playFailed'));
-      }
+    if (takeSrcRef.current && takeStatus === 'playing') {
+      audio.pause();
+      setTakeStatus('paused');
       return;
     }
     const mySeq = ++takePlaySeqRef.current;
     const myUid = activeUid;
     const isCurrent = () => takePlaySeqRef.current === mySeq && myUid === (auth.getUser()?.id ?? null);
-    setTakeStatus('loading');
+    if (!isCurrent()) return;
     setTakeMsg('');
     try {
-      let url = '';
-      let blob = false;
-      if (take.storage === 'drive') {
-        // 사용자 클릭 안에서 호출해 Drive 인증 팝업을 허용한다
-        const objectUrl = await drive.fetchMediaObjectUrl(take.storageKey);
-        if (!isCurrent()) {
-          URL.revokeObjectURL(objectUrl);
+      if (!takeSrcRef.current) {
+        setTakeStatus('loading');
+        let url = '';
+        const blob = take.storage === 'drive';
+        if (blob) {
+          // 사용자 클릭 안에서 호출해 Drive 인증 팝업을 허용한다
+          const objectUrl = await drive.fetchMediaObjectUrl(take.storageKey);
+          if (!isCurrent()) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          url = safeAudioUrl(objectUrl);
+          if (!url) URL.revokeObjectURL(objectUrl);
+        } else {
+          const r = await apiClient.takes.getUrl(take.id);
+          if (!isCurrent()) return;
+          url = r && r.url ? safeAudioUrl(r.url) : '';
+        }
+        if (!url) {
+          failRecentTake(audio, t('record.urlIssueFailed'));
           return;
         }
-        url = safeAudioUrl(objectUrl);
-        blob = true;
-        if (!url) URL.revokeObjectURL(objectUrl);
-      } else {
-        const r = await apiClient.takes.getUrl(take.id);
-        if (!isCurrent()) return;
-        url = r && r.url ? safeAudioUrl(r.url) : '';
+        takeSrcRef.current = { url, blob };
+        audio.setAttribute('src', url);
       }
-      if (!url) {
-        setTakeStatus('idle');
-        setTakeMsg(t('record.urlIssueFailed'));
-        return;
-      }
-      takeSrcRef.current = { url, blob };
-      audio.setAttribute('src', url);
       await audio.play();
       if (!isCurrent()) return;
       setTakeStatus('playing');
     } catch (err: any) {
       if (!isCurrent()) return;
-      setTakeStatus(takeSrcRef.current ? 'paused' : 'idle');
-      setTakeMsg((err && err.message) || t('record.playFailed'));
+      failRecentTake(audio, (err && err.message) || t('record.playFailed'));
     }
   };
 
@@ -893,6 +889,12 @@ export function HomePage(): React.ReactElement {
             hidden
             onTimeUpdate={(e) => setTakeTime(e.currentTarget.currentTime || 0)}
             onPause={() => setTakeStatus((s) => (s === 'playing' ? 'paused' : s))}
+            onError={(e) => {
+              const audio = e.currentTarget;
+              if (audio.error && takeSrcRef.current && activeUid === (auth.getUser()?.id ?? null)) {
+                failRecentTake(audio, t('record.playFailed'));
+              }
+            }}
             onEnded={() => {
               setTakeStatus('idle');
               setTakeTime(0);

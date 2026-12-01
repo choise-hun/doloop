@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|
 | 기획·명세·시안 | 시니어 | 계획 §3·코드 → 명세 2개·시안 | 사용자 결정 기록 | — | **완료** 2026-12-02 (브랜치 `docs/wp-cv4-spec`) |
 | **WP-1** 플레이어 크게 보기 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§2·§5, 시안 §1 → `결과/WP-1.md` | WP1-L1~L3·공통·로컬 확인·CI | medium | **완료** 2026-12-02 (PR #99 머지 `4418acc`) |
-| **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | **4단계 검증·PR #100 CI 통과 → 시니어 3-P 대기(Codex P2 1건)** 2026-12-02 (`step/WP-2`) |
+| **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·R1·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | **시니어 3-P P2 수정 및 표적 회귀 완료. PR #100 검증·머지 조건은 아래 참조** 2026-12-02 (`step/WP-2`) |
 | **WP-3** 운영 화면 후속 M2-4c | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3.md` | WP3-E1~E6·공통·owner 로컬 확인·CI | high | 대기 (WP-2 머지 뒤) |
 | **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | 대기 (WP-3 머지 뒤) |
 | **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | 대기 (CV4-1 머지 뒤) |
@@ -117,11 +117,21 @@
   - PR 생성(base main)·CI 대기·리뷰 처리
   - `결과/WP-2.md` 작성
 
+## WP-2 시니어 3-P (2026-12-02)
+
+- `git fetch && git switch step/WP-2 && git pull --ff-only` 후 로컬과 PR #100 head가 `764af77`로 일치했다. 이번 세션에서 사용자가 승인한 Git 범위는 P2 수정 커밋, `step/WP-2` push, 기존 PR 최신 head CI 확인이다. 머지는 사용자 담당이다.
+- [Codex P2](https://github.com/choise-hun/doloop/pull/100#discussion_r4758567966)는 타당했다. 실패한 URL이 `takeSrcRef`에 남아 재클릭이 같은 소스를 썼고, `play()` 이행 뒤 발생하는 미디어 `error`는 처리되지 않았다.
+- `frontend/src/pages/HomePage.tsx:523`의 공통 정리에서 재생 시퀀스를 무효화하고 소스를 제거하며 Drive blob을 해제한다. 첫 재생·재개의 실패와 `<audio onError>`(`:892`)가 이 정리를 사용한다. 재클릭은 메시지를 지우고 새 URL을 요청한다.
+- 수정 전 Chromium에서 WP2-R1은 재클릭 뒤 이전 오류 메시지가 남았고, WP2-E3는 로드 실패 메시지가 나타나지 않았다. 수정 후 R1은 Supabase URL 재발급과 메시지 제거를, E3는 Chromium 로드 오류 뒤 Drive blob 해제, 재요청 및 새 오디오 로드를 검증했다(`test/e2e/home-recent-take.spec.js:88,148`).
+- `npm run build` 통과. `npx playwright test test/e2e/home-recent-take.spec.js test/e2e/layout/home.spec.js` 63건 통과(재생 7건, 레이아웃 56건). `npm test` 585건 통과.
+- 로컬 확인은 `node server.js`를 띄운 Playwright에서 모의 계정·저장소로 수행했다. 실계정 Supabase·Drive 재생/OAuth와 로컬 전체 E2E·Kotlin 테스트는 이번 3-P에서 재실행하지 않았다. 검토 범위는 P2 관련 재생 코드와 회귀에 한정했다.
+- 게시된 최신 head의 CI/리뷰 상태는 [PR #100 Checks](https://github.com/choise-hun/doloop/pull/100/checks)와 [PR 타임라인](https://github.com/choise-hun/doloop/pull/100)에서 확인한다.
+
 ## 겪은 문제
 
 - 계획 §0·상용 계획 §1에 LB-3 #95와 3NPS가 "대기"로 남아 있었다. 실제로는 둘 다 머지 완료였으므로 이번 문서 PR에서 바로잡았다.
 
 ## 다음 세션 시작 지시
 
-1. 시니어 3-P: [PR #100](https://github.com/choise-hun/doloop/pull/100)(`step/WP-2`)의 Codex P2 1건(`HomePage.tsx:558-561` 미디어 재생 실패 시 `takeSrcRef.current` 초기화·`<audio onError>`)을 수정하고 표적 테스트를 확인한다.
-2. 주니어 4단계(재확인) 및 사용자 실계정 로컬 확인(supabase·Drive 녹음 각 1회) 후 PR #100이 머지되면 시니어가 main을 최신화하고 `step/WP-3`에서 WP-3를 구현한다(WP 명세 §1·§4·§5, 시안 §3).
+1. [PR #100](https://github.com/choise-hun/doloop/pull/100)의 최신 head CI 확인과 사용자 실계정 로컬 확인(Supabase·Drive 녹음 각 1회) 후 사용자가 머지한다.
+2. 실제 머지를 확인하고 작업 트리를 보존한 상태로 main을 fast-forward 동기화한 뒤 `step/WP-3`에서 WP-3를 구현한다(WP 명세 §1·§4·§5, 시안 §3). WP-2 P2 표적 검증은 완료 기록을 사용한다.

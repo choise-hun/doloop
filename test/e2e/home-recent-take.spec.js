@@ -16,16 +16,26 @@ const NEW_TAKE = { ...OLD_TAKE, id: '00000000-0000-4000-8000-00000000c002', reco
 const DRIVE_TAKE = { ...NEW_TAKE, id: '00000000-0000-4000-8000-00000000c003', storage: 'drive', storageKey: 'drive-file-wp2' };
 const B_ID = '00000000-0000-4000-8000-000000000099';
 const DETAIL_RE = /\/api\/v1\/songs\/[a-f0-9-]+$/;
+const STORAGE_ORIGIN = 'https://vefrfhafmiiivpgjhqiu.supabase.co'; // 홈 CSP media-src 허용 도메인
+const SILENT_WAV = Buffer.concat([
+  // 8 kHz · 8-bit mono PCM, 800 samples
+  Buffer.from('524946464403000057415645666d74201000000001000100401f0000401f0000010008006461746120030000', 'hex'),
+  Buffer.alloc(800, 128),
+]);
 
 /** 실제 디코딩 없이 재생 호출을 기록한다 */
-async function stubAudio(page) {
-  await page.addInitScript(() => {
+async function stubAudio(page, rejectPlays = []) {
+  await page.addInitScript((failures) => {
     window.__audioLog = [];
+    let plays = 0;
     const P = HTMLMediaElement.prototype;
-    P.play = function () { window.__audioLog.push('play:' + this.getAttribute('src')); return Promise.resolve(); };
+    P.play = function () {
+      window.__audioLog.push('play:' + this.getAttribute('src'));
+      if (failures.includes(++plays)) return Promise.reject(new Error('Playback rejected'));
+      return Promise.resolve();
+    };
     P.pause = function () { window.__audioLog.push('pause'); };
-    P.load = function () { window.__audioLog.push('load'); };
-  });
+  }, rejectPlays);
 }
 
 function countRequests(page, re) {
@@ -34,13 +44,20 @@ function countRequests(page, re) {
   return hits;
 }
 
+async function mockSignedAudio(page) {
+  await page.route(STORAGE_ORIGIN + '/take-*.wav', (route) =>
+    route.fulfill({ contentType: 'audio/wav', body: SILENT_WAV }));
+}
+
 test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회·❚❚·진행선', async ({ page }) => {
   await stubAudio(page);
+  await mockSignedAudio(page);
+  const takeUrl = STORAGE_ORIGIN + '/take-new.wav';
   await mockApp(page, {
     ...STATES.userData,
     songs: SONGS,
     songDetail: { song: SONG, sessions: [], takes: [OLD_TAKE, NEW_TAKE] },
-    takeUrl: { url: 'https://storage.example.com/take-new.webm' },
+    takeUrl: { url: takeUrl },
   });
   const urlHits = countRequests(page, /\/api\/v1\/takes\/[^/]+\/url$/);
   await page.goto('/index.html');
@@ -58,7 +75,7 @@ test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회
   await expect(page.locator('#recentTakeTime')).toHaveText('0:00 / 0:45');
   expect(urlHits).toHaveLength(1);
   expect(urlHits[0]).toContain(NEW_TAKE.id);
-  expect(await page.evaluate(() => window.__audioLog)).toContain('play:https://storage.example.com/take-new.webm');
+  expect(await page.evaluate(() => window.__audioLog)).toContain('play:' + takeUrl);
 
   // 다시 누르면 일시정지, 그다음 재생은 URL을 다시 받지 않는다
   await btn.click();
@@ -66,6 +83,46 @@ test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회
   await btn.click();
   await expect(btn).toHaveText('❚❚');
   expect(urlHits).toHaveLength(1);
+});
+
+test('WP2-R1 첫 재생 및 일시정지 후 재개 실패 → 재클릭마다 새 URL로 재생', async ({ page }) => {
+  await stubAudio(page, [1, 3]);
+  await mockSignedAudio(page);
+  const takeUrlPath = '/api/v1/takes/' + NEW_TAKE.id + '/url';
+  let urlHits = 0;
+  await mockApp(page, {
+    ...STATES.userData,
+    songs: SONGS,
+    songDetail: { song: SONG, sessions: [], takes: [NEW_TAKE] },
+    routes: [[
+      (url) => url.pathname === takeUrlPath,
+      (route) => route.fulfill({ json: { url: STORAGE_ORIGIN + '/take-' + ++urlHits + '.wav' } }),
+    ]],
+  });
+  await page.goto('/index.html');
+  const btn = page.locator('#recentTakePlay');
+  const msg = page.locator('#recentTakeMsg');
+  const audio = page.locator('audio');
+
+  await btn.click();
+  await expect(msg).toHaveText('Playback rejected');
+  await btn.click();
+  await expect(msg).toHaveCount(0);
+  await expect(btn).toHaveText('❚❚');
+  await expect(audio).toHaveAttribute('src', STORAGE_ORIGIN + '/take-2.wav');
+
+  await btn.click();
+  await expect(btn).toHaveText('▶');
+  await btn.click();
+  await expect(msg).toHaveText('Playback rejected');
+  await expect(page.locator('audio[src]')).toHaveCount(0);
+  await expect(page.locator('#recentTakeProgress')).toHaveCount(0);
+  expect(urlHits).toBe(2);
+  await btn.click();
+  await expect(msg).toHaveCount(0);
+  await expect(btn).toHaveText('❚❚');
+  await expect(audio).toHaveAttribute('src', STORAGE_ORIGIN + '/take-3.wav');
+  expect(urlHits).toBe(3);
 });
 
 for (const kind of ['empty', '500']) {
@@ -88,8 +145,22 @@ for (const kind of ['empty', '500']) {
   });
 }
 
-test('WP2-E3 Drive 녹음 → Drive 경로 사용(/takes/{id}/url 미호출)', async ({ page }) => {
+test('WP2-E3 Drive 녹음 → 로드 에러 시 blob 해제 후 새 미디어 요청', async ({ page }) => {
   await stubAudio(page);
+  await page.addInitScript(() => {
+    window.__revokedUrls = [];
+    window.__mediaErrors = [];
+    const revoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (url) => {
+      window.__revokedUrls.push(url);
+      revoke(url);
+    };
+    document.addEventListener('error', (event) => {
+      if (event.target instanceof HTMLAudioElement) {
+        window.__mediaErrors.push(event.target.getAttribute('src'));
+      }
+    }, true);
+  });
   const gsiStub = `window.google = { accounts: { oauth2: { initTokenClient: (cfg) => ({ requestAccessToken: () => setTimeout(() => cfg.callback({ access_token: 'mock-drive-token', expires_in: '3600' }), 0) }) } } };`;
   let driveHits = 0;
   await mockApp(page, {
@@ -104,19 +175,42 @@ test('WP2-E3 Drive 녹음 → Drive 경로 사용(/takes/{id}/url 미호출)', a
       ],
       [
         (url) => url.origin === 'https://www.googleapis.com' && url.pathname.includes('/drive/v3/files/drive-file-wp2'),
-        (route) => { driveHits++; return route.fulfill({ status: 200, contentType: 'audio/webm', body: Buffer.from('FAKE_WEBM') }); },
+        (route) => route.fulfill({
+          contentType: 'audio/wav',
+          body: ++driveHits === 1 ? Buffer.from('INVALID_AUDIO') : SILENT_WAV,
+        }),
       ],
     ],
   });
   const urlHits = countRequests(page, /\/api\/v1\/takes\/[^/]+\/url$/);
   await page.goto('/index.html');
   const btn = page.locator('#recentTakePlay');
+  const audio = page.locator('audio');
+  await audio.evaluate((el) => { el.preload = 'auto'; });
   await btn.click();
-  await expect(btn).toHaveText('❚❚');
+
+  // play() 스텁은 성공하고 Chromium의 실제 미디어 로드가 별도로 실패한다.
+  const msg = page.locator('#recentTakeMsg');
+  await expect(msg).toHaveText('재생 실패');
   expect(driveHits).toBe(1);
+  const [failedUrl] = await page.evaluate(() => window.__mediaErrors);
+  expect(failedUrl).toMatch(/^blob:/);
+  expect(await page.evaluate(() => window.__audioLog)).toContain('play:' + failedUrl);
+  await expect(btn).toHaveText('▶');
+  await expect(btn).toBeEnabled();
+  await expect(page.locator('#recentTakeTime')).toHaveText('0:45');
+  await expect(page.locator('#recentTakeProgress')).toHaveCount(0);
+  await expect(page.locator('audio[src]')).toHaveCount(0);
+  expect(await page.evaluate((failed) => window.__revokedUrls.filter((url) => url === failed), failedUrl)).toEqual([failedUrl]);
+
+  await btn.click();
+  await expect(msg).toHaveCount(0);
+  await expect(btn).toHaveText('❚❚');
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => audio.evaluate((el) => el.readyState)).toBeGreaterThanOrEqual(2);
+  expect(await audio.getAttribute('src')).not.toBe(failedUrl);
+  expect(driveHits).toBe(2);
   expect(urlHits).toHaveLength(0);
-  const log = await page.evaluate(() => window.__audioLog);
-  expect(log.some((x) => x.startsWith('play:blob:'))).toBe(true);
 });
 
 test('WP2-E4 지연 응답 경합: A의 상세 응답을 늦추고 B로 전환 → A의 ▶가 나타나지 않음', async ({ page }) => {
