@@ -1,4 +1,5 @@
 // frontend/src/lib/security.ts
+import { parseYoutubeVideoId } from './youtubeId.mts';
 export type ULPStorageKey =
   | 'ulp:auth'
   | 'ulp:keys'
@@ -101,10 +102,7 @@ export function setTheme(theme: 'light' | 'dark' | ''): void {
 }
 
 export function videoIdFrom(text: unknown): string | null {
-  const s = String(text ?? '').trim();
-  if (/^[\w-]{11}$/.test(s)) return s;
-  const m = s.match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live)\/)([\w-]{11})/);
-  return m ? m[1] : null;
+  return parseYoutubeVideoId(text);
 }
 
 export function thumb(videoId: string): string {

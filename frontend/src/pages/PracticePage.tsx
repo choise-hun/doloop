@@ -11,6 +11,7 @@ import { takeOpenCategory } from '../lib/categories';
 import { playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
 import { applySubsetOrder, moveId, sortSongs, type SongSortMode } from '../lib/songOrder.mts';
+import { ARTIST_FOLDER_PREFIX, buildArtistGroups, isMultiYoutubeInput } from '../lib/smartPaste.mts';
 import {
   DEFAULT_BULK_TITLE_OPTIONS,
   detectCommonPhrases,
@@ -26,6 +27,8 @@ import { TabEngine, TabPlaybackError, type TabViewState } from '../lib/tabEngine
 import { evictTab, fetchTabBytes, rememberTab } from '../lib/tabFiles';
 import { TabPlayerView } from '../components/practice/TabPlayerView';
 import { TabUploadDialog } from '../components/practice/TabUploadDialog';
+import { SmartPasteModal } from '../components/practice/SmartPasteModal';
+import { DIALOG_FOCUSABLE, PlayerDialog } from '../components/practice/PlayerDialog';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
 import { t, type I18nKey } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
@@ -206,6 +209,8 @@ export function PracticePage(): React.ReactElement {
   const [listUid, setListUid] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState(ALL_FOLDER);
   const [folderNotice, setFolderNotice] = useState('');
+  // LB-2 Smart Paste: 여러 URL을 붙여 넣으면 일괄 추가 확인 모달을 연다(null이면 닫힘)
+  const [smartPasteRaw, setSmartPasteRaw] = useState<string | null>(null);
   // SL-1 ⑧: 곡 목록 EDIT(수정 중) — 카드를 누르면 곡 수정 창
   const [listEditing, setListEditing] = useState(false);
   const [editSongId, setEditSongId] = useState<string | null>(null);
@@ -1678,7 +1683,8 @@ export function PracticePage(): React.ReactElement {
         }
       } else {
         const sel = selectedFolderRef.current;
-        if (sel !== ALL_FOLDER && sel !== UNCATEGORIZED_FOLDER && !known(sel)) {
+        // 아티스트별 가상 폴더는 분류가 아니다 — 곡이 사라지면 렌더 시점에 전체로 정규화한다
+        if (sel !== ALL_FOLDER && sel !== UNCATEGORIZED_FOLDER && !sel.startsWith(ARTIST_FOLDER_PREFIX) && !known(sel)) {
           setSelectedFolderId(ALL_FOLDER);
           setFolderNotice(t('practice.folderMissing'));
         }
@@ -2075,6 +2081,7 @@ export function PracticePage(): React.ReactElement {
   useEffect(() => {
     if (activeUid === lastUidRef.current) return;
     lastUidRef.current = activeUid;
+    setSmartPasteRaw(null);
     songReqSeqRef.current++;
     songsListReqSeqRef.current++;
     orderSeqRef.current++;
@@ -2246,20 +2253,29 @@ export function PracticePage(): React.ReactElement {
   listStatusRef.current = listStatus;
   selectedFolderRef.current = selectedFolderId;
   const knownCategoryIds = new Set(sortedCategories.map((c) => c.id));
-  const folderId =
-    selectedFolderId === ALL_FOLDER || selectedFolderId === UNCATEGORIZED_FOLDER || knownCategoryIds.has(selectedFolderId)
-      ? selectedFolderId
-      : ALL_FOLDER;
   // 계정이 바뀐 첫 렌더에 이전 사용자 목록이 비치지 않게, 소유 uid가 다르면 로딩으로 본다
   const listState: ListStatus | 'guest' =
     !activeUid || !apiClient.isLoggedIn() ? 'guest' : listUid !== activeUid ? 'loading' : listStatus;
   const allSongs = listState === 'success' && songsList ? songsList : [];
+  // LB-2 아티스트별 뷰: 내 곡 artist 기반 가상 폴더(DB 저장 없음)
+  const artistGroups = buildArtistGroups(allSongs, t('practice.artistUnknown'));
+  const artistGroupByKey = new Map(artistGroups.map((g) => [g.key, g] as const));
+  const folderId =
+    selectedFolderId === ALL_FOLDER ||
+    selectedFolderId === UNCATEGORIZED_FOLDER ||
+    knownCategoryIds.has(selectedFolderId) ||
+    artistGroupByKey.has(selectedFolderId)
+      ? selectedFolderId
+      : ALL_FOLDER;
+  const artistFolder = artistGroupByKey.get(folderId) || null;
   const rawVisibleSongs =
     folderId === ALL_FOLDER
       ? allSongs
-      : folderId === UNCATEGORIZED_FOLDER
-        ? allSongs.filter((x) => !(x.categoryIds || []).some((id) => knownCategoryIds.has(id)))
-        : allSongs.filter((x) => (x.categoryIds || []).includes(folderId));
+      : artistFolder
+        ? artistFolder.songs
+        : folderId === UNCATEGORIZED_FOLDER
+          ? allSongs.filter((x) => !(x.categoryIds || []).some((id) => knownCategoryIds.has(id)))
+          : allSongs.filter((x) => (x.categoryIds || []).includes(folderId));
   const visibleSongs = sortSongs(rawVisibleSongs, sortMode);
   const sortOptions: Array<{ value: SongSortMode; label: string }> = [
     { value: 'custom', label: t('practice.sortCustom') },
@@ -2270,21 +2286,28 @@ export function PracticePage(): React.ReactElement {
   const folderName =
     folderId === ALL_FOLDER
       ? t('practice.folderAll')
-      : folderId === UNCATEGORIZED_FOLDER
+      : artistFolder
+        ? artistFolder.name
+        : folderId === UNCATEGORIZED_FOLDER
         ? t('practice.uncategorized')
         : sortedCategories.find((c) => c.id === folderId)?.name || '';
   const songCountIn = (fid: string) =>
     fid === ALL_FOLDER
       ? allSongs.length
-      : fid === UNCATEGORIZED_FOLDER
+      : artistGroupByKey.has(fid)
+        ? artistGroupByKey.get(fid)!.songs.length
+        : fid === UNCATEGORIZED_FOLDER
         ? allSongs.filter((x) => !(x.categoryIds || []).some((id) => knownCategoryIds.has(id))).length
         : allSongs.filter((x) => (x.categoryIds || []).includes(fid)).length;
   const countMeta = (fid: string) =>
     listState === 'success' ? t('practice.folderCount', { count: songCountIn(fid) }) : undefined;
+  const groupMy = t('practice.folderGroupMy');
+  const groupArtist = t('practice.folderGroupArtist');
   const folderOptions = [
-    { value: ALL_FOLDER, label: t('practice.folderAll'), meta: countMeta(ALL_FOLDER) },
-    ...sortedCategories.map((c) => ({ value: c.id, label: c.name, meta: countMeta(c.id) })),
-    { value: UNCATEGORIZED_FOLDER, label: t('practice.uncategorized'), meta: countMeta(UNCATEGORIZED_FOLDER) },
+    { value: ALL_FOLDER, label: t('practice.folderAll'), meta: countMeta(ALL_FOLDER), group: groupMy },
+    ...sortedCategories.map((c) => ({ value: c.id, label: c.name, meta: countMeta(c.id), group: groupMy })),
+    { value: UNCATEGORIZED_FOLDER, label: t('practice.uncategorized'), meta: countMeta(UNCATEGORIZED_FOLDER), group: groupMy },
+    ...artistGroups.map((g) => ({ value: g.key, label: g.name, meta: countMeta(g.key), group: groupArtist })),
   ];
   const presetOptions = [
     { value: '', label: t('practice.presetSelect') },
@@ -2306,7 +2329,8 @@ export function PracticePage(): React.ReactElement {
       : null;
   const shownSongs = draftIds ? applySubsetOrder(visibleSongs, draftIds) : visibleSongs;
   const draggingId = draftIds && orderDraft ? orderDraft.id : null;
-  const showDragHandles = editingList && sortMode === 'custom' && visibleSongs.length >= 2;
+  // 아티스트별 가상 폴더는 저장할 순서가 없어 드래그 핸들을 숨긴다
+  const showDragHandles = editingList && sortMode === 'custom' && !artistFolder && visibleSongs.length >= 2;
   const editSong = editingList && editSongId ? allSongs.find((x) => x.id === editSongId) || null : null;
   const catEditTarget = catPopOpen && catEditing && catEditId ? sortedCategories.find((c) => c.id === catEditId) || null : null;
   const currentNotInFolder =
@@ -2479,6 +2503,9 @@ export function PracticePage(): React.ReactElement {
     const withHandle = inline && showDragHandles;
     const isCardEditing = (inline && editingList) || (!inline && drawerEditing);
     const cardKey = `${itemFolderId}:${s.id}`;
+    // LB-2 소속 폴더 칩(선택지 A): 분류 정렬 순서대로 최대 2개 + "+N". 지워진 분류 ID는 세지 않는다
+    const catIdsOfSong = new Set(s.categoryIds || []);
+    const catNames = sortedCategories.filter((c) => catIdsOfSong.has(c.id)).map((c) => c.name);
     const isInlineTitleEditing = !inline && drawerEditing && inlineEditKey === cardKey;
     return (
       <li
@@ -2553,6 +2580,20 @@ export function PracticePage(): React.ReactElement {
             >
               <span className={`t ${styles.ppSongTitle}`}>{s.mediaType === 'tab' && <small className={styles.tabTag}>TAB</small>}{s.title}</span>
               <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>
+              {catNames.length > 0 && (
+                <span className={styles.songCatBadges} data-song-cats={catNames.length}>
+                  {catNames.slice(0, 2).map((name, i) => (
+                    <span key={i} className={styles.songCatBadge} data-cat-badge="">
+                      {name}
+                    </span>
+                  ))}
+                  {catNames.length > 2 && (
+                    <span className={`${styles.songCatBadge} ${styles.songCatBadgeMore}`} data-cat-badge-more="">
+                      +{catNames.length - 2}
+                    </span>
+                  )}
+                </span>
+              )}
             </button>
           )}
           {isCardEditing && (
@@ -2578,11 +2619,18 @@ export function PracticePage(): React.ReactElement {
 
   const handleUrlSubmit = (rawVal: string, clearFn: () => void) => (e: React.FormEvent) => {
     e.preventDefault();
-    const plUrl = playlistUrlFrom(rawVal);
+    // 재생목록은 단일 토큰일 때만(여러 URL 중 하나가 재생목록이면 Smart Paste가 영상만 모은다)
+    const plUrl = /[\s,;]/.test(rawVal.trim()) ? null : playlistUrlFrom(rawVal);
     if (plUrl) {
       clearFn();
       closeDrawer();
       setImportModalUrl(plUrl);
+      return;
+    }
+    if (isMultiYoutubeInput(rawVal)) {
+      clearFn();
+      closeDrawer();
+      setSmartPasteRaw(rawVal);
       return;
     }
     const id = videoIdFrom(rawVal);
@@ -2593,6 +2641,16 @@ export function PracticePage(): React.ReactElement {
     clearFn();
     closeDrawer();
     void openSongById(id);
+  };
+
+  // 입력창은 여러 줄을 한 줄로 합쳐 버리므로, 붙여 넣는 순간 원문으로 판정한다
+  const handleUrlPaste = (clearFn: () => void) => (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData('text');
+    if (!isMultiYoutubeInput(pasted)) return;
+    e.preventDefault();
+    clearFn();
+    closeDrawer();
+    setSmartPasteRaw(pasted);
   };
 
   return (
@@ -2730,10 +2788,11 @@ export function PracticePage(): React.ReactElement {
         {!videoId && tabId === null && (
           <form className={`pp-url ${styles.tabAdd}`} id="urlForm" data-testid="tab-add"
             onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
-            <input type="url" id="urlInput" className={styles.ppUrlInput} placeholder="https://youtu.be/…"
+            <input type="text" id="urlInput" className={styles.ppUrlInput} placeholder="https://youtu.be/…"
               data-align-group="tab-add:top,bottom,height@601"
               inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}
-              onChange={(event) => setUrlInput1(event.target.value)} />
+              onChange={(event) => setUrlInput1(event.target.value)}
+              onPaste={handleUrlPaste(() => setUrlInput1(''))} />
             <button className="pillBtn" type="submit" data-align-group="tab-add:top,bottom,height@601">{t('practice.btnOpen')}</button>
             <button className={`ghostBtn ${styles.tabAddButton}`} type="button" data-align-group="tab-add:top,bottom,height@601"
               onClick={(event) => setUploadTrigger(event.currentTarget)}>{t('tab.upload')}</button>
@@ -3412,7 +3471,7 @@ export function PracticePage(): React.ReactElement {
           onSubmit={handleUrlSubmit(urlInput2, () => setUrlInput2(''))}
         >
           <input
-            type="url"
+            type="text"
             id="urlInput2"
             className={styles.ppUrlInput}
             placeholder={t('practice.phYoutubeUrlDrawer')}
@@ -3421,6 +3480,7 @@ export function PracticePage(): React.ReactElement {
             aria-label={t('practice.ariaYoutubeUrl')}
             value={urlInput2}
             onChange={(e) => setUrlInput2(e.target.value)}
+            onPaste={handleUrlPaste(() => setUrlInput2(''))}
           />
           <button className="pillBtn" type="submit">
             {t('practice.btnOpen')}
@@ -3665,6 +3725,27 @@ export function PracticePage(): React.ReactElement {
         />
       ) : null}
 
+      {smartPasteRaw !== null && (
+        <SmartPasteModal
+          raw={smartPasteRaw}
+          uid={activeUid}
+          me={authState.me}
+          songs={listState === 'success' ? songsList : null}
+          categories={listState === 'success' ? categories : []}
+          onClose={() => setSmartPasteRaw(null)}
+          onImported={(r) => {
+            setSmartPasteRaw(null);
+            setSyncMsg({
+              text: t('practice.smartPasteDone', { imported: r.imported, have: r.alreadyInLibrary, skip: r.skippedLimit }),
+              err: false,
+            });
+            // 분류에 담았으면 그 폴더를 열어 방금 담긴 곡과 칩을 보여 준다(목록 성공 뒤 소비)
+            if (r.categoryId) pendingCategoryRef.current = r.categoryId;
+            void loadSongList({ silent: true });
+          }}
+        />
+      )}
+
       <PlaylistImportModal
         url={importModalUrl}
         me={authState.me}
@@ -3679,8 +3760,6 @@ export function PracticePage(): React.ReactElement {
     </AppShell>
   );
 }
-
-const PRESET_DIALOG_FOCUSABLE = 'button:not(:disabled), input:not(:disabled)';
 
 /** 구간 프리셋 이름 입력 모달. 키 입력은 플레이어 단축키(Space·숫자 등)로 새지 않게 막는다 */
 function PresetNameDialog({
@@ -3736,7 +3815,7 @@ function PresetNameDialog({
       return;
     }
     if (e.key !== 'Tab' || !dialogRef.current) return;
-    const focusable = dialogRef.current.querySelectorAll<HTMLElement>(PRESET_DIALOG_FOCUSABLE);
+    const focusable = dialogRef.current.querySelectorAll<HTMLElement>(DIALOG_FOCUSABLE);
     if (focusable.length === 0) {
       e.preventDefault();
       cardRef.current?.focus();
@@ -3805,103 +3884,6 @@ function PresetNameDialog({
             {isMerge ? t('practice.presetMergeSave') : t('practice.presetSaveBtn')}
           </button>
         </div>
-      </form>
-    </div>
-  );
-}
-
-/** SL-1 대화창 틀: 초점 가두기·Esc 취소·바깥 누름 취소, 키 입력은 플레이어 단축키로 새지 않는다.
- *  data-pp-dialog: 분류 창의 바깥 누름 닫기에서 뺀다. 닫히면 연 자리로 초점을 돌린다 */
-function PlayerDialog({
-  id,
-  title,
-  busy,
-  small,
-  onCancel,
-  onSubmit,
-  children,
-  actions,
-}: {
-  id: string;
-  title: string;
-  busy: boolean;
-  small?: boolean;
-  onCancel: () => void;
-  onSubmit: () => void;
-  children: React.ReactNode;
-  actions: React.ReactNode;
-}): React.ReactElement {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const first = cardRef.current?.querySelector<HTMLElement>('input:not(:disabled)');
-    (first || cardRef.current)?.focus();
-    return () => {
-      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
-
-  const cancel = () => {
-    if (!busy) onCancel();
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      cancel();
-      return;
-    }
-    if (e.key !== 'Tab' || !dialogRef.current) return;
-    const focusable = dialogRef.current.querySelectorAll<HTMLElement>(PRESET_DIALOG_FOCUSABLE);
-    if (focusable.length === 0) {
-      e.preventDefault();
-      cardRef.current?.focus();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-
-  return (
-    <div
-      ref={dialogRef}
-      className={styles.modalBackdrop}
-      id={id}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={`${id}Title`}
-      data-pp-dialog=""
-      onKeyDown={onKeyDown}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) cancel();
-      }}
-    >
-      <form
-        ref={cardRef}
-        className={`${styles.modalCard} ${small ? styles.modalCardSmall : ''}`}
-        tabIndex={-1}
-        aria-busy={busy}
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!busy) onSubmit();
-        }}
-      >
-        <h2 className={styles.modalTitle} id={`${id}Title`}>
-          {title}
-        </h2>
-        {children}
-        <div className={styles.dlgFoot}>{actions}</div>
       </form>
     </div>
   );

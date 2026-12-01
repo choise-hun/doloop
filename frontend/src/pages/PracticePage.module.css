@@ -1643,3 +1643,136 @@
   .tabAdd { grid-template-columns: minmax(0, 1fr) auto; }
   .tabAddButton { grid-column: 1; justify-self: start; }
 }
+
+/* LB-2 Smart Paste 일괄 추가 모달 (시안 LB_시안.html §1: 가로 최대 520px, 미리보기 목록 세로 최대 148px, 본문 14px·칩 12px) */
+.smartPasteChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.smartPasteChip {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.smartPasteChip[data-chip="skip"] {
+  color: var(--bad);
+}
+
+.smartPasteList {
+  max-height: 148px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+}
+
+.smartPasteRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--seam-hairline);
+  font-size: 12px;
+}
+
+.smartPasteRow:last-child {
+  border-bottom: 0;
+}
+
+.smartPasteVid {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+}
+
+.smartPasteState {
+  flex: none;
+  color: var(--muted);
+}
+
+.smartPasteRow[data-state="skip"] .smartPasteState {
+  color: var(--bad);
+}
+
+.smartPasteCats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.smartPasteCatRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.smartPasteRadio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.smartPasteRadio:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 대표 주 행동 1개: --fill1 채움 + 3px 블록(frontend-design §1 Q1) */
+.smartPastePrimary {
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-block);
+  background: var(--fill1);
+  color: var(--ink-strong);
+  cursor: pointer;
+}
+
+.smartPastePrimary:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* LB-2 곡 카드 소속 폴더 칩(선택지 A): 최대 2개 + "+N", 390px에서도 줄바꿈으로 잘림 없음 */
+.songCatBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.songCatBadge {
+  max-width: 100%;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--cream);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.songCatBadgeMore {
+  background: var(--surface2);
+  color: var(--ink);
+}
