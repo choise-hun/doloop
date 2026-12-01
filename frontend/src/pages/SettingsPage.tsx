@@ -46,10 +46,13 @@ function AuthMethods({ email, linked, disabled }: {
   const [active, setActive] = useState<'change' | 'password' | 'google'>();
   const [message, setMessage] = useState<{ key: I18nKey; error?: boolean }>();
   const [busy, setBusy] = useState(false);
+  const [panelBusy, setPanelBusy] = useState(false);
   const pending = useRef(false);
   const confirmId = 'auth-confirm-' + React.useId();
+  const locked = busy || panelBusy;
 
   function select(next: typeof active) {
+    if (locked) return;
     setActive(active === next ? undefined : next);
     setMessage(undefined);
   }
@@ -78,7 +81,7 @@ function AuthMethods({ email, linked, disabled }: {
         <span data-align-group="authMethodRow:center-y@481">{t('auth.methodGoogle')}</span>
         <span className={authStyles.methodActions} data-align-group="authMethodRow:center-y@481">
           {linked.google ? <span className={authStyles.badge}>{t('auth.methodLinked')}</span> : (
-            <button type="button" aria-expanded={active === 'google'} disabled={busy || disabled}
+            <button type="button" aria-expanded={active === 'google'} disabled={locked || disabled}
               onClick={() => select('google')}>{t('auth.methodLinkGoogle')}</button>
           )}
         </span>
@@ -88,7 +91,7 @@ function AuthMethods({ email, linked, disabled }: {
         <span className={authStyles.methodActions} data-align-group="authMethodRowEmail:center-y@481">
           {linked.email && <span className={authStyles.badge}>{t('auth.methodLinked')}</span>}
           <button type="button" aria-expanded={active === 'change' || active === 'password'}
-            disabled={busy || disabled} onClick={() => select(linked.email ? 'change' : 'password')}>
+            disabled={locked || disabled} onClick={() => select(linked.email ? 'change' : 'password')}>
             {t(linked.email ? 'auth.methodChangePw' : 'auth.methodAddPw')}
           </button>
         </span>
@@ -98,15 +101,18 @@ function AuthMethods({ email, linked, disabled }: {
           <h3 id={confirmId}>{t('auth.titleLinkGoogle')}</h3>
           <p>{t('auth.linkGoogleConfirm', { email })}</p>
           <button type="button" className={authStyles.primary} data-primary-cta="true"
-            disabled={busy || disabled} onClick={() => void linkGoogle()}>{t('auth.submitLinkGoogle')}</button>
-          <button type="button" className={authStyles.text} disabled={busy}
+            disabled={locked || disabled} onClick={() => void linkGoogle()}>{t('auth.submitLinkGoogle')}</button>
+          <button type="button" className={authStyles.text} disabled={locked}
             onClick={() => select(undefined)}>{t('auth.cancelBtn')}</button>
         </div>
       )}
       {(active === 'password' || active === 'change') && (
         <AuthPanel key={active} variant="inline" initialEmail={email}
           initialMode={active === 'password' ? 'link_password' : 'recovery'}
-          onClose={() => select(undefined)} onSuccess={key => {
+          onPendingChange={setPanelBusy}
+          onClose={() => { setPanelBusy(false); setActive(undefined); setMessage(undefined); }}
+          onSuccess={key => {
+            setPanelBusy(false);
             setActive(undefined);
             setMessage({ key });
           }} />
