@@ -63,4 +63,12 @@
 
 ## 4. PR 및 CI · 리뷰 상태
 
-- PR 생성 및 `full-e2e` 라벨 CI·리뷰 확인 후 갱신 예정.
+- **PR:** [#85](https://github.com/choise-hun/doloop/pull/85) (`feat/CV-3-community-revival-ui` → `main`, `full-e2e` 라벨, `mergeStateStatus: CLEAN`)
+- **코드 반영 HEAD `8fb5f0c` CI ([run 46567015999](https://github.com/choise-hun/doloop/actions/runs/46567015999)):**
+  - `Detect code changes`: **pass** (10s)
+  - `Test (Node 22)`: **pass** (29s) — Linux LF 기준 전체 단위 테스트 통과
+  - `E2E XSS & CSP (Playwright, spa)` (`full-e2e`): **pass** (14m 31s) — 1,078개 전체 E2E 통과
+  - `Kotlin test (JDK 21)`: **skipped** (백엔드 변경 없음; 로컬 `.\gradlew.bat test --no-daemon` BUILD SUCCESSFUL)
+  - `Docker build & smoke test`: **pass** (1m 54s)
+  - `CI ok`: **pass** (2s)
+- **리뷰 확인 (`8fb5f0c`):** 라인 코멘트 0건. `chatgpt-codex-connector[bot]`은 계정 사용량 한도(`usage limits for code reviews`)로 미실행(한도 복구 후 필요 시 `@codex review`로 재요청 가능).
