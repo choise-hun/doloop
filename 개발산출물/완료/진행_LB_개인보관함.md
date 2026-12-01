@@ -31,11 +31,13 @@
 | **LB-0b (시안·상세 명세)** | 시니어 (Gemini 임시 운용) | **검토 대기** (2026-12-01 초안 완료) | 로컬 문서 (`main` `efeb852`) | [LB_시안.html](명세/LB_시안.html) · [LB_구현명세.md](명세/LB_구현명세.md) | HTML 시안·선택지 + 3 Step(`LB-1`~`LB-3`) 전수 계약·테스트 명세 작성 완료 |
 | **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **완료** (2026-12-01 PR #93 `main` 머지 `01d379e`) | `step/LB-1` · [PR #93](https://github.com/choise-hun/doloop/pull/93) | [결과/LB-1.md](결과/LB-1.md) | `V18__user_pinned_folders.sql`, 참조 폴더 API, `POST /api/v1/songs/batch`, `pinnedByMe`. 전체 회귀(`./gradlew test` 52 suites / 481 tests, `npm test` 58 suites / 579 tests) · PR #93 CI 6/6 통과 · Codex 리뷰 무결함 확인 |
 | **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P → 주니어 4단계 | **구현·최종 회귀·PR #94 CI/리뷰 확인 완료 (머지 대기)** (2026-12-01) | `step/LB-2` · [PR #94](https://github.com/choise-hun/doloop/pull/94) | [결과/LB-2.md](결과/LB-2.md) | 3-P 반영(`21f3e6a`), `npm test` 583/583 · `test:e2e` 1099/1099 · `FT practice` 21/21 · CI 5/5(Kotlin skipped) 통과, 새 리뷰 없음 |
-| **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P 대기 | **4단계 회귀·PR #95 CI 통과 (Codex P2 2건 시니어 3-P 대기)** (2026-12-01) | `step/LB-3` · [PR #95](https://github.com/choise-hun/doloop/pull/95) | [결과/LB-3.md](../결과/LB-3.md) | §6 기록. `npm test` 583/583 · `test:e2e` 1108/1108 · `LAYOUT_SHOTS=1` 149/149 + LB-3 34/34 · `./gradlew test` 52/481 · CI 5/5(Kotlin skipped). Codex P2 2건(`PracticePage.tsx:2320,2480`) 3-P 대기 |
+| **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P → 주니어 4단계 | **Codex P2 2건 로컬 수정 완료, PR #95 최종 확인 대기** (2026-12-01) | `step/LB-3` · [PR #95](https://github.com/choise-hun/doloop/pull/95) | [결과/LB-3.md](../결과/LB-3.md) | §6.5 기준 `82c97fe` + 미커밋 변경. |
 
 ---
 
-## 2. 다음 세션 시작 지시 — LB-3 주니어 4단계
+## 2. 최초 인계 기록 — LB-3 주니어 4단계
+
+PR #95의 3-P 수정 이후 재개 지시는 §6.5에 있다.
 
 ```text
 # Gemini(주니어) — LB-3 4단계 전체 회귀·4폭 스크린샷·PR·CI 마무리
@@ -200,3 +202,10 @@ npx playwright test test/e2e/layout/practice-lb2.spec.js test/e2e/layout/practic
 2. `LAYOUT_SHOTS=1` 4폭(390·768·1150·1280) × 라이트·다크: FolderSheet(⋯ 열림·닫힘), QuickAddSheet(폴더), 플레이어 참조 폴더(정상·원본 불가), 선택기 목록. 배치 약속 `detailControls:center-y`, `quickAddActions:left,right`, `refHeader:center-y@768`(명세 §3.5)와 G0~G8·Q1~Q9 표를 결과 파일에 적는다. 특히 Q1(선택 모드에서 `#folderAddSelected` 잉크 채움과 `#folderPin` 주황 채움 동시 노출 여부), Q9(`--ref-ink`·`--accent-ink` 대비), G7b(28px 작은 버튼).
 3. `./gradlew test`(백엔드 무변경이지만 CI 동일).
 4. PR 생성(base `main`, `step/LB-3`) → `gh pr checks --watch` → 리뷰 확인·기록 → `결과/LB-3.md`. LB가 마지막 Step이므로 PR에서 이 진행 파일을 `개발산출물/완료/`로 옮기고 인수인계 메모 "진행 파일" 줄을 맞춘다(`CLAUDE.md` 진행 파일 규칙).
+
+### 6.5 LB-3 PR #95 핀포인트 수정 및 4단계 인계 (2026-12-01, Codex)
+
+- 목표는 목록 조회 후 공개된 참조 폴더 복구와 같은 미등록 영상의 A·B·배속 전환이다. 시작 기준은 `step/LB-3`의 PR #95 head `82c97fe`다. 결함 판정·수정 근거·검증 명령과 결과는 [결과/LB-3 §5.1](../결과/LB-3.md#51-시니어-3-p-로컬-수정-2026-12-01-codex)에 기록했다.
+- 미커밋 변경은 `frontend/src/pages/PracticePage.tsx`, `test/e2e/lb3-pinned.spec.js`, `개발산출물/결과/LB-3.md`, 이 진행 파일, `개발산출물/인수인계_메모.md`다. 이 작업 트리에서 이어받거나 변경을 먼저 전달받는다. 원격 브랜치에서 가져올 수 있는 기준은 `82c97fe`다.
+- 4단계는 사용자 세션 지시의 Git 범위에 따라 미커밋 변경과 PR #95 최신 head를 대조하고 전체 회귀를 실행한다. 결과와 실제 미실행 범위를 갱신하고 검증한 변경을 커밋·push해 기존 PR #95를 갱신한다. 머지와 배포는 금지 범위다.
+- 4단계 완료 조건은 최종 코드·E2E·문서·PR diff가 일치하고 새 head의 CI 종료 및 리뷰 처리 결과를 각각 기록하는 것이다. 읽지 않은 PR 범위와 이 세션에서 실행하지 않은 검증은 결과 파일에 명시했다.

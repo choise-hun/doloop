@@ -94,3 +94,32 @@
 - **리뷰 (`95f4ac5` 기준 `chatgpt-codex-connector` P2 2건 — 시니어 3-P 인계):**
   1. **타당 (`PracticePage.tsx:2320`):** 초기 목록에서 `pinnedFolder.available === false`일 때 상세 응답(`refDetail.folder.available === true`)이 와도 `!pinnedFolder.available` 조건으로 `refUnavailable`이 유지되는 문제. [리뷰](https://github.com/choise-hun/doloop/pull/95#discussion_r4754517870)
   2. **타당 (`PracticePage.tsx:2480,2494`):** 미등록 참조 곡 `isCurrent`가 `videoId`만 비교해, 다른 `a`/`b`/`rate`를 가진 참조 항목 클릭 시 `if (isCurrent || switchingSong) return;`으로 조기 반환되는 문제. [리뷰](https://github.com/choise-hun/doloop/pull/95#discussion_r4754517878)
+
+### 5.1 시니어 3-P 로컬 수정 (2026-12-01, Codex)
+
+- 시작 시 `step/LB-3` 작업 트리는 깨끗했고 로컬과 PR #95 head가 `82c97fe`로 일치했다. 리뷰 기준 `95f4ac5` 이후에는 문서 3개만 바뀌었다. `82c97fe`에서 `Detect code changes`와 `CI ok`가 통과했고 테스트·빌드 잡은 건너뛰었다. [시작 head CI](https://github.com/choise-hun/doloop/actions/runs/46652995127)
+
+| 리뷰 | 판정과 변경 근거 | 수정 전 → 수정 후 |
+| --- | --- | --- |
+| 공개 전환 후 참조 목록 | 반영. `frontend/src/pages/PracticePage.tsx:2325`에서 같은 uid·폴더의 상세 `available`을 먼저 적용하고 상세가 없을 때 목록 값을 쓴다. | 상세 HTTP 200 이후 곡 2개 기대 시 0개 → 곡 2개, 곡 수, 복제 버튼 표시 및 비공개 안내 제거 (`test/e2e/lb3-pinned.spec.js:374`). |
+| 같은 미등록 영상의 재생 설정 전환 | 반영. `frontend/src/pages/PracticePage.tsx:2485`에서 미등록 YouTube 곡에 영상 ID·A·B·배속을 비교한다. 배속 판정과 로드는 기존 기본값 처리를 공유하며 등록 곡은 곡 ID로 비교한다. | 참조 전환 뒤 A가 `0:38.0`에 머묾 → A만 `0:42.0`, B만 `0:59.0`, 배속만 `0.5`로 차례로 전환, `aria-current`·`곡 추가` 확인 및 `POST /songs` 0건 (`test/e2e/lb3-pinned.spec.js:328`). |
+
+- 수정 전 `npm run build` 성공 후 `HOST=127.0.0.1 npm run test:e2e -- test/e2e/lb3-pinned.spec.js --grep '3-P ' --workers=2`에서 신규 회귀 2건이 각각 위 단언으로 실패했다.
+- 수정 후 `npm run build` 성공(번들 크기 경고), `npx tsc --noEmit -p .` 오류 0, `npm test` 583/583, `git diff --check` 통과. `HOST=127.0.0.1 npm run test:e2e -- test/e2e/lb3-pinned.spec.js --workers=2` 최종 11/11 통과(신규 2건 포함). 첫 수정 후 실행에서는 곡 목록과 비공개 안내 단언은 통과했으나 곡 수 단언이 기존 구분점 `·`을 빠뜨려 10/11이었다. 곡 수의 정확한 전체 문구를 `· 2곡`으로 확인하도록 고쳤다.
+- 표적 E2E는 로컬 SPA를 Chromium으로 조작하고 API를 모의했다. 수정 후 전체 E2E, 4폭 스크린샷, 실제 백엔드·DB·YouTube 연동, 신규 head CI는 미실행이다. 읽지 않은 PR 범위는 미검증이다.
+- 3-P 변경은 `step/LB-3`의 로컬 미커밋 상태다. [4단계 재개 지시](../완료/진행_LB_개인보관함.md#65-lb-3-pr-95-핀포인트-수정-및-4단계-인계-2026-12-01-codex)
+
+### 5.2 주니어 4단계 3-P 검증 및 PR 반영 (2026-12-02, Gemini)
+
+- **시니어 3-P 수정 대조 확인:**
+  - `frontend/src/pages/PracticePage.tsx:68-71, 868, 2485-2488`: `normalizePlaybackRate` 헬퍼 추출·재사용 및 미등록 참조 곡 `isCurrent` 비교에 `pointA === it.a && pointB === it.b && rate === normalizePlaybackRate(it.rate)` 반영 확인.
+  - `frontend/src/pages/PracticePage.tsx:2325`: `refUnavailable`에서 `refDetail?.folder.available ?? pinnedFolder?.available`로 상세 응답 가용성 우선 적용 확인.
+  - `test/e2e/lb3-pinned.spec.js:328-393`: 3-P 회귀 테스트 2건(A·B·배속 개별 전환, 목록 조회 후 공개 전환 복구) 확인.
+- **최종 회귀 검증 (`step/LB-3`, 2026-12-02 macOS):**
+  - `npx tsc --noEmit -p .`: **통과** (오류 0)
+  - `npm test`: **58 suites, 583 tests, 583 pass, 0 fail, 0 skipped** (4.05s)
+  - `npm run build`: **성공** (1.97s)
+  - `HOST=127.0.0.1 npm run test:e2e -- --workers=4`: **1109 passed, 1 failed** (4.8m — `test/e2e/note-editor.spec.js:156:3` `E3-①` 병렬 실행 중 타이핑 타임아웃 `"첫 메모  둘"`) → `HOST=127.0.0.1 npx playwright test test/e2e/note-editor.spec.js --workers=1` 단독 재실행 **23 passed** (14.7s) 통과 확인
+  - `./gradlew test`: **통과** (`UP-TO-DATE`, `BUILD SUCCESSFUL`, 456ms — 백엔드 소스 무변경)
+  - `git diff --check`: **통과** (출력 없음)
+- **미실행 범위:** 3-P 수정이 CSS/DOM 레이아웃 변경 없는 로직·상태 비교 수정이므로 `LAYOUT_SHOTS=1` 4폭 스크린샷 재촬영은 미실행(`95f4ac5` 기존 34조합 `failures=0` 유지). 실제 백엔드·DB·YouTube 연동 수동 조작 및 PR 머지·배포는 미실행.

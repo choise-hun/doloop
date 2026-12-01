@@ -325,6 +325,73 @@ test.describe('LB-3 T3-4·T3-5 플레이어 참조 폴더', () => {
     expect(radii).toEqual(['3px', '3px']);
   });
 
+  test('3-P 같은 미등록 영상의 A, B, 배속이 하나씩 달라도 참조 항목을 전환한다', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const original = REF_ITEMS[1];
+    const variants = [
+      { label: 'A만 변경', params: { a: 42 }, aTime: '0:42.0', bTime: '0:55.0', speed: '0.75' },
+      { label: 'B만 변경', params: { a: 42, b: 59 }, aTime: '0:42.0', bTime: '0:59.0', speed: '0.75' },
+      { label: '배속만 변경', params: { a: 42, b: 59, rate: 0.5 }, aTime: '0:42.0', bTime: '0:59.0', speed: '0.5' },
+    ].map((variant, i) => ({
+      ...variant,
+      folder: pinnedDto({ folderId: `00000000-0000-4000-8000-00000000070${i + 3}`, title: variant.label, itemCount: 1 }),
+      item: { ...original, ...variant.params, position: 0 },
+    }));
+    const first = pinnedDto();
+    const details = new Map([
+      [PIN_ID, { folder: first, items: REF_ITEMS }],
+      ...variants.map(({ folder, item }) => [folder.folderId, { folder, items: [item] }]),
+    ]);
+    const { opts, calls } = practiceMock({
+      me: COMMUNITY_FREE_ME,
+      pinned: [first, ...variants.map(({ folder }) => folder)],
+      detail: (id) => details.get(id),
+    });
+    await mockApp(page, opts);
+    await page.goto('/practice.html', { waitUntil: 'load' });
+    await choosePinned(page, PIN_ID);
+    const track = page.locator(`#refSongList [data-ref-video="${original.videoId}"] button`);
+    const pressedRate = page.locator('#rates button[aria-pressed="true"]');
+    await track.click();
+    await expect(page.locator('#aTime')).toHaveText('0:38.0');
+    await expect(page.locator('#bTime')).toHaveText('0:55.0');
+    await expect(pressedRate).toHaveText('0.75');
+
+    for (const { label, folder, aTime, bTime, speed } of variants) {
+      await test.step(label, async () => {
+        await choosePinned(page, folder.folderId);
+        await track.click();
+        await expect(page.locator('#aTime')).toHaveText(aTime);
+        await expect(page.locator('#bTime')).toHaveText(bTime);
+        await expect(pressedRate).toHaveText(speed);
+        await expect(track).toHaveAttribute('aria-current', 'true');
+      });
+    }
+    await expect(page.locator('#saveBtn')).toHaveText('곡 추가');
+    expect(calls.postSongs).toBe(0);
+  });
+
+  test('3-P 목록 조회 후 공개된 참조 폴더는 최신 상세 응답의 곡과 복제 버튼을 표시한다', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const { opts } = practiceMock({
+      me: COMMUNITY_PRO_ME,
+      pinned: [pinnedDto({ available: false, unavailableReason: 'private', kind: null, owner: null, itemCount: 0, coverVideoId: null, autoSync: false })],
+      detail: () => ({ folder: pinnedDto(), items: REF_ITEMS }),
+    });
+    await mockApp(page, opts);
+    await page.goto('/practice.html', { waitUntil: 'load' });
+    const detailResponse = page.waitForResponse((response) =>
+      new URL(response.url()).pathname === `/api/v1/pinned-folders/${PIN_ID}` && response.ok()
+    );
+    await choosePinned(page, PIN_ID);
+    await detailResponse;
+
+    await expect(page.locator('#refSongList li')).toHaveCount(2);
+    await expect(page.locator('#refUnavailable')).toHaveCount(0);
+    await expect(page.locator('#folderCount')).toHaveText('· 2곡');
+    await expect(page.locator('#refCloneBtn')).toBeVisible();
+  });
+
   test('T3-5 원본 비공개/삭제 → 안내 + [참조 해제]만, 해제하면 목록에서 빠지고 전체 곡으로', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const gone = pinnedDto({

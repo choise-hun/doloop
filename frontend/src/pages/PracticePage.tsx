@@ -65,6 +65,11 @@ export function round1(x: number): number {
   return Math.round(x * 10) / 10;
 }
 
+function normalizePlaybackRate(value: number | undefined): number {
+  const rate = Number(value);
+  return RATES.includes(rate) ? rate : 1;
+}
+
 export function getTodayStr(): string {
   const d = new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -860,7 +865,7 @@ export function PracticePage(): React.ReactElement {
     const validTime = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= limit;
     const a = validTime(base.a) ? base.a : null;
     const b = validTime(base.b) ? base.b : null;
-    const nextRate = RATES.includes(Number(base.rate)) ? Number(base.rate) : 1;
+    const nextRate = normalizePlaybackRate(base.rate);
     const loop = a != null && b != null && b > a;
     const rawStart = base.t ?? base.pos ?? 0;
     let start = Math.max(0, Math.min(limit, Number.isFinite(rawStart) ? rawStart : 0));
@@ -2317,7 +2322,7 @@ export function PracticePage(): React.ReactElement {
   const refDetailFailed = Boolean(
     pinnedFolder && pinnedDetailErr && pinnedDetailErr.uid === activeUid && pinnedDetailErr.folderId === pinnedFolder.folderId
   );
-  const refUnavailable = Boolean(pinnedFolder && (!pinnedFolder.available || (refDetail && !refDetail.folder.available)));
+  const refUnavailable = (refDetail?.folder.available ?? pinnedFolder?.available) === false;
   const rawVisibleSongs =
     folderId === ALL_FOLDER
       ? allSongs
@@ -2477,7 +2482,10 @@ export function PracticePage(): React.ReactElement {
   // 참조 곡 한 줄: 내 보관함에 있으면 내 곡으로, 없으면 읽기 전용(songs 미등록)으로 바로 재생(D2-A)
   const renderRefItem = (it: PublicFolderItemDto, idx: number) => {
     const matched = allSongs.find((x) => x.mediaType === 'youtube' && x.videoId === it.videoId) || null;
-    const isCurrent = matched ? song?.id === matched.id : song == null && tabId == null && videoId === it.videoId;
+    const isCurrent = matched
+      ? song?.id === matched.id
+      : song == null && tabId == null && videoId === it.videoId
+        && pointA === it.a && pointB === it.b && rate === normalizePlaybackRate(it.rate);
     const parts: string[] = [];
     if (it.artist) parts.push(it.artist);
     if (it.a != null && it.b != null) parts.push(`${formatPlayerTime(it.a)}–${formatPlayerTime(it.b)}`);
