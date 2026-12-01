@@ -3,9 +3,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { BrandLogo } from '../components/common/BrandLogo';
-import { useAuth } from '../lib/auth';
-import { apiClient, CategoryDto, LocalSongRecord, NoteSummaryDto, ProgressionDto, ProgressionScope, SongDto } from '../lib/apiClient';
-import { raw, safeUrl, thumb, videoIdFrom } from '../lib/security';
+import { auth, useAuth } from '../lib/auth';
+import { apiClient, CategoryDto, LocalSongRecord, NoteSummaryDto, ProgressionDto, ProgressionScope, SongDto, TakeDto } from '../lib/apiClient';
+import { drive } from '../lib/drive';
+import { raw, safeAudioUrl, safeUrl, thumb, videoIdFrom } from '../lib/security';
 import {
   buildPracticeResumeHref,
   CHORD_MODES,
@@ -315,6 +316,31 @@ function CategoryShortcuts({ uid }: { uid: string | null }): React.ReactElement 
   );
 }
 
+/** WP-2: 녹음 목록에서 recordedAt 최신 1개. 같은 시각이면 배열 앞쪽 것 */
+function latestTake(takes: unknown): TakeDto | null {
+  if (!Array.isArray(takes)) return null;
+  let best: TakeDto | null = null;
+  let bestAt = -Infinity;
+  for (const tk of takes as TakeDto[]) {
+    if (!tk || typeof tk.id !== 'string' || !tk.id) continue;
+    const at = Date.parse(tk.recordedAt);
+    const atNum = Number.isFinite(at) ? at : -Infinity;
+    if (!best || atNum > bestAt) {
+      best = tk;
+      bestAt = atNum;
+    }
+  }
+  return best;
+}
+
+/** 초 → m:ss */
+function fmtClock(sec: number): string {
+  const n = Math.max(0, Math.floor(Number(sec) || 0));
+  return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+}
+
+type RecentTakeStatus = 'idle' | 'loading' | 'playing' | 'paused';
+
 export function HomePage(): React.ReactElement {
   const authState = useAuth();
   const activeUid = authState.user?.id ?? null;
@@ -364,11 +390,21 @@ export function HomePage(): React.ReactElement {
   const [progScope, setProgScope] = useState<ProgressionScope>('all');
   const [progPickId, setProgPickId] = useState<string | null>(null);
 
+  // WP-2: RECENT 곡의 최신 녹음(로그인 사용자만). 캐시에 저장하지 않는다(WP 명세 §3.1)
+  const [recentTake, setRecentTake] = useState<{ songId: string; take: TakeDto } | null>(null);
+  const [takeStatus, setTakeStatus] = useState<RecentTakeStatus>('idle');
+  const [takeTime, setTakeTime] = useState(0);
+  const [takeMsg, setTakeMsg] = useState('');
+  const takeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const takeSrcRef = useRef<{ url: string; blob: boolean } | null>(null);
+  const takePlaySeqRef = useRef(0);
+
   const reqSeqRef = useRef(0);
 
   useEffect(() => {
     const mySeq = ++reqSeqRef.current;
     const myUid = activeUid;
+    setRecentTake(null); // uid 변경·새 목록 요청이면 이전 녹음 ▶를 바로 지운다
 
     if (!myUid || !apiClient.isLoggedIn()) {
       const locals = apiClient.listLocalSongs();
@@ -414,6 +450,19 @@ export function HomePage(): React.ReactElement {
           : null;
         writeRecentSongCache(myUid, summary); // 성공 0곡이면 캐시도 지운다
         setRecentCache(summary ? { uid: myUid, song: summary } : null);
+        if (!first || !first.id) return;
+        // WP-2: 최근 곡 상세를 한 번 조회해 최신 녹음을 고른다. 실패는 조용히 null
+        apiClient.songs
+          .get(first.id)
+          .then((detail) => {
+            if (reqSeqRef.current !== mySeq || myUid !== (auth.getUser()?.id ?? null)) return;
+            const take = latestTake(detail?.takes);
+            setRecentTake(take ? { songId: first.id, take } : null);
+          })
+          .catch(() => {
+            if (reqSeqRef.current !== mySeq || myUid !== (auth.getUser()?.id ?? null)) return;
+            setRecentTake(null);
+          });
       })
       .catch((err: any) => {
         if (reqSeqRef.current !== mySeq || activeUid !== myUid) return;
@@ -470,6 +519,88 @@ export function HomePage(): React.ReactElement {
         setProgPickId(null);
       });
   }, [activeUid]);
+
+  // WP-2: uid·녹음이 바뀌거나 화면을 떠나면 재생을 멈추고 URL을 해제한다(frontend-state.md §3)
+  const recentTakeId = recentTake ? recentTake.take.id : null;
+  useEffect(() => {
+    setTakeStatus('idle');
+    setTakeTime(0);
+    setTakeMsg('');
+    return () => {
+      takePlaySeqRef.current++;
+      const audio = takeAudioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      const src = takeSrcRef.current;
+      takeSrcRef.current = null;
+      if (src && src.blob) URL.revokeObjectURL(src.url);
+    };
+  }, [activeUid, recentTakeId]);
+
+  const handleRecentTakePlay = async () => {
+    const audio = takeAudioRef.current;
+    const take = recentTake ? recentTake.take : null;
+    if (!audio || !take || takeStatus === 'loading') return;
+    if (takeSrcRef.current) {
+      if (takeStatus === 'playing') {
+        audio.pause();
+        setTakeStatus('paused');
+        return;
+      }
+      const mySeq = takePlaySeqRef.current;
+      try {
+        await audio.play();
+        if (takePlaySeqRef.current !== mySeq) return;
+        setTakeStatus('playing');
+      } catch (err: any) {
+        if (takePlaySeqRef.current !== mySeq) return;
+        setTakeStatus('paused');
+        setTakeMsg((err && err.message) || t('record.playFailed'));
+      }
+      return;
+    }
+    const mySeq = ++takePlaySeqRef.current;
+    const myUid = activeUid;
+    const isCurrent = () => takePlaySeqRef.current === mySeq && myUid === (auth.getUser()?.id ?? null);
+    setTakeStatus('loading');
+    setTakeMsg('');
+    try {
+      let url = '';
+      let blob = false;
+      if (take.storage === 'drive') {
+        // 사용자 클릭 안에서 호출해 Drive 인증 팝업을 허용한다
+        const objectUrl = await drive.fetchMediaObjectUrl(take.storageKey);
+        if (!isCurrent()) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        url = safeAudioUrl(objectUrl);
+        blob = true;
+        if (!url) URL.revokeObjectURL(objectUrl);
+      } else {
+        const r = await apiClient.takes.getUrl(take.id);
+        if (!isCurrent()) return;
+        url = r && r.url ? safeAudioUrl(r.url) : '';
+      }
+      if (!url) {
+        setTakeStatus('idle');
+        setTakeMsg(t('record.urlIssueFailed'));
+        return;
+      }
+      takeSrcRef.current = { url, blob };
+      audio.setAttribute('src', url);
+      await audio.play();
+      if (!isCurrent()) return;
+      setTakeStatus('playing');
+    } catch (err: any) {
+      if (!isCurrent()) return;
+      setTakeStatus(takeSrcRef.current ? 'paused' : 'idle');
+      setTakeMsg((err && err.message) || t('record.playFailed'));
+    }
+  };
 
   // 주간 스트릭 계산 (로그인 시 세션 날짜 + 곡 lastDate 병합, 비로그인 시 로컬 날짜)
   const mergedDates = activeUid
@@ -529,6 +660,12 @@ export function HomePage(): React.ReactElement {
   const progTasteTop = progStats.patterns[0] || progStats.moves[0] || null;
   const progTasteKind = progStats.patterns[0] ? t('home.tasteFrequentPattern') : progStats.moves[0] ? t('home.tasteMostMove') : '';
   const progTasteHref = 'progressions.html?scope=' + progScope + '#progTaste';
+
+  // WP-2: ▶는 로그인 사용자 RECENT 곡(songs[0])의 녹음이 있을 때만(D2)
+  const showRecentTake = Boolean(activeUid && recentTake && songs[0] && songs[0].id === recentTake.songId);
+  const takeHasStarted = takeStatus === 'playing' || takeStatus === 'paused';
+  const takeTotal = recentTake ? Number(recentTake.take.durationSec) || 0 : 0;
+  const takeProgressPct = takeTotal > 0 ? Math.min(100, Math.max(0, (takeTime / takeTotal) * 100)) : 0;
 
   // 빈 상태에서만 CHORDS·PLAYER 목록 아랫선을 맞춘다(안내 칸이 높이를 채움) — 프론트_정렬규격.md §3
   const songsEmpty = !activeUid || songs.length === 0;
@@ -665,7 +802,10 @@ export function HomePage(): React.ReactElement {
             )}
           </div>
           {recentSong ? (
-            <div className={styles.recentBody} id="recentSongBody">
+            <div
+              className={`${styles.recentBody} ${showRecentTake ? styles.recentBodyTake : ''}`}
+              id="recentSongBody"
+            >
               <SafeLink
                 href={buildPracticeResumeHref(recentSong)}
                 className={styles.cardThumbLink}
@@ -703,7 +843,37 @@ export function HomePage(): React.ReactElement {
                     {recentSong.memo}
                   </p>
                 )}
+                {showRecentTake && takeHasStarted && (
+                  <div className={styles.recentTakeProgress} id="recentTakeProgress" aria-hidden="true">
+                    <i data-pct={Math.round(takeProgressPct)} ref={(el) => { if (el) el.style.width = `${takeProgressPct}%`; }} />
+                  </div>
+                )}
+                {showRecentTake && takeMsg && (
+                  <p className={`msg err ${styles.recentTakeMsg}`} id="recentTakeMsg" role="status">
+                    {takeMsg}
+                  </p>
+                )}
               </div>
+              {showRecentTake && recentTake && (
+                <div className={styles.recentTakeCol}>
+                  <button
+                    type="button"
+                    id="recentTakePlay"
+                    className={styles.recentTakeBtn}
+                    aria-label={takeStatus === 'playing' ? t('home.recentTakePause') : t('home.recentTakePlay')}
+                    aria-busy={takeStatus === 'loading' ? 'true' : undefined}
+                    disabled={takeStatus === 'loading'}
+                    onClick={handleRecentTakePlay}
+                  >
+                    {takeStatus === 'playing' ? '❚❚' : '▶'}
+                  </button>
+                  <span className={styles.recentTakeTime} id="recentTakeTime">
+                    {takeHasStarted
+                      ? fmtClock(takeTime) + ' / ' + fmtClock(recentTake.take.durationSec)
+                      : fmtClock(recentTake.take.durationSec)}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             <div className={styles.recentBody} id="recentSongEmpty">
@@ -717,6 +887,17 @@ export function HomePage(): React.ReactElement {
               </div>
             </div>
           )}
+          <audio
+            ref={takeAudioRef}
+            preload="none"
+            hidden
+            onTimeUpdate={(e) => setTakeTime(e.currentTarget.currentTime || 0)}
+            onPause={() => setTakeStatus((s) => (s === 'playing' ? 'paused' : s))}
+            onEnded={() => {
+              setTakeStatus('idle');
+              setTakeTime(0);
+            }}
+          />
           <CategoryShortcuts key={catRefreshKey} uid={activeUid} />
         </div>
       </section>

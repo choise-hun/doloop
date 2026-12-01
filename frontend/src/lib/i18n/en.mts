@@ -1193,6 +1193,8 @@ export const EN: Record<I18nKey, string> = {
   'home.ariaDashboard': "Practice continuity dashboard",
   'home.linkViewLog': "View Log →",
   'home.titleRecentSong': "RECENT",
+  'home.recentTakePlay': "Play latest recording",
+  'home.recentTakePause': "Pause",
   'home.shortcutLabel': "Keep Practicing →",
   'home.emptyRecentSong': "No songs in progress yet. Paste a YouTube link above to start practicing.",
   'home.hubPractice': "Practice Lab",

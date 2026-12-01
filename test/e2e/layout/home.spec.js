@@ -14,6 +14,19 @@ const HOME_RECENT_MEMO = {
   songs: STATES.userData.songs.map((s, i) => (i === 0 ? { ...s, memo: RECENT_MEMO } : s)),
 };
 
+// WP-2: RECENT 곡의 최신 녹음이 있으면 ▶ 버튼(3열). 없는 상태는 userData(기본 takes: [])
+const RECENT_TAKE = {
+  id: '00000000-0000-4000-8000-00000000c002',
+  sessionId: '00000000-0000-4000-8000-00000000d001',
+  recordedAt: '2026-11-03T10:00:00Z',
+  a: 12, b: 48, rate: 0.75, durationSec: 45, mime: 'audio/webm', sizeBytes: 9000,
+  storage: 'supabase', storageKey: 'u/new.webm', memo: '', completed: false,
+};
+const HOME_RECENT_TAKE = {
+  ...HOME_RECENT_MEMO,
+  songDetail: { song: HOME_RECENT_MEMO.songs[0], sessions: [], takes: [RECENT_TAKE] },
+};
+
 const HOME_CURATION = {
   ...STATES.userData,
   me: COMMUNITY_FREE_ME,
@@ -23,12 +36,15 @@ const HOME_CURATION = {
 layoutSuite({
   name: 'home',
   path: '/index.html',
-  states: ['guest', 'guestLocal', 'userData', { name: 'curation', mock: HOME_CURATION }, { name: 'recentMemo', mock: HOME_RECENT_MEMO }],
+  states: ['guest', 'guestLocal', 'userData', { name: 'curation', mock: HOME_CURATION }, { name: 'recentMemo', mock: HOME_RECENT_MEMO }, { name: 'recentTake', mock: HOME_RECENT_TAKE }],
   ready: async (page, state) => {
     await page.locator('#weeklyStreakCard').waitFor();
     if (state === 'userData' || state === 'curation') {
       await expect(page.locator('#songs li a')).toHaveCount(5);
       await page.locator('#recentNoteBody').waitFor();
+    }
+    if (state === 'recentTake') {
+      await page.locator('#recentTakePlay').waitFor();
     }
     if (state === 'curation') {
       await expect(page.locator('#discover [data-row]')).toHaveCount(4);
@@ -38,6 +54,43 @@ layoutSuite({
   options: { forbidColors: ['--link'] },
   dark: 'curation',
 });
+
+// WP2-L1 ▶ 버튼이 있어도 RECENT 카드 높이·카드 밖 넘침이 없다(4폭)
+for (const width of [390, 768, 1280, 1920]) {
+  test(`WP2-L1 RECENT ▶ 있음/없음 카드 높이 같음 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const cardHeight = () => page.locator('#recentSongCard').evaluate((el) => el.getBoundingClientRect().height);
+    const DETAIL_RE = /\/api\/v1\/songs\/[a-f0-9-]+$/;
+
+    // 녹음 없음: 상세 응답이 처리된 뒤에도 버튼이 없다
+    await mockApp(page, HOME_RECENT_MEMO);
+    const detail = page.waitForResponse((r) => DETAIL_RE.test(new URL(r.url()).pathname));
+    await page.goto('/index.html', { waitUntil: 'load' });
+    await detail;
+    await expect(page.locator('#recentSongMemo')).toBeVisible();
+    await expect(page.locator('#recentTakePlay')).toHaveCount(0);
+    const withoutTake = await cardHeight();
+
+    // 녹음 있음: ▶가 보여도 카드 높이는 같다
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await mockApp(page, HOME_RECENT_TAKE);
+    await page.goto('/index.html', { waitUntil: 'load' });
+    const btn = page.locator('#recentTakePlay');
+    await expect(btn).toBeVisible();
+    const withTake = await cardHeight();
+    expect(Math.abs(withTake - withoutTake)).toBeLessThanOrEqual(1);
+    // 버튼·시간은 카드 안쪽에 있다
+    const card = await page.locator('#recentSongCard').boundingBox();
+    for (const sel of ['#recentTakePlay', '#recentTakeTime']) {
+      const b = await page.locator(sel).boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(card.x);
+      expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+    }
+    const bb = await btn.boundingBox();
+    expect(Math.round(bb.width)).toBe(40);
+    expect(Math.round(bb.height)).toBe(40);
+  });
+}
 
 // H6 홈 모듈 CSS에 링크 파란색 토큰 없음 (전역 a 색을 홈에서 덮는다)
 test('FT home HomePage.module.css에 링크 파란색 토큰 없음', () => {

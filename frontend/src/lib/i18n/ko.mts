@@ -1207,6 +1207,8 @@ export const KO = {
   'home.ariaDashboard': "연습 연속성 대시보드",
   'home.linkViewLog': "기록 보기 →",
   'home.titleRecentSong': "RECENT",
+  'home.recentTakePlay': "최근 녹음 재생",
+  'home.recentTakePause': "일시정지",
   'home.shortcutLabel': "이어서 연습 →",
   'home.emptyRecentSong': "아직 연습 중인 곡이 없어요. 위 입력창에 유튜브 링크를 붙여넣어 시작하세요.",
   'home.hubPractice': "연습실",
