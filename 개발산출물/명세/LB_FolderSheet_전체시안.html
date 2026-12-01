@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LB 별도 시안 — 커뮤니티 전체 페이지 + FolderSheet 툴바 정리안 비교</title>
+  <style>
+    :root {
+      --bg: #ECEEF0;
+      --surface: #F1F4F7;
+      --paper: #F1F4F7;
+      --cream: #EDF0F3;
+      --surface2: #DCE0E5;
+      --surface3: #C7CCD3;
+      --ink: #1D1D1F;
+      --ink-strong: #1D1D1F;
+      --muted: #61656C;
+      --line: #C7CCD3;
+      --seam-hairline: #CBCDCF;
+      --accent: #1D1D1F;
+      --accent-ink: #F1F4F7;
+      --fill1: #E64D01;
+      --fill2: #7F93A8;
+      --fill3: #8BA1A8;
+      --good: #2F6B3A;
+      --bad: #B3261E;
+      --scrim: rgb(0 0 0 / 0.45);
+      --shadow-ambient: rgba(24, 28, 36, 0.14);
+      --card-shadow: 0 10px 28px var(--shadow-ambient);
+      --ref-ink: #38586B;
+
+      --radius-pill: 9999px;
+      --radius-block: 3px;
+      --radius-card: 0px;
+      --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #171716;
+      --surface: #20201E;
+      --paper: #242422;
+      --cream: #20201E;
+      --surface2: #2B2A27;
+      --surface3: #3A3935;
+      --ink: #ECECE4;
+      --ink-strong: #ECECE4;
+      --muted: #9C9A92;
+      --line: #3A3935;
+      --seam-hairline: #30302E;
+      --accent: #ECECE4;
+      --accent-ink: #171716;
+      --fill1: #FF6B2B;
+      --fill2: #ECECE4;
+      --fill3: #6C7D72;
+      --good: #6FBF7E;
+      --bad: #F2867C;
+      --scrim: rgb(0 0 0 / 0.62);
+      --shadow-ambient: rgba(0, 0, 0, 0.45);
+      --ref-ink: #8CB4C9;
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* 상단 시안 비교 컨트롤 바 (실제 앱 외부의 시안 전환기) */
+    .previewBar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--ink);
+      color: var(--bg);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--seam-hairline);
+    }
+    .previewBarTitle {
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .previewControls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .modeBtn {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: var(--radius-block);
+      border: 1px solid color-mix(in srgb, var(--bg) 35%, transparent);
+      background: transparent;
+      color: var(--bg);
+      cursor: pointer;
+    }
+    .modeBtn[aria-pressed="true"] {
+      background: var(--fill1);
+      border-color: var(--fill1);
+      color: #F1F4F7;
+    }
+    :root[data-theme="dark"] .modeBtn[aria-pressed="true"] {
+      color: #171716;
+    }
+
+    /* ===== 배경: 실제 커뮤니티 페이지 전체 프레임 ===== */
+    .appViewport {
+      position: relative;
+      min-height: calc(100vh - 54px);
+    }
+    .appNav {
+      height: 48px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--seam-hairline);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .appBrand {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.06em;
+    }
+    .navLinks {
+      display: flex;
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .navActive {
+      color: var(--ink);
+      font-weight: 700;
+      border-bottom: 2px solid var(--fill1);
+      padding-bottom: 2px;
+    }
+
+    .commContainer {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .commHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .commHeader h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 300;
+    }
+    .commTabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .commTab {
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background: var(--surface);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .commTabActive {
+      border-color: var(--ink);
+      color: var(--ink);
+      font-weight: 700;
+      background: var(--surface2);
+    }
+    .railSection {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-left: 3px solid var(--fill1);
+      border-radius: var(--radius-block);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .railTitle {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .railCards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 12px;
+    }
+    .folderCardBg {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cardThumbBg {
+      aspect-ratio: 16 / 9;
+      background: var(--surface2);
+      border-radius: var(--radius-block);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .cardTitleBg { font-size: 14px; font-weight: 700; }
+    .cardMetaBg { font-size: 12px; color: var(--muted); }
+
+    /* ===== 모달 오버레이: FolderSheet ===== */
+    .scrimOverlay {
+      position: absolute;
+      inset: 0;
+      background: var(--scrim);
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 28px 16px 48px;
+      z-index: 20;
+    }
+    .folderSheetCard {
+      width: 100%;
+      max-width: 700px;
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .planBanner {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .planBanner strong { color: var(--ink); }
+
+    /* 히어로 */
+    .detailHero {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+    }
+    @media (max-width: 560px) {
+      .detailHero { flex-direction: column; }
+    }
+    .heroCover {
+      width: 112px;
+      height: 112px;
+      flex-shrink: 0;
+      background: var(--surface2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .heroInfo {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .heroTitleRow {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .heroTitle {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .heroTopActions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+      margin-top: -4px;
+    }
+    .iconPlainBtn {
+      background: transparent;
+      border: none;
+      min-width: 36px;
+      min-height: 36px;
+      padding: 4px;
+      border-radius: var(--radius-block);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-grid;
+      place-items: center;
+    }
+    .iconPlainBtn:hover {
+      background: var(--surface2);
+    }
+    .heartSvg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: var(--ink);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: fill 0.12s ease, stroke 0.12s ease;
+    }
+    .iconPlainBtn[aria-checked="true"] .heartSvg {
+      fill: var(--fill1);
+      stroke: var(--fill1);
+    }
+    .ownerRow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .ownerName { font-weight: 700; }
+    .creatorBadge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background: var(--cream);
+      color: var(--muted);
+    }
+    .heroDesc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .metaRow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* 버튼 스타일 (모두 --radius-block 3px 통일) */
+    .btnPrimary {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 40px;
+      padding: 0 16px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--fill1);
+      background: var(--fill1);
+      color: #F1F4F7;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    :root[data-theme="dark"] .btnPrimary { color: #171716; }
+    .btnOutline {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btnOutline:hover { border-color: var(--ink); }
+    .btnInlineMini {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      min-height: 28px;
+      padding: 0 8px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--line);
+      background: var(--cream);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .btnInlineMini:hover { border-color: var(--ink); }
+    .btnTextMini {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      min-height: 28px;
+      padding: 0 6px;
+      border-radius: var(--radius-block);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .btnTextMini:hover { color: var(--ink); }
+
+    /* 컨트롤 툴바 + 더보기 팝오버 */
+    .toolbarRow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .moreWrap {
+      position: relative;
+      margin-left: auto;
+    }
+    .moreBtn {
+      font: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      width: 40px;
+      min-height: 40px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .moreBtn:hover { border-color: var(--ink); }
+    .moreMenu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      min-width: 148px;
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      padding: 4px;
+      display: none;
+      flex-direction: column;
+      z-index: 10;
+    }
+    .moreMenu.open { display: flex; }
+    .moreItem {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      min-height: 36px;
+      padding: 0 10px;
+      border: none;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .moreItem:hover { background: var(--surface2); }
+    .moreItemDanger { color: var(--bad); }
+
+    /* 곡 목록 영역 */
+    .tracksHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--line);
+    }
+    .tracksCountLabel {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+    .trackList {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .trackRow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background: var(--paper);
+    }
+    .trackNo {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      width: 20px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .trackThumb {
+      width: 56px;
+      height: 32px;
+      background: var(--surface2);
+      border-radius: var(--radius-block);
+      flex-shrink: 0;
+    }
+    .trackBody {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .trackName {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .trackArtist { font-size: 12px; color: var(--muted); }
+    .trackSeg {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .sheetFoot {
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+  </style>
+</head>
+<body>
+  <!-- 시안 비교 컨트롤 바 -->
+  <div class="previewBar">
+    <span class="previewBarTitle">커뮤니티 페이지(/community.html) → 폴더 카드 클릭 시 열리는 FolderSheet 확정안</span>
+    <div class="previewControls">
+      <button type="button" class="modeBtn" id="themeBtn">다크/라이트</button>
+    </div>
+  </div>
+
+  <!-- 실제 커뮤니티 페이지 배경 + 모달 -->
+  <div class="appViewport">
+    <nav class="appNav" aria-label="전역 내비게이션">
+      <span class="appBrand">ULEVELP</span>
+      <div class="navLinks">
+        <span>HOME</span>
+        <span>▶ PLAYER</span>
+        <span>LEARN</span>
+        <span>TRAILS</span>
+        <span>CHORDS</span>
+        <span>NOTES</span>
+        <span class="navActive">COMMUNITY</span>
+      </div>
+    </nav>
+
+    <main class="commContainer" aria-hidden="true">
+      <div class="commHeader">
+        <h1>커뮤니티</h1>
+      </div>
+      <div class="commTabs">
+        <span class="commTab commTabActive">전체</span>
+        <span class="commTab">연습 기록</span>
+        <span class="commTab">84일 요약</span>
+        <span class="commTab">내 공유</span>
+      </div>
+      <section class="railSection">
+        <h2 class="railTitle">운영자 추천 · 인기 연습 폴더</h2>
+        <div class="railCards">
+          <div class="folderCardBg">
+            <div class="cardThumbBg">COVER 4-GRID</div>
+            <div class="cardTitleBg">네오소울 필수 리프 10선</div>
+            <div class="cardMetaBg">GuitarLab · 10곡 · ♡ 42</div>
+          </div>
+          <div class="folderCardBg">
+            <div class="cardThumbBg">COVER 4-GRID</div>
+            <div class="cardTitleBg">2026년 11월 이달의 곡</div>
+            <div class="cardMetaBg">운영자 추천 · 5곡 · ♡ 88</div>
+          </div>
+          <div class="folderCardBg">
+            <div class="cardThumbBg">COVER 4-GRID</div>
+            <div class="cardTitleBg">존 메이어 어쿠스틱 핑거스타일</div>
+            <div class="cardMetaBg">AcousticK · 8곡 · ♡ 31</div>
+          </div>
+          <div class="folderCardBg">
+            <div class="cardThumbBg">COVER 4-GRID</div>
+            <div class="cardTitleBg">재즈 2-5-1 컴핑 입문</div>
+            <div class="cardMetaBg">JazzWalk · 12곡 · ♡ 27</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- FolderSheet 모달 오버레이 -->
+    <div class="scrimOverlay">
+      <div class="folderSheetCard" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <div class="planBanner">
+          <span><strong>확정안:</strong> 우측 상단에 박스 없는 <strong>하트(클릭 시 오렌지 채움) + ⋯(공유·신고)</strong>, 툴바는 핵심 2개(<code>내 목록에 참조</code> · <code>내 폴더로 복제</code>), <code>팔로우</code>는 작성자 옆, <code>곡 선택해 담기</code>는 곡 목록 헤더 우측에 배치합니다.</span>
+        </div>
+
+        <!-- 1. 히어로 -->
+        <div class="detailHero">
+          <div class="heroCover">COVER</div>
+          <div class="heroInfo">
+            <div class="heroTitleRow">
+              <h2 class="heroTitle" id="sheetTitle">네오소울 필수 리프 10선</h2>
+              <div class="heroTopActions">
+                <button type="button" class="iconPlainBtn" id="heroLikeBtn" role="switch" aria-checked="false" aria-label="좋아요">
+                  <svg class="heartSvg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                  </svg>
+                </button>
+                <div class="moreWrap" style="margin-left:0;">
+                  <button type="button" class="iconPlainBtn" id="moreTrigger" aria-label="더보기" aria-expanded="false" style="font-size:18px;font-weight:700;">⋯</button>
+                  <div class="moreMenu" id="moreMenu">
+                    <button type="button" class="moreItem">링크 공유</button>
+                    <button type="button" class="moreItem moreItemDanger">폴더 신고</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="ownerRow">
+              <span class="ownerName">GuitarLab</span>
+              <span class="creatorBadge">CREATOR</span>
+              <button type="button" class="btnInlineMini" id="heroFollowBtn">팔로우</button>
+            </div>
+            <p class="heroDesc">오른손 핑거링과 더블스톱 감각을 익히기 좋은 네오소울 대표 10곡 모음입니다.</p>
+            <div class="metaRow">
+              <span>10곡 · 복제 18</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 상단 컨트롤 툴바 (핵심 2개만 유지) -->
+        <div class="toolbarRow" id="toolbarRow" role="toolbar" aria-label="폴더 작업">
+          <button type="button" class="btnPrimary">내 목록에 참조</button>
+          <button type="button" class="btnOutline">내 폴더로 복제</button>
+        </div>
+
+        <!-- 3. 곡 목록 -->
+        <div class="tracksHead">
+          <span class="tracksCountLabel">TRACKS · 10</span>
+          <button type="button" class="btnInlineMini" id="tracksSelectBtn">곡 선택해 담기</button>
+        </div>
+        <ol class="trackList">
+          <li class="trackRow">
+            <span class="trackNo">1</span>
+            <span class="trackThumb"></span>
+            <span class="trackBody">
+              <span class="trackName">Slow Dancing in a Burning Room (Live in LA)</span>
+              <span class="trackArtist">John Mayer</span>
+            </span>
+            <span class="trackSeg">0:42–1:18 · 0.8×</span>
+          </li>
+          <li class="trackRow">
+            <span class="trackNo">2</span>
+            <span class="trackThumb"></span>
+            <span class="trackBody">
+              <span class="trackName">Neo Soul Groove in Am — Double Stop Etude</span>
+              <span class="trackArtist">GuitarLab</span>
+            </span>
+            <span class="trackSeg">0:15–0:48 · 0.75×</span>
+          </li>
+          <li class="trackRow">
+            <span class="trackNo">3</span>
+            <span class="trackThumb"></span>
+            <span class="trackBody">
+              <span class="trackName">It Runs Through Me (Guitar Backing)</span>
+              <span class="trackArtist">Tom Misch</span>
+            </span>
+            <span class="trackSeg">1:04–1:32 · 0.85×</span>
+          </li>
+        </ol>
+
+        <!-- 4. 푸터 -->
+        <div class="sheetFoot">
+          <button type="button" class="btnOutline">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const heroLikeBtn = document.getElementById('heroLikeBtn');
+    const moreTrigger = document.getElementById('moreTrigger');
+    const moreMenu = document.getElementById('moreMenu');
+
+    heroLikeBtn.addEventListener('click', () => {
+      const next = heroLikeBtn.getAttribute('aria-checked') !== 'true';
+      heroLikeBtn.setAttribute('aria-checked', next ? 'true' : 'false');
+    });
+
+    moreTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = moreMenu.classList.toggle('open');
+      moreTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+
+    document.addEventListener('click', () => {
+      moreMenu.classList.remove('open');
+      moreTrigger.setAttribute('aria-expanded', 'false');
+    });
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const r = document.documentElement;
+      r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+    });
+  </script>
+</body>
+</html>
