@@ -1,6 +1,18 @@
 // Playwright E2E 및 레이아웃(React SPA) 테스트 설정 (X2, LG-1)
 'use strict';
+const os = require('os');
 const { defineConfig } = require('@playwright/test');
+
+function resolveWorkers() {
+  if (process.env.CI) return 1;
+  const override = Number(process.env.PW_WORKERS);
+  if (Number.isInteger(override) && override > 0) return override;
+  if (process.platform === 'darwin') {
+    return Math.min(16, Math.max(12, os.cpus().length));
+  }
+  if (process.platform === 'win32') return 8;
+  return 4;
+}
 
 module.exports = defineConfig({
   testDir: './test/e2e',
@@ -8,7 +20,7 @@ module.exports = defineConfig({
   outputDir: './test-results/playwright',
   timeout: 30000,
   retries: 0,
-  workers: 1,
+  workers: resolveWorkers(),
   use: {
     baseURL: 'http://127.0.0.1:3000',
     headless: true,
