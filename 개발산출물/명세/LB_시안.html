@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LB 개인 보관함 고도화 — HTML 시안 (Smart Paste · N:M 뱃지 · 아티스트 뷰 · 참조/복제 폴더)</title>
+  <style>
+    /* tokens.css 원본 + 신규 --ref-ink 토큰 (3블록 동기화) */
+    :root {
+      --bg: #ECEEF0;
+      --surface: #F1F4F7;
+      --paper: #F1F4F7;
+      --cream: #EDF0F3;
+      --surface2: #DCE0E5;
+      --surface3: #C7CCD3;
+      --ink: #1D1D1F;
+      --ink-strong: #1D1D1F;
+      --muted: #61656C;
+      --line: #C7CCD3;
+      --seam-hairline: #CBCDCF;
+      --accent: #1D1D1F;
+      --accent-ink: #F1F4F7;
+      --fill1: #E64D01;
+      --fill2: #7F93A8;
+      --fill3: #8BA1A8;
+      --good: #2F6B3A;
+      --bad: #B3261E;
+      --scrim: rgb(0 0 0 / 0.45);
+      --shadow-ambient: rgba(24, 28, 36, 0.11);
+      --card-shadow: 0 6px 18px var(--shadow-ambient);
+      /* LB 신규 시맨틱 토큰 (D4-A): 라이트 대비 ~6.7:1 on --surface */
+      --ref-ink: #38586B;
+
+      --radius-pill: 9999px;
+      --radius-block: 3px;
+      --radius-card: 0px;
+      --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #171716;
+      --surface: #20201E;
+      --paper: #242422;
+      --cream: #20201E;
+      --surface2: #2B2A27;
+      --surface3: #3A3935;
+      --ink: #ECECE4;
+      --ink-strong: #ECECE4;
+      --muted: #9C9A92;
+      --line: #3A3935;
+      --seam-hairline: #30302E;
+      --accent: #ECECE4;
+      --accent-ink: #171716;
+      --fill1: #FF6B2B;
+      --fill2: #ECECE4;
+      --fill3: #6C7D72;
+      --good: #6FBF7E;
+      --bad: #F2867C;
+      --scrim: rgb(0 0 0 / 0.6);
+      --shadow-ambient: rgba(0, 0, 0, 0.35);
+      /* LB 신규 시맨틱 토큰 (D4-A): 다크 대비 ~7.4:1 on --surface */
+      --ref-ink: #8CB4C9;
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 72px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* 상단 검토 툴바 */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .topbar p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .toolbarBtns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* 공통 블록 버튼 (DS2 규칙: 같은 액션 그룹 내 --radius-block 3px 통일, 필/사각 혼용 금지) */
+    .btnBlockPrimary {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 40px;
+      padding: 0 16px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--fill1);
+      background: var(--fill1);
+      color: #F1F4F7;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    :root[data-theme="dark"] .btnBlockPrimary {
+      color: #171716;
+    }
+    .btnBlockOutline {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btnBlockOutline:hover { border-color: var(--ink); }
+    .btnBlockText {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      min-height: 40px;
+      padding: 0 10px;
+      border-radius: var(--radius-block);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btnBlockText:hover { color: var(--ink); }
+    .btnBlockDangerText {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: transparent;
+      color: var(--bad);
+      cursor: pointer;
+    }
+
+    /* 섹션 카드 */
+    .sec {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-left: 3px solid var(--fill2);
+      border-radius: var(--radius-block);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: var(--card-shadow);
+    }
+    .secHead {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 10px;
+    }
+    .secTitle {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .monoTag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .specNote {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 10px 12px;
+    }
+    .grid2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .optionBox {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .optionLabel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .recBadge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 2px 6px;
+      border: 1px solid var(--ink);
+      border-radius: var(--radius-block);
+      color: var(--ink);
+    }
+
+    /* 시안 1: Smart Paste 모달 */
+    .modalMock {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 20px;
+      max-width: 520px;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--card-shadow);
+    }
+    .modalTitle {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .statRow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .statChip {
+      padding: 4px 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background: var(--cream);
+      color: var(--ink);
+      font-size: 12px;
+    }
+    .statChipWarn {
+      border-color: var(--bad);
+      color: var(--bad);
+      background: color-mix(in srgb, var(--bad) 8%, transparent);
+    }
+    .urlPreviewList {
+      margin: 0;
+      padding: 8px 10px;
+      list-style: none;
+      max-height: 148px;
+      overflow-y: auto;
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .urlPreviewItem {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .urlVid {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink);
+    }
+    .urlState {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .urlStateDup { color: var(--good); }
+    .urlStateSkip { color: var(--bad); }
+    .radioGroup {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .radioRow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .fakeInput {
+      width: 100%;
+      min-height: 40px;
+      padding: 0 12px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modalFoot {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--line);
+    }
+
+    /* 시안 2: 곡 카드 N:M 소속 폴더 뱃지 */
+    .songListMock {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .songCardMock {
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .songCardTop {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .songTitle {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .songMeta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badgeRow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .folderChip {
+      font-size: 12px;
+      line-height: 1.3;
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background: var(--cream);
+      color: var(--muted);
+    }
+    .folderChipMore {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.3;
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      background: var(--surface2);
+      color: var(--ink);
+    }
+
+    /* 시안 3: 아티스트별 뷰 + 참조 폴더(--ref-ink) */
+    .selectDropdownMock {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 6px 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .optGroupHead {
+      padding: 6px 12px 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+      margin-top: 4px;
+    }
+    .optGroupHead:first-child { border-top: none; margin-top: 0; }
+    .optRow {
+      min-height: 40px;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .optRowActive { background: var(--surface2); }
+    .optNameNormal { color: var(--ink); font-weight: 500; }
+    .optNameRef { color: var(--ref-ink); font-weight: 700; }
+    .optRight {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .refLabel {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.2;
+      padding: 2px 6px;
+      border: 1px solid var(--ref-ink);
+      border-radius: var(--radius-block);
+      color: var(--ref-ink);
+      letter-spacing: 0.04em;
+    }
+    .optCount {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      min-width: 44px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .refPanelMock {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .refPanelHead {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .refHeadTitle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ref-ink);
+    }
+    .refActionGroup {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .refReadOnlyTag {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 6px 10px;
+    }
+    .refUnavailableBox {
+      background: var(--cream);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    /* 시안 4: 커뮤니티 FolderSheet & QuickAddSheet */
+    .sheetMock {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--card-shadow);
+    }
+    .sheetToolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .quickActionsCol {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .quickActionsCol button { width: 100%; }
+    .tierHint {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1>LB 개인 보관함 고도화 — UI 시안 및 선택지</h1>
+        <p>확정 결정(D1-A · D2-A · D3-A/D3-1a · D4-A · D5) 반영 · 모든 액션 그룹 <code>--radius-block</code>(3px) 통일 · <code>DR-6</code> 12px 하한 준수</p>
+      </div>
+      <div class="toolbarBtns">
+        <button type="button" class="btnBlockOutline" id="toggleTheme">다크 / 라이트 전환</button>
+      </div>
+    </header>
+
+    <!-- 시안 1: Smart Paste 일괄 추가 확인 모달 -->
+    <section class="sec" aria-labelledby="s1">
+      <div class="secHead">
+        <h2 class="secTitle" id="s1">1. Smart Paste 일괄 추가 확인 모달 (D5 · LB-2)</h2>
+        <span class="monoTag">width: max 520px · font: 12~18px · radius: --radius-block</span>
+      </div>
+      <p class="specNote">
+        <strong>진입:</strong> <code>#urlInput1</code> / <code>#urlInput2</code>에 2개 이상의 YouTube URL(줄바꿈·공백·쉼표 구분)을 붙여넣거나 제출하면 자동 감지해 이 모달이 열립니다. (단일 URL은 기존 즉시 재생, 재생목록 URL은 기존 PlaylistImportModal 유지)<br />
+        <strong>크기·적용 대상:</strong> 가로 최대 <code>520px</code>(모바일 <code>100%</code>), 미리보기 목록 세로 최대 <code>148px</code> 스크롤, 본문 <code>14px</code>·메타/칩 <code>12px</code>. 모달 푸터 버튼은 <code>--radius-block</code>(3px) 통일, 대표 주 행동 1개만 <code>--fill1</code> 채움.
+      </p>
+      <div class="modalMock" role="dialog" aria-label="여러 곡 일괄 추가">
+        <h3 class="modalTitle">여러 곡 일괄 추가</h3>
+        <div class="statRow">
+          <span class="statChip">감지됨 6곡</span>
+          <span class="statChip">신규 등록 4곡</span>
+          <span class="statChip">이미 보관함 1곡</span>
+          <span class="statChip statChipWarn">한도 초과 건너뜀 1곡 (남은 칸 3)</span>
+        </div>
+        <ul class="urlPreviewList">
+          <li class="urlPreviewItem"><span class="urlVid">dQw4w9WgXcQ</span><span class="urlState">신규 등록</span></li>
+          <li class="urlPreviewItem"><span class="urlVid">9bZkp7q19f0</span><span class="urlState urlStateDup">이미 보관함 (선택 분류에만 추가)</span></li>
+          <li class="urlPreviewItem"><span class="urlVid">3JZ_D3ELwOQ</span><span class="urlState">신규 등록</span></li>
+          <li class="urlPreviewItem"><span class="urlVid">kJQP7kiw5Fk</span><span class="urlState">신규 등록</span></li>
+          <li class="urlPreviewItem"><span class="urlVid">JGwWNGJdvx8</span><span class="urlState urlStateSkip">한도 초과로 건너뜀</span></li>
+        </ul>
+        <div class="radioGroup">
+          <label class="radioRow"><input type="radio" name="spTarget" checked /> 기존 분류에 추가</label>
+          <div class="fakeInput"><span>기타 리프 연습</span><span class="monoTag">▾</span></div>
+          <label class="radioRow"><input type="radio" name="spTarget" /> 새 분류 만들기 (남은 분류 2칸)</label>
+          <label class="radioRow"><input type="radio" name="spTarget" /> 분류 지정 안 함 (전체 보관함에만 추가)</label>
+        </div>
+        <div class="modalFoot">
+          <button type="button" class="btnBlockText">취소</button>
+          <button type="button" class="btnBlockPrimary" data-primary-cta="true">3곡 일괄 추가</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 시안 2: 곡 카드 소속 폴더 뱃지 -->
+    <section class="sec" aria-labelledby="s2">
+      <div class="secHead">
+        <h2 class="secTitle" id="s2">2. 곡 카드 N:M 소속 폴더 뱃지 (LB-2 · 선택지 A / B)</h2>
+        <span class="monoTag">font: 12px · radius: --radius-block · flex-wrap</span>
+      </div>
+      <p class="specNote">
+        <strong>크기·적용 대상:</strong> 곡 카드 세로 padding 유지(<code>10px 12px</code>), 뱃지 글자 <code>12px</code>(DR-6 하한), <code>flex-wrap: wrap</code>으로 <code>390px</code> 모바일에서도 잘림(G3) 없이 줄바꿈.
+      </p>
+      <div class="grid2">
+        <div class="optionBox">
+          <div class="optionLabel">
+            <span>선택지 A — 메타 아래 소속 폴더 칩 (최대 2개 + <code>+N</code>)</span>
+            <span class="recBadge">추천</span>
+          </div>
+          <ul class="songListMock">
+            <li class="songCardMock">
+              <span class="songTitle">Neon (Live in LA) — John Mayer</span>
+              <span class="songMeta">연습중 · 0:38–1:12 · 0.85× · 11/28</span>
+              <div class="badgeRow">
+                <span class="folderChip">어쿠스틱 핑거스타일</span>
+                <span class="folderChip">존 메이어</span>
+                <span class="folderChipMore">+1</span>
+              </div>
+            </li>
+            <li class="songCardMock">
+              <span class="songTitle">Autumn Leaves Backing Track</span>
+              <span class="songMeta">완료 · 1.0× · 11/20</span>
+              <div class="badgeRow">
+                <span class="folderChip">재즈 스탠다드</span>
+              </div>
+            </li>
+          </ul>
+          <p class="tierHint">장점: 어떤 폴더들에 속해 있는지 카드에서 바로 식별 가능. 미분류 곡은 뱃지 행 미노출.</p>
+        </div>
+
+        <div class="optionBox">
+          <div class="optionLabel">
+            <span>선택지 B — 우측 끝 단일 카운트 뱃지 (<code>폴더 N</code>)</span>
+          </div>
+          <ul class="songListMock">
+            <li class="songCardMock">
+              <div class="songCardTop">
+                <span class="songTitle">Neon (Live in LA) — John Mayer</span>
+                <span class="folderChipMore">폴더 3</span>
+              </div>
+              <span class="songMeta">연습중 · 0:38–1:12 · 0.85× · 11/28</span>
+            </li>
+            <li class="songCardMock">
+              <div class="songCardTop">
+                <span class="songTitle">Autumn Leaves Backing Track</span>
+                <span class="folderChipMore">폴더 1</span>
+              </div>
+              <span class="songMeta">완료 · 1.0× · 11/20</span>
+            </li>
+          </ul>
+          <p class="tierHint">장점: 카드 세로 높이가 전혀 늘어나지 않음. 단점: 폴더 이름은 곡을 열어봐야 확인 가능.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 시안 3: 아티스트별 뷰 + 참조 폴더(--ref-ink) + 복제/해제 UI -->
+    <section class="sec" aria-labelledby="s3">
+      <div class="secHead">
+        <h2 class="secTitle" id="s3">3. 플레이어 폴더 선택기: 아티스트별 뷰 &amp; 참조 폴더 (D1-A · D2-A · D4-A · LB-2/LB-3)</h2>
+        <span class="monoTag">--ref-ink: #38586B (light) / #8CB4C9 (dark)</span>
+      </div>
+      <p class="specNote">
+        <strong>시각 구분 (D4-A 확정):</strong> 일반 폴더명 <code>--ink</code> / 참조 폴더명 <code>--ref-ink</code>. 드롭다운에서는 이미 <code>PINNED (참조 폴더)</code> 그룹으로 별도 분류되어 있으므로 행 우측의 <code>[참조]</code> 박스는 생략하고 <code>--ref-ink</code> 텍스트 + 곡 수만 표시합니다. 아티스트별 뷰는 내 보관함 <code>songs.artist</code> 기반 가상 그룹(DB 저장 0).<br />
+        <strong>참조 폴더 제약 (D2-A · D3-A):</strong> 참조 폴더 선택 시 <code>EDIT</code> 버튼·드래그 핸들 비활성화(미노출), 헤더에 <code>[내 폴더로 복제]</code>(유료)·<code>[참조 해제]</code> 배치. 원본 비공개/삭제 시 참조 행은 유지하고 안내 + <code>[참조 해제]</code>만 노출.
+      </p>
+      <div class="grid2">
+        <!-- 폴더 드롭다운 구조 -->
+        <div class="optionBox">
+          <div class="optionLabel"><span>폴더 선택 드롭다운 (AppSelect 그룹 구분)</span></div>
+          <div class="selectDropdownMock" role="listbox" aria-label="폴더 선택">
+            <div class="optGroupHead">MY LIBRARY</div>
+            <div class="optRow"><span class="optNameNormal">전체 곡</span><span class="optCount">24곡</span></div>
+            <div class="optRow"><span class="optNameNormal">어쿠스틱 핑거스타일</span><span class="optCount">8곡</span></div>
+            <div class="optRow"><span class="optNameNormal">미분류</span><span class="optCount">3곡</span></div>
+
+            <div class="optGroupHead">PINNED (참조 폴더)</div>
+            <div class="optRow optRowActive">
+              <span class="optNameRef">네오소울 필수 리프 10선</span>
+              <span class="optCount">10곡</span>
+            </div>
+            <div class="optRow">
+              <span class="optNameRef">2026년 11월 이달의 곡</span>
+              <span class="optCount">5곡</span>
+            </div>
+
+            <div class="optGroupHead">BY ARTIST (아티스트별)</div>
+            <div class="optRow"><span class="optNameNormal">John Mayer</span><span class="optCount">6곡</span></div>
+            <div class="optRow"><span class="optNameNormal">Tom Misch</span><span class="optCount">4곡</span></div>
+            <div class="optRow"><span class="optNameNormal">아티스트 미지정</span><span class="optCount">2곡</span></div>
+          </div>
+        </div>
+
+        <!-- 참조 폴더 선택 시 플레이어 패널 헤더 + 원본 삭제 상태 -->
+        <div class="optionBox">
+          <div class="optionLabel"><span>참조 폴더 선택 시 플레이어 목록 헤더</span></div>
+          <div class="refPanelMock">
+            <div class="refPanelHead">
+              <span class="refHeadTitle">네오소울 필수 리프 10선 <span class="refLabel">참조</span></span>
+              <div class="refActionGroup">
+                <button type="button" class="btnBlockOutline" style="min-height:36px;font-size:13px;">내 폴더로 복제</button>
+                <button type="button" class="btnBlockDangerText">참조 해제</button>
+              </div>
+            </div>
+            <div class="refReadOnlyTag">읽기 전용 참조 목록 · 곡을 눌러 바로 재생하고, 저장 시 내 보관함에 추가됩니다.</div>
+            <ul class="songListMock">
+              <li class="songCardMock">
+                <div class="songCardTop">
+                  <span class="songTitle">Slow Dancing in a Burning Room</span>
+                  <span class="folderChip">내 보관함</span>
+                </div>
+                <span class="songMeta">0:42–1:18 · 0.8×</span>
+              </li>
+              <li class="songCardMock">
+                <div class="songCardTop">
+                  <span class="songTitle">Neo Soul Groove in Am</span>
+                  <span class="refLabel">읽기 전용</span>
+                </div>
+                <span class="songMeta">0:15–0:48 · 0.75×</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="optionLabel"><span>원본 비공개 · 삭제 · 소유자 무료 강등 시 상태</span></div>
+          <div class="refUnavailableBox">
+            <span class="refHeadTitle">이전 공유 폴더명 <span class="refLabel">참조</span></span>
+            <p class="tierHint" style="color: var(--ink);">원본 폴더가 비공개되었거나 삭제되어 곡 목록을 불러올 수 없습니다.</p>
+            <button type="button" class="btnBlockDangerText">참조 해제</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 시안 4: 커뮤니티 FolderSheet & QuickAddSheet 참조·복제 버튼 배치 -->
+    <section class="sec" aria-labelledby="s4">
+      <div class="secHead">
+        <h2 class="secTitle" id="s4">4. 커뮤니티 FolderSheet &amp; QuickAddSheet 참조·복제 통합 (D3-A · D3-1a · LB-3)</h2>
+        <span class="monoTag">액션 그룹 전체 --radius-block(3px) 통일 · 주 행동 1개만 --fill1</span>
+      </div>
+      <p class="specNote">
+        <strong>권한 경계 (D3-1a):</strong> <code>[내 목록에 참조]</code>는 무료 포함 전 티어(핀 상한 무료 10 / 유료 50) 주 행동(<code>--fill1</code> 강한 채움). <code>[내 폴더로 복제]</code>는 유료 전용(<code>requireCommunityWrite</code>) 보조 아웃라인 버튼으로 병치.<br />
+        <strong>UI 금지 규칙 준수:</strong> 같은 액션 그룹 안에 필(<code>--radius-pill</code>)과 사각 버튼(<code>--radius-block</code>)을 절대 혼용하지 않음.
+      </p>
+      <div class="grid2">
+        <!-- FolderSheet 툴바 -->
+        <div class="optionBox">
+          <div class="optionLabel"><span>FolderSheet 상단 (우측 상단 하트·⋯ + 핵심 툴바 2개)</span></div>
+          <div class="sheetMock">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+              <div>
+                <strong style="font-size:16px;">네오소울 필수 리프 10선</strong>
+                <p class="tierHint">GuitarLab · 10곡 · 복제 18</p>
+              </div>
+              <div style="display:inline-flex;align-items:center;gap:4px;">
+                <button type="button" aria-label="좋아요" style="background:transparent;border:none;padding:4px;cursor:pointer;display:grid;place-items:center;">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                </button>
+                <button type="button" aria-label="더보기" style="background:transparent;border:none;padding:4px 6px;font-size:18px;color:var(--ink);cursor:pointer;">⋯</button>
+              </div>
+            </div>
+            <div class="sheetToolbar" role="toolbar" aria-label="폴더 작업">
+              <button type="button" class="btnBlockPrimary" data-primary-cta="true">내 목록에 참조</button>
+              <button type="button" class="btnBlockOutline">내 폴더로 복제</button>
+            </div>
+            <p class="tierHint">※ 상세 전체 맥락은 <code>LB_FolderSheet_전체시안.html</code> 참고. 좋아요 클릭 시 하트만 <code>--fill1</code>(오렌지) 채움.</p>
+          </div>
+        </div>
+
+        <!-- QuickAddSheet -->
+        <div class="optionBox">
+          <div class="optionLabel"><span>QuickAddSheet (폴더 빠른 추가 시트)</span></div>
+          <div class="sheetMock">
+            <strong style="font-size:16px;">네오소울 필수 리프 10선</strong>
+            <div class="quickActionsCol">
+              <button type="button" class="btnBlockPrimary" data-primary-cta="true">내 목록에 참조</button>
+              <button type="button" class="btnBlockOutline">내 폴더로 복제 (유료)</button>
+              <button type="button" class="btnBlockOutline">폴더 자세히 보기</button>
+              <button type="button" class="btnBlockText">취소</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const btn = document.getElementById('toggleTheme');
+    btn.addEventListener('click', () => {
+      const root = document.documentElement;
+      root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    });
+  </script>
+</body>
+</html>
