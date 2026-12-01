@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E2-1/R2-2 3NPS 7포지션 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap">
+<!--
+  E2-1/R2-2 CHORDS › 스케일 탭 3NPS 7포지션 시안. 명세: 개발산출물/명세/E2-1_R2-2_3NPS_구현명세.md
+  제품 코드가 아니다. 색은 frontend/src/styles/tokens.css 값을 옮겼고, 지판·칩은 기존 스케일 탭을 축약해 그렸다.
+  좌표는 명세 §3 R1~R7을 이 파일 안에서 그대로 계산한다(§4 골든과 같은 값).
+  크기·비율 변경 없음: 칩·지판·글자 크기는 기존 CAGED 블럭 줄과 같다(가로/세로/글자 모두 변경 대상 아님).
+-->
+<style>
+:root {
+  --bg:#ECEEF0; --surface:#F1F4F7; --surface2:#DCE0E5; --ink:#1d1d1f; --muted:#61656C; --line:#C7CCD3;
+  --accent:#1d1d1f; --accent-ink:#F1F4F7; --paper:#F1F4F7; --cream:#EDF0F3; --fill1:#E64D01;
+  --seam-hairline:#CBCDCF; --relief-bottom-mid:#BCBFC4; --shadow-ambient:rgba(24,28,36,0.11);
+  --root:#1f3fc3; --root-ink:#F1F4F7; --guide:#c9cfee; --guide-ink:#191265;
+  --now:#f3d3bf; --now-ink:#1d1d1f; --now-ring:#e64d01; --string:#8c8a80;
+  --radius-pill:9999px; --radius-block:3px;
+  --font-body:"Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --font-mono:"JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display:"Archivo", "Noto Sans KR", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg:#171716; --surface:#20201e; --surface2:#2b2a27; --ink:#ecece4; --muted:#9c9a92; --line:#3a3935;
+  --accent:#ecece4; --accent-ink:#171716; --paper:#242422; --cream:#20201E; --fill1:#FF6B2B;
+  --seam-hairline:#30302E; --relief-bottom-mid:#444340; --shadow-ambient:rgba(0,0,0,0.35);
+  --root:#5c74f0; --root-ink:#141413; --guide:#2f3770; --guide-ink:#e2e5fb;
+  --now:#f3d3bf; --now-ink:#1d1d1f; --now-ring:#ff6b2b; --string:#8c8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:14px; line-height:1.5; }
+.bar { position:sticky; top:0; z-index:5; background:var(--paper); border-bottom:1px solid var(--seam-hairline); padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; }
+.bar .grp { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+.bar .grp > span { font:500 12px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:4px; }
+.seg { border:1px solid var(--line); background:var(--cream); color:var(--ink); border-radius:var(--radius-block); padding:5px 9px; font:500 13px var(--font-body); cursor:pointer; }
+.seg[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.seg:hover { border-color:var(--ink); }
+.cases { padding:10px 16px 0; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.cases > span { font:500 12px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-right:6px; }
+.stage { padding:16px; }
+.frame { margin:0 auto; transition:max-width .2s; }
+.panel { background:var(--surface); border:1px solid var(--seam-hairline); border-radius:var(--radius-block); box-shadow:0 1px 0 var(--relief-bottom-mid), 0 8px 24px var(--shadow-ambient); padding:16px; display:flex; flex-direction:column; gap:14px; }
+.inst { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; }
+.inst label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+.inst select { font:500 14px var(--font-body); color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-block); padding:6px 8px; min-height:36px; }
+.scHead { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:baseline; }
+.scTitle { font:300 24px var(--font-display); margin:0; }
+.scNotes { display:flex; flex-wrap:wrap; gap:4px; }
+.scn { display:inline-flex; flex-direction:column; align-items:center; min-width:34px; padding:2px 6px; border:1px solid var(--line); border-radius:var(--radius-block); background:var(--paper); }
+.scn b { font-size:14px; } .scn small { font:500 12px var(--font-mono); color:var(--muted); }
+.scn.root { background:var(--root); border-color:var(--root); color:var(--root-ink); } .scn.root small { color:var(--root-ink); }
+.board { overflow:hidden; }
+.board svg { display:block; width:100%; max-width:760px; height:auto; }
+.field { display:flex; flex-direction:column; gap:6px; }
+.lab { font-size:13px; font-weight:700; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; align-items:flex-start; }
+.blockButton { position:relative; min-height:36px; min-width:44px; padding:6px 12px; border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:var(--radius-block); font:500 14px var(--font-body); cursor:pointer; display:inline-flex; flex-direction:column; justify-content:flex-start; align-items:center; }
+.blockButton:hover:not(:disabled) { border-color:var(--ink); }
+.blockButton[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.blockButton:disabled { opacity:.45; cursor:not-allowed; }
+.wideTag { font:500 12px var(--font-mono); letter-spacing:.04em; line-height:1; margin-top:2px; border-top:1px dashed currentColor; padding-top:2px; }
+.sysSeg { display:inline-flex; border:1px solid var(--line); border-radius:var(--radius-block); overflow:hidden; align-self:flex-start; }
+.sysSeg button { border:0; border-right:1px solid var(--line); background:var(--paper); color:var(--ink); padding:7px 12px; font:500 13px var(--font-body); cursor:pointer; min-height:36px; }
+.sysSeg button:last-child { border-right:0; }
+.sysSeg button[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); }
+.sysSeg button:disabled { opacity:.45; cursor:not-allowed; }
+.info { font:500 12px var(--font-mono); letter-spacing:.06em; color:var(--muted); }
+.wide { border-left:3px solid var(--line); padding:6px 10px; background:var(--cream); font-size:13px; }
+.wide b { display:block; font-size:13px; }
+.note { font-size:13px; color:var(--muted); }
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); align-items:center; }
+.legend i { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:5px; vertical-align:-2px; }
+.legend .r { background:var(--root); } .legend .g { background:var(--guide); } .legend .c { background:var(--surface2); }
+.legend .b { border-radius:0; width:16px; background:color-mix(in srgb, var(--guide) 35%, transparent); border:1px solid var(--line); }
+.legend .lw { border-radius:50%; border:2px solid var(--ink); background:transparent; }
+.legend .n { background:var(--now); box-shadow:0 0 0 2px var(--now-ring); }
+.legend .w { border-radius:0; width:18px; height:0; border-top:2px dashed var(--ink); vertical-align:3px; }
+.play { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.pillBtn { min-height:48px; padding:0 22px; border:0; border-radius:var(--radius-pill); background:var(--fill1); color:var(--now-ink); font:700 17px var(--font-body); cursor:pointer; }
+.pillBtn:disabled { opacity:.45; cursor:not-allowed; }
+.decide { max-width:1280px; margin:20px auto 40px; display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px; padding:0 16px; }
+.card { background:var(--surface); border:1px solid var(--seam-hairline); border-left:12px solid var(--fill1); border-radius:var(--radius-block); padding:12px 14px; }
+.card h3 { margin:0 0 6px; font:300 20px var(--font-display); }
+.card p, .card li { font-size:13px; margin:4px 0; }
+.card ul { padding-left:18px; margin:4px 0; }
+.rec { font:500 12px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="bar" id="bar">
+  <div class="grp" data-k="theme"><span>테마</span><button class="seg" data-v="light">라이트</button><button class="seg" data-v="dark">다크</button></div>
+  <div class="grp" data-k="width"><span>폭</span><button class="seg" data-v="1280">1280</button><button class="seg" data-v="1024">1024</button><button class="seg" data-v="768">768</button><button class="seg" data-v="390">390</button></div>
+  <div class="grp" data-k="d1"><span>D1 선택</span><button class="seg" data-v="A">A 같은 자리</button><button class="seg" data-v="B">B 체계 세그먼트</button></div>
+  <div class="grp" data-k="d2"><span>D2 넓은 운지</span><button class="seg" data-v="1">① 칩+문구+지판</button><button class="seg" data-v="2">② 문구만</button></div>
+  <div class="grp" data-k="d3"><span>D3 재생</span><button class="seg" data-v="A">A 18음 왕복</button><button class="seg" data-v="B">B 최저 근음 시작</button></div>
+</div>
+
+<div class="cases" id="cases">
+  <span>바로 보기</span>
+  <button class="seg" data-case="g6,0,harmMinor,1">C 화성 P1 · 낮은 배치</button>
+  <button class="seg" data-case="g6,0,harmMinor,4">C 화성 P4 · 12프렛 위</button>
+  <button class="seg" data-case="g6,11,harmMinor,1">B 화성 P1 · 넓은 운지(3번줄)</button>
+  <button class="seg" data-case="g6,4,melMinor,4">E 가락 P4 · 넓은 운지(3줄)</button>
+  <button class="seg" data-case="b6,0,harmMinor,1">베이스 6현 · 미지원 안내</button>
+  <button class="seg" data-case="g6,0,major,1">C 장조 · 기존 CAGED</button>
+</div>
+
+<div class="stage">
+  <div class="frame" id="frame">
+    <section class="panel" aria-label="스케일 연습">
+      <div class="inst">
+        <label>악기<select id="tuning"><option value="g6">기타 (6현)</option><option value="b6">베이스 (6현)</option></select></label>
+        <label>근음<select id="root"></select></label>
+        <label>스케일<select id="scale"><option value="harmMinor">Harmonic Minor</option><option value="melMinor">Melodic Minor</option><option value="major">Major (Ionian)</option></select></label>
+      </div>
+      <div class="scHead"><h2 class="scTitle" id="title"></h2><div class="scNotes" id="notes"></div></div>
+      <div class="board" id="board"></div>
+      <div class="field" id="formField"></div>
+      <div class="legend" id="legend"></div>
+      <div class="play">
+        <button class="pillBtn" id="playBtn" type="button">▶ 재생</button>
+        <span class="info" id="playInfo">BPM 90 · 8분음표</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="decide">
+  <div class="card">
+    <div class="rec">D1 · 선택 컨트롤</div>
+    <h3>A 같은 자리 교체 <small>(추천)</small></h3>
+    <p>화성·가락단음계 + 기타 6현이면 CAGED 블럭 줄 자리에 같은 칩 모양으로 P1~P7 + 전체가 나온다.</p>
+    <ul><li>화면 변화가 가장 작다. 1차에는 두 체계가 동시에 켜지는 스케일이 없다.</li></ul>
+    <h3>B 체계 세그먼트</h3>
+    <ul><li>CAGED 5블럭 | 3NPS 7포지션을 늘 보이고, 안 되는 쪽을 비활성한다.</li><li>2차(일반 7음 3NPS)에 그대로 쓸 수 있지만 1차에는 늘 한쪽이 꺼져 있다.</li></ul>
+  </div>
+  <div class="card">
+    <div class="rec">D2 · 넓은 운지 안내 (결정 3 안 A)</div>
+    <h3>① 칩 + 문구 + 지판 <small>(추천)</small></h3>
+    <p>칩 아래에 점선 "넓음" 표시, 칩 줄 아래 안내 문구, 지판에서 그 줄의 세 음을 감싼 점선 캡슐.</p>
+    <ul><li>어느 포지션이 넓은지 누르기 전에 보이고, 어느 줄인지 지판에서 바로 보인다.</li><li>주황은 지금 칠 음 전용이라 쓰지 않는다. 문구는 먹색 + 회색 막대.</li></ul>
+    <h3>② 문구만</h3>
+    <ul><li>칩·지판은 일반 폼과 같고, 선택한 뒤에만 문구가 나온다.</li></ul>
+  </div>
+  <div class="card">
+    <div class="rec">D3 · 재생 순서</div>
+    <h3>A 18음 왕복 <small>(추천)</small></h3>
+    <p>포지션 첫 음 → 1번줄 끝 → 6번줄 둘째 음 → 반복(34음). 3NPS 연습의 기본 왕복과 같고, 지금 전체 지판 재생과 같은 모양이다.</p>
+    <h3>B 최저 근음 시작</h3>
+    <ul><li>CAGED 블럭 재생과 같은 3구간. P1 밖에서는 포지션 중간에서 시작한다.</li></ul>
+    <p class="note">공통: 넓은 운지 폼도 낮은 배치 좌표를 그대로 재생한다(결정 3). 베이스 6현은 1차 제외(12프렛 기준 168폼 중 105폼이 넓은 운지).</p>
+  </div>
+</div>
+
+<script>
+const NAMES = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const SC = {
+  harmMinor: { name:'Harmonic Minor', iv:[0,2,3,5,7,8,11], deg:['1','2','b3','4','5','b6','7'], rel:3 },
+  melMinor:  { name:'Melodic Minor',  iv:[0,2,3,5,7,9,11], deg:['1','2','b3','4','5','6','7'], rel:3 },
+  major:     { name:'Major (Ionian)', iv:[0,2,4,5,7,9,11], deg:['1','2','3','4','5','6','7'], rel:0 },
+};
+const TU = { g6:{ open:[40,45,50,55,59,64], frets:22, kind:'guitar' }, b6:{ open:[23,28,33,38,43,48], frets:20, kind:'bass' } };
+const NPS3 = { scales:['harmMinor','melMinor'], tunings:['g6'], wideMinFret:{ g6:8 } };
+const pc = (x) => ((x % 12) + 12) % 12;
+const LETTERS = ['C','D','E','F','G','A','B'], LETTER_PC = [0,2,4,5,7,9,11], FLAT_KEYS = new Set([1,3,5,6,8,10]);
+function scaleInfo(root, id) {
+  const sc = SC[id]; let li = LETTER_PC.indexOf(root);
+  if (li < 0) li = FLAT_KEYS.has(pc(root + sc.rel)) ? LETTER_PC.indexOf(root + 1) : LETTER_PC.indexOf(root - 1);
+  const notes = sc.iv.map((iv, i) => {
+    const p = pc(root + iv), l = (li + parseInt(sc.deg[i].replace(/\D/g, ''), 10) - 1) % 7;
+    let acc = pc(p - LETTER_PC[l]); if (acc > 6) acc -= 12;
+    return { pc:p, iv, deg:sc.deg[i], name:LETTERS[l] + (acc > 0 ? '#'.repeat(acc) : 'b'.repeat(-acc)) };
+  });
+  return { notes, name: notes[0].name + ' ' + sc.name, rootName: notes[0].name };
+}
+const nps3Supported = (s, t) => NPS3.scales.includes(s) && NPS3.tunings.includes(t);
+// 명세 §3 R1~R6
+function scaleNps3(root, scaleId, tuningId, position) {
+  if (!nps3Supported(scaleId, tuningId)) return null;
+  const sc = SC[scaleId], { open, frets } = TU[tuningId], info = scaleInfo(root, scaleId);
+  const byPc = Object.fromEntries(info.notes.map((n) => [n.pc, n]));
+  const startPc = pc(root + sc.iv[position - 1]);
+  const f0 = pc(startPc - open[0]) || 12;
+  const pitches = []; for (let x = open[0] + f0; pitches.length < 18; x++) if (byPc[pc(x)]) pitches.push(x);
+  const mk = (shift) => pitches.map((p, k) => { const s = Math.floor(k / 3), n = byPc[pc(p)];
+    return { s, f: p + shift - open[s], pitch: p + shift, deg: n.deg, name: n.name, isRoot: n.iv === 0 }; });
+  const fails = (ns) => { const out = []; for (let s = 0; s < 6; s++) { const r = ns.filter((n) => n.s === s), a = r[0].f, span = r[2].f - a;
+    if (span >= 5 || (span === 4 && a < NPS3.wideMinFret[tuningId])) out.push(s); } return out; };
+  const base = mk(0).some((n) => n.f < 1) ? 12 : 0; // R2: 개방현이 생기면 한 옥타브 위가 낮은 배치
+  let notes = mk(base), octave = 'low', wide = false, wideStrings = [];
+  const bad = fails(notes);
+  if (bad.length) {
+    const up = mk(base + 12);
+    if (Math.max(...up.map((n) => n.f)) <= frets && !fails(up).length) { notes = up; octave = 'high'; }
+    else { wide = true; wideStrings = bad; }
+  }
+  const lr = notes.find((n) => n.isRoot); if (lr) lr.isLowestRoot = true;
+  const fs = notes.map((n) => n.f);
+  return { position, startDegree: sc.deg[position - 1], startName: notes[0].name, octave, wide, wideStrings, lo: Math.min(...fs), hi: Math.max(...fs), notes };
+}
+function seqOf(notes, mode) {
+  if (mode === 'B') { const m = notes.length, r = Math.max(0, notes.findIndex((n) => n.isRoot));
+    return notes.slice(r).concat(notes.slice(0, m - 1).reverse(), r > 0 ? notes.slice(1, r + 1) : []); }
+  return notes.concat(notes.slice(1, -1).reverse());
+}
+
+const state = { theme:'light', width:'1280', d1:'A', d2:'1', d3:'A', tuning:'g6', root:0, scale:'harmMinor', nps:1, now:-1 };
+let timer = null, audio = null;
+
+const $ = (id) => document.getElementById(id);
+$('root').innerHTML = NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  $('frame').style.maxWidth = state.width + 'px';
+  document.querySelectorAll('#bar .grp').forEach((g) => g.querySelectorAll('.seg').forEach((b) => b.setAttribute('aria-pressed', String(state[g.dataset.k] === b.dataset.v))));
+  $('tuning').value = state.tuning; $('root').value = String(state.root); $('scale').value = state.scale;
+  const info = scaleInfo(state.root, state.scale), tu = TU[state.tuning];
+  $('title').textContent = info.name;
+  $('notes').innerHTML = info.notes.map((n) => `<span class="scn ${n.iv === 0 ? 'root' : ''}"><b>${n.name}</b><small>${n.deg}</small></span>`).join('');
+  const supported = nps3Supported(state.scale, state.tuning);
+  const isMinor = NPS3.scales.includes(state.scale);
+  const form = supported && state.nps > 0 ? scaleNps3(state.root, state.scale, state.tuning, state.nps) : null;
+  const seq = form ? seqOf(form.notes, state.d3) : [];
+  const nowNote = form && state.now >= 0 ? seq[state.now % seq.length] : null;
+
+  // ----- 선택 줄 -----
+  const f = $('formField'); let h = '';
+  if (state.d1 === 'B') {
+    const cagedOn = !isMinor, npsOn = supported;
+    h += `<div class="sysSeg" role="group" aria-label="폼 체계"><button ${cagedOn ? '' : 'disabled'} aria-pressed="${cagedOn}">CAGED 5블럭</button><button ${npsOn ? '' : 'disabled'} aria-pressed="${npsOn}">3NPS 7포지션</button></div>`;
+  }
+  if (supported) {
+    h += `<span class="lab" id="sc-nps-label">3NPS 7포지션 (줄당 3음)</span><div class="chips" id="sc-nps" role="group" aria-labelledby="sc-nps-label">`;
+    for (const v of [1,2,3,4,5,6,7,0]) {
+      const fm = v ? scaleNps3(state.root, state.scale, state.tuning, v) : null;
+      const tag = state.d2 === '1' && fm && fm.wide ? `<span class="wideTag" data-nps-wide>넓음</span>` : '';
+      h += `<button class="blockButton" data-nps="${v}" aria-pressed="${state.nps === v}" type="button">${v ? 'P' + v : '전체'}${tag}</button>`;
+    }
+    h += `</div>`;
+    if (form) {
+      h += `<span class="info" id="sc-nps-info">P${form.position} · ${form.startDegree}도(${form.startName}) 시작 · ${form.lo}~${form.hi}프렛${form.octave === 'high' ? ' · 12프렛 위 배치' : ''}</span>`;
+      if (form.wide) {
+        const spans = form.wideStrings.map((s) => { const r = form.notes.filter((n) => n.s === s); return `${6 - s}번줄 ${r[0].f}→${r[2].f}프렛`; }).reverse().join(' · ');
+        h += `<div class="wide" id="sc-nps-wide" role="note"><b>넓은 운지 · 손 이동 필요</b>${spans}을 한 손에 벌립니다. 어려우면 줄을 넘어갈 때 손을 옮겨 치세요.</div>`;
+      }
+    }
+  } else {
+    h += `<span class="lab">CAGED 5블럭 포지션 (관계장조 기준)</span><div class="chips">`;
+    ['#1 (A) Shape','#2 (G) Shape','#3 (E) Shape','#4 (D) Shape','#5 (C) Shape','전체'].forEach((l, i) => {
+      h += `<button class="blockButton" type="button" ${isMinor && i < 5 ? 'disabled' : ''} aria-pressed="${isMinor ? i === 5 : i === 0}">${l}</button>`; });
+    h += `</div>`;
+    if (isMinor) h += `<span class="note" id="sc-block-msg">화성·가락단음계의 3NPS 7포지션은 기타 6현에서 제공합니다. 지금은 전체 지판으로 표시합니다.</span>`;
+    else h += `<span class="note">기존 CAGED 블럭 동작 그대로 (시안에서는 칩만 표시)</span>`;
+  }
+  f.innerHTML = h;
+  f.querySelectorAll('[data-nps]').forEach((b) => b.onclick = () => { stop(); state.nps = +b.dataset.nps; render(); });
+
+  // ----- 지판 -----
+  let lo = 0, hi = 12;
+  if (form) { lo = Math.max(0, form.lo - 1); hi = Math.min(tu.frets, form.hi + 1); while (hi - lo < 7) { if (lo > 0) lo--; else hi++; } }
+  $('board').innerHTML = boardSvg(tu, info, lo, hi, form, nowNote);
+
+  // ----- 범례 -----
+  $('legend').innerHTML = `<span><i class="r"></i>근음</span><span><i class="g"></i>스케일 음</span><span><i class="c"></i>폼 밖 음</span>` +
+    (form ? `<span><i class="b"></i>3NPS 포지션 폼</span><span><i class="lw"></i>최저 근음</span>` : '') +
+    (form && state.d2 === '1' ? `<span><i class="w"></i>넓은 운지 줄</span>` : '') + `<span><i class="n"></i>지금 칠 음</span>`;
+  $('playBtn').disabled = !form;
+  $('playBtn').textContent = timer ? '■ 정지' : '▶ 재생';
+  $('playInfo').textContent = form ? `BPM 90 · 8분음표 · ${state.now >= 0 ? (state.now % seq.length) + 1 : 0} / ${seq.length}음` : '포지션을 고르면 재생할 수 있습니다';
+}
+
+function boardSvg(tu, info, lo, hi, form, nowNote) {
+  const n = tu.open.length, cols = hi - lo + 1, L = 34, fw = 52, T = 22, G = 26;
+  const W = L + cols * fw + 10, H = T + G * (n - 1) + 36;
+  const x = (f) => L + (f - lo + 0.5) * fw, y = (s) => T + G * (n - 1 - s);
+  const byPc = Object.fromEntries(info.notes.map((m) => [m.pc, m]));
+  let g = '';
+  if (form) g += `<rect x="${x(form.lo) - fw / 2 + 3}" y="${T - 15}" width="${(form.hi - form.lo + 1) * fw - 6}" height="${G * (n - 1) + 30}" fill="color-mix(in srgb, var(--guide) 35%, transparent)" stroke="var(--line)"/>`;
+  for (let f = lo; f <= hi + 1; f++) { const xx = L + (f - lo) * fw; g += `<line x1="${xx}" y1="${T}" x2="${xx}" y2="${T + G * (n - 1)}" stroke="var(--line)" stroke-width="${f === 1 && lo <= 0 ? 4 : 1.5}"/>`; }
+  for (let s = 0; s < n; s++) g += `<line x1="${L}" y1="${y(s)}" x2="${L + cols * fw}" y2="${y(s)}" stroke="var(--string)" stroke-width="${1 + (n - 1 - s) * 0 + (s < 3 ? 1.4 : 0.9)}"/>`;
+  for (let s = 0; s < n; s++) g += `<text x="10" y="${y(s) + 4}" font-family="var(--font-mono)" font-size="12" fill="var(--muted)">${n - s}</text>`;
+  for (let f = lo; f <= hi; f++) g += `<text x="${x(f)}" y="${T + G * (n - 1) + 28}" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="var(--muted)">${f}</text>`;
+  const inForm = new Set(form ? form.notes.map((m) => m.s + ':' + m.f) : []);
+  const lr = form ? form.notes.find((m) => m.isLowestRoot) : null;
+  for (let s = 0; s < n; s++) for (let f = Math.max(lo, 0); f <= hi; f++) {
+    const m = byPc[pc(tu.open[s] + f)]; if (!m) continue;
+    const key = s + ':' + f, press = !form || inForm.has(key), ctx = form && !press;
+    const isNow = nowNote && nowNote.s === s && nowNote.f === f;
+    const r = ctx ? 9 : 12, isRoot = m.iv === 0;
+    const fill = isNow ? 'var(--now)' : ctx ? 'var(--surface2)' : isRoot ? 'var(--root)' : 'var(--guide)';
+    const ink = isNow ? 'var(--now-ink)' : ctx ? 'var(--muted)' : isRoot ? 'var(--root-ink)' : 'var(--guide-ink)';
+    if (lr && lr.s === s && lr.f === f) g += `<circle cx="${x(f)}" cy="${y(s)}" r="${r + 4}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+    g += `<circle cx="${x(f)}" cy="${y(s)}" r="${r}" fill="${fill}" ${isNow ? 'stroke="var(--now-ring)" stroke-width="3"' : ''}/>`;
+    g += `<text x="${x(f)}" y="${y(s) + 4}" text-anchor="middle" font-family="var(--font-mono)" font-size="${ctx ? 10 : 12}" font-weight="700" fill="${ink}">${m.deg}</text>`;
+  }
+  if (form && form.wide && state.d2 === '1') for (const s of form.wideStrings) {
+    // 넓은 줄: 그 줄의 세 음(첫~끝 프렛)을 점선 캡슐로 감싼다. 글자는 지판 밖 안내 문구가 맡는다.
+    const r = form.notes.filter((m) => m.s === s), x1 = x(r[0].f), x2 = x(r[2].f);
+    g += `<rect data-wide-string="${n - s}" x="${x1 - 17}" y="${y(s) - 17}" width="${x2 - x1 + 34}" height="34" rx="17" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${info.name} 지판">${g}</svg>`;
+}
+
+function pluck(midi) {
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
+    o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    v.gain.setValueAtTime(0.12, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.5); } catch (e) { /* 시안: 소리 없이 진행 */ }
+}
+function stop() { if (timer) clearInterval(timer); timer = null; state.now = -1; }
+$('playBtn').onclick = () => {
+  if (timer) { stop(); render(); return; }
+  const form = scaleNps3(state.root, state.scale, state.tuning, state.nps); if (!form) return;
+  state.now = 0; const tick = () => { const seq = seqOf(form.notes, state.d3); pluck(seq[state.now % seq.length].pitch); render(); state.now++; };
+  timer = setInterval(tick, 333); tick();
+};
+document.querySelectorAll('#bar .grp').forEach((g) => g.querySelectorAll('.seg').forEach((b) => b.onclick = () => { if (g.dataset.k === 'd3') stop(); state[g.dataset.k] = b.dataset.v; render(); }));
+document.querySelectorAll('[data-case]').forEach((b) => b.onclick = () => { stop(); const [t, r, s, p] = b.dataset.case.split(','); Object.assign(state, { tuning:t, root:+r, scale:s, nps:+p }); render(); });
+$('tuning').onchange = (e) => { stop(); state.tuning = e.target.value; render(); };
+$('root').onchange = (e) => { stop(); state.root = +e.target.value; render(); };
+$('scale').onchange = (e) => { stop(); state.scale = e.target.value; render(); };
+render();
+</script>
+</body>
+</html>
