@@ -28,6 +28,8 @@ async function nativeApp(page) {
         getSession:async()=>({data:{session}}),
         onAuthStateChange(cb){changed=cb;return{}},
         signInWithOAuth:async()=>({data:{provider:'google',url:'https://vefrfhafmiiivpgjhqiu.supabase.co/auth/v1/authorize?provider=google',flowId:'e2e-flow'}}),
+        signInWithPassword:async()=>{window.__nativeEmailSignIn=true;throw new Error('Native email sign-in during OAuth');},
+        resetPasswordForEmail:async()=>{await window.__recordNativeReset?.();throw new Error('Reset request must use the external browser');},
         exchangeCodeForSession:async(code,options)=>{
           window.__exchanged={code,options};
           session={access_token:'fake-jwt-token',user:{id:${JSON.stringify(DEFAULT_ME.id)},email:'test@example.com'}};
@@ -71,9 +73,38 @@ for (const width of [390, 768, 1150, 1280]) {
 test('M1A3 native navigation login cancellation stays on the current page and announces retry',async({page})=>{
  await nativeApp(page);await page.goto('/');
  await page.locator('#navAuth').click();
+ const dialog = page.getByRole('dialog');
+ await dialog.getByLabel('이메일', { exact: true }).fill('guest@example.com');
+ await dialog.getByLabel('비밀번호', { exact: true }).fill('testing123');
+ await dialog.locator('#authDialogGoogleBtn').click();
  await expect(page.locator('#nativeAuthStatus')).toBeVisible();
+ await expect(dialog.getByRole('button', { name: '로그인', exact: true })).toBeDisabled();
+ await expect(dialog.getByLabel('이메일', { exact: true })).toBeDisabled();
+ await expect(dialog.getByRole('tab', { name: '회원가입' })).toBeDisabled();
+ await expect(dialog.locator('#authDialogGoogleBtn')).toBeDisabled();
+ expect(await page.evaluate(() => window.__nativeEmailSignIn)).toBeUndefined();
  await page.evaluate(()=>window.__nativeEvents.browserFinished({}));
  await expect(page.locator('#nativeAuthStatus')).toContainText('취소');
+ await expect(dialog.getByRole('button', { name: '로그인', exact: true })).toBeEnabled();
  expect(new URL(page.url()).pathname).toBe('/');
  await expect(page.locator('#navAuth')).toHaveAttribute('data-auth-state','signed-out');
+});
+
+test('AU2-E3 native password reset hands off to HTTPS without sending the email from the WebView', async ({ page }) => {
+  await nativeApp(page);
+  let nativeResetCalls = 0;
+  await page.exposeFunction('__recordNativeReset', () => { nativeResetCalls += 1; });
+  const target = /\/settings\.html\?auth_mode=reset_request(?:#account)?$/;
+  await page.route(target, route =>
+    route.fulfill({ contentType: 'text/html', body: '<title>External reset browser</title>' }));
+  await page.goto('/settings.html#account');
+  await page.getByLabel('이메일', { exact: true }).fill('private@example.com');
+  const request = page.waitForRequest(target);
+  await page.getByRole('button', { name: '비밀번호를 잊으셨나요?' }).click();
+  const url = new URL((await request).url());
+  expect(url.protocol).toBe('https:');
+  expect(url.search).toBe('?auth_mode=reset_request');
+  await expect(page).toHaveTitle('External reset browser');
+  expect(new URL(page.url()).hash).toBe('#account');
+  expect(nativeResetCalls).toBe(0);
 });

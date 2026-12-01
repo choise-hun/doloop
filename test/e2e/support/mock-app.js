@@ -82,12 +82,71 @@ function json(route, body, status = 200) {
   return route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(body) });
 }
 
-function supabaseStub(sessionUser) {
+function supabaseStub(sessionUser, emailAuth) {
   const session = sessionUser ? JSON.stringify({ access_token: 'fake-jwt-token', user: sessionUser }) : 'null';
+  const emailMethods = emailAuth ? `
+    const options = ${JSON.stringify(emailAuth)};
+    const calls = window.__emailAuthCalls = [];
+    const sessionFor = (email, provider) => ({
+      access_token: 'fake-jwt-token',
+      user: { id: ${JSON.stringify(DEFAULT_ME.id)}, email, identities: [{ provider }], user_metadata: {} },
+    });
+    let hasResent = false;
+    const record = method => async input => { calls.push({ method, input }); return { error: null }; };
+    if (new URLSearchParams(location.search).get('auth_mode') === 'link_password') {
+      const email = sessionStorage.getItem('e2e-link-email');
+      if (email) fakeSession = sessionFor(email, 'google');
+      sessionStorage.removeItem('e2e-link-email');
+    }
+    const emailMethods = {
+      signUp: async input => {
+        calls.push({ method: 'signUp', input });
+        const { user } = sessionFor(input.email, 'email');
+        if (options.duplicateEmail) user.identities = [];
+        return { data: { user, session: null }, error: null };
+      },
+      signInWithPassword: async input => {
+        calls.push({ method: 'signInWithPassword', input });
+        if (options.unconfirmed && !hasResent) return { error: { code: 'email_not_confirmed' } };
+        const session = sessionFor(input.email, 'email');
+        await window.__supabaseAuthListener('SIGNED_IN', session);
+        return { data: { session, user: session.user }, error: null };
+      },
+      resend: async input => {
+        hasResent = true;
+        return record('resend')(input);
+      },
+      resetPasswordForEmail: async (email, options) => record('resetPasswordForEmail')({ email, ...options }),
+      signInWithOAuth: async input => {
+        calls.push({ method: 'signInWithOAuth', input });
+        if (options.duplicateEmail && new URL(input.options.redirectTo).searchParams.get('auth_mode') === 'link_password') {
+          sessionStorage.setItem('e2e-link-email', options.duplicateEmail);
+          location.assign(input.options.redirectTo);
+        }
+        return { error: null };
+      },
+      updateUser: async input => {
+        calls.push({ method: 'updateUser', input });
+        if (!fakeSession) return { error: { code: 'session_not_found' } };
+        const identities = fakeSession.user.identities || [];
+        const user = { ...fakeSession.user, identities: identities.some(identity => identity.provider === 'email')
+          ? identities : [...identities, { provider: 'email' }] };
+        await window.__supabaseAuthListener('USER_UPDATED', { ...fakeSession, user });
+        return { data: { user }, error: null };
+      },
+      linkIdentity: async input => {
+        calls.push({ method: 'linkIdentity', input });
+        const user = { ...fakeSession.user, identities: [...fakeSession.user.identities, { provider: 'google' }] };
+        await window.__supabaseAuthListener('USER_UPDATED', { ...fakeSession, user });
+        return { data: { user }, error: null };
+      },
+    };
+  ` : 'const emailMethods = {};';
   return `
     window.supabase = {
       createClient: function() {
         let fakeSession = ${session};
+        ${emailMethods}
         return {
           auth: {
             getSession: async function() { return { data: { session: fakeSession }, error: null }; },
@@ -99,7 +158,8 @@ function supabaseStub(sessionUser) {
               return { data: { subscription: { unsubscribe: function() {} } } };
             },
             signInWithOAuth: async function() { return { error: null }; },
-            signOut: async function() { fakeSession = null; return { error: null }; }
+            signOut: async function() { fakeSession = null; return { error: null }; },
+            ...emailMethods,
           }
         };
       }
@@ -155,7 +215,7 @@ async function mockApp(page, opts = {}) {
   const sessionUser =
     auth === 'user' ? opts.sessionUser || { id: me.id, email: me.email, user_metadata: {} } : null;
   await page.route(/https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@.*/, (route) =>
-    route.fulfill({ status: 200, contentType: 'application/javascript', body: supabaseStub(sessionUser) })
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: supabaseStub(sessionUser, opts.emailAuth) })
   );
   // 외부 요청 0: YouTube는 IFrame API 스텁, 썸네일은 빈 이미지
   await page.route(/https:\/\/(www\.)?youtube\.com\/.*/, (route) =>
