@@ -539,6 +539,96 @@ object ChordTheory {
         return seg1 + seg2 + seg3
     }
 
+    // ---------- 3NPS 7포지션 (줄당 3음) — 명세 E2-1_R2-2_3NPS_구현명세.md §3 R1~R7, theory.mjs와 1:1 ----------
+    data class Nps3Form(
+        val position: Int,
+        val startDegree: String,
+        val octave: String,
+        val wide: Boolean,
+        val wideStrings: List<Int>,
+        val lo: Int,
+        val hi: Int,
+        val notes: List<BoardNote>,
+    )
+
+    val NPS3_SCALES = listOf("harmMinor", "melMinor")
+    val NPS3_TUNINGS = listOf("g6")
+    private val NPS3_WIDE_MIN_FRET = mapOf("g6" to 8) // 한 줄 4프렛 벌림을 허용하는 최소 시작 프렛 (R3)
+    private const val NPS3_MAX_SPAN = 4
+
+    fun nps3Supported(scaleId: String, tuningId: String): Boolean =
+        scaleId in NPS3_SCALES && tuningId in NPS3_TUNINGS
+
+    private data class NpsPt(val s: Int, val f: Int, val pitch: Int)
+
+    fun scaleNps3(rootPc: Int, scaleId: String, tuningId: String, position: Int): Nps3Form? {
+        require(position in 1..7) { "position 1..7" }
+        if (!nps3Supported(scaleId, tuningId)) return null
+        val tuning = TUNING_BY.getValue(tuningId)
+        val open = tuning.open
+        val minWide = NPS3_WIDE_MIN_FRET.getValue(tuningId)
+        val info = scaleInfo(rootPc, scaleId)
+        val byPc = info.notes.associateBy { it.pc }
+        val start = info.notes[position - 1]
+        // R1: 6번줄 시작 프렛 1~12 (개방현 제외), 스케일 음 18개
+        var f0 = pc(start.pc - open[0])
+        if (f0 == 0) f0 = 12
+        val pitches = mutableListOf<Int>()
+        var p = open[0] + f0
+        while (pitches.size < 18) {
+            if (byPc.containsKey(pc(p))) pitches.add(p)
+            p++
+        }
+        // R2: k번째 음 -> k/3 줄. 개방현이 생기면 18점 모두 +12
+        fun place(shift: Int) = pitches.mapIndexed { k, pitch ->
+            val s = k / 3
+            NpsPt(s, pitch + shift - open[s], pitch + shift)
+        }
+        var low = place(0)
+        if (low.any { it.f < 1 }) low = place(12)
+        // R3: 줄마다 span <= 3, 또는 span = 4 이고 첫 프렛 >= minWide
+        fun failStrings(pts: List<NpsPt>): List<Int> = (0 until pts.size / 3).filter { s ->
+            val first = pts[s * 3].f
+            val span = pts[s * 3 + 2].f - first
+            !(span <= 3 || (span == NPS3_MAX_SPAN && first >= minWide))
+        }
+        // R4·R5: low 통과 -> low, 아니면 +12 (최대 프렛 이내·전 줄 통과) -> high, 아니면 low 좌표 + wide
+        var chosen = low
+        var octave = "low"
+        var wide = false
+        var wideStrings = emptyList<Int>()
+        val lowFail = failStrings(low)
+        if (lowFail.isNotEmpty()) {
+            val high = low.map { NpsPt(it.s, it.f + 12, it.pitch + 12) }
+            if (high.maxOf { it.f } <= tuning.frets && failStrings(high).isEmpty()) {
+                chosen = high
+                octave = "high"
+            } else {
+                wide = true
+                wideStrings = lowFail
+            }
+        }
+        // R6: 메타·음 정보
+        val lowestRootIdx = chosen.indexOfFirst { byPc.getValue(pc(it.pitch)).iv == 0 }
+        val notes = chosen.mapIndexed { i, n ->
+            val sn = byPc.getValue(pc(n.pitch))
+            BoardNote(n.s, n.f, n.pitch, sn.deg, sn.name, sn.iv == 0, i == lowestRootIdx)
+        }
+        return Nps3Form(
+            position = position,
+            startDegree = start.deg,
+            octave = octave,
+            wide = wide,
+            wideStrings = wideStrings,
+            lo = notes.minOf { it.f },
+            hi = notes.maxOf { it.f },
+            notes = notes,
+        )
+    }
+
+    // R7 (D3-B): 최저 근음 -> 위 끝 -> 아래 끝 -> 최저 근음, CAGED 블럭 루프와 같은 순서 (18음 -> 35음)
+    fun scaleNps3Seq(notes: List<BoardNote>): List<BoardNote> = scaleBlockSeq(notes)
+
     // ---------- 더블 스탑 (3도 · 6도 · 4도) ----------
     data class DoubleStopIntervalDef(
         val id: String,

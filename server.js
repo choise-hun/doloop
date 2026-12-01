@@ -115,7 +115,7 @@ const routes = {
     });
   },
 
-  // 스케일 구성음과 지판 위치. circle=5|4 면 5도권(또는 4도권) 12키 순환, block=1..5 면 CAGED 블럭 및 표준 루프 시퀀스
+  // 스케일 구성음과 지판 위치. circle=5|4 면 5도권(또는 4도권) 12키 순환, block=1..5 면 CAGED 블럭 및 표준 루프 시퀀스, position=1..7 면 3NPS 포지션
   '/api/scale': (q) => {
     const root = noteParam(q.get('root') || 'C', 'root');
     const type = q.get('type') || 'major';
@@ -128,7 +128,20 @@ const routes = {
     const tuning = CT.TUNING_BY[q.get('tuning') || 'g6'];
     if (!tuning) throw new BadRequest('tuning 은 ' + CT.TUNINGS.map((t) => t.id).join(', ') + ' 중 하나');
     const blockRaw = q.get('block');
-    if (blockRaw != null && blockRaw !== '') {
+    const positionRaw = q.get('position');
+    const hasBlock = blockRaw != null && blockRaw !== '';
+    const hasPosition = positionRaw != null && positionRaw !== '';
+    if (hasBlock && hasPosition) throw new BadRequest('block 과 position 은 함께 쓸 수 없습니다');
+    const mapNote = (n) => ({
+      string: tuning.open.length - n.s,
+      fret: n.f,
+      pitch: n.pitch,
+      note: n.name,
+      degree: n.deg,
+      isRoot: n.isRoot,
+      isLowestRoot: Boolean(n.isLowestRoot),
+    });
+    if (hasBlock) {
       if (type === 'harmMinor' || type === 'melMinor') {
         throw new BadRequest('화성·가락단음계(harmMinor, melMinor)는 CAGED 5블럭(block)을 지원하지 않습니다');
       }
@@ -136,15 +149,6 @@ const routes = {
       const info = CT.scaleInfo(root, type);
       const blk = CT.scaleBlocks(root, type, tuning.open, tuning.frets)[blockId - 1];
       const seq = CT.scaleBlockSeq(blk.notes);
-      const mapNote = (n) => ({
-        string: tuning.open.length - n.s,
-        fret: n.f,
-        pitch: n.pitch,
-        note: n.name,
-        degree: n.deg,
-        isRoot: n.isRoot,
-        isLowestRoot: Boolean(n.isLowestRoot),
-      });
       return {
         name: info.name,
         notes: info.notes.map((n) => ({ name: n.name, degree: n.deg })),
@@ -157,6 +161,31 @@ const routes = {
           notes: blk.notes.map(mapNote),
         },
         positions: blk.notes.map(mapNote),
+        sequence: seq.map(mapNote),
+      };
+    }
+    if (hasPosition) {
+      // 3NPS 7포지션 (명세 E2-1_R2-2_3NPS_구현명세.md §6)
+      const position = intParam(positionRaw, 'position', 1, 1, 7);
+      if (!CT.NPS3.scales.includes(type)) throw new BadRequest('3NPS 포지션(position)은 ' + CT.NPS3.scales.join(', ') + ' 만 지원합니다');
+      if (!CT.NPS3.tunings.includes(tuning.id)) throw new BadRequest('3NPS 포지션(position)은 기타 6현(g6)만 지원합니다');
+      const info = CT.scaleInfo(root, type);
+      const form = CT.scaleNps3(root, type, tuning.id, position);
+      const seq = CT.scaleNps3Seq(form.notes);
+      return {
+        name: info.name,
+        notes: info.notes.map((n) => ({ name: n.name, degree: n.deg })),
+        nps: {
+          position: form.position,
+          startDegree: form.startDegree,
+          octave: form.octave,
+          wide: form.wide,
+          wideStrings: form.wideStrings.map((s) => tuning.open.length - s).sort((a, b) => a - b),
+          lo: form.lo,
+          hi: form.hi,
+          notes: form.notes.map(mapNote),
+        },
+        positions: form.notes.map(mapNote),
         sequence: seq.map(mapNote),
       };
     }

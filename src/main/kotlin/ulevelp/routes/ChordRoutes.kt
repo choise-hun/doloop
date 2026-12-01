@@ -264,6 +264,10 @@ object ChordApi {
         val tuning = CT.TUNING_BY[tuningId]
             ?: throw BadRequestException("tuning 은 ${CT.TUNINGS.joinToString(", ") { it.id }} 중 하나")
         val blockRaw = q["block"]?.takeUnless { it.isEmpty() }
+        val positionRaw = q["position"]?.takeUnless { it.isEmpty() }
+        if (blockRaw != null && positionRaw != null) {
+            throw BadRequestException("block 과 position 은 함께 쓸 수 없습니다")
+        }
         if (blockRaw != null) {
             if (type == "harmMinor" || type == "melMinor") {
                 throw BadRequestException("화성·가락단음계(harmMinor, melMinor)는 CAGED 5블럭(block)을 지원하지 않습니다")
@@ -292,6 +296,43 @@ object ChordApi {
                     putJsonArray("notes") { blk.notes.forEach { add(boardNoteJson(nStrings, it)) } }
                 }
                 putJsonArray("positions") { blk.notes.forEach { add(boardNoteJson(nStrings, it)) } }
+                putJsonArray("sequence") { seq.forEach { add(boardNoteJson(nStrings, it)) } }
+            }
+        }
+        if (positionRaw != null) {
+            // 3NPS 7포지션 (명세 E2-1_R2-2_3NPS_구현명세.md §6, server.js와 1:1)
+            val position = intParam(positionRaw, "position", 1, 1, 7)
+            if (type !in CT.NPS3_SCALES) {
+                throw BadRequestException("3NPS 포지션(position)은 ${CT.NPS3_SCALES.joinToString(", ")} 만 지원합니다")
+            }
+            if (tuning.id !in CT.NPS3_TUNINGS) {
+                throw BadRequestException("3NPS 포지션(position)은 기타 6현(g6)만 지원합니다")
+            }
+            val info = CT.scaleInfo(root, type)
+            val form = CT.scaleNps3(root, type, tuning.id, position)!!
+            val seq = CT.scaleNps3Seq(form.notes)
+            val nStrings = tuning.open.size
+            return buildJsonObject {
+                put("name", info.name)
+                putJsonArray("notes") {
+                    for (n in info.notes) {
+                        addJsonObject {
+                            put("name", n.name)
+                            put("degree", n.deg)
+                        }
+                    }
+                }
+                putJsonObject("nps") {
+                    put("position", form.position)
+                    put("startDegree", form.startDegree)
+                    put("octave", form.octave)
+                    put("wide", form.wide)
+                    putJsonArray("wideStrings") { form.wideStrings.map { nStrings - it }.sorted().forEach { add(it) } }
+                    put("lo", form.lo)
+                    put("hi", form.hi)
+                    putJsonArray("notes") { form.notes.forEach { add(boardNoteJson(nStrings, it)) } }
+                }
+                putJsonArray("positions") { form.notes.forEach { add(boardNoteJson(nStrings, it)) } }
                 putJsonArray("sequence") { seq.forEach { add(boardNoteJson(nStrings, it)) } }
             }
         }

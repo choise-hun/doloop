@@ -387,4 +387,136 @@ class ChordEngineTest {
         assertEquals(HttpStatusCode.NotFound, client.get("/practice.html").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/notes.html").status)
     }
+
+    // ---------- 3NPS 7포지션 (명세 E2-1_R2-2_3NPS_구현명세.md §4·§8, test/engine.test.js와 같은 골든) ----------
+    private val nps3Golden = mapOf(
+        "harmMinor" to listOf(
+            "8 9 10 11 12 ^13 ^14 ^15 ^16 ^17 x6:3.2 x7:3",
+            "10 11 12 ^13 ^14 ^15 ^16 ^17 x6:5.1 x7:5 8 9",
+            "11 12 ^13 ^14 ^15 ^16 ^17 x6:6.5.3 x7:6.5 8 9 10",
+            "^13 ^14 ^15 ^16 x5:4.3.1 x6:4.3 x7:4.3 8 9 10 11 12",
+            "^15 ^16 ^17 x6:6.2.1 x7:6 8 9 10 11 12 ^13 ^14",
+            "^16 x5:6.4 x6:6.4 x7:6 8 9 10 11 12 ^13 ^14 ^15",
+            "x7:5.4 x8:5.4 9 10 11 12 13 ^14 ^15 ^16 ^17 x6:5.4.2",
+        ),
+        "melMinor" to listOf(
+            "8 9 10 11 12 ^13 ^14 ^15 ^16 ^17 x6:5.3 x7:5.3",
+            "10 11 12 ^13 ^14 ^15 ^16 ^17 x6:5.3.1 x7:5.3 8 9",
+            "11 12 ^13 ^14 ^15 ^16 x5:6.3.1 x6:6.3 x7:6 8 9 10",
+            "^13 ^14 ^15 ^16 x5:6.4.1 x6:6.4 x7:6.4 8 9 10 11 12",
+            "^15 ^16 ^17 x6:6.4.2 x7:6.4 8 9 10 11 12 ^13 ^14",
+            "^17 x6:4.2 x7:4 8 9 10 11 12 ^13 ^14 ^15 ^16",
+            "x7:5 x8:5 9 10 11 12 13 ^14 ^15 ^16 ^17 x6:5.2",
+        ),
+    )
+
+    private fun nps3Fails(frets: List<Int>): List<Int> = (0 until 6).filter { s ->
+        val first = frets[s * 3]
+        val span = frets[s * 3 + 2] - first
+        !(span <= 3 || (span == 4 && first >= 8))
+    }
+
+    @Test
+    fun `3NPS 엔진 g6 두 단음계 168폼이 판정표 불변식 합계 70 64 34 와 대표 사례에 맞다`() {
+        val tally = mutableMapOf("low" to 0, "high" to 0, "wide" to 0)
+        for ((scaleId, rows) in nps3Golden) {
+            val scPcs = CT.scaleInfo(0, scaleId).notes.map { it.pc }.toSet()
+            rows.forEachIndexed { pi, row ->
+                val cells = row.split(" ")
+                assertEquals(12, cells.size)
+                cells.forEachIndexed { rootPc, cell ->
+                    val where = "${CT.NAMES[rootPc]} $scaleId P${pi + 1}"
+                    val form = assertNotNull(CT.scaleNps3(rootPc, scaleId, "g6", pi + 1), where)
+                    val n = form.notes
+                    val isWide = cell.startsWith("x")
+                    val octave = if (cell.startsWith("^")) "high" else "low"
+                    val fret = cell.removePrefix("^").removePrefix("x").substringBefore(":").toInt()
+                    val wideS = if (isWide) cell.substringAfter(":").split(".").map { 6 - it.toInt() }.sorted() else emptyList()
+                    assertEquals(octave, form.octave, where)
+                    assertEquals(isWide, form.wide, where)
+                    assertEquals(fret, n[0].f, where)
+                    assertEquals(wideS, form.wideStrings, where)
+                    tally[if (isWide) "wide" else octave] = tally.getValue(if (isWide) "wide" else octave) + 1
+                    assertEquals(18, n.size, where)
+                    for (s in 0 until 6) assertEquals(listOf(s, s, s), n.subList(s * 3, s * 3 + 3).map { it.s }, where)
+                    val expected = (n.first().pitch..n.last().pitch).filter { CT.pc(it - rootPc) in scPcs }
+                    assertEquals(expected, n.map { it.pitch }, where)
+                    assertTrue(n.all { it.f in 1..22 && it.pitch == CT.TUNING_BY.getValue("g6").open[it.s] + it.f }, where)
+                    assertEquals(1, n.count { it.isLowestRoot }, where)
+                    assertEquals(n.indexOfFirst { it.isRoot }, n.indexOfFirst { it.isLowestRoot }, where)
+                    assertEquals(n.minOf { it.f } to n.maxOf { it.f }, form.lo to form.hi, where)
+                    assertEquals(n[0].deg, form.startDegree, where)
+                    assertEquals(if (isWide) form.wideStrings else emptyList(), nps3Fails(n.map { it.f }), where)
+                }
+            }
+        }
+        assertEquals(mapOf("low" to 70, "high" to 64, "wide" to 34), tally)
+
+        fun frets(f: CT.Nps3Form) = f.notes.joinToString(" ") { it.f.toString() }
+        val c4 = CT.scaleNps3(0, "harmMinor", "g6", 4)!!
+        assertEquals("13 15 16 14 15 17 13 15 17 13 16 17 15 16 18 15 16 19", frets(c4))
+        val gb7 = CT.scaleNps3(6, "harmMinor", "g6", 7)!!
+        assertEquals("13 14 16 12 14 16 12 15 16 13 14 16 14 15 18 14 16 17", frets(gb7))
+        assertEquals("low", gb7.octave)
+        val b1 = CT.scaleNps3(11, "harmMinor", "g6", 1)!!
+        assertEquals("7 9 10 7 9 10 8 9 11 7 9 11 8 11 12 9 10 12", frets(b1))
+        assertEquals(listOf(3), b1.wideStrings)
+
+        // 재생 순서 D3-B: 최저 근음 시작·끝, 35음
+        val c1 = CT.scaleNps3(0, "harmMinor", "g6", 1)!!
+        val s1 = CT.scaleNps3Seq(c1.notes)
+        assertEquals(35, s1.size)
+        assertEquals(listOf(c1.notes[0], c1.notes[17], c1.notes[0]), listOf(s1[0], s1[17], s1[34]))
+        val s4 = CT.scaleNps3Seq(c4.notes)
+        assertEquals(listOf(c4.notes[4], c4.notes[4]), listOf(s4[0], s4[34]))
+
+        assertFalse(CT.nps3Supported("major", "g6"))
+        assertFalse(CT.nps3Supported("harmMinor", "b6"))
+        assertNull(CT.scaleNps3(0, "major", "g6", 1))
+        assertFailsWith<IllegalArgumentException> { CT.scaleNps3(0, "harmMinor", "g6", 0) }
+        assertFailsWith<IllegalArgumentException> { CT.scaleNps3(0, "harmMinor", "g6", 8) }
+    }
+
+    @Test
+    fun `3NPS API scale position 200 응답과 400 조합`() = testApplication {
+        application { module(dbConfig = null, authConfig = null) }
+        val res = client.get("/api/scale?root=B&type=harmMinor&tuning=g6&position=1")
+        assertEquals(HttpStatusCode.OK, res.status)
+        val json = Json.parseToJsonElement(res.bodyAsText()).jsonObject
+        assertEquals("B Harmonic Minor", json["name"]!!.jsonPrimitive.content)
+        val nps = json["nps"]!!.jsonObject
+        assertEquals(1, nps["position"]!!.jsonPrimitive.int)
+        assertEquals("1", nps["startDegree"]!!.jsonPrimitive.content)
+        assertEquals("low", nps["octave"]!!.jsonPrimitive.content)
+        assertEquals(true, nps["wide"]!!.jsonPrimitive.boolean)
+        assertEquals(listOf(3), nps["wideStrings"]!!.jsonArray.map { it.jsonPrimitive.int })
+        assertEquals(7 to 12, nps["lo"]!!.jsonPrimitive.int to nps["hi"]!!.jsonPrimitive.int)
+        assertEquals(
+            Json.parseToJsonElement("""{"string":6,"fret":7,"pitch":47,"note":"B","degree":"1","isRoot":true,"isLowestRoot":true}"""),
+            nps["notes"]!!.jsonArray[0],
+        )
+        assertEquals(nps["notes"], json["positions"])
+        assertEquals(18, json["positions"]!!.jsonArray.size)
+        assertEquals(35, json["sequence"]!!.jsonArray.size)
+
+        val bb1 = Json.parseToJsonElement(client.get("/api/scale?root=Bb&type=harmMinor&position=1").bodyAsText()).jsonObject
+        assertEquals(listOf(2, 3), bb1["nps"]!!.jsonObject["wideStrings"]!!.jsonArray.map { it.jsonPrimitive.int })
+
+        val bad = mapOf(
+            "type=harmMinor&position=0" to "position 는 1~7 사이 정수여야 합니다",
+            "type=harmMinor&position=8" to "position 는 1~7 사이 정수여야 합니다",
+            "type=harmMinor&position=x" to "position 는 1~7 사이 정수여야 합니다",
+            "type=major&position=1" to "3NPS 포지션(position)은 harmMinor, melMinor 만 지원합니다",
+            "type=harmMinor&tuning=b6&position=1" to "3NPS 포지션(position)은 기타 6현(g6)만 지원합니다",
+            "type=major&block=1&position=1" to "block 과 position 은 함께 쓸 수 없습니다",
+        )
+        for ((qs, msg) in bad) {
+            val r = client.get("/api/scale?$qs")
+            assertEquals(HttpStatusCode.BadRequest, r.status, qs)
+            assertEquals(msg, Json.parseToJsonElement(r.bodyAsText()).jsonObject["error"]!!.jsonPrimitive.content, qs)
+        }
+        assertEquals(12, Json.parseToJsonElement(client.get("/api/scale?root=C&circle=5&position=1").bodyAsText()).jsonArray.size)
+        val plain = Json.parseToJsonElement(client.get("/api/scale?root=C&type=harmMinor&position=").bodyAsText()).jsonObject
+        assertNull(plain["nps"])
+    }
 }
