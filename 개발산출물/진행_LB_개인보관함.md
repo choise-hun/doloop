@@ -30,22 +30,24 @@
 | **LB-0 (사전 기획)** | 시니어 (Gemini 임시 운용) | **완료** (2026-12-01 사용자 확정) | 로컬 문서 (`main` `efeb852`) | 이 진행 파일 | `D1-A`, `D2-A`, `D3-A`(`D3-1a`), `D4-A`, `D5` 확정 · 3 Step 고정 |
 | **LB-0b (시안·상세 명세)** | 시니어 (Gemini 임시 운용) | **검토 대기** (2026-12-01 초안 완료) | 로컬 문서 (`main` `efeb852`) | [LB_시안.html](명세/LB_시안.html) · [LB_구현명세.md](명세/LB_구현명세.md) | HTML 시안·선택지 + 3 Step(`LB-1`~`LB-3`) 전수 계약·테스트 명세 작성 완료 |
 | **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **완료** (2026-12-01 PR #93 `main` 머지 `01d379e`) | `step/LB-1` · [PR #93](https://github.com/choise-hun/doloop/pull/93) | [결과/LB-1.md](결과/LB-1.md) | `V18__user_pinned_folders.sql`, 참조 폴더 API, `POST /api/v1/songs/batch`, `pinnedByMe`. 전체 회귀(`./gradlew test` 52 suites / 481 tests, `npm test` 58 suites / 579 tests) · PR #93 CI 6/6 통과 · Codex 리뷰 무결함 확인 |
-| **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **4단계 검증 완료 · PR/CI 진행 중** (2026-12-01) | `step/LB-2` | [결과/LB-2.md](결과/LB-2.md) | 다중 URL 파서·일괄 추가 모달, `categoryIds` 병합 전수 점검 + 곡 카드 소속 폴더 뱃지, 내 곡 `artist` 기반 아티스트별 뷰 |
+| **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P | **PR #94 CI 통과 · 리뷰 3건(P2) 3-P 대기** (2026-12-01) | `step/LB-2` · [PR #94](https://github.com/choise-hun/doloop/pull/94) | [결과/LB-2.md](결과/LB-2.md) | 4단계 전체 회귀(`npm test` 583/583, `test:e2e` 1094/1096 + 플레이키 2건 순차 6/6 통과)·4폭 Q1~Q9·PR #94 CI 통과. Codex P2 리뷰 3건 시니어 3-P 핀포인트 수정 대기 |
 | **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-3.md` | `--ref-ink` 토큰 3블록, 플레이어 참조 폴더·읽기 전용 재생·복제/해제, 커뮤니티 `FolderSheet`/`QuickAddSheet` 참조·복제 통합, E2E·4폭 스크린샷 |
 
 ---
 
-## 2. 다음 세션 시작 지시 — LB-2 주니어 4단계 (전체 회귀·PR·CI·결과 파일)
+## 2. 다음 세션 시작 지시 — LB-2 시니어 3-P 핀포인트 결함 수정
 
 ```text
-# Gemini (주니어) — LB-2 4단계 최종 검증·문서·PR 마무리
-.team_docs/프롬프트_템플릿_4단계.md §4(4단계)를 따른다. 입력: 개발산출물/진행_LB_개인보관함.md §4, 개발산출물/명세/LB_구현명세.md §2·§3.5(smartPasteFoot)·§3.6(LB-2 키), 브랜치 step/LB-2.
-목표: 시니어가 push한 LB-2(Smart Paste·소속 폴더 칩·아티스트별 뷰) 구현의 전체 회귀·4폭 스크린샷을 돌리고 main 대상 PR 생성·CI 통과·결과 파일 작성까지 마친다.
-기준: LB_구현명세.md §2.5(T2-1~T2-7) + 진행 파일 §4.2 명세 해석 6건(선택지 A·group 선반영·테스트 파일명·입력 id·재생목록 판정·분류 폴더 열기).
-선행 조건: git fetch 후 step/LB-2 체크아웃(새 브랜치 만들지 않음), npm run build 후 E2E, 사용자 미커밋 변경 보존.
-범위: 코드 수정은 회귀 실패의 원인 수정만(설계 변경·LB-3 참조 폴더 UI·--ref-ink·AppSelect tone/badge·커뮤니티 Sheet 금지). 결과/LB-2.md 신규, 진행 파일 LB-2 상태·PR 번호·CI 결과 갱신.
-완료 기준: npm test + npm run test:e2e 전체 통과 + LAYOUT_SHOTS 4폭(390·768·1150·1280)+다크 Q1~Q9 검토 + PR(step/LB-2 → main) 최신 head CI 통과 + 리뷰 확인 기록.
-Git 처리: 커밋·step/LB-2 push·main 대상 신규 PR 생성·gh pr checks --watch까지. 머지·배포는 하지 않는다.
+# Claude (시니어) — LB-2 PR #94 핀포인트 결함 수정
+.team_docs/프롬프트_템플릿_4단계.md §3-P(핀포인트 검증)를 따른다.
+목표: PR #94의 Codex P2 리뷰 결함 3건만 확인하고 수정한다. 전체 PR 재검증은 하지 않는다.
+입력: PR #94, head 24e098b, 최신 CI 결과 https://github.com/choise-hun/doloop/actions/runs/46637951192
+결함 목록:
+1. frontend/src/pages/PracticePage.tsx:2310 — 아티스트 폴더 선택 시 BulkTitleDialog의 __artist: 키 미처리 (https://github.com/choise-hun/doloop/pull/94#discussion_r4753507253)
+2. frontend/src/components/practice/SmartPasteModal.tsx:193 — tabbable 미리보기 목록이 DIALOG_FOCUSABLE에 없어 Shift+Tab 시 배경으로 포커스 이탈 (https://github.com/choise-hun/doloop/pull/94#discussion_r4753507263)
+3. frontend/src/pages/PracticePage.tsx:3744 — Smart Paste 완료 후 현재 로드된 song/stRef.current.song의 categoryIds 미동기화 (https://github.com/choise-hun/doloop/pull/94#discussion_r4753507277)
+읽기 범위: 위 파일의 해당 함수, 직접 호출부·피호출부, 관련 테스트만.
+Git 처리: step/LB-2 브랜치의 로컬 수정·표적 회귀 테스트·인계 기록(또는 커밋·push)까지. 전체 회귀·CI 대기는 주니어 4단계가 맡는다. 머지·배포는 하지 않는다.
 ```
 
 ---

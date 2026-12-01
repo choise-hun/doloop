@@ -83,4 +83,15 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- PR 생성 및 최신 head CI 확인 중(`step/LB-2` → `main`).
+- **PR:** [#94](https://github.com/choise-hun/doloop/pull/94) (`step/LB-2` → `main`)
+- **HEAD `24e098b` CI ([run 46637951192](https://github.com/choise-hun/doloop/actions/runs/46637951192)):**
+  - `Detect code changes`: **pass** (5s)
+  - `Test (Node 22)`: **pass** (48s)
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 20s)
+  - `Kotlin test (JDK 21)`: **skipped** (백엔드 소스 무변경)
+  - `Docker build & smoke test`: **pass** (1m 48s)
+  - `CI ok`: **pass** (3s)
+- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `24e098b` 기준, P2 결함 3건 미해결 — 시니어 3-P 핀포인트 수정 필요):**
+  1. `frontend/src/pages/PracticePage.tsx:2310` — 아티스트 폴더 선택 상태에서 `BulkTitleDialog` 열 때 `__artist:` 키를 처리하지 못해 빈 다이얼로그가 열림 ([discussion_r4753507253](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507253)) → **타당(미반영, 시니어 3-P 인계)**
+  2. `frontend/src/components/practice/SmartPasteModal.tsx:193` — `tabbable` 미리보기 목록이 `DIALOG_FOCUSABLE`에 포함되지 않아 `Shift+Tab` 시 배경 페이지로 포커스가 빠져나감 ([discussion_r4753507263](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507263)) → **타당(미반영, 시니어 3-P 인계)**
+  3. `frontend/src/pages/PracticePage.tsx:3744` — Smart Paste 완료 콜백이 `songsList`만 재조회하고 현재 로드된 `song` 및 `stRef.current.song`의 `categoryIds`를 동기화하지 않아 직후 `toggleSongCategory` 호출 시 새로 추가된 분류 소속이 덮어씌워질 수 있음 ([discussion_r4753507277](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507277)) → **타당(미반영, 시니어 3-P 인계)**
