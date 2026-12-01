@@ -115,6 +115,9 @@ export const CAGED_BLOCK_CHIPS: ReadonlyArray<{ v: number; labelKey: I18nKey }> 
   { v: 0, labelKey: 'chords.cagedShapeFull' },
 ];
 
+// E2-1/R2-2: 3NPS 7포지션 칩 (P1~P7 + 전체). 순서는 CAGED 칩과 같이 '전체'를 끝에 둔다.
+export const NPS_CHIPS: ReadonlyArray<number> = [1, 2, 3, 4, 5, 6, 7, 0];
+
 export const DOUBLE_STOP_SCALES: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'major', name: 'Major (Ionian)' },
   { id: 'minor', name: 'Natural Minor (Aeolian)' },
@@ -303,6 +306,7 @@ export function ChordsPage(): React.ReactElement {
   const [scRoot, setScRoot] = useState<number>(0);
   const [scType, setScType] = useState<string>('pentMaj');
   const [scBlock, setScBlock] = useState<number>(1);
+  const [scNps, setScNps] = useState<number>(1);
   const [scLabel, setScLabel] = useState<'deg' | 'name' | 'none'>('deg');
   const [scHand, setScHand] = useState<'right' | 'left'>('right');
   const [scDir, setScDir] = useState<1 | -1>(1);
@@ -319,6 +323,9 @@ export function ChordsPage(): React.ReactElement {
   const scTuning = CT.TUNING_BY[selectedTuning];
   const scIsCagedUnsupported = isCagedUnsupportedScale(scType);
   const scEffBlock = isKeyboard || scIsCagedUnsupported ? 0 : scBlock;
+  // 렌더 타임 정규화: 3NPS는 기타 6현 + 화성·가락단음계에서만. 그 밖에는 0(폼 없음).
+  const scNpsOn = !isKeyboard && CT.nps3Supported(scType, selectedTuning);
+  const scEffNps = scNpsOn ? scNps : 0;
   const scCircleList = useMemo(() => CT.scaleCircle(scRoot, scType, scDir), [scRoot, scType, scDir]);
   const scCurrentKey = scMode === 'circle' ? scCircleList[scCi] : CT.scaleInfo(scRoot, scType);
 
@@ -329,17 +336,24 @@ export function ChordsPage(): React.ReactElement {
     return blocks.find((b) => b.blockId === scEffBlock) || blocks[0] || null;
   }, [scEffBlock, scCurrentKey.root, scType, scTuning.open, scTuning.frets]);
 
+  const scNpsForm = useMemo(
+    () => (scEffNps > 0 ? CT.scaleNps3(scCurrentKey.root, scType, selectedTuning, scEffNps) : null),
+    [scEffNps, scCurrentKey.root, scType, selectedTuning]
+  );
+  // 활성 폼 일반화(명세 §7.3): CAGED 블럭과 3NPS 포지션이 같은 경로로 지판·재생에 들어간다.
+  const scActiveForm = scActiveBlockObj || scNpsForm;
+
   useEffect(() => {
-    if (scActiveBlockObj) {
+    if (scActiveForm) {
       const maxF = scTuning.frets;
       const count = maxF + 1 - scZoom;
-      const targetLo = Math.max(0, scActiveBlockObj.lo - 1);
-      const targetHi = Math.min(maxF, scActiveBlockObj.hi + 1);
+      const targetLo = Math.max(0, scActiveForm.lo - 1);
+      const targetHi = Math.min(maxF, scActiveForm.hi + 1);
       if (targetLo < scPos || targetHi > scPos + count - 1) {
         setScPos(Math.max(0, Math.min(maxF + 1 - count, targetLo)));
       }
     }
-  }, [scActiveBlockObj, scTuning.frets, scZoom]);
+  }, [scActiveForm, scTuning.frets, scZoom]);
 
   const scWindowCount = scTuning.frets + 1 - scZoom;
   const scWinLo = Math.max(0, Math.min(scPos, scTuning.frets + 1 - scWindowCount));
@@ -355,8 +369,8 @@ export function ChordsPage(): React.ReactElement {
       }
       return up.concat(up.slice(1, -1).reverse());
     }
-    if (scActiveBlockObj) {
-      return CT.scaleBlockSeq(scActiveBlockObj.notes);
+    if (scActiveForm) {
+      return CT.scaleBlockSeq(scActiveForm.notes);
     }
     const all = CT.scaleOnBoard(scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi);
     if (!all.length) return [];
@@ -382,17 +396,17 @@ export function ChordsPage(): React.ReactElement {
       return pick;
     });
     return up.concat(up.slice(1, -1).reverse());
-  }, [isKeyboard, scActiveBlockObj, scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi, scRange]);
+  }, [isKeyboard, scActiveForm, scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi, scRange]);
   const scSequenceRef = useRef(scSeqNotes);
   scSequenceRef.current = scSeqNotes;
 
   const scBoardNotes = useMemo<DiagramNote[]>(() => {
     const raw = CT.scaleOnBoard(scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi);
-    const blkKeySet = scActiveBlockObj
-      ? new Set(scActiveBlockObj.notes.map((n) => `${n.s}:${n.f}`))
+    const blkKeySet = scActiveForm
+      ? new Set(scActiveForm.notes.map((n) => `${n.s}:${n.f}`))
       : null;
-    const lrKey = scActiveBlockObj
-      ? scActiveBlockObj.notes.find((n) => n.isLowestRoot)
+    const lrKey = scActiveForm
+      ? scActiveForm.notes.find((n) => n.isLowestRoot)
       : null;
     const lrKeyStr = lrKey ? `${lrKey.s}:${lrKey.f}` : '';
 
@@ -401,7 +415,7 @@ export function ChordsPage(): React.ReactElement {
         const isNow = !!scNow && scNow.s === n.s && scNow.f === n.f;
         const keyStr = `${n.s}:${n.f}`;
         const isPress = blkKeySet ? blkKeySet.has(keyStr) : true;
-        const isLowest = scActiveBlockObj ? keyStr === lrKeyStr : false;
+        const isLowest = scActiveForm ? keyStr === lrKeyStr : false;
         return {
           s: n.s,
           f: n.f,
@@ -425,7 +439,7 @@ export function ChordsPage(): React.ReactElement {
     scTuning.open,
     scWinLo,
     scWinHi,
-    scActiveBlockObj,
+    scActiveForm,
     scNow,
     scMode,
     scLabel,
@@ -1295,7 +1309,7 @@ export function ChordsPage(): React.ReactElement {
                 lo={scWinLo}
                 hi={scWinHi}
                 flip={scHand === 'left'}
-                block={scActiveBlockObj ? { lo: scActiveBlockObj.lo, hi: scActiveBlockObj.hi } : null}
+                block={scActiveForm ? { lo: scActiveForm.lo, hi: scActiveForm.hi } : null}
                 label={t('chords.fretboardKeyLabel', { name: scCurrentKey.name })}
                 notes={scBoardNotes}
                 onNoteClick={(pitch) => scPlayNote(pitch, audioEngine.now() + 0.02)}
@@ -1303,27 +1317,79 @@ export function ChordsPage(): React.ReactElement {
             </div>
           </div>
 
-          {/* CAGED 5블럭 선택기 */}
+          {/* CAGED 5블럭 선택기 · 3NPS 7포지션 선택기 (D1-A: 같은 자리 교체) */}
           <div className={styles.field} data-align-group="scBoardFlow:left,right" hidden={isKeyboard}>
-            <span id="sc-block-label" className={styles.lab}>{t('chords.cagedBlockSelectLab')}</span>
-            <div id="sc-block" className={styles.chips} role="group" aria-labelledby="sc-block-label">
-              {CAGED_BLOCK_CHIPS.map((b) => (
-                <button
-                  key={b.v}
-                  type="button"
-                  className={styles.blockButton}
-                  data-align-group="scBlocks:height"
-                  disabled={scIsCagedUnsupported && b.v > 0}
-                  aria-pressed={scEffBlock === b.v}
-                  onClick={() => setScBlock(b.v)}
-                >
-                  {t(b.labelKey)}
-                </button>
-              ))}
-            </div>
-            <span id="sc-block-msg" className={styles.note} hidden={!scIsCagedUnsupported}>
-              {t('chords.cagedMinorNotice')}
-            </span>
+            {scNpsOn ? (
+              <>
+                <span id="sc-nps-label" className={styles.lab}>{t('chords.npsSelectLab')}</span>
+                <div id="sc-nps" className={styles.chips} role="group" aria-labelledby="sc-nps-label">
+                  {NPS_CHIPS.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={styles.blockButton}
+                      data-nps={v}
+                      data-align-group="scBlocks:height"
+                      aria-pressed={scEffNps === v}
+                      onClick={() => setScNps(v)}
+                    >
+                      {v ? t('chords.npsChip', { num: v }) : t('chords.cagedShapeFull')}
+                    </button>
+                  ))}
+                </div>
+                {scNpsForm && (
+                  <span id="sc-nps-info" className={styles.npsInfo}>
+                    {t('chords.npsInfo', {
+                      num: scNpsForm.position,
+                      deg: scNpsForm.startDegree,
+                      note: scNpsForm.notes[0]?.name ?? '',
+                      lo: scNpsForm.lo,
+                      hi: scNpsForm.hi,
+                    })}
+                    {scNpsForm.octave === 'high' ? ` · ${t('chords.npsHigh')}` : ''}
+                  </span>
+                )}
+                {scNpsForm?.wide && (
+                  <div id="sc-nps-wide" className={styles.npsWide} role="note">
+                    <b>{t('chords.npsWideTitle')}</b>
+                    {t('chords.npsWideDetail', {
+                      spans: scNpsForm.wideStrings
+                        .map((ws) => {
+                          const row = scNpsForm.notes.filter((n) => n.s === ws);
+                          return t('chords.npsWideSpan', {
+                            string: scTuning.open.length - ws,
+                            from: row[0]?.f ?? '',
+                            to: row[row.length - 1]?.f ?? '',
+                          });
+                        })
+                        .join(' · '),
+                    })}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <span id="sc-block-label" className={styles.lab}>{t('chords.cagedBlockSelectLab')}</span>
+                <div id="sc-block" className={styles.chips} role="group" aria-labelledby="sc-block-label">
+                  {CAGED_BLOCK_CHIPS.map((b) => (
+                    <button
+                      key={b.v}
+                      type="button"
+                      className={styles.blockButton}
+                      data-align-group="scBlocks:height"
+                      disabled={scIsCagedUnsupported && b.v > 0}
+                      aria-pressed={scEffBlock === b.v}
+                      onClick={() => setScBlock(b.v)}
+                    >
+                      {t(b.labelKey)}
+                    </button>
+                  ))}
+                </div>
+                <span id="sc-block-msg" className={styles.note} hidden={!scIsCagedUnsupported}>
+                  {t('chords.cagedMinorNotice')}
+                </span>
+              </>
+            )}
           </div>
 
           {/* 범례 */}
@@ -1335,7 +1401,7 @@ export function ChordsPage(): React.ReactElement {
             <span><i className="r" />{t('chords.legendRoot')}</span>
             <span><i className="g" />{t('chords.legendScaleNotes')}</span>
             <span><i className="ctxk" />{t('chords.legendOutNotes')}</span>
-            <span><i className="blkk" />{t('chords.legendBlockForm')}</span>
+            <span><i className="blkk" />{t(scNpsOn ? 'chords.legendNpsForm' : 'chords.legendBlockForm')}</span>
             <span><i className="lowest-k" />{t('chords.legendLowestRoot')}</span>
             <span id="sc-leg-moved" hidden={scMode !== 'circle'}><i className="m" />{t('chords.legendPrevChanged')}</span>
             <span><i className="n" />{t('chords.legendCurrentPlaying')}</span>

@@ -60,6 +60,18 @@ export interface CagedBlock {
   notes: BoardNote[];
 }
 
+// E2-1/R2-2 3NPS 7포지션 폼 (theory.mjs scaleNps3, 명세 §5.1)
+export interface Nps3Form {
+  position: number;
+  startDegree: string;
+  octave: 'low' | 'high';
+  wide: boolean;
+  wideStrings: number[];
+  lo: number;
+  hi: number;
+  notes: BoardNote[];
+}
+
 export type DoubleStopIntervalId = '3rd' | '6th' | '4th';
 
 export interface DoubleStopIntervalDef {
@@ -282,6 +294,9 @@ export const CT = {
     maxFret?: number
   ) => CagedBlock[],
   scaleBlockSeq: CT_MOD.scaleBlockSeq as (blockNotes: BoardNote[]) => BoardNote[],
+  nps3Supported: CT_MOD.nps3Supported as (scaleId: string, tuningId: string) => boolean,
+  scaleNps3: CT_MOD.scaleNps3 as (rootPc: number, scaleId: string, tuningId: string, position: number) => Nps3Form | null,
+  scaleNps3Seq: CT_MOD.scaleNps3Seq as (notes: BoardNote[]) => BoardNote[],
   DOUBLE_STOP_INTERVALS: CT_MOD.DOUBLE_STOP_INTERVALS as DoubleStopIntervalDef[],
   doubleStops: CT_MOD.doubleStops as (opts: DoubleStopOptions) => DoubleStopPair[],
 };

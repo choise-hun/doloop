@@ -57,6 +57,62 @@ for (const width of [390, 768, 1150, 1280]) {
   });
 }
 
+// NP-2(E2-1/R2-2 명세 §7.1·§7.8): g6 두 단음계의 3NPS 줄은 CAGED 줄과 같은 자리·같은 칩 모양이다.
+for (const width of [390, 768, 1150, 1280]) {
+  test(`NP-2 3NPS 선택기 배치·모양 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApp(page, STATES.guest);
+    await page.goto('/chords.html#scale');
+    await expect(page.locator('#sc-board svg')).toBeVisible();
+    await pickOption(page, 'sc-root', '11');
+    await pickOption(page, 'sc-type', 'harmMinor');
+    await expect(page.locator('#sc-nps-wide')).toBeVisible();
+    const geometry = await page.locator('#sc-nps').evaluate((el) => {
+      const field = el.parentElement;
+      const board = document.querySelector('#sc-board').parentElement;
+      const legend = field.nextElementSibling;
+      const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const info = document.querySelector('#sc-nps-info');
+      const wide = document.querySelector('#sc-nps-wide');
+      return {
+        samePanel: board.parentElement === field.parentElement,
+        followsBoard: field.previousElementSibling === board,
+        precedesLegend: legend.className.includes('legend'),
+        board: rect(board), field: rect(field), legend: rect(legend), chips: rect(el), info: rect(info), wide: rect(wide),
+        infoInField: field.contains(info), wideInField: field.contains(wide),
+        buttons: [...el.querySelectorAll('button')].map((b) => {
+          const s = getComputedStyle(b);
+          return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, height: b.getBoundingClientRect().height };
+        }),
+      };
+    });
+    expect(geometry.samePanel).toBe(true);
+    expect(geometry.followsBoard).toBe(true);
+    expect(geometry.precedesLegend).toBe(true);
+    expect(geometry.infoInField && geometry.wideInField).toBe(true);
+    expect(geometry.field.top).toBeGreaterThanOrEqual(geometry.board.bottom);
+    expect(geometry.info.top).toBeGreaterThanOrEqual(geometry.chips.bottom);
+    expect(geometry.wide.top).toBeGreaterThanOrEqual(geometry.info.bottom);
+    expect(geometry.legend.top).toBeGreaterThanOrEqual(geometry.field.bottom);
+    for (const edge of ['left', 'right']) {
+      expect(Math.abs(geometry.board[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
+      expect(Math.abs(geometry.legend[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
+    }
+    expect(geometry.wide.right).toBeLessThanOrEqual(geometry.field.right + 1);
+    expect(geometry.buttons).toHaveLength(8);
+    for (const button of geometry.buttons) {
+      expect(button.radius).toBe('3px');
+      expect(button.border).toBe('1px');
+      expect(button.height).toBeGreaterThanOrEqual(44);
+    }
+    const buttons = page.locator('#sc-nps button');
+    for (let i = 0; i < 8; i++) {
+      await buttons.nth(i).click();
+      await expect(buttons.nth(i)).toHaveAttribute('aria-pressed', 'true');
+    }
+  });
+}
+
 for (const tab of ['scale', 'tone', 'matrix', 'circle', 'reint', 'tf', 'ds', 'prog']) {
   layoutSuite({
     name: `chords-${tab}`,
@@ -82,7 +138,7 @@ for (const lang of ['en', 'ja']) {
   });
 }
 
-for (const state of ['unsupported', 'circle']) {
+for (const state of ['unsupported', 'circle', 'nps', 'nps-wide']) {
   layoutSuite({
     name: `chords-scale-${state}`,
     path: '/chords.html#scale',
@@ -90,8 +146,18 @@ for (const state of ['unsupported', 'circle']) {
     ready: async (page) => {
       await page.locator('#sc-board svg').waitFor();
       if (state === 'unsupported') {
+        // NP-2: g6 두 단음계는 3NPS로 바뀌어, 미지원 폴백은 베이스(b4)에서 본다.
+        await page.locator('#instrument-bass').click();
         await pickOption(page, 'sc-type', 'harmMinor');
         await expect(page.locator('#sc-block-msg')).toBeVisible();
+      } else if (state === 'nps') {
+        await pickOption(page, 'sc-type', 'harmMinor');
+        await page.locator('#sc-nps button[data-nps="4"]').click();
+        await expect(page.locator('#sc-nps-info')).toContainText('13~19');
+      } else if (state === 'nps-wide') {
+        await pickOption(page, 'sc-root', '11');
+        await pickOption(page, 'sc-type', 'harmMinor');
+        await expect(page.locator('#sc-nps-wide')).toBeVisible();
       } else {
         await page.locator('#sc-mode button').nth(1).click();
         await expect(page.locator('#sc-circle')).toBeVisible();
