@@ -493,15 +493,18 @@ class CommunityService(
         if (rows.isEmpty()) return emptyList()
         val folderIds = rows.map { it[SharedFoldersTable.id] }
         val counts = itemCounts(folderIds)
-        // 앞 곡들(위치는 0부터 연속) — 표지 썸네일·부제 아티스트
-        val heads = itemsWithTitles()
-            .select(SharedFolderItemsTable.folderId, SharedFolderItemsTable.videoId, SharedFolderItemsTable.position, VideoTitlesTable.author)
-            .where {
-                (SharedFolderItemsTable.folderId inList folderIds) and availablePublicVideo() and
-                    (SharedFolderItemsTable.position less maxOf(CurationPolicy.COVER_COUNT, CurationPolicy.ARTIST_SCAN))
-            }
-            .orderBy(SharedFolderItemsTable.position to SortOrder.ASC)
-            .groupBy({ it[SharedFolderItemsTable.folderId] }) { it }
+        // 가용 앞 곡들(위치 순) — 앞쪽 곡이 비공개·삭제돼도 뒤쪽 가용 곡으로 표지·아티스트를 채운다
+        val headLimit = maxOf(CurationPolicy.COVER_COUNT, CurationPolicy.ARTIST_SCAN)
+        val heads = buildMap<UUID, MutableList<ResultRow>> {
+            itemsWithTitles()
+                .select(SharedFolderItemsTable.folderId, SharedFolderItemsTable.videoId, SharedFolderItemsTable.position, VideoTitlesTable.author)
+                .where { (SharedFolderItemsTable.folderId inList folderIds) and availablePublicVideo() }
+                .orderBy(SharedFolderItemsTable.folderId to SortOrder.ASC, SharedFolderItemsTable.position to SortOrder.ASC)
+                .forEach { row ->
+                    val list = getOrPut(row[SharedFolderItemsTable.folderId]) { ArrayList(headLimit) }
+                    if (list.size < headLimit) list.add(row)
+                }
+        }
         val liked = FolderLikesTable.select(FolderLikesTable.folderId)
             .where { (FolderLikesTable.userId eq viewerId) and (FolderLikesTable.folderId inList folderIds) }
             .map { it[FolderLikesTable.folderId] }
@@ -954,7 +957,10 @@ class CommunityService(
         val ownerId = card[cards.userId]
         val profile = ProfilesTable.selectAll().where { ProfilesTable.id eq ownerId }.singleOrNull()
         val videoId = (card[cards.publicSession].asObject()["videoId"] as? JsonPrimitive)?.content
-        if (videoId != input.videoId || profile == null || !TierLimits.isPaid(effectiveTier(profile)) ||
+        val videoAvailable = VideoTitlesTable.select(VideoTitlesTable.isAvailable)
+            .where { VideoTitlesTable.videoId eq input.videoId }
+            .singleOrNull()?.get(VideoTitlesTable.isAvailable) != false
+        if (videoId != input.videoId || !videoAvailable || profile == null || !TierLimits.isPaid(effectiveTier(profile)) ||
             profile[ProfilesTable.publicName].isNullOrBlank()) {
             throw NotFoundException("공개 연습 기록을 찾을 수 없습니다.")
         }

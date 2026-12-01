@@ -413,6 +413,62 @@ class CommunityRevivalApiTest {
     }
 
     @Test
+    fun episodePickRejectsUnavailableVideo() = testApplication {
+        val meta = FakeVideoMetaClient()
+        configureRevivalApp(meta = meta)
+        val author = client.user("pro")
+        val buyer = client.user()
+        val video = videoId(28)
+        seedVideo(video, "(비공개 또는 삭제된 영상)", "", available = false)
+        val songId = UUID.fromString(client.addSong(author, video)["song"]!!.jsonObject.string("id"))
+        val session = transaction(db) {
+            CommunityShareConsentsTable.insert {
+                it[userId] = author.id
+                it[action] = "agree"
+                it[noticeVersion] = ShareNotice.CURRENT_VERSION
+            }
+            SessionsTable.insert {
+                it[userId] = author.id
+                it[SessionsTable.songId] = songId
+                it[date] = LocalDate.now()
+                it[seconds] = 90
+            } get SessionsTable.id
+        }
+        client.call(HttpMethod.Put, "/api/v1/community/me/public-name", author.token, """{"publicName":"AuthorUnavailable"}""")
+            .expect(HttpStatusCode.OK)
+        val post = client.call(HttpMethod.Post, "/api/v1/sessions/$session/share", author.token, "{}")
+            .expect(HttpStatusCode.Created)
+            .getValue("post").jsonObject.string("postId")
+
+        val input = """{"videoId":"$video","sourceKind":"episode","postId":"$post"}"""
+        client.call(HttpMethod.Post, PICK, buyer.token, input).error(404, "NOT_FOUND")
+        assertEquals(0L, logs(buyer.id))
+        assertTrue(meta.calls.isEmpty())
+        transaction(db) {
+            assertEquals(0L, SongsTable.selectAll().where { SongsTable.userId eq buyer.id }.count())
+        }
+    }
+
+    @Test
+    fun publicSummaryUsesLaterAvailableTracksWhenFirstTenAreUnavailable() = testApplication {
+        configureRevivalApp()
+        val viewer = client.user()
+        val unavailableIds = (200 until 210).map { idx ->
+            videoId(idx).also { seedVideo(it, "(비공개 또는 삭제된 영상)", "", available = false) }
+        }
+        val liveFirst = videoId(210).also { seedVideo(it, "Live Track 11", "Live Artist 1") }
+        val liveSecond = videoId(211).also { seedVideo(it, "Live Track 12", "Live Artist 2") }
+        val folderId = folder("curated", title = "After Ten Unavailable", videos = unavailableIds + listOf(liveFirst, liveSecond))
+
+        val home = client.call(HttpMethod.Get, "/api/v1/curation/home", viewer.token).expect(HttpStatusCode.OK)
+        val curated = home["curated"]!!.jsonArray.single { it.jsonObject.string("id") == folderId.toString() }.jsonObject
+        assertEquals(2, curated["itemCount"]!!.jsonPrimitive.int)
+        assertEquals(liveFirst, curated.string("coverVideoId"))
+        assertEquals(listOf(liveFirst, liveSecond), curated["coverVideoIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("Live Artist 1", "Live Artist 2"), curated["artists"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
     fun aFailedRefreshBatchKeepsEarlierChangesAndLeavesFailedRowsDue() = testApplication {
         val youtube = FakeChannelClient()
         youtube.failBatch = 2
