@@ -373,7 +373,6 @@ export const KO = {
   'settings.pageSub': "구글 계정으로 로그인하면 연습 기록과 녹음을 어디서나 이어갈 수 있어요.",
   'settings.secAccount': "계정",
   'settings.accDesc': "Google 계정으로 로그인하면 노션 설정 없이도 연습 곡과 녹음을 바로 저장할 수 있어요.",
-  'settings.loginFailed': "로그인을 시작하지 못했어요.",
   'settings.loginGoogle': "Google로 로그인",
   'settings.loginBlank': "새 창에서 로그인 ↗",
   'settings.accEmailLabel': "로그인 계정:",

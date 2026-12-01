@@ -32,12 +32,18 @@
 .methods h3 { margin: 0; }
 
 .head,
-.strengthHead,
-.methodRow {
+.strengthHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.methodRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .head { align-items: flex-start; }
@@ -139,8 +145,8 @@
 .rules [data-met="true"],
 .notice[role="status"] { color: var(--good); }
 .error[role="alert"] { color: var(--bad); }
-.methodRow { flex-wrap: wrap; }
-.methodActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.methodRow { flex-wrap: wrap; gap: 12px; }
+.methodActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .badge {
   border: 1px solid var(--line);
   border-radius: var(--radius-block);

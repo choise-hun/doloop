@@ -363,7 +363,6 @@ export const JA: Record<I18nKey, string> = {
   'settings.pageSub': "Googleアカウントでログインすると、練習記録や録音をどこでも引き継げます。",
   'settings.secAccount': "アカウント",
   'settings.accDesc': "Googleアカウントでログインすると、Notion設定なしで練習曲や録音をすぐ保存できます。",
-  'settings.loginFailed': "ログインを開始できませんでした。",
   'settings.loginGoogle': "Googleでログイン",
   'settings.loginBlank': "別タブでログイン ↗",
   'settings.accEmailLabel': "ログイン中:",

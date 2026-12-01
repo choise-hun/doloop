@@ -363,7 +363,6 @@ export const EN: Record<I18nKey, string> = {
   'settings.pageSub': "Sign in with Google to continue your practice logs and recordings anywhere.",
   'settings.secAccount': "Account",
   'settings.accDesc': "Sign in with Google to save practice songs and recordings right away without Notion setup.",
-  'settings.loginFailed': "Could not start sign-in.",
   'settings.loginGoogle': "Sign in with Google",
   'settings.loginBlank': "Sign in in new tab ↗",
   'settings.accEmailLabel': "Signed in as:",

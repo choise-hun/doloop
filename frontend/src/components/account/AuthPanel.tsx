@@ -325,7 +325,7 @@ export function AuthPanel({
                   {newPassword && <>
                     <StrengthMeter password={password} />
                     <PasswordField label={accountMode ? 'auth.passwordConfirmLabel' : 'auth.newPasswordConfirmLabel'}
-                      placeholder="auth.passwordConfirmPlaceholder" autoComplete="new-password"
+                      placeholder={'auth.passwordConfirmPlaceholder'} autoComplete="new-password"
                       value={confirm} onChange={value => { setConfirm(value); setError(undefined); }} />
                   </>}
                 </div>
