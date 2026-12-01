@@ -92,4 +92,14 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- (PR 생성 및 CI/리뷰 확인 후 갱신 예정)
+- **PR:** [#100](https://github.com/choise-hun/doloop/pull/100) (`step/WP-2` → `main`)
+- **CI (`5bdb0a7` 기준, 5 pass · 1 skipped):**
+  - `CI/Detect code changes`: **pass** (10s)
+  - `CI/Test (Node 22)`: **pass** (37s)
+  - `CI/E2E XSS & CSP (Playwright)`: **pass** (1m 59s)
+  - `CI/Kotlin test (JDK 21)`: **skipped** (Kotlin 무변경)
+  - `CI/Docker build & smoke test`: **pass** (2m 10s)
+  - `CI/CI ok`: **pass** (3s)
+- **리뷰 (`chatgpt-codex-connector`, `5bdb0a7` PR opened 기준):** ✅ Completed (`has_any_findings: true`, 인라인 코멘트 1건).
+  - **P2 (`frontend/src/pages/HomePage.tsx:558-561`, [#4758567966](https://github.com/choise-hun/doloop/pull/100#discussion_r4758567966)):** "미디어 재생 실패 후 캐시된 소스(`takeSrcRef.current`)를 초기화하지 않아 재클릭 시 새 URL을 다시 받아오지 못하며, `<audio>` `error` 이벤트 핸들러도 없음."
+  - **판단 (타당):** `HomePage.tsx:593-601`에서 `takeSrcRef.current = { url, blob }`를 `audio.play()` 전에 할당하고, 실패 시 `takeSrcRef.current`를 비우지 않아 이후 클릭이 `547`행 캐시 분기로 들어가며 `<audio>`에 `onError`가 없다. 주니어 4단계 규칙에 따라 제품 코드를 수정하지 않고 **시니어 3-P**로 인계한다.
