@@ -51,14 +51,15 @@
 ## 4. PR 및 CI · 리뷰 상태
 
 - **PR:** [#83](https://github.com/choise-hun/doloop/pull/83) (`feat/CV-1-community-backend` → `main`)
-- **HEAD `6d3b16e` CI ([run 46548107820](https://github.com/choise-hun/doloop/actions/runs/46548107820)):**
-  - `Detect code changes`: **pass** (5s)
-  - `Test (Node 22)`: **pass** (47s)
-  - `E2E XSS & CSP (Playwright, spa)`: **pass** (1m 48s)
-  - `Kotlin test (JDK 21)`: **pass** (2m 10s)
-  - `Docker build & smoke test`: **pass** (1m 29s)
+- **최종 코드 반영 HEAD `4e86c05` (코드 커밋 `fbdfd1f`) CI ([run 46552124013](https://github.com/choise-hun/doloop/actions/runs/46552124013)):**
+  - `Detect code changes`: **pass** (13s)
+  - `Test (Node 22)`: **pass** (36s)
+  - `E2E XSS & CSP (Playwright, spa)`: **pass** (1m 25s)
+  - `Kotlin test (JDK 21)`: **pass** (2m 26s)
+  - `Docker build & smoke test`: **pass** (2m 14s)
   - `CI ok`: **pass** (3s)
-- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `6d3b16e`):** P2 코멘트 2건 (시니어 3-P 판정 및 로컬 수정 완료 — 2026-12-01, 기준 HEAD `0dba13b`)
+- **이전 HEAD `6d3b16e` CI ([run 46548107820](https://github.com/choise-hun/doloop/actions/runs/46548107820)):** 6/6 pass.
+- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `6d3b16e`, `4e86c05` 기준 새 리뷰 코멘트 0건):** P2 코멘트 2건 (시니어 3-P 판정 및 로컬 수정 완료 — 2026-12-01, 코드 커밋 `fbdfd1f` 반영)
   1. `CommunityService.kt:956-964` ([r4747676310](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676310)) — **반영 완료:** `requirePickSource`의 `episode` 분기에 `VideoTitlesTable.isAvailable != false` 검사 추가(미캐시 `null`은 허용, 명시적 `is_available = false`는 `404 NOT_FOUND`로 차단).
      - Red(`episodePickRejectsUnavailableVideo`): `expected: <404> but was: <201>` (`"title":"(제목 없음)"`, `"artist":""`로 등록).
      - Green: `404 NOT_FOUND` 반환, `SongsTable`·`CommunitySongPickLogsTable` 0건, `FakeVideoMetaClient` 호출 0건 통과.
