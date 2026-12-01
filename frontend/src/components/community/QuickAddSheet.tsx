@@ -86,6 +86,14 @@ export function songAddErrorKey(err: unknown): Msg {
   return communityErrorKey(err);
 }
 
+/** LB-3: 참조 상한 403은 전용 문구, 나머지는 커뮤니티 공통 오류 문구 */
+export function pinErrorKey(e: unknown): Msg {
+  const o = e && typeof e === 'object' ? (e as Record<string, any>) : {};
+  const code = typeof o.code === 'string' ? o.code : typeof o.data?.code === 'string' ? o.data.code : '';
+  if (code === 'PINNED_FOLDER_LIMIT_EXCEEDED') return { key: 'folder.err.pinLimit' };
+  return communityErrorKey(e);
+}
+
 /** D22: 시트 공통 — 열 때 제목 focus, ESC 닫기, Tab 순환, 닫힐 때 연 요소로 focus 복귀 */
 export function useSheetFocus(
   rootRef: React.RefObject<HTMLElement>,
@@ -173,6 +181,8 @@ function QuickAddSession({
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<string>(mock ? t('folder.mockNotice') : '');
   const [alert, setAlert] = useState<Msg | null>(null);
+  // LB-3: 참조 여부(서버 응답이 최종). 폴더 대상이 아니면 쓰지 않는다
+  const [pinned, setPinned] = useState(() => target.kind === 'folder' && Boolean(target.folder.pinnedByMe));
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useSheetFocus(rootRef, titleRef, onClose, true);
@@ -214,6 +224,19 @@ function QuickAddSession({
     }, communityErrorKey);
   }
 
+  // LB-3 D3-A: 내 목록에 참조 / 참조 해제(무료 포함 전 티어)
+  function togglePin(f: PublicFolderDto) {
+    const next = !pinned;
+    void run(async () => {
+      const r = next ? await apiClient.pinnedFolders.pin(f.id) : await apiClient.pinnedFolders.unpin(f.id);
+      if (isCurrent()) {
+        setPinned(r.pinned);
+        onPatchFolder?.(f.id, { pinnedByMe: r.pinned });
+      }
+      return t(r.pinned ? 'folder.pinDone' : 'folder.unpinDone');
+    }, pinErrorKey);
+  }
+
   function addSong(song: Extract<QuickAddTarget, { kind: 'song' }>) {
     void run(async () => {
       await apiClient.community.pickSong({ ...songPickFields(song.item), sourceKind: song.sourceKind, folderId: song.folderId });
@@ -241,8 +264,21 @@ function QuickAddSession({
             <>
               <button
                 type="button"
+                id="quickAddPin"
+                className={styles.quickPin}
+                data-primary-cta="true"
+                data-align-group="quickAddActions:left,right"
+                aria-pressed={pinned}
+                disabled={mockTarget || running}
+                onClick={() => togglePin(target.folder)}
+              >
+                {pinned ? t('folder.unpin') : t('folder.pin')}
+              </button>
+              <button
+                type="button"
                 id="quickAddClone"
-                className={styles.quickPrimary}
+                className={styles.quickSecondary}
+                data-align-group="quickAddActions:left,right"
                 disabled={mockTarget || running}
                 onClick={() => cloneFolder(target.folder)}
               >
@@ -252,6 +288,7 @@ function QuickAddSession({
                 type="button"
                 id="quickAddOpen"
                 className={styles.quickSecondary}
+                data-align-group="quickAddActions:left,right"
                 disabled={mockTarget}
                 onClick={() => onOpenDetail(target.folder.id)}
               >
@@ -274,7 +311,13 @@ function QuickAddSession({
               </a>
             </>
           )}
-          <button type="button" id="quickAddCancel" className={styles.quickSecondary} onClick={onClose}>
+          <button
+            type="button"
+            id="quickAddCancel"
+            className={styles.quickSecondary}
+            data-align-group={target.kind === 'folder' ? 'quickAddActions:left,right' : undefined}
+            onClick={onClose}
+          >
             {t('folder.quickCancel')}
           </button>
         </div>

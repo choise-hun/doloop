@@ -64,6 +64,7 @@ test('CM-2 홈 숨김: curation이 {}인 기존 userData 및 비로그인에서 
   expect(errors).toEqual([]);
 });
 
+// LB-3: 하트 아이콘에서 글자·개수를 뺐다(확정 시안). 개수는 #folderSheetMeta, 상태는 aria-checked로 본다
 test('CM-3 시트·좋아요: 카드 클릭 → #folderLike 클릭 시 낙관적 +1 뒤 500 실패 시 원래 숫자로 복원 및 경고 표시', async ({ page }) => {
   let resolveLike;
   const likePromise = new Promise((r) => {
@@ -85,7 +86,8 @@ test('CM-3 시트·좋아요: 카드 클릭 → #folderLike 클릭 시 낙관적
 
   await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
   await expect(page.locator('#folderSheet')).toBeVisible();
-  await expect(page.locator('#folderLike')).toContainText('12');
+  await expect(page.locator('#folderSheetMeta')).toContainText('좋아요 12');
+  await expect(page.locator('#folderLike')).toHaveAttribute('aria-checked', 'false');
 
   if (process.env.LAYOUT_SHOTS === '1') {
     const outDir = path.join(process.cwd(), 'test-results/layout-shots');
@@ -99,11 +101,13 @@ test('CM-3 시트·좋아요: 카드 클릭 → #folderLike 클릭 시 낙관적
 
   await page.locator('#folderLike').click();
   // 낙관적 +1 확인
-  await expect(page.locator('#folderLike')).toContainText('13');
+  await expect(page.locator('#folderSheetMeta')).toContainText('좋아요 13');
+  await expect(page.locator('#folderLike')).toHaveAttribute('aria-checked', 'true');
 
   // 500 응답 반환 후 원래 숫자(12)로 복원 및 경고 줄 표시
   resolveLike();
-  await expect(page.locator('#folderLike')).toContainText('12');
+  await expect(page.locator('#folderSheetMeta')).toContainText('좋아요 12');
+  await expect(page.locator('#folderLike')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#folderSheetAlert')).toHaveText('요청을 처리하지 못했어요');
 });
 
@@ -1456,8 +1460,13 @@ test('CMR3-15 상세 구조: 히어로 → 컨트롤 바 → 곡 목록, 바 순
     return els.every((el, i) => i === 0 || Boolean(els[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
   });
   expect(ordered).toBe(true);
+  // LB-3 확정 시안: 툴바는 [참조](주 행동) · [복제] 2개, 하트·⋯는 제목 줄, 곡 선택은 곡 목록 머리글
   const ids = await page.locator('#folderSheetControls > button').evaluateAll((els) => els.map((e) => e.id));
-  expect(ids.slice(0, 4)).toEqual(['folderClone', 'folderSelectMode', 'folderShare', 'folderLike']);
+  expect(ids).toEqual(['folderPin', 'folderClone']);
+  await expect(page.locator('#folderPin')).toHaveAttribute('data-primary-cta', 'true');
+  await expect(sheet.locator('[class*="sheetTitleRow"] #folderLike')).toHaveCount(1);
+  await expect(sheet.locator('[class*="sheetTitleRow"] #folderMoreBtn')).toHaveCount(1);
+  await expect(sheet.locator('[class*="tracksHead"] #folderSelectMode')).toHaveCount(1);
   await expect(page.locator('#folderSheetControls')).toHaveAttribute('role', 'toolbar');
   await expect(sheet.locator('[class*="practiceLink"]')).toHaveCount(0);
   await expect(sheet.locator('a[class*="detailTrackLink"]').first()).toHaveAttribute('href', /practice\.html\?v=abcdefghij1/);
@@ -1733,7 +1742,9 @@ test('CMR3-22 공유: navigator.share 제거 시 클립보드 복사 링크 URL 
   await page.locator(CMR3_CURATED).click();
   await expect(page.locator('#folderSheet')).toBeVisible();
 
+  await page.locator('#folderMoreBtn').click();
   await page.locator('#folderShare').click();
+  await expect(page.locator('#folderMoreMenu')).toHaveCount(0);
   await expect(page.locator('#folderSheetOk')).toHaveText('링크를 복사했어요');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain(`community.html#folder=${encodeURIComponent(FOLDER_CURATED_1.id)}`);
@@ -1753,6 +1764,7 @@ test('CMR3-22 공유: navigator.share 제거 시 클립보드 복사 링크 URL 
   await openCommunityPro(page2);
   await page2.locator(CMR3_CURATED).click();
   await expect(page2.locator('#folderSheet')).toBeVisible();
+  await page2.locator('#folderMoreBtn').click();
   await page2.locator('#folderShare').click();
   await expect(page2.locator('#folderSheetAlert')).toHaveText('링크를 복사하지 못했어요');
 });
@@ -1782,7 +1794,7 @@ test('CMR3-23 딥링크: #folder=<id> 직접 진입 시 시트 자동 열림, �
   await expect(page.locator('#folderSheetErr')).toHaveText('더 이상 공개되지 않은 폴더예요');
 });
 
-test('CMR3-24 자기 폴더: owner=me인 경우 바에 #folderShare만 있고 #folderSelectMode·#folderClone 없음', async ({ page }) => {
+test('CMR3-24 자기 폴더: owner=me인 경우 ⋯ 메뉴에 #folderShare만 있고 툴바·#folderSelectMode·#folderClone·#folderPin 없음', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const myFolder = {
     ...FOLDER_CURATED_1,
@@ -1806,7 +1818,11 @@ test('CMR3-24 자기 폴더: owner=me인 경우 바에 #folderShare만 있고 #f
   await page.locator(`[data-row="curated"] [data-folder-id="${myFolder.id}"]`).click();
   await expect(page.locator('#folderSheet')).toBeVisible();
 
+  await page.locator('#folderMoreBtn').click();
   await expect(page.locator('#folderShare')).toBeVisible();
+  await expect(page.locator('#folderReportBtn')).toHaveCount(0);
+  await expect(page.locator('#folderSheetControls')).toHaveCount(0);
+  await expect(page.locator('#folderPin')).toHaveCount(0);
   await expect(page.locator('#folderClone')).toHaveCount(0);
   await expect(page.locator('#folderSelectMode')).toHaveCount(0);
   await expect(page.locator('#folderLike')).toHaveCount(0);
@@ -1826,7 +1842,7 @@ test('CMR3-25 ESC·포커스: 상세·하단 시트 각각 ESC 누르면 닫히�
   await expect(page.locator('#quickAddTitle')).toBeFocused();
 
   await page.keyboard.press('Tab');
-  await expect(page.locator('#quickAddClone')).toBeFocused();
+  await expect(page.locator('#quickAddPin')).toBeFocused();
 
   await page.keyboard.press('Escape');
   await expect(page.locator('#quickAddSheet')).toHaveCount(0);

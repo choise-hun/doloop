@@ -59,6 +59,8 @@ export interface TierUsageDto {
   noteFileBytes?: number;
   /** TAB 파일 + 노트 첨부(Supabase) 합산(NT-1 N5) */
   fileBytes?: number;
+  /** LB-1 참조 폴더 수(user_pinned_folders) */
+  pinnedFolders?: number;
 }
 
 export interface TierLimitsDto {
@@ -75,6 +77,8 @@ export interface TierLimitsDto {
   noteDocs?: number | null;
   noteFiles?: boolean;
   fileBytes?: number | null;
+  /** LB-1 참조 폴더 상한(무료 10 · 유료 50 · null = 제한 없음) */
+  pinnedFolders?: number | null;
 }
 
 /** AI 영상 분석(노트·코드 진행)을 요청할 수 있는 계정인지 — 서버 /me limits.ai(무료 false, 유료 → 무료 유예 중은 true — M1-3e) */

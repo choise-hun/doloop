@@ -15,7 +15,7 @@ async function open(page, folder) {
 }
 async function act(page, action) {
   if (action === 'report') {
-    await page.locator('#folderReportBtn').click();
+    await page.locator('#folderMoreBtn').click(); await page.locator('#folderReportBtn').click();
     await page.locator('#folderReportDetail').fill('광고 같아요');
     await page.locator('#folderReportSubmit').click();
   } else await page.locator({ like: '#folderLike', follow: '#folderFollow', clone: '#folderClone' }[action]).click();
@@ -71,14 +71,14 @@ for (const action of ['like', 'follow', 'clone', 'report']) {
         } else await page.locator('#folderClose').click();
         await open(page, transition === 'other-folder' ? B : A);
         // 신고 성공이 새 시트의 작성 중 폼을 닫아 버리는 경우도 단언한다.
-        await page.locator('#folderReportBtn').click();
+        await page.locator('#folderMoreBtn').click(); await page.locator('#folderReportBtn').click();
         await page.locator('#folderReportDetail').fill('현재 계정의 새 신고');
         const before = await snapshot(page);
         const response = page.waitForResponse(r => r.url().includes(suffix) && r.request().method() !== 'GET');
         release(); await settle(page, await response);
         expect(await snapshot(page)).toEqual(before);
         // 이전 요청 정리 뒤 현재 시트의 동일 작업이 다시 가능하다.
-        if (action === 'report') await page.locator('#folderReportBtn').click();
+        if (action === 'report') { await page.locator('#folderMoreBtn').click(); await page.locator('#folderReportBtn').click(); }
         await act(page, action);
         await expect.poll(() => calls).toBe(2);
       });

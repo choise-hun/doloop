@@ -12,6 +12,10 @@ export interface AppSelectOption {
   meta?: string;
   /** LB-2: 앞 항목과 다르면 이 항목 위에 그룹 머리글을 그린다(고를 수 없음, 키보드 이동은 항목만) */
   group?: string;
+  /** LB-3: 'ref'면 이름을 --ref-ink·700으로 그린다(참조 폴더) */
+  tone?: 'default' | 'ref';
+  /** LB-3: 오른쪽 12px 모노 테두리 라벨(예: 참조 / REF) */
+  badge?: string;
 }
 
 interface AppSelectProps {
@@ -267,10 +271,12 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
                   aria-selected={o.value === value}
                   data-active={i === active || undefined}
                   data-value={o.value}
+                  data-tone={o.tone === 'ref' ? 'ref' : undefined}
                   onPointerEnter={() => setActive(i)}
                   onClick={() => choose(i)}
                 >
                   <span className={styles.optLabel}>{o.label}</span>
+                  {o.badge ? <span className={styles.optBadge}>{o.badge}</span> : null}
                   {o.meta ? <span className={styles.optMeta}>{o.meta}</span> : null}
                 </li>
                 </React.Fragment>

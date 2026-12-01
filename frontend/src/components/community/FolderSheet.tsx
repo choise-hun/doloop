@@ -11,7 +11,7 @@ import {
 import { getLang, t } from '../../lib/i18n.mts';
 import { thumb } from '../../lib/security';
 import { CoverArt, folderTitle } from './CommunityParts';
-import { songAddErrorKey, songPickFields, useSheetFocus } from './QuickAddSheet';
+import { pinErrorKey, songAddErrorKey, songPickFields, useSheetFocus } from './QuickAddSheet';
 import { AppSelect } from '../common/AppSelect';
 import styles from './Community.module.css';
 
@@ -56,6 +56,10 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
   const [itemStatus, setItemStatus] = useState<Record<number, { ok: boolean; text: string }>>({});
   const [adding, setAdding] = useState(false);
   const [selAlert, setSelAlert] = useState('');
+  // LB-3: ⋯ 더보기(공유·신고) 팝오버
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   // D22: 제목 focus·ESC 닫기·Tab 순환·닫힐 때 focus 복귀
@@ -73,7 +77,7 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
   useEffect(() => {
     const my = ++sheetSeq.current; setDetail(null); setFollow(null);
     setErr(null); setMsg(null); setOkMsg(''); setReportOpen(false); setReportDetail('');
-    setSelectMode(false); setSelected(new Set()); setItemStatus({}); setSelAlert('');
+    setSelectMode(false); setSelected(new Set()); setItemStatus({}); setSelAlert(''); setMoreOpen(false);
     if (!folderId) return;
     apiClient.community.folder(folderId).then((d) => {
       if (my !== sheetSeq.current || !isCurrent()) return; setDetail(d);
@@ -95,6 +99,49 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
           patchFolder(f.id, { likedByMe: r.liked, likeCount: r.likeCount }); }   // 서버 값이 최종
     catch (e) { if (!isCurrent()) return; patchFolder(f.id, { likedByMe: prev.liked, likeCount: prev.count }); setMsg(communityErrorKey(e)); }
     finally { busy.current.delete(f.id); }
+  }
+
+  // ⋯ 메뉴: 바깥 누름이면 닫고, Esc는 시트 대신 메뉴만 닫는다(useSheetFocus의 window keydown보다 먼저 잡는다)
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && moreRef.current?.contains(e.target)) return;
+      setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setMoreOpen(false);
+      moreBtnRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [moreOpen]);
+
+  // LB-3 D3-A: 내 목록에 참조(무료 포함 전 티어). 서버 값이 최종, 요청 중 재클릭 무시
+  async function togglePin(f: PublicFolderDto) {
+    const key = `pin:${f.id}`;
+    if (!isCurrent() || busy.current.has(key)) return;
+    busy.current.add(key);
+    setMsg(null);
+    setOkMsg('');
+    const next = !f.pinnedByMe;
+    try {
+      const r = next ? await apiClient.pinnedFolders.pin(f.id) : await apiClient.pinnedFolders.unpin(f.id);
+      if (!isCurrent()) return;
+      patchFolder(f.id, { pinnedByMe: r.pinned });
+      setOkMsg(t(r.pinned ? 'folder.pinDone' : 'folder.unpinDone'));
+    } catch (e) {
+      if (!isCurrent()) return;
+      setMsg(pinErrorKey(e));
+    } finally {
+      busy.current.delete(key);
+    }
   }
 
   async function toggleFollow(ownerId: string) {
@@ -275,9 +322,67 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
                 <CoverArt coverVideoId={f.coverVideoId} coverVideoIds={f.coverVideoIds} label={title} />
               </div>
               <div className={styles.detailInfo} data-align-group="detailHero:top@768">
-                <h3 id="folderSheetTitle" ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>
-                  {title}
-                </h3>
+                <div className={styles.sheetTitleRow}>
+                  <h3 id="folderSheetTitle" ref={titleRef} tabIndex={-1} className={styles.sheetTitle}>
+                    {title}
+                  </h3>
+                  <div className={styles.sheetTopActions}>
+                    {!isMine ? (
+                      <button
+                        type="button"
+                        id="folderLike"
+                        className={styles.iconPlainBtn}
+                        role="switch"
+                        aria-checked={f.likedByMe}
+                        aria-label={t('folder.like')}
+                        onClick={() => void toggleLike(f)}
+                      >
+                        <svg className={styles.heartSvg} viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                        </svg>
+                      </button>
+                    ) : null}
+                    <div ref={moreRef} className={styles.moreWrap}>
+                      <button
+                        ref={moreBtnRef}
+                        type="button"
+                        id="folderMoreBtn"
+                        className={`${styles.iconPlainBtn} ${styles.moreGlyph}`}
+                        aria-label={t('folder.more')}
+                        aria-haspopup="menu"
+                        aria-expanded={moreOpen}
+                        aria-controls="folderMoreMenu"
+                        onClick={() => setMoreOpen((v) => !v)}
+                      >
+                        ⋯
+                      </button>
+                      {moreOpen ? (
+                        <div id="folderMoreMenu" className={styles.moreMenu} role="menu" aria-label={t('folder.more')}>
+                          <button
+                            type="button"
+                            id="folderShare"
+                            role="menuitem"
+                            className={styles.moreItem}
+                            onClick={() => { setMoreOpen(false); void handleShare(f); }}
+                          >
+                            {t('folder.share')}
+                          </button>
+                          {canReport ? (
+                            <button
+                              type="button"
+                              id="folderReportBtn"
+                              role="menuitem"
+                              className={`${styles.moreItem} ${styles.moreItemDanger}`}
+                              onClick={() => { setMoreOpen(false); setReportOpen((v) => !v); }}
+                            >
+                              {t('folder.report')}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
                 {f.owner ? (
                   <div className={styles.sheetOwnerRow}>
                     <span className={styles.sheetOwnerName}>{f.owner.publicName}</span>
@@ -285,6 +390,18 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
                       <span className={styles.creatorBadge}>
                         {f.owner.creatorBadge || t('folder.creator')}
                       </span>
+                    ) : null}
+                    {!isMine && canFollow ? (
+                      <button
+                        type="button"
+                        id="folderFollow"
+                        className={styles.btnInlineMini}
+                        aria-checked={follow?.on ?? false}
+                        role="switch"
+                        onClick={() => void toggleFollow(f.owner!.id)}
+                      >
+                        {follow?.on ? t('folder.unfollow') : t('folder.follow')}
+                      </button>
                     ) : null}
                   </div>
                 ) : null}
@@ -299,83 +416,35 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
               </div>
             </div>
 
-            <div
-              id="folderSheetControls"
-              className={styles.detailControls}
-              role="toolbar"
-              aria-label={t('folder.controlsAria')}
-            >
-              {!isMine ? (
-                <>
-                  <button
-                    type="button"
-                    id="folderClone"
-                    className={styles.detailPrimary}
-                    data-align-group="detailControls:center-y"
-                    onClick={() => void handleClone(f)}
-                  >
-                    {t('folder.clone')}
-                  </button>
-                  <button
-                    type="button"
-                    id="folderSelectMode"
-                    className={styles.switchBtn}
-                    data-align-group="detailControls:center-y"
-                    aria-pressed={selectMode}
-                    disabled={adding}
-                    onClick={toggleSelectMode}
-                  >
-                    {selectMode ? t('folder.selectCancel') : t('folder.selectMode')}
-                  </button>
-                </>
-              ) : null}
-              <button
-                type="button"
-                id="folderShare"
-                className={styles.switchBtn}
-                data-align-group="detailControls:center-y"
-                onClick={() => void handleShare(f)}
+            {!isMine ? (
+              <div
+                id="folderSheetControls"
+                className={styles.detailControls}
+                role="toolbar"
+                aria-label={t('folder.controlsAria')}
               >
-                {t('folder.share')}
-              </button>
-              {!isMine ? (
                 <button
                   type="button"
-                  id="folderLike"
+                  id="folderPin"
+                  className={styles.pinPrimary}
+                  data-primary-cta="true"
+                  data-align-group="detailControls:center-y"
+                  aria-pressed={Boolean(f.pinnedByMe)}
+                  onClick={() => void togglePin(f)}
+                >
+                  {f.pinnedByMe ? t('folder.pinned') : t('folder.pin')}
+                </button>
+                <button
+                  type="button"
+                  id="folderClone"
                   className={styles.switchBtn}
                   data-align-group="detailControls:center-y"
-                  aria-checked={f.likedByMe}
-                  role="switch"
-                  onClick={() => void toggleLike(f)}
+                  onClick={() => void handleClone(f)}
                 >
-                  {t('folder.like')} · {f.likeCount}
+                  {t('folder.clone')}
                 </button>
-              ) : null}
-              {!isMine && canFollow && f.owner ? (
-                <button
-                  type="button"
-                  id="folderFollow"
-                  className={styles.switchBtn}
-                  data-align-group="detailControls:center-y"
-                  aria-checked={follow?.on ?? false}
-                  role="switch"
-                  onClick={() => void toggleFollow(f.owner!.id)}
-                >
-                  {follow?.on ? t('folder.unfollow') : t('folder.follow')}
-                </button>
-              ) : null}
-              {canReport ? (
-                <button
-                  type="button"
-                  id="folderReportBtn"
-                  className={styles.rowToggle}
-                  data-align-group="detailControls:center-y"
-                  onClick={() => setReportOpen((v) => !v)}
-                >
-                  {t('folder.report')}
-                </button>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
 
             {showSelect ? (
               <div className={styles.detailSelectBar}>
@@ -439,6 +508,24 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
                 {okMsg}
               </p>
             ) : null}
+
+            <div className={styles.tracksHead}>
+              <span id="folderTracksHead" className={styles.tracksCountLabel}>
+                {t('folder.tracksHead', { n: items.length })}
+              </span>
+              {!isMine ? (
+                <button
+                  type="button"
+                  id="folderSelectMode"
+                  className={styles.btnInlineMini}
+                  aria-pressed={selectMode}
+                  disabled={adding}
+                  onClick={toggleSelectMode}
+                >
+                  {selectMode ? t('folder.selectCancel') : t('folder.selectMode')}
+                </button>
+              ) : null}
+            </div>
 
             <ol id="folderSheetItems" className={styles.detailTracks}>
               {items.map((it, idx) => {
