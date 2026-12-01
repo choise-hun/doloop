@@ -43,4 +43,15 @@
 
 ## 4. PR 및 CI · 리뷰 상태
 
-- PR 생성 및 최신 HEAD CI 종료 확인 후 갱신 예정.
+- **PR:** [#83](https://github.com/choise-hun/doloop/pull/83) (`feat/CV-1-community-backend` → `main`)
+- **HEAD `6d3b16e` CI ([run 46548107820](https://github.com/choise-hun/doloop/actions/runs/46548107820)):**
+  - `Detect code changes`: **pass** (5s)
+  - `Test (Node 22)`: **pass** (47s)
+  - `E2E XSS & CSP (Playwright, spa)`: **pass** (1m 48s)
+  - `Kotlin test (JDK 21)`: **pass** (2m 10s)
+  - `Docker build & smoke test`: **pass** (1m 29s)
+  - `CI ok`: **pass** (3s)
+- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `6d3b16e`):** P2 코멘트 2건 (모두 실제 코드 대조 결과 타당함 — 시니어 3-P 반영 또는 머지 결정 필요)
+  1. `CommunityService.kt:956-958` ([r4747676310](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676310)): `requirePickSource`의 `episode` 분기에서 `video_titles.is_available`을 검사하지 않아 비공개/삭제 전환된 영상이 게시물 출처 `pick` 시 `UNTITLED`로 등록·이력 기록됨(폴더 분기는 `availablePublicVideo()`로 차단 중).
+  2. `CommunityService.kt:500-501` ([r4747676315](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676315)): `publicSummaries` `heads` 조회가 `availablePublicVideo()`와 `position < max(COVER_COUNT, ARTIST_SCAN)`을 동시에 걸어 앞 10곡이 모두 비공개 전환되면 뒤쪽 가용 곡이 있어도 `coverIds`·아티스트가 비어 반환됨.
+- **다음 단계:** PR #83 Codex P2 2건 시니어 3-P 검토/수정 또는 사용자 머지 결정 대기 (`gh pr merge`는 사용자 수행).
