@@ -331,6 +331,21 @@ function communityRoutes(opts = {}) {
       },
     ],
     [
+      (url) => url.pathname === '/api/v1/community/folders/search',
+      async (route) => {
+        if (opts.onSearch) return opts.onSearch(route, fulfillJson);
+        return fulfillJson(route, { results: [], next: null });
+      },
+    ],
+    [
+      (url) => url.pathname === '/api/v1/community/songs/pick',
+      async (route) => {
+        if (opts.onPick) return opts.onPick(route, fulfillJson);
+        const { videoId } = route.request().postDataJSON();
+        return fulfillJson(route, { song: { id: `picked-${videoId}`, videoId } }, 201);
+      },
+    ],
+    [
       (url) => /^\/api\/v1\/community\/folders\/[^/]+\/like$/.test(url.pathname),
       async (route) => {
         if (opts.onLike) return opts.onLike(route, fulfillJson);
@@ -363,7 +378,7 @@ function communityRoutes(opts = {}) {
       },
     ],
     [
-      (url) => /^\/api\/v1\/community\/folders\/[^/]+$/.test(url.pathname),
+      (url) => url.pathname !== '/api/v1/community/folders/search' && /^\/api\/v1\/community\/folders\/[^/]+$/.test(url.pathname),
       async (route) => {
         if (opts.onFolderDetail) return opts.onFolderDetail(route, fulfillJson);
         const p = new URL(route.request().url()).pathname;

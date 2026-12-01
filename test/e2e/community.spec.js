@@ -1193,7 +1193,7 @@ async function touchEvent(locator, type) {
 
 async function captureSongPost(page, status, body) {
   const posts = [];
-  await page.route((url) => url.pathname === '/api/v1/songs', async (route) => {
+  await page.route((url) => url.pathname === '/api/v1/community/songs/pick', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     posts.push(JSON.parse(route.request().postData() || '{}'));
     await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -1324,7 +1324,7 @@ test.describe('CMR-3 터치', () => {
   });
 });
 
-test('CMR3-9 곡 추가 a/b: 이달의 곡 + → 추가 시 본문에 rate·a·b, 성공 문구', async ({ page }) => {
+test('CV3-E4 CMR3-9 곡 추가 a/b: 이달의 곡 + → 추가 시 본문에 rate·a·b, 성공 문구', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openCommunityPro(page);
   const posts = await captureSongPost(page, 201, { song: { id: 's-1', videoId: MONTHLY_ITEMS[0].videoId } });
@@ -1334,7 +1334,8 @@ test('CMR3-9 곡 추가 a/b: 이달의 곡 + → 추가 시 본문에 rate·a·b
   await page.locator('#quickAddSong').click();
   await expect(page.locator('#quickAddStatus')).toHaveText('내 곡 리스트에 있어요');
   expect(posts).toEqual([{
-    videoId: MONTHLY_ITEMS[0].videoId, title: MONTHLY_ITEMS[0].title, artist: 'John Mayer', rate: 0.75, a: 38, b: 55,
+    videoId: MONTHLY_ITEMS[0].videoId, rate: 0.75, a: 38, b: 55,
+    sourceKind: 'monthly_pick', folderId: CURATION_HOME_FIXTURE.monthlyPick.folder.id,
   }]);
 });
 
@@ -1364,7 +1365,7 @@ test('CMR3-11 a≥b·범위 밖: a·b·rate 키 없이 전송', async ({ page })
   await page.locator('#quickAddSong').click();
   await expect(page.locator('#quickAddStatus')).toHaveText('내 곡 리스트에 있어요');
   expect(posts).toHaveLength(1);
-  expect(Object.keys(posts[0]).sort()).toEqual(['artist', 'title', 'videoId']);
+  expect(Object.keys(posts[0]).sort()).toEqual(['folderId', 'sourceKind', 'videoId']);
 });
 
 test('CMR3-12 곡 한도: POST 403 SONG_LIMIT_EXCEEDED 시 #quickAddAlert에 한도 문구, 성공 문구 0', async ({ page }) => {
@@ -1483,7 +1484,7 @@ test('CMR3-17 행 이동: a.detailTrackLink 클릭 시 practice.html?v=...&a=...
   ]);
 });
 
-test('CMR3-18 부분 선택: 3곡 중 1·3 체크 → #folderAddSelected(2) → 1번 201, 3번 200, 순서 1→3, 성공 행 선택 해제', async ({ page }) => {
+test('CV3-E4 CMR3-18 부분 선택: 3곡 중 1·3 체크 → #folderAddSelected(2) → 1번 201, 3번 200, 순서 1→3, 성공 행 선택 해제', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const THREE_ITEMS = [
     { videoId: 'v1', position: 0, title: '곡 1', artist: '아티스트 1' },
@@ -1494,9 +1495,9 @@ test('CMR3-18 부분 선택: 3곡 중 1·3 체크 → #folderAddSelected(2) → 
   await mockApp(page, {
     ...STATES.userData,
     me: COMMUNITY_PRO_ME,
-    routes: [
-      [(url) => url.pathname === '/api/v1/songs', async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback();
+    routes: communityRoutes({
+      onPick: async (route) => {
+        expect(route.request().method()).toBe('POST');
         const data = JSON.parse(route.request().postData() || '{}');
         posts.push(data);
         const status = data.videoId === 'v1' ? 201 : 200;
@@ -1505,16 +1506,14 @@ test('CMR3-18 부분 선택: 3곡 중 1·3 체크 → #folderAddSelected(2) → 
           contentType: 'application/json',
           body: JSON.stringify({ song: { id: `s-${data.videoId}`, videoId: data.videoId } }),
         });
-      }],
-      ...communityRoutes({
-        folderDetails: {
-          [FOLDER_CURATED_1.id]: {
-            folder: { ...FOLDER_CURATED_1, itemCount: 3 },
-            items: THREE_ITEMS,
-          },
+      },
+      folderDetails: {
+        [FOLDER_CURATED_1.id]: {
+          folder: { ...FOLDER_CURATED_1, itemCount: 3 },
+          items: THREE_ITEMS,
         },
-      }),
-    ],
+      },
+    }),
   });
   await page.goto('/community.html', { waitUntil: 'load' });
   await page.locator(CMR3_CURATED).click();
@@ -1538,8 +1537,7 @@ test('CMR3-18 부분 선택: 3곡 중 1·3 체크 → #folderAddSelected(2) → 
   await addBtn.click();
 
   await expect.poll(() => posts.length).toBe(2);
-  expect(posts[0].videoId).toBe('v1');
-  expect(posts[1].videoId).toBe('v3');
+  expect(posts).toEqual(['v1', 'v3'].map((videoId) => ({ videoId, sourceKind: 'curated', folderId: FOLDER_CURATED_1.id })));
 
   await expect(items.nth(0).locator('[data-item-status="ok"]')).toHaveText('내 곡 리스트에 있어요');
   await expect(items.nth(2).locator('[data-item-status="ok"]')).toHaveText('내 곡 리스트에 있어요');
@@ -1561,25 +1559,23 @@ test('CMR3-19 선택 중 한도: 1·2·3 선택, 2번 403 한도 시 3번 호출
   await mockApp(page, {
     ...STATES.userData,
     me: COMMUNITY_PRO_ME,
-    routes: [
-      [(url) => url.pathname === '/api/v1/songs', async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback();
+    routes: communityRoutes({
+      onPick: async (route) => {
+        expect(route.request().method()).toBe('POST');
         const data = JSON.parse(route.request().postData() || '{}');
         posts.push(data);
         if (data.videoId === 'v1') {
           return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ song: { id: 's-1', videoId: 'v1' } }) });
         }
         return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'SONG_LIMIT_EXCEEDED', message: 'Limit' }) });
-      }],
-      ...communityRoutes({
-        folderDetails: {
-          [FOLDER_CURATED_1.id]: {
-            folder: { ...FOLDER_CURATED_1, itemCount: 3 },
-            items: THREE_ITEMS,
-          },
+      },
+      folderDetails: {
+        [FOLDER_CURATED_1.id]: {
+          folder: { ...FOLDER_CURATED_1, itemCount: 3 },
+          items: THREE_ITEMS,
         },
-      }),
-    ],
+      },
+    }),
   });
   await page.goto('/community.html', { waitUntil: 'load' });
   await page.locator(CMR3_CURATED).click();
@@ -1623,9 +1619,9 @@ test('CMR3-20 실행 중 잠금·닫힘: 1번 응답 보류 중 #folderClose 클
   await mockApp(page, {
     ...STATES.userData,
     me: COMMUNITY_PRO_ME,
-    routes: [
-      [(url) => url.pathname === '/api/v1/songs', async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback();
+    routes: communityRoutes({
+      onPick: async (route) => {
+        expect(route.request().method()).toBe('POST');
         const data = JSON.parse(route.request().postData() || '{}');
         posts.push(data);
         if (data.videoId === 'v1') {
@@ -1633,16 +1629,14 @@ test('CMR3-20 실행 중 잠금·닫힘: 1번 응답 보류 중 #folderClose 클
           return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ song: { id: 's-1', videoId: 'v1' } }) });
         }
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ song: { id: 's-2', videoId: 'v2' } }) });
-      }],
-      ...communityRoutes({
-        folderDetails: {
-          [FOLDER_CURATED_1.id]: {
-            folder: { ...FOLDER_CURATED_1, itemCount: 2 },
-            items: THREE_ITEMS,
-          },
+      },
+      folderDetails: {
+        [FOLDER_CURATED_1.id]: {
+          folder: { ...FOLDER_CURATED_1, itemCount: 2 },
+          items: THREE_ITEMS,
         },
-      }),
-    ],
+      },
+    }),
   });
   await page.goto('/community.html', { waitUntil: 'load' });
   await page.locator(CMR3_CURATED).click();
@@ -1679,9 +1673,9 @@ test('CMR3-21 계정 전환: 순차 추가 중 B 로그인 시 B 화면에 A 시
   await mockApp(page, {
     ...STATES.userData,
     me: COMMUNITY_PRO_ME,
-    routes: [
-      [(url) => url.pathname === '/api/v1/songs', async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback();
+    routes: communityRoutes({
+      onPick: async (route) => {
+        expect(route.request().method()).toBe('POST');
         const data = JSON.parse(route.request().postData() || '{}');
         posts.push(data);
         if (data.videoId === 'v1') {
@@ -1689,16 +1683,14 @@ test('CMR3-21 계정 전환: 순차 추가 중 B 로그인 시 B 화면에 A 시
           return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ song: { id: 's-1', videoId: 'v1' } }) });
         }
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ song: { id: 's-2', videoId: 'v2' } }) });
-      }],
-      ...communityRoutes({
-        folderDetails: {
-          [FOLDER_CURATED_1.id]: {
-            folder: { ...FOLDER_CURATED_1, itemCount: 2 },
-            items: THREE_ITEMS,
-          },
+      },
+      folderDetails: {
+        [FOLDER_CURATED_1.id]: {
+          folder: { ...FOLDER_CURATED_1, itemCount: 2 },
+          items: THREE_ITEMS,
         },
-      }),
-    ],
+      },
+    }),
   });
   await page.goto('/community.html', { waitUntil: 'load' });
   await page.locator(CMR3_CURATED).click();
@@ -1734,7 +1726,7 @@ test('CMR3-22 공유: navigator.share 제거 시 클립보드 복사 링크 URL 
 
   // 1) 클립보드 성공 케이스
   await page.addInitScript(() => {
-    delete window.navigator.share;
+    Object.defineProperty(window.navigator, 'share', { value: undefined });
   });
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await openCommunityPro(page);
@@ -1751,7 +1743,7 @@ test('CMR3-22 공유: navigator.share 제거 시 클립보드 복사 링크 URL 
   const page2 = await page.context().newPage();
   await page2.setViewportSize({ width: 1280, height: 900 });
   await page2.addInitScript(() => {
-    delete window.navigator.share;
+    Object.defineProperty(window.navigator, 'share', { value: undefined });
     Object.defineProperty(window.navigator, 'clipboard', {
       value: {
         writeText: () => Promise.reject(new Error('Permission denied')),
@@ -2374,3 +2366,103 @@ for (const [label, impact, expectExtra] of [
     else expect(messages[0]).toBe('이 녹음을 삭제할까요?');
   });
 }
+
+
+test('CV3-E2 cancels stale searches and restores shelves on clear', async ({ page }) => {
+  let releaseSlow;
+  const slow = new Promise((resolve) => { releaseSlow = resolve; });
+  const received = [];
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch;
+    window.abortedCommunitySearches = [];
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname !== '/api/v1/community/folders/search' || url.searchParams.get('q') === 'RHCP') {
+        return originalFetch(input, init);
+      }
+      // Simulate a transport that delivers an older result despite cancellation.
+      init.signal.addEventListener('abort', () => window.abortedCommunitySearches.push(url.searchParams.get('q')));
+      return originalFetch(input, { ...init, signal: undefined });
+    };
+  });
+  await mockApp(page, {
+    ...STATES.userData,
+    me: COMMUNITY_PRO_ME,
+    routes: communityRoutes({
+      onSearch: async (route, json) => {
+        const q = new URL(route.request().url()).searchParams.get('q');
+        received.push(q);
+        if (q !== 'RHCP') await slow;
+        return json(route, { results: [{
+          folder: q === 'RHCP' ? FOLDER_CURATED_1 : FOLDER_CURATED_2,
+          matchedTrackCount: 2, firstMatchedTrackTitle: q === 'RHCP' ? 'Snow (Hey Oh)' : 'Stale',
+        }], next: null });
+      },
+    }),
+  });
+  await page.goto('/community.html');
+  const search = page.locator('#communitySearch');
+  const results = page.locator('#communitySearchResults');
+  await search.fill('R');
+  await expect.poll(() => received).toEqual(['R']);
+  await search.fill('RHCP');
+  await expect(results.locator('[data-match-tag]')).toHaveText('\uC77C\uCE58 \uACE1: Snow (Hey Oh) \uC678 1\uACE1');
+  await expect(page.locator('#communityMainSections')).toBeHidden();
+  const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get('q') === 'R');
+  releaseSlow();
+  await (await late).finished();
+  await expect.poll(() => page.evaluate(() => window.abortedCommunitySearches)).toEqual(['R']);
+  await expect(results.locator('[data-match-tag]')).toHaveText(/Snow/);
+  await search.clear();
+  await expect(page.locator('#communityMainSections [data-row="curated"]')).toBeVisible();
+  await expect(results).toHaveCount(0);
+  expect(received).toEqual(['R', 'RHCP']);
+});
+
+test('CV3-E4 episode pick sends post provenance and handles a song limit before retry', async ({ page }) => {
+  await openCommunityPro(page);
+  const card = page.locator('#communityPostsRow [data-episode-pick]').first();
+  const posts = await captureSongPost(page, 403, { code: 'SONG_LIMIT_EXCEEDED', message: 'Limit reached' });
+  await card.click();
+  await expect(page.locator('[data-episode-pick-error]')).toContainText('\uACE1 \uD55C\uB3C4');
+  expect(posts).toEqual([expect.objectContaining({ sourceKind: 'episode', postId: EPISODE_POST_1.postId, videoId: EPISODE_POST_1.videoId })]);
+  const retry = await captureSongPost(page, 201, { song: { id: 'saved', videoId: EPISODE_POST_1.videoId } });
+  await card.click();
+  await expect(card).toHaveText('\uB2F4\uC74C');
+  await expect(card).toBeDisabled();
+  expect(retry).toEqual(posts);
+});
+
+
+test('CV3-E2 retries a failed search page without losing the previous cards', async ({ page }) => {
+  const requested = [];
+  await mockApp(page, {
+    ...STATES.userData,
+    me: COMMUNITY_PRO_ME,
+    routes: communityRoutes({
+      onSearch: (route, json) => {
+        const url = new URL(route.request().url());
+        const cursor = url.searchParams.get('cursor');
+        requested.push([url.searchParams.get('q'), cursor]);
+        if (requested.length === 2) return json(route, { code: 'INTERNAL', message: 'Retry' }, 500);
+        const folder = cursor ? FOLDER_CURATED_2 : FOLDER_CURATED_1;
+        return json(route, {
+          results: [{ folder, matchedTrackCount: 0, firstMatchedTrackTitle: null }],
+          next: cursor ? null : 'page-2',
+        });
+      },
+    }),
+  });
+  await page.goto('/community.html');
+  await page.locator('#communitySearch').fill('  Snow  ');
+  const results = page.locator('#communitySearchResults');
+  const cards = results.locator('[data-folder-id]');
+  await expect(cards).toHaveCount(1);
+  await results.locator('#communitySearchMore').click();
+  await expect(results.getByRole('alert')).toBeVisible();
+  await expect(cards).toHaveCount(1);
+  await results.getByRole('button', { name: '\uB2E4\uC2DC \uC2DC\uB3C4' }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(results.locator('#communitySearchMore')).toHaveCount(0);
+  expect(requested).toEqual([['Snow', null], ['Snow', 'page-2'], ['Snow', 'page-2']]);
+});

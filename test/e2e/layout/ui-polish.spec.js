@@ -369,3 +369,24 @@ test('DS24-D1 다크: 스파인·본체 값 (1280)', async ({ page }) => {
   await dark();
   expect(await leftC('#progTaste')).toBe('rgb(236, 236, 228)');
 });
+
+
+test('CV3-E5 community entry points open with a fresh storage default', async ({ page }) => {
+  const { COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixtures');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
+  await page.goto('/');
+  expect(await page.evaluate(() => localStorage.getItem('ulp-feature-community'))).toBeNull();
+  await expect(page.locator('nav.site-nav a[href="community.html"]')).toBeVisible();
+  await expect(page.locator('#homeCommunityBanner')).toBeVisible();
+  await expect(page.locator('#discover [data-row="curated"]')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  const tabs = page.locator('nav[data-tabbar="1"]');
+  await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'LEARN', 'TRAILS', 'COMMUNITY', 'CHORDS', 'NOTES']);
+  await tabs.getByRole('link', { name: 'COMMUNITY' }).click();
+  await expect(page.locator('#communitySearch')).toBeVisible();
+  await page.goto('/settings.html');
+  await expect(page.locator('section#community')).toBeVisible();
+  await page.goto('/profile.html');
+  await expect(page.locator('#profileNames')).toBeVisible();
+});

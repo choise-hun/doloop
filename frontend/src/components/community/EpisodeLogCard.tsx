@@ -7,6 +7,7 @@ import { auth, useAuth } from '../../lib/auth';
 import { apiClient } from '../../lib/apiClient';
 import { computeEpisodeTitle, buildEpisodePracticeUrl, classifyEpisodeError } from '../../lib/episode.mts';
 import { segText, fmtSec } from '../../lib/community.mts';
+import { songAddErrorKey, songPickFields } from './QuickAddSheet';
 import { EpisodeReportDialog } from './EpisodeReportDialog';
 import { t } from '../../lib/i18n.mts';
 import { cardAudio } from '../../lib/cardAudio';
@@ -82,6 +83,38 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
   const [thumbFailed, setThumbFailed] = useState(false);
   const validVideo = videoIdFrom(post.videoId);
   const thumbUrl = validVideo && !thumbFailed ? thumb(validVideo) : '';
+  const [pick, setPick] = useState<{ uid: string; state: 'busy' | 'saved' | 'error'; error?: string } | null>(null);
+  const pickRequest = useRef<object | null>(null);
+  useEffect(() => () => {
+    pickRequest.current = null;
+  }, [currentUid, post.postId]);
+  const currentPick = pick?.uid === currentUid ? pick : null;
+
+  async function handlePick() {
+    if (!currentUid || !validVideo || pickRequest.current || currentPick?.state === 'saved') return;
+    if (auth.getUser()?.id !== currentUid) return;
+    const request = {};
+    pickRequest.current = request;
+    const isCurrent = () => pickRequest.current === request && currentUid === auth.getUser()?.id;
+    setPick({ uid: currentUid, state: 'busy' });
+    try {
+      await apiClient.community.pickSong({
+        ...songPickFields({ videoId: validVideo, a: post.a, b: post.b, rate: post.rate }),
+        sourceKind: 'episode',
+        postId: post.postId,
+      });
+      if (isCurrent()) setPick({ uid: currentUid, state: 'saved' });
+    } catch (err) {
+      if (!isCurrent()) return;
+      const msg = songAddErrorKey(err);
+      const error = classifyEpisodeError(err).type === 'not_found'
+        ? t('episode.err.gone') : t(msg.key as Parameters<typeof t>[0], msg.vars);
+      setPick({ uid: currentUid, state: 'error', error });
+    } finally {
+      if (pickRequest.current === request) pickRequest.current = null;
+    }
+  }
+
   const segInfo = segText(post.a, post.b, post.rate);
   const coverage = typeof post.coveragePct === 'number' ? post.coveragePct : 0;
   const parts = Array.isArray(post.partStats) ? post.partStats : [];
@@ -252,9 +285,18 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
             <a aria-disabled={!validVideo} href={validVideo ? playHref : undefined} className={`ghost mini ${styles.actionBtn}`} data-align-group={`episodeActions-${post.postId}:center-y`}>
               {t('episode.play')}
             </a>
-            <a aria-disabled={!validVideo} href={validVideo ? saveHref : undefined} className={`ghost mini ${styles.actionBtn}`} data-align-group={`episodeActions-${post.postId}:center-y`}>
-              {t('episode.saveViaPlayer')}
-            </a>
+            {isMine ? (
+              <a aria-disabled={!validVideo} href={validVideo ? saveHref : undefined} className={`ghost mini ${styles.actionBtn}`} data-align-group={`episodeActions-${post.postId}:center-y`}>
+                {t('episode.saveViaPlayer')}
+              </a>
+            ) : (
+              <button type="button" className={`ghost mini ${styles.actionBtn}`} data-episode-pick
+                data-align-group={`episodeActions-${post.postId}:center-y`}
+                disabled={!currentUid || !validVideo || currentPick?.state === 'busy' || currentPick?.state === 'saved'}
+                onClick={() => void handlePick()}>
+                {t(currentPick?.state === 'saved' ? 'episode.pickedSong' : 'episode.pickSong')}
+              </button>
+            )}
             {!isMine && (
               <button
                 ref={reportBtnRef}
@@ -269,6 +311,9 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
             )}
           </div>
         </div>
+        {currentPick?.error && (
+          <p className={styles.likeErr} role="alert" data-episode-pick-error>{currentPick.error}</p>
+        )}
         {likeError && (
           <p className={styles.likeErr} role="alert" data-episode-like-error>{likeError}</p>
         )}

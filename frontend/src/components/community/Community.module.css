@@ -3,7 +3,7 @@
  * 규칙:
  * - --link, --accent-text 사용 금지 (홈 forbidColors 준수)
  * - 순백(#fff/#ffffff) 금지, tokens.css 변수만 사용
- * - 카드·패널·모달·썸네일은 var(--radius-card) (0px), 컨트롤·칩·배지·단일행 인풋은 var(--radius-pill) (9999px)
+ * - 카드·패널·모달·썸네일은 var(--radius-card) (0px), 컨트롤·칩·단일행 인풋은 var(--radius-block) (3px)
  */
 
 .discoverSection {
@@ -40,8 +40,9 @@
 
 .rowSection {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  box-shadow: var(--relief-bottom-mid), var(--shadow-ambient);
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
@@ -76,7 +77,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
@@ -88,17 +89,94 @@
   justify-content: center;
 }
 
-.cardScroller {
+.railScroller {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 12px;
   overflow-x: auto;
   overflow-y: hidden;
-  scroll-snap-type: x mandatory;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   padding-bottom: 4px;
+}
+
+.railScroller::-webkit-scrollbar {
+  display: none;
+}
+
+.railWrap {
+  position: relative;
+  min-width: 0;
+}
+
+.railArrow {
+  position: absolute;
+  top: 88px;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--seam-hairline) 85%, transparent);
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.railArrow[hidden] {
+  display: none;
+}
+
+.railArrow:hover {
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border-color: var(--ink);
+}
+
+.railArrow[data-rail-prev] { left: 0; }
+.railArrow[data-rail-next] { right: 0; }
+
+.rowSection[data-row='curated'] { border-inline-start: var(--spine-width) solid var(--fill1); }
+.rowSection[data-row='monthly'] { border-inline-start: var(--spine-width) solid var(--fill2); }
+
+.rowSubtitle {
+  margin: -8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.matchTag {
+  display: block;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: var(--surface2);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .railScroller > .folderCard,
+  .railScroller > .songCard,
+  .railScroller > .cardShell {
+    flex-basis: 148px;
+    width: 148px;
+  }
+
+  .railArrow { top: 74px; }
 }
 
 .cardGrid {
@@ -167,7 +245,7 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--bg);
   background: var(--ink);
   color: var(--bg);
@@ -346,7 +424,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 20px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -595,7 +673,7 @@
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   padding: 0 14px;
   min-height: 44px;
   width: 100%;
@@ -628,7 +706,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -657,7 +735,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--ink);
   background: transparent;
   color: var(--ink);
@@ -881,7 +959,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--ink);
   background: var(--ink);
   color: var(--bg);
@@ -1042,7 +1120,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--ink);
   cursor: pointer;
   display: inline-flex;

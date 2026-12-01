@@ -11,7 +11,7 @@ import {
 import { getLang, t } from '../../lib/i18n.mts';
 import { thumb } from '../../lib/security';
 import { CoverArt, folderTitle } from './CommunityParts';
-import { songAddErrorKey, songAddInput, useSheetFocus } from './QuickAddSheet';
+import { songAddErrorKey, songPickFields, useSheetFocus } from './QuickAddSheet';
 import { AppSelect } from '../common/AppSelect';
 import styles from './Community.module.css';
 
@@ -185,17 +185,21 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
   }
 
   // D18: 목록 순서대로 순차 추가. 곡 한도면 남은 곡은 호출하지 않는다. 닫힘·계정 전환이면 중단
-  async function addSelected(list: PublicFolderItemDto[]) {
+  async function addSelected(folder: PublicFolderDto, list: PublicFolderItemDto[]) {
     if (!isCurrent() || busy.current.has('addSelected') || selected.size === 0) return;
     busy.current.add('addSelected');
     setAdding(true);
     setSelAlert('');
+    const sourceKind = folder.kind === 'user' ? 'user_folder' : folder.kind;
     const order = [...selected].filter((i) => i >= 0 && i < list.length).sort((a, b) => a - b);
     try {
       for (const idx of order) {
         if (!isCurrent()) return;
         try {
-          await apiClient.songs.create(songAddInput(list[idx]));
+          if (sourceKind !== 'curated' && sourceKind !== 'monthly_pick' && sourceKind !== 'user_folder') {
+            throw new Error('Unsupported public folder kind');
+          }
+          await apiClient.community.pickSong({ ...songPickFields(list[idx]), sourceKind, folderId: folder.id });
           if (!isCurrent()) return;
           setItemStatus((prev) => ({ ...prev, [idx]: { ok: true, text: t('folder.inLibrary') } }));
           setSelected((prev) => { const next = new Set(prev); next.delete(idx); return next; });
@@ -380,7 +384,7 @@ function FolderSheetSession({ folderId, me, onClose, onPatchFolder }: FolderShee
                   id="folderAddSelected"
                   className={styles.detailPrimary}
                   disabled={selected.size === 0 || adding}
-                  onClick={() => void addSelected(items)}
+                  onClick={() => void addSelected(f, items)}
                 >
                   {t('folder.addSelected', { n: selected.size })}
                 </button>

@@ -63,14 +63,10 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const inSec = (v: unknown): v is number => finite(v) && v >= 0 && v <= 86400;
 
 /** D12: 서버 400을 피하도록 범위 밖 값은 뺀다. a≥b면 둘 다 뺀다(P12) */
-export function songAddInput(it: PublicFolderItemDto): {
-  videoId: string; title?: string; artist?: string; rate?: number; a?: number; b?: number;
-} {
-  const out: { videoId: string; title?: string; artist?: string; rate?: number; a?: number; b?: number } = {
-    videoId: it.videoId,
-  };
-  if (it.title != null) out.title = it.title;
-  if (it.artist != null) out.artist = it.artist;
+export function songPickFields(it: {
+  videoId: string; a?: number | null; b?: number | null; rate?: number | null;
+}) {
+  const out: { videoId: string; rate?: number; a?: number; b?: number } = { videoId: it.videoId };
   if (finite(it.rate) && it.rate >= 0.25 && it.rate <= 2.0) out.rate = it.rate;
   const a = inSec(it.a) ? it.a : undefined;
   const b = inSec(it.b) ? it.b : undefined;
@@ -218,9 +214,9 @@ function QuickAddSession({
     }, communityErrorKey);
   }
 
-  function addSong(it: PublicFolderItemDto) {
+  function addSong(song: Extract<QuickAddTarget, { kind: 'song' }>) {
     void run(async () => {
-      await apiClient.songs.create(songAddInput(it));
+      await apiClient.community.pickSong({ ...songPickFields(song.item), sourceKind: song.sourceKind, folderId: song.folderId });
       return t('folder.inLibrary');
     }, songAddErrorKey);
   }
@@ -269,7 +265,7 @@ function QuickAddSession({
                 id="quickAddSong"
                 className={styles.quickPrimary}
                 disabled={mock || running}
-                onClick={() => addSong(target.item)}
+                onClick={() => addSong(target)}
               >
                 {t('folder.addSong')}
               </button>

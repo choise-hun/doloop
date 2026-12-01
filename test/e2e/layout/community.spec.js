@@ -2,9 +2,9 @@
 // 규격: 개발산출물/프론트_정렬규격.md · 상세 명세: 개발산출물/명세/CM-UI_구현명세.md §7
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { layoutSuite } = require('../support/layout-check');
+const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { STATES } = require('../support/mock-app');
-const { COMMUNITY_PRO_ME, communityRoutes, EPISODE_POST_1 } = require('../support/community-fixtures');
+const { COMMUNITY_PRO_ME, communityRoutes, EPISODE_POST_1, FOLDER_CURATED_1, CURATION_HOME_FIXTURE } = require('../support/community-fixtures');
 const { pickOption, expectValue } = require('../support/app-select');
 
 const COMMUNITY_PRO = {
@@ -225,3 +225,103 @@ test('AS-3 커뮤니티 #folderReportReason .selectPill 3px 전환·접근이름
   await pickOption(page, 'folderReportReason', 'copyright');
   await expectValue(page, 'folderReportReason', 'copyright');
 });
+
+test('CV3-E3 overflowing curation uses directional 44px glass controls', async ({ page }) => {
+  const { mockApp } = require('../support/mock-app');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApp(page, {
+    ...COMMUNITY_PRO,
+    community: true,
+    routes: communityRoutes({
+      curationHome: {
+        ...CURATION_HOME_FIXTURE,
+        curated: Array.from({ length: 8 }, (_, index) => ({ ...FOLDER_CURATED_1, id: `rail-${index}` })),
+      },
+    }),
+  });
+  await page.goto('/community.html');
+  const row = page.locator('[data-row="curated"]');
+  await expect(row).toBeVisible();
+  const next = row.locator('[data-rail-next]');
+  const prev = row.locator('[data-rail-prev]');
+  await expect(next).toHaveCSS('width', '44px');
+  await expect(next).toHaveCSS('height', '44px');
+  await expect(prev).toBeHidden();
+  await expect(row.locator('[data-rail-scroll]')).toHaveCSS('scrollbar-width', 'none');
+  await next.click();
+  await expect(prev).toBeVisible();
+  await expect(next).toBeVisible();
+  await row.locator('[data-rail-scroll]').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect(next).toBeHidden();
+  await row.locator('button[aria-expanded=false]').click();
+  await expect(row.locator('[data-rail-scroll], [data-rail-prev], [data-rail-next]')).toHaveCount(0);
+});
+
+
+layoutSuite({
+  name: 'community-search',
+  path: '/community.html',
+  states: [
+    { name: 'communitySearch', mock: {
+      ...COMMUNITY_PRO,
+      routes: communityRoutes({ onSearch: (route, json) => json(route, {
+        results: Array.from({ length: 8 }, (_, index) => ({
+          folder: { ...FOLDER_CURATED_1, id: `search-${index}` },
+          matchedTrackCount: index ? 1 : 2,
+          firstMatchedTrackTitle: 'Snow (Hey Oh)',
+        })),
+        next: 'search-page-2',
+      }) }),
+    } },
+    { name: 'communitySearchEmpty', mock: COMMUNITY_PRO },
+  ],
+  ready: async (page, stateName) => {
+    await page.locator('#communitySearch').fill('Snow');
+    await page.locator(stateName === 'communitySearch' ? '[data-match-tag]' : '#communitySearchEmpty').first().waitFor();
+    await expect(page.locator('#communityMainSections')).toBeHidden();
+  },
+  dark: 'communitySearch',
+});
+
+layoutSuite({
+  name: 'community-owner',
+  path: '/community.html',
+  states: [{ name: 'communityOwner', mock: {
+    ...COMMUNITY_PRO,
+    me: { ...COMMUNITY_PRO_ME, role: 'owner' },
+  } }],
+  ready: async (page) => {
+    await expect(page.locator('#communityOwnerEntry')).toBeVisible();
+    await page.locator('#communityOwnerEntry').click();
+    await expect(page.locator('#communityOpsPane')).toBeVisible();
+  },
+  dark: 'communityOwner',
+});
+
+
+for (const [lang, label, heading, matchText] of [
+  ['ko', '\uACF5\uAC1C \uC7AC\uC0DD\uBAA9\uB85D \uCC3E\uAE30', '\uAC80\uC0C9 \uACB0\uACFC', '\uC77C\uCE58 \uACE1: Snow'],
+  ['en', 'Find public playlists', 'Search Results', 'Match: Snow'],
+  ['ja', '\u516C\u958B\u30D7\u30EC\u30A4\u30EA\u30B9\u30C8\u3092\u63A2\u3059', '\u691C\u7D22\u7D50\u679C', '\u4E00\u81F4\u66F2: Snow'],
+]) {
+  test(`CV3-L1 ${lang} search labels and results fit across four widths`, async ({ page }) => {
+    const { mockApp } = require('../support/mock-app');
+    await page.addInitScript((value) => localStorage.setItem('ulp:lang', value), lang);
+    await mockApp(page, {
+      ...COMMUNITY_PRO,
+      routes: communityRoutes({ onSearch: (route, json) => json(route, {
+        results: [{ folder: FOLDER_CURATED_1, matchedTrackCount: 1, firstMatchedTrackTitle: 'Snow' }],
+        next: null,
+      }) }),
+    });
+    await page.goto('/community.html');
+    await page.getByRole('searchbox', { name: label }).fill('Snow');
+    await expect(page.locator('#communitySearchHeading')).toHaveText(heading);
+    await expect(page.locator('[data-match-tag]')).toHaveText(matchText);
+    for (const width of [390, 768, 1150, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const { fails } = await checkLayout(page, { width });
+      expect(fails, `${lang} at ${width}px`).toEqual([]);
+    }
+  });
+}

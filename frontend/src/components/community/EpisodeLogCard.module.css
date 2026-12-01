@@ -294,6 +294,11 @@
   flex-wrap: wrap;
 }
 
+.actionBtn,
+.reportBtn {
+  border-radius: var(--radius-block);
+}
+
 .actionBtn {
   text-decoration: none;
   font-weight: 700;
