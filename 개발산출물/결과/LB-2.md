@@ -84,14 +84,14 @@
 ## 5. PR 및 CI · 리뷰 상태
 
 - **PR:** [#94](https://github.com/choise-hun/doloop/pull/94) (`step/LB-2` → `main`)
-- **HEAD `24e098b` CI ([run 46637951192](https://github.com/choise-hun/doloop/actions/runs/46637951192)):**
+- **HEAD `21f3e6a` CI ([run 46643761200](https://github.com/choise-hun/doloop/actions/runs/46643761200)):**
   - `Detect code changes`: **pass** (5s)
-  - `Test (Node 22)`: **pass** (48s)
-  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 20s)
+  - `Test (Node 22)`: **pass** (34s)
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 38s)
   - `Kotlin test (JDK 21)`: **skipped** (백엔드 소스 무변경)
-  - `Docker build & smoke test`: **pass** (1m 48s)
-  - `CI ok`: **pass** (3s)
-- **시니어 3-P 판정 (`24e098b` 기준 Codex P2 3건)** — 모두 타당. `e89e45c` 위 로컬 작업 트리에 수정했으며 PR 반영과 수정 후 CI는 주니어 4단계에서 진행한다.
+  - `Docker build & smoke test`: **pass** (2m 18s)
+  - `CI ok`: **pass** (4s)
+- **시니어 3-P 판정 (`24e098b` 기준 Codex P2 3건)** — 모두 타당. `21f3e6a`에 반영·푸시했고, `21f3e6a` 기준 새 리뷰 코멘트 없음 확인.
   1. 제목 일괄 정리의 초기 범위와 선택지에 아티스트 그룹을 반영했다. [리뷰](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507253)
   2. Smart Paste 미리보기와 선택된 라디오를 대화창 Tab 순환에 반영했다. [리뷰](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507263)
   3. 배치 응답에서 현재 곡의 `categoryIds`를 화면과 저장에 사용하는 ref에 반영했다. [리뷰](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507277)
