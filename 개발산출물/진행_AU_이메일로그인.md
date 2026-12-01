@@ -18,7 +18,7 @@
 | Step | 담당 | 상태 | 브랜치 / PR | 결과 파일 | 비고 |
 | --- | --- | --- | --- | --- | --- |
 | **AU-0 (시안·명세)** | 시니어 (Gemini 임시 운용) | **완료** (사용자 확정) | 로컬 문서 확정 | [AU-1_구현명세.md](명세/AU-1_구현명세.md) · [AU_시안.html](명세/AU_시안.html) | D1~D5 확정 완료 |
-| **AU-1 (인증·연동 코어 + 백엔드 검증)** | 시니어 직접 구현 → 주니어 4단계 | **P1·P2 코어 수정 및 표적 검증 완료 · 주니어 4단계 최신 HEAD 검증 대기** | `feat/AU-1-email-auth-core` / [PR #87](https://github.com/choise-hun/doloop/pull/87) | [결과/AU-1.md](결과/AU-1.md) | P1 브라우저 인계, P2 이메일 SDK 경합 격리. 표적 테스트 58/58 통과. |
+| **AU-1 (인증·연동 코어 + 백엔드 검증)** | 시니어 직접 구현 → 주니어 4단계 | **PR #87 CI 6/6 통과 · 머지 대기** | `feat/AU-1-email-auth-core` / [PR #87](https://github.com/choise-hun/doloop/pull/87) | [결과/AU-1.md](결과/AU-1.md) | `2c5d1a7`(`full-e2e` 포함) CI 6/6 통과, P1·P2 해소 및 표적 58/58 통과 확인. 사용자 머지 대기. |
 | **AU-2 (공용 UI + 다국어 + E2E + 4폭)** | 시니어 직접 구현 → 주니어 4단계 | 대기 (`AU-1` 머지 후) | `feat/AU-2-email-auth-ui` | `개발산출물/결과/AU-2.md` (예정) | `AuthPanel`, `AuthDialog`, `AppShell`, `SettingsPage`, `settingsRegistry.mts`, `i18n.mts`, `AU2-E1~L1` |
 
 ---
@@ -46,13 +46,15 @@
 
 ---
 
-## 3. 다음 세션 시작 지시 (권장 Effort: 중간 — 주니어 4단계 재개)
+## 3. 다음 세션 시작 지시 (권장 Effort: 높음 — 시니어 AU-2 직접 구현)
+
+> **선행 조건:** [PR #87](https://github.com/choise-hun/doloop/pull/87) (`AU-1`)이 `main`에 실제로 머지된 것을 확인한 뒤 시작한다.
 
 ```text
-# 주니어 (4단계 마무리) - AU-1 PR #87 최신 HEAD 검증
-AGENTS.md, GEMINI.md, .team_docs/협업_시니어주니어.md, 개발산출물/결과/AU-1.md §5~6, 개발산출물/진행_AU_이메일로그인.md를 읽고 AU-1 4단계 마무리를 재개한다.
-- 선행 조건: git status와 현재 브랜치를 확인하고 기존 변경을 보존한다. feat/AU-1-email-auth-core를 원격과 fast-forward로 맞춘 뒤 PR #87의 최신 head SHA를 확인한다.
-- 이번 세션 범위: P1·P2 시니어 diff와 표적 결과 확인, 기존 PR #87에서 full-e2e 포함 최신 HEAD CI 및 리뷰 확인, 결과·진행·인수인계 기록. 승인 범위의 기록을 커밋·push하면 변경된 최신 HEAD도 다시 확인한다.
-- 금지 범위: 새 PR 생성, 제품 코드 임의 수정, AU-2 선구현, 직접 머지.
-- 완료 조건: PR #87의 최신 HEAD full-e2e 포함 CI 통과와 추가 리뷰 판정 근거를 기록하고, 사용자에게 머지 및 머지 후 AU-2 구현 세션 시작을 안내한다.
+# 시니어 (직접 구현) - AU-2 공용 UI + 다국어 + E2E + 4폭
+AGENTS.md, 개발산출물/명세/AU-1_구현명세.md, 개발산출물/명세/AU_시안.html, 개발산출물/진행_AU_이메일로그인.md를 읽고 AU-2를 구현한다.
+- 선행 조건: PR #87이 main에 실제 머지되었는지 확인하고, 미커밋 변경을 보존한 뒤 main을 fast-forward(git pull --ff-only)로 동기화하고 feat/AU-2-email-auth-ui 브랜치를 생성한다.
+- 이번 세션 범위: AuthPanel.tsx/.module.css, AuthDialog.tsx, AppShell.tsx, SettingsPage.tsx, settingsRegistry.mts, i18n.mts(일본어 가나 중심 표기), P1 앱→브라우저 재설정 요청 인계 및 passwordResetRequestMode 연결, E2E(auth-email.spec.js, native-auth.spec.js) 구현 및 표적 검증(npm run build, design_rules/settings_registry/auth_email 단위 테스트, 표적 Playwright spec) 후 브랜치 push(PR 미생성, 주니어 4단계 인계).
+- 금지 범위: main 직접 push, PR 생성, 전체 회귀/4폭 Q1~Q9 대량 실행(주니어 4단계 인계).
+- 완료 조건: 표적 검증 통과, feat/AU-2-email-auth-ui 커밋·push, 진행 파일 갱신 및 주니어 4단계 시작 멘트 안내.
 ```

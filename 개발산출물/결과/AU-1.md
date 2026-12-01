@@ -44,3 +44,15 @@ AU-1 변경 파일(`auth.ts`, `authErrors.mts`, `vite-env.d.ts`, 테스트 등)�
 - **[P2](https://github.com/choise-hun/doloop/pull/87#discussion_r4749628094) — 결함 확인, 수정.** `frontend/src/lib/auth.ts:437`에서 세션을 생성할 수 있는 이메일 로그인·가입 SDK 작업을 추적한다. 같은 모듈에서 로그아웃을 시작하면 두 작업의 SDK 이벤트와 토큰 노출을 막고, 작업이 정착한 뒤 저장 세션을 정리한다. 새 로그인은 정리 후 시작한다(`auth.ts:582`, `auth.ts:687`).
 - **실패 재현:** 수정 전 P1 회귀는 앱 SDK가 복구 메일을 요청하는 단언에서 실패했다. P2 웹 회귀 2건은 SDK가 세션을 저장하고 `SIGNED_IN`을 보낸 직후 이전 사용자가 다시 노출되는 단언에서 실패했다. 수정 후 웹 로그인·가입과 네이티브 로그인에서 이전 사용자·토큰·프로필 호출 격리, 세션 저장소 정리, 새 세션 유지를 확인했다(`test/auth_email.test.js:503`, `:531`).
 - **표적 검증:** `node --test test/auth_email.test.js test/auth-races.test.js test/native_auth.test.js` 58개 통과, `npm run build` 통과. 전체 회귀·최신 HEAD GitHub CI(`full-e2e` 포함)·추가 리뷰 확인은 주니어 4단계에서 이어간다.
+
+## 7. `2c5d1a7` 최신 HEAD 검증 및 리뷰 최종 확인 (주니어 4단계, 2026-12-01)
+
+- **표적 재검증 (로컬 `2c5d1a7`):** `node --test test/auth_email.test.js test/auth-races.test.js test/native_auth.test.js` **58/58 통과** (`AU1 P1` 1건·`AU1 P2` 3건 포함), `npm run build` **통과**(`✓ built in 6.04s`). 제품 코드 무수정.
+- **최신 HEAD CI ([run 46587221807](https://github.com/choise-hun/doloop/actions/runs/46587221807)):** **6/6 전체 통과**
+  - `Detect code changes`: pass (5s)
+  - `Test (Node 22)`: pass (49s)
+  - `Kotlin test (JDK 21)`: pass (2m34s)
+  - `Docker build & smoke test`: pass (2m0s)
+  - `E2E XSS & CSP (Playwright, spa)` (`full_e2e=true`): **pass (23m26s)**
+  - `CI ok`: **pass (3s)**
+- **리뷰 최종 확인:** `12d793d`에 달린 Codex 리뷰 1건(코멘트 2건: P1·P2) 외 `2c5d1a7` 이후 추가 리뷰·코멘트 없음. P1(앱 비밀번호 재설정 기본 브라우저 인계)·P2(이메일 로그인/가입 SDK 세션 격리) 모두 `2c5d1a7`에서 해소 및 테스트·CI 통과 확인 완료.
