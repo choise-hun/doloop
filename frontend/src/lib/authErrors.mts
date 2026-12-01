@@ -43,7 +43,7 @@ export interface MappedAuthError {
   suggestLink: boolean;
 }
 
-export type EmailRedirectKind = 'signup' | 'recovery' | 'link_password' | 'link_google';
+export type EmailRedirectKind = 'signup' | 'reset_request' | 'recovery' | 'link_password' | 'link_google';
 
 export interface EmailRedirectOptions {
   isNative: boolean;
@@ -147,11 +147,8 @@ export function resolveEmailRedirectUrl(kind: EmailRedirectKind, opts: EmailRedi
     ? (parseHttpOrigin(opts.apiBaseUrl, true) || DEFAULT_WEB_ORIGIN)
     : (parseHttpOrigin(opts.locationOrigin, false) || DEFAULT_WEB_ORIGIN);
 
-  if (kind === 'recovery') {
-    return `${origin}/settings.html?auth_mode=recovery#account`;
-  }
-  if (kind === 'link_password') {
-    return `${origin}/settings.html?auth_mode=link_password#account`;
+  if (kind === 'reset_request' || kind === 'recovery' || kind === 'link_password') {
+    return `${origin}/settings.html?auth_mode=${kind}#account`;
   }
   return `${origin}/settings.html#account`;
 }

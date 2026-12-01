@@ -62,7 +62,7 @@
 | **D1** | **안 A 확정:** 공용 `AuthPanel` = `#navAuth` 모달(`AuthDialog`) + `settings.html#account` 인라인 공용 | `settings.html#account` 인라인은 `googleButtonId="btnLogin"`으로 기존 ID 유지. 모달은 `authDialogGoogleBtn` 사용. |
 | **D2** | **8~72자 + 영문·숫자 조합 필수, 기호 권장(허용 기호 명시) + 실시간 안전도 3단계(`위험`/`적절`/`안전`)** | 허용 기호 안내: `! @ # $ % ^ & * ( ) _ + - = [ ] { } ; : , . ? / ~`. **테두리·배경 박스 없는 흐린 회색 텍스트(`12px`, `--muted`)**로 표기해 입력창과 혼동되지 않게 한다. 3칸 세그먼트 바 + `✓`/`○` 규칙 체크리스트로 색맹·접근성 준수. |
 | **D3** | **중복 이메일 계정 연동 UX (양방향 + 설정 내 로그인 방식 관리):**<br>① **Google 가입자 → 동일 이메일로 일반 가입 시도:** `identities.length === 0` 또는 `user_already_exists` 감지 → **"이미 가입된 이메일입니다"** + **[이메일 로그인 등록으로 이동]** 버튼 → 이메일 칸이 채워진 비밀번호 등록 폼(비로그인 진입 시 Google 본인 확인 1회 후 복귀하여 `updateUser({ password })` 저장; 로그인 상태 설정 화면에서는 즉시 저장).<br>② **Email 가입자 → 동일 이메일로 Google 로그인 시도 / 설정에서 연동:** 설정 `#account`의 **[로그인 방식 관리]**에서 `Google 계정 연동` 확인("연동하시겠습니까?") 후 `linkIdentity({ provider: 'google' })` 실행. 또한 비로그인 Google 로그인 시 Supabase Automatic Linking이 자동 연동한 경우에도 설정 화면에 `Google 연동됨` / `이메일·비밀번호 연동됨` 상태를 정확히 표시한다. | `user.identities`의 `provider`(`'email'`, `'google'`)를 읽어 연결 상태를 판별. Google 본인 확인 복귀 URL: `<webOrigin>/settings.html?auth_mode=link_password#account`. |
-| **D4** | **안 A 확정:** 웹·Capacitor 앱 모두 **웹 콜백 URL** 통일 | `signup` → `<webOrigin>/settings.html#account`<br>`recovery` → `<webOrigin>/settings.html?auth_mode=recovery#account`<br>`link_password` → `<webOrigin>/settings.html?auth_mode=link_password#account`<br>(추후 `M0-3`에서 Universal Links 확장) |
+| **D4** | **안 A 확정:** 웹·Capacitor 앱 모두 **웹 콜백 URL** 통일 | `signup` → `<webOrigin>/settings.html#account`<br>`recovery` → `<webOrigin>/settings.html?auth_mode=recovery#account`<br>`link_password` → `<webOrigin>/settings.html?auth_mode=link_password#account`<br>앱의 복구 요청은 기본 브라우저의 `<webOrigin>/settings.html?auth_mode=reset_request#account`에서 시작한다(PR #87 P1 사용자 결정). 메일 링크도 요청에 사용한 같은 브라우저와 기기에서 연다.<br>(추후 `M0-3`에서 Universal Links 확장) |
 | **D5** | **안 A 확정 (2 Step) + 일본어(`ja`) 모던 가나 중심 표기** | `AU-1`(코어+백엔드) → `AU-2`(UI+다국어+E2E), 둘 다 `[시니어 직접 구현 → 주니어 4단계]`. 일본어는 모던 일본 웹 표준(가타카나/히라가나 적극 활용, 불필요한 한자 최소화) 적용. 향후 기존 일본어 전체 개편은 [상용 서비스 계획 §4](../../계획/상용_서비스_계획.md#4-유지보수외부-확인-대기-목록) 이월 후보로 기록. |
 
 ---
@@ -201,8 +201,10 @@ export interface SupabaseClientLike {
   2. `signInWithEmail(input: { email: string; password: string }): Promise<void>`
      - `nativeAuth?.blocksSession()`이면 `NATIVE_AUTH_BUSY` throw.
      - `client.auth.signInWithPassword({ email: normalizeEmail(email), password })` → 성공 시 `signingOut = false`, `acceptSession`, `notify`, `await fetchMe()`.
-  3. `requestPasswordReset(email: string): Promise<void>`
-     - `client.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: resolveEmailRedirectUrl('recovery', ...) })`.
+  3. `requestPasswordReset(email: string): Promise<{ status: 'browser_handoff' | 'email_sent' }>`
+     - 앱은 Capacitor 외부 탐색으로 HTTPS `auth_mode=reset_request` 페이지를 기본 브라우저에 넘기고 `browser_handoff`를 반환한다. WebView SDK는 호출하지 않으며 URL에 이메일을 넣지 않는다.
+     - 웹에서는 `reset_request` 진입을 `AuthState.passwordResetRequestMode`로 노출한다. AU-2의 설정 화면은 이를 보고 공용 재설정 요청 폼을 표시한다. 사용자가 이메일을 입력하고 제출하면 `client.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: resolveEmailRedirectUrl('recovery', ...) })`를 호출한다. 성공한 웹 요청(`email_sent`)에만 메일 발송 안내를 표시한다.
+     - 웹 폼에서 요청에 사용한 같은 브라우저와 기기로 메일 링크를 열도록 안내한다. AU-2 E2E는 앱의 브라우저 인계, 웹 요청 폼 진입, 메일 발송 안내 및 `recovery` 복귀를 확인한다.
   4. `resendSignupEmail(email: string): Promise<void>`
      - `client.auth.resend({ type: 'signup', email: normalizeEmail(email), options: { emailRedirectTo: resolveEmailRedirectUrl('signup', ...) } })`.
   5. `updatePassword(newPassword: string): Promise<void>`

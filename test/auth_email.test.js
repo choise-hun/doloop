@@ -40,6 +40,7 @@ async function setupAuth({
   const requests = [];
   const events = [];
   const replacedUrls = [];
+  const navigatedUrls = [];
   const cache = new Map();
   const parsedLoc = new URL(locationHref);
 
@@ -104,6 +105,7 @@ async function setupAuth({
     signOut: async () => {
       calls.push(['signOut']);
       session = null;
+      cache.delete('ulp:auth');
       onAuthChangeCb('SIGNED_OUT', null);
       return { error: null };
     },
@@ -115,7 +117,7 @@ async function setupAuth({
     getState: () => ({ status: nativeBlocking ? 'waiting' : 'idle' }),
     blocksSession: () => nativeBlocking,
     signIn: async () => {},
-    cancel: async () => {},
+    cancel: async () => { await sdkAuth.signOut({ scope: 'local' }); },
   };
 
   const ctx = {
@@ -130,6 +132,7 @@ async function setupAuth({
       pathname: parsedLoc.pathname,
       search: parsedLoc.search,
       hash: parsedLoc.hash,
+      assign: (url) => navigatedUrls.push(url),
     },
     history: {
       replaceState: (_state, _title, nextUrl) => {
@@ -191,7 +194,9 @@ async function setupAuth({
     calls,
     requests,
     events,
+    cache,
     replacedUrls,
+    navigatedUrls,
     sdkAuth,
     emitAuthChange: (ev, nextSession) => {
       session = nextSession;
@@ -360,7 +365,7 @@ test('AU1-U3: resolveEmailRedirectUrl never leaks capacitor://localhost and retu
   );
 
   // Native must use https apiBaseUrl or DEFAULT_WEB_ORIGIN, never capacitor://localhost
-  for (const kind of ['signup', 'recovery', 'link_password', 'link_google']) {
+  for (const kind of ['signup', 'reset_request', 'recovery', 'link_password', 'link_google']) {
     const withApi = resolveEmailRedirectUrl(kind, {
       isNative: true,
       locationOrigin: 'capacitor://localhost',
@@ -378,7 +383,7 @@ test('AU1-U3: resolveEmailRedirectUrl never leaks capacitor://localhost and retu
   }
 });
 
-test('AU1-U4: auth.ts email signup duplicate detection, 8 methods, modes, and authGeneration race', async () => {
+test('AU1-U4: auth.ts email signup duplicate detection, 8 methods, and modes', async () => {
   // 1. Duplicate email via empty identities[] -> already_registered
   const dupIdentities = await setupAuth({
     sdkOverrides: {
@@ -424,7 +429,7 @@ test('AU1-U4: auth.ts email signup duplicate detection, 8 methods, modes, and au
   assert.equal(normal.auth.getMe()?.id, 'U1');
   assert.deepEqual(plain(normal.auth.getSnapshot().linkedProviders), { email: true, google: false });
 
-  await normal.auth.requestPasswordReset(' User@Example.com ');
+  assert.equal((await normal.auth.requestPasswordReset(' User@Example.com ')).status, 'email_sent');
   assert.deepEqual(plain(normal.calls.at(-1)), [
     'resetPasswordForEmail',
     'user@example.com',
@@ -493,23 +498,96 @@ test('AU1-U4: auth.ts email signup duplicate detection, 8 methods, modes, and au
     () => busy.auth.signUpWithEmail({ email: 'a@b.com', password: 'Password1!' }),
     (err) => err && err.code === 'NATIVE_AUTH_BUSY'
   );
+});
 
-  // 8. authGeneration race: signOut during in-flight signInWithEmail discards stale session
+test('AU1 P1: native delegates recovery to the browser, which sends the email for its own HTTPS origin', async () => {
+  const native = await setupAuth({
+    native: true,
+    locationHref: 'capacitor://localhost/settings.html#account',
+  });
+  const handoff = await native.auth.requestPasswordReset('user@example.com');
+  assert.deepEqual(native.calls, []);
+  assert.equal(handoff.status, 'browser_handoff');
+  assert.deepEqual(native.navigatedUrls, [
+    'https://api.example.com/settings.html?auth_mode=reset_request#account',
+  ]);
+  assert.equal(native.auth.getSnapshot().passwordResetRequestMode, false);
+
+  const browser = await setupAuth({ locationHref: native.navigatedUrls[0] });
+  browser.emitAuthChange('INITIAL_SESSION', null);
+  assert.equal(browser.auth.getSnapshot().passwordResetRequestMode, true);
+  assert.equal(browser.auth.getSnapshot().recoveryMode, false);
+  assert.deepEqual(browser.calls, []);
+  assert.equal((await browser.auth.requestPasswordReset(' User@Example.com ')).status, 'email_sent');
+  assert.deepEqual(plain(browser.calls), [[
+    'resetPasswordForEmail', 'user@example.com',
+    { redirectTo: 'https://api.example.com/settings.html?auth_mode=recovery#account' },
+  ]]);
+  browser.auth.clearAuthMode();
+  assert.equal(browser.auth.getSnapshot().passwordResetRequestMode, false);
+  assert.equal(browser.replacedUrls.at(-1), '/settings.html#account');
+});
+
+for (const [method, sdkMethod, native] of [
+  ['signInWithEmail', 'signInWithPassword', false],
+  ['signUpWithEmail', 'signUp', false],
+  ['signInWithEmail', 'signInWithPassword', true],
+]) test(`AU1 P2: logout quarantines SDK storage and SIGNED_IN from ${method} (native=${native})`, async () => {
   const gate = defer();
+  const cleanup = defer();
+  const stale = {
+    access_token: 'stale-tok',
+    user: { id: 'STALE', email: 'a@b.com', identities: [{ provider: 'email' }] },
+  };
+  const fresh = {
+    access_token: 'fresh-tok',
+    user: { id: 'FRESH', email: 'fresh@b.com', identities: [{ provider: 'email' }] },
+  };
   const race = await setupAuth({
+    native,
     sdkOverrides: {
-      signInWithPassword: async () => gate.promise,
+      [sdkMethod]: async () => {
+        await gate.promise;
+        race.cache.set('ulp:auth', JSON.stringify(stale));
+        race.emitAuthChange('SIGNED_IN', stale);
+        return { data: { user: stale.user, session: stale }, error: null };
+      },
     },
   });
-  const pendingSignIn = race.auth.signInWithEmail({ email: 'a@b.com', password: 'Password1!' });
-  await race.auth.signOut();
-  gate.resolve({
-    data: {
-      user: { id: 'STALE', email: 'a@b.com', identities: [{ provider: 'email' }] },
-      session: { access_token: 'stale-tok', user: { id: 'STALE', email: 'a@b.com', identities: [{ provider: 'email' }] } },
-    },
-    error: null,
-  });
-  await pendingSignIn;
+  const signOut = race.sdkAuth.signOut;
+  race.sdkAuth.signOut = async (options) => {
+    await cleanup.promise;
+    assert.equal(options.scope, 'local');
+    return signOut();
+  };
+  const pending = race.auth[method]({ email: 'a@b.com', password: 'Password1!' });
+  await tick();
+  const logout = race.auth.signOut();
   assert.equal(race.auth.getUser(), null);
+
+  let freshStarts = 0;
+  race.sdkAuth.signInWithPassword = async () => {
+    freshStarts++;
+    assert.equal(race.cache.has('ulp:auth'), false);
+    race.cache.set('ulp:auth', JSON.stringify(fresh));
+    race.emitAuthChange('SIGNED_IN', fresh);
+    return { data: { user: fresh.user, session: fresh }, error: null };
+  };
+  const next = race.auth.signInWithEmail({ email: 'fresh@b.com', password: 'Password1!' });
+  gate.resolve();
+  await pending;
+  assert.equal(race.auth.getUser(), null);
+  assert.equal(await race.auth.getAccessToken(), '');
+  assert.equal(race.requests.length, 0);
+  assert.equal(freshStarts, 0);
+
+  cleanup.resolve();
+  await logout;
+  await next;
+  assert.equal(freshStarts, 1);
+  assert.equal(race.auth.getUser()?.id, 'FRESH');
+  assert.equal(await race.auth.getAccessToken(), 'fresh-tok');
+  assert.equal(JSON.parse(race.cache.get('ulp:auth')).user.id, 'FRESH');
+  assert.equal(race.events.some((event) => event.user?.id === 'STALE'), false);
+  assert.equal(race.calls.filter(([name]) => name === 'signOut').length, 1);
 });

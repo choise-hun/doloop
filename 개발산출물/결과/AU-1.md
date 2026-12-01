@@ -34,6 +34,13 @@ AU-1 변경 파일(`auth.ts`, `authErrors.mts`, `vite-env.d.ts`, 테스트 등)�
 ## 5. PR·CI
 
 - **PR:** [#87](https://github.com/choise-hun/doloop/pull/87) (`full-e2e` 라벨). 최신 run `46581547305`(2026-12-01 14:35 KST 기준): Kotlin test·Test (Node 22)·Docker build **통과**, `E2E XSS & CSP` 큐 대기(미종료). `CI ok` fail은 라벨 추가로 취소된 이전 run(`46581541689`, concurrency cancel)이며 최신 run이 아니다. Node 22 CI 통과로 로컬 `npm test` 3건 실패는 로컬 환경 문제임이 뒷받침된다.
-- **리뷰 (Codex, 커밋 `12d793d`) — 미처리, 시니어 판정 필요 (제품 코드 수정 금지 범위):**
+- **리뷰 (Codex, 커밋 `12d793d`) 당시 지적** (후속 수정은 §6)
   - **P1** `frontend/src/lib/auth.ts:486` — 네이티브 앱에서 비밀번호 재설정 메일 콜백이 HTTPS 웹 URL이라 WebView의 PKCE verifier로 교환 불가(앱 사용자 복구 불가). D4-A(웹 콜백 통일)와 충돌하는 설계 쟁점.
   - **P2** `frontend/src/lib/auth.ts:473` — 로그아웃 중 대기 중이던 이메일 로그인이 SDK `SIGNED_IN` 이벤트로 사용자를 되살릴 수 있음(세대 검사가 이벤트 이후에 실행). 레이스 테스트 mock이 SDK 영속화·알림을 재현하지 못함.
+
+## 6. PR #87 시니어 리뷰 수정 (2026-12-01)
+
+- **[P1](https://github.com/choise-hun/doloop/pull/87#discussion_r4749628083) — 결함 확인, AU-1 코어 수정.** WebView가 만든 PKCE verifier는 외부 브라우저에서 읽을 수 없다. 사용자 결정은 D4-A HTTPS 콜백 유지 및 기본 브라우저에서 요청 시작이다. `frontend/src/lib/auth.ts:502`에서 앱은 이메일을 URL에 넣지 않고 브라우저에 재설정 요청 페이지를 넘긴다. 브라우저 폼 제출이 같은 HTTPS origin을 콜백으로 갖는 요청을 보낸다. 브라우저 폼·안내 연결과 실기기에서 메일 링크를 열어 비밀번호를 바꾸는 검증은 AU-2에 남아 있다. [Supabase PKCE 제약](https://supabase.com/docs/guides/auth/sessions/pkce-flow#limitations)
+- **[P2](https://github.com/choise-hun/doloop/pull/87#discussion_r4749628094) — 결함 확인, 수정.** `frontend/src/lib/auth.ts:437`에서 세션을 생성할 수 있는 이메일 로그인·가입 SDK 작업을 추적한다. 같은 모듈에서 로그아웃을 시작하면 두 작업의 SDK 이벤트와 토큰 노출을 막고, 작업이 정착한 뒤 저장 세션을 정리한다. 새 로그인은 정리 후 시작한다(`auth.ts:582`, `auth.ts:687`).
+- **실패 재현:** 수정 전 P1 회귀는 앱 SDK가 복구 메일을 요청하는 단언에서 실패했다. P2 웹 회귀 2건은 SDK가 세션을 저장하고 `SIGNED_IN`을 보낸 직후 이전 사용자가 다시 노출되는 단언에서 실패했다. 수정 후 웹 로그인·가입과 네이티브 로그인에서 이전 사용자·토큰·프로필 호출 격리, 세션 저장소 정리, 새 세션 유지를 확인했다(`test/auth_email.test.js:503`, `:531`).
+- **표적 검증:** `node --test test/auth_email.test.js test/auth-races.test.js test/native_auth.test.js` 58개 통과, `npm run build` 통과. 전체 회귀·최신 HEAD GitHub CI(`full-e2e` 포함)·추가 리뷰 확인은 주니어 4단계에서 이어간다.
