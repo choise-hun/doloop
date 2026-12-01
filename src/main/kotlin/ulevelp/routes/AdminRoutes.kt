@@ -11,6 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import ulevelp.api.InvalidInputException
+import ulevelp.api.NotFoundException
+import ulevelp.api.optInt
 import ulevelp.api.optDouble
 import ulevelp.api.optString
 import ulevelp.api.parsePathUuid
@@ -26,6 +28,7 @@ import ulevelp.service.AdminService
 import ulevelp.service.CommunityService
 import ulevelp.service.ProfileService
 import ulevelp.service.TierLimits
+import ulevelp.service.VerifiedChannelService
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -81,11 +84,19 @@ private fun JsonObject.optIntOrNull(name: String): Int? {
     return (e as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: throw InvalidInputException("$name 은(는) 정수여야 합니다.")
 }
 
+private fun JsonObject.stringList(name: String, maxSize: Int, maxLength: Int): List<String> =
+    requireArray(name, maxSize).map { element ->
+        (element as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            ?.takeIf { it.length in 1..maxLength }
+            ?: throw InvalidInputException("$name 항목은 1~$maxLength 글자의 문자열이어야 합니다.")
+    }
+
 fun Route.registerAdminRoutes(
     jwtVerifier: SupabaseJwtVerifier?,
     profileService: ProfileService,
     adminService: AdminService,
-    communityService: CommunityService
+    communityService: CommunityService,
+    verifiedChannels: VerifiedChannelService
 ) {
     route("/admin") {
         install(SupabaseAuthPlugin) {
@@ -97,6 +108,50 @@ fun Route.registerAdminRoutes(
         }
 
         registerAdminEpisodeRoutes(adminService)
+
+        get("/verified-channels") {
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(verifiedChannels.list())
+        }
+
+        post("/verified-channels") {
+            val body = call.receiveJsonObject()
+            val url = body.requireString("url", 500).takeIf(String::isNotEmpty)
+                ?: throw InvalidInputException("url은 1~500자여야 합니다.")
+            val label = body.optString("label", 200)
+            if (label != null && label.isEmpty()) throw InvalidInputException("label은 1~200자여야 합니다.")
+            val reason = body.requireString("reason", AdminService.MAX_REASON_LENGTH)
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(HttpStatusCode.Created, verifiedChannels.create(call.requireAuthUser().id, url, label, reason))
+        }
+
+        delete("/verified-channels/{channelUuid}") {
+            val id = try {
+                parsePathUuid(call.parameters["channelUuid"])
+            } catch (_: NotFoundException) {
+                throw InvalidInputException("channelUuid 형식이 올바르지 않습니다.")
+            }
+            val body = call.receiveJsonObject()
+            val reason = body.requireString("reason", AdminService.MAX_REASON_LENGTH)
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(verifiedChannels.delete(call.requireAuthUser().id, id, reason))
+        }
+
+        post("/verified-channels/candidates") {
+            val body = call.receiveJsonObject()
+            val ids = body.stringList("channelIds", 10, 24)
+            val keywords = body.stringList("keywords", 10, 80)
+            val pages = body.optInt("uploadsMaxPages", 1, 20, default = 10)
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(verifiedChannels.candidates(ids, keywords, pages))
+        }
+
+        post("/youtube/resolve-links") {
+            val body = call.receiveJsonObject()
+            val urls = body.stringList("urls", 20, 2000)
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(verifiedChannels.resolveLinks(urls))
+        }
 
         get("/users") {
             val email = call.request.queryParameters["email"]?.trim()

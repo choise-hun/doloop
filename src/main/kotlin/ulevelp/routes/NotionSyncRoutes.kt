@@ -73,8 +73,16 @@ fun Route.registerInternalCronRoutes(
     tierService: TierService,
     creditService: CreditService,
     shareAttachments: ulevelp.service.ShareAttachmentService,
-    storageTrash: ulevelp.service.StorageTrashService
+    storageTrash: ulevelp.service.StorageTrashService,
+    verifiedChannels: ulevelp.service.VerifiedChannelService
 ) {
+    post("/internal/cron/video-titles-refresh") {
+        val verifier = cronOidcVerifier ?: throw UnauthorizedException("유효한 크론 OIDC 토큰이 아닙니다.")
+        verifier.verifyBearerHeader(call.request.header(HttpHeaders.Authorization))
+        call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+        call.respond(HttpStatusCode.OK, verifiedChannels.refreshVideoTitles())
+    }
+
     post("/internal/cron/storage-trash") {
         val verifier = cronOidcVerifier ?: throw UnauthorizedException("유효한 크론 OIDC 토큰이 아닙니다.")
         verifier.verifyBearerHeader(call.request.header(HttpHeaders.Authorization))

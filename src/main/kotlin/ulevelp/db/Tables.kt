@@ -510,6 +510,8 @@ val ALL_TABLES: List<Table> = listOf(
     CreditLedgerTable,
     AdminAuditTable,
     VideoTitlesTable,
+    VerifiedChannelsTable,
+    CommunitySongPickLogsTable,
     SharedFoldersTable,
     SharedFolderItemsTable,
     FollowsTable,
@@ -528,7 +530,36 @@ object VideoTitlesTable : Table("video_titles") {
     val author = text("author").default("")
     val fetchedAt = timestampWithTimeZone("fetched_at").defaultExpression(CurrentTimestampWithTimeZone)
 
+    val isAvailable = bool("is_available").default(true)
+    val checkedAt = timestampWithTimeZone("checked_at").defaultExpression(CurrentTimestampWithTimeZone)
+
     override val primaryKey = PrimaryKey(videoId)
+}
+
+object VerifiedChannelsTable : Table("verified_channels") {
+    val id = uuid("id").autoGenerate()
+    val channelId = text("channel_id").uniqueIndex()
+    val uploadsPlaylistId = text("uploads_playlist_id")
+    val title = text("title")
+    val channelUrl = text("channel_url")
+    val handle = text("handle").nullable()
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+    val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(id)
+}
+
+object CommunitySongPickLogsTable : Table("community_song_pick_logs") {
+    val id = long("id").autoIncrement()
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val videoId = text("video_id")
+    val sourceKind = text("source_kind")
+    val sourceFolderId = uuid("source_folder_id").references(SharedFoldersTable.id, onDelete = ReferenceOption.SET_NULL).nullable()
+    val sourceCardId = uuid("source_card_id").references(SharedPracticeCardsTable.id, onDelete = ReferenceOption.SET_NULL).nullable()
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(id)
+    init { uniqueIndex(userId, videoId) }
 }
 
 object SharedFoldersTable : Table("shared_folders") {

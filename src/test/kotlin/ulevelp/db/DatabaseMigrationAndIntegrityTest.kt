@@ -18,6 +18,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import ulevelp.security.CryptoService
 import java.math.BigDecimal
+import java.sql.DriverManager
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -60,6 +61,8 @@ class DatabaseMigrationAndIntegrityTest {
             "credit_ledger",
             "admin_audit",
             "video_titles",
+            "verified_channels",
+            "community_song_pick_logs",
             "shared_folders",
             "shared_folder_items",
             "follows",
@@ -77,7 +80,7 @@ class DatabaseMigrationAndIntegrityTest {
         @JvmStatic
         @BeforeAll
         fun setUpDatabase() {
-            val config = PostgresTestContainer.getConfig()
+            val config = isolatedMigrationTestConfig()
             dataSource = DatabaseFactory.createDataSource(config)
             val migrateResult = DatabaseFactory.migrate(dataSource)
             migrationsExecutedCount = migrateResult.migrationsExecuted
@@ -99,6 +102,30 @@ class DatabaseMigrationAndIntegrityTest {
         }
     }
 
+    @Test
+    fun videoTitlesUpgradeUsesOriginalFetchTime() {
+        DatabaseFactory.createDataSource(isolatedMigrationTestConfig()).use { source ->
+            Flyway.configure().dataSource(source).target("16").load().migrate()
+            val old = OffsetDateTime.parse("2026-01-01T00:00:00Z")
+            source.connection.use { conn ->
+                conn.prepareStatement("INSERT INTO video_titles (video_id, title, fetched_at) VALUES (?, ?, ?)").use {
+                    it.setString(1, "cv1_upgrade")
+                    it.setString(2, "Existing video")
+                    it.setObject(3, old)
+                    it.executeUpdate()
+                }
+                conn.commit()
+            }
+            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            transaction(DatabaseFactory.connect(source)) {
+                val video = VideoTitlesTable.selectAll().single()
+                assertTrue(video[VideoTitlesTable.isAvailable])
+                assertEquals("Existing video", video[VideoTitlesTable.title])
+                assertEquals(old.toInstant(), video[VideoTitlesTable.checkedAt].toInstant())
+            }
+        }
+    }
+
     @BeforeEach
     fun cleanTables() {
         transaction(db) {
@@ -108,10 +135,10 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V16__note_workspace migrations apply cleanly and create all 34 tables`() {
-        assertEquals("16", targetSchemaVersion, "Flyway target schema version should be 16")
-        assertTrue(migrationsExecutedCount >= 16, "V1__init.sql ~ V16__note_workspace.sql migrations must have executed")
-        assertEquals(34, ALL_TABLES.size, "Exposed ALL_TABLES should contain 34 tables")
+    fun `Flyway V1__init to V17__community_revival migrations apply cleanly and create all 36 tables`() {
+        assertEquals("17", targetSchemaVersion, "Flyway target schema version should be 17")
+        assertTrue(migrationsExecutedCount >= 17, "V1__init.sql ~ V17__community_revival.sql migrations must have executed")
+        assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
         dataSource.connection.use { conn ->
@@ -134,13 +161,21 @@ class DatabaseMigrationAndIntegrityTest {
         }
 
         println("[Flyway] Created tables (${actualTables.size}): ${actualTables.joinToString(", ")}")
-        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 34 domain tables must exist in PostgreSQL")
+        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 36 domain tables must exist in PostgreSQL")
 
         // Verify Exposed table definitions query cleanly against migrated schema
         transaction(db) {
             for (table in ALL_TABLES) {
                 assertEquals(0L, table.selectAll().count(), "Table ${table.tableName} should be empty initially")
             }
+            VideoTitlesTable.insert {
+                it[videoId] = "cv1_default"
+                it[title] = "Migration default check"
+            }
+            val video = VideoTitlesTable.selectAll().single()
+            assertTrue(video[VideoTitlesTable.isAvailable])
+            assertEquals(video[VideoTitlesTable.fetchedAt].toInstant(), video[VideoTitlesTable.checkedAt].toInstant())
+            VideoTitlesTable.deleteAll()
         }
     }
 
@@ -878,4 +913,15 @@ class DatabaseMigrationAndIntegrityTest {
             }
         }
     }
+}
+
+
+// Test classes may run in either order while sharing the container.
+internal fun isolatedMigrationTestConfig(): DatabaseConfig {
+    val base = PostgresTestContainer.getConfig()
+    val name = "ulevelp_cv1_" + UUID.randomUUID().toString().replace("-", "")
+    DriverManager.getConnection(base.jdbcUrl, base.username, base.password).use { connection ->
+        connection.createStatement().use { it.executeUpdate("CREATE DATABASE $name") }
+    }
+    return base.copy(jdbcUrl = base.jdbcUrl.substringBeforeLast('/') + "/" + name)
 }
