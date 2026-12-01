@@ -206,6 +206,23 @@ gcloud scheduler jobs "${STORAGE_TRASH_JOB_VERB}" http "${STORAGE_TRASH_JOB_NAME
   --oidc-service-account-email="${CRON_SA_EMAIL}" \
   --oidc-token-audience="${FINAL_CRON_AUDIENCE}"
 
+# video_titles refresh (daily 00:15 KST)
+VIDEO_TITLES_JOB_NAME="ulevelp-video-titles-refresh"
+if gcloud scheduler jobs describe "${VIDEO_TITLES_JOB_NAME}" --location="${GCP_REGION}" --project="${GCP_PROJECT_ID}" >/dev/null 2>&1; then
+  VIDEO_TITLES_JOB_VERB=update
+else
+  VIDEO_TITLES_JOB_VERB=create
+fi
+gcloud scheduler jobs "${VIDEO_TITLES_JOB_VERB}" http "${VIDEO_TITLES_JOB_NAME}" \
+  --project="${GCP_PROJECT_ID}" \
+  --location="${GCP_REGION}" \
+  --schedule="15 0 * * *" \
+  --time-zone="Asia/Seoul" \
+  --uri="${SERVICE_URL}/internal/cron/video-titles-refresh" \
+  --http-method=POST \
+  --oidc-service-account-email="${CRON_SA_EMAIL}" \
+  --oidc-token-audience="${FINAL_CRON_AUDIENCE}"
+
 echo "=============================================================================="
 echo "배포 완료!"
 echo "  서비스 URL: ${SERVICE_URL}"

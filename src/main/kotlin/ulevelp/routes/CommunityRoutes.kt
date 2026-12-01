@@ -13,6 +13,11 @@ import ulevelp.auth.SupabaseAuthPlugin
 import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.auth.requireAuthUser
 import ulevelp.service.CommunityService
+import ulevelp.service.CommunitySongPickRequest
+import ulevelp.service.SongEnvelope
+import ulevelp.service.SongService
+import java.math.BigDecimal
+import java.math.RoundingMode
 import ulevelp.service.EpisodeLogService
 import ulevelp.service.PracticeLogService
 import ulevelp.service.ProfileService
@@ -84,6 +89,12 @@ fun Route.registerCurationRoutes(
     }
 }
 
+private fun JsonObject.pickDecimal(name: String, min: Double, max: Double, scale: Int): BigDecimal? =
+    optDouble(name, min, max)?.let {
+        if (!it.isFinite()) throw InvalidInputException("$name 형식이 올바르지 않습니다.")
+        BigDecimal.valueOf(it).setScale(scale, RoundingMode.HALF_UP)
+    }
+
 /** 커뮤니티 — `/community` 아래 전부 (M1-1 §5-5, M1-4a·4b). 모두 로그인 필요, 쓰기 중 공개·복제만 유료 */
 fun Route.registerCommunityRoutes(
     jwtVerifier: SupabaseJwtVerifier?,
@@ -117,6 +128,37 @@ fun Route.registerCommunityRoutes(
             } ?: 0
             call.response.headers.append(HttpHeaders.CacheControl, "no-store")
             call.respond(HttpStatusCode.OK, communityService.listFolders(user.id, sort, cursor))
+        }
+
+        get("/folders/search") {
+            val user = call.requireAuthUser()
+            val q = call.request.queryParameters["q"]?.trim()
+            if (q.isNullOrEmpty() || q.length > 100) throw InvalidInputException("q는 1~100자여야 합니다.")
+            val cursor = call.request.queryParameters["cursor"]?.let {
+                it.toIntOrNull()?.takeIf { n -> n in 0..100_000 } ?: throw InvalidInputException("cursor 형식이 올바르지 않습니다.")
+            } ?: 0
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(HttpStatusCode.OK, communityService.searchFolders(user.id, q, cursor))
+        }
+
+        post("/songs/pick") {
+            val user = call.requireAuthUser()
+            val body = call.receiveJsonObject()
+            val videoId = body.requireString("videoId", 11)
+            if (!SongService.VIDEO_ID_REGEX.matches(videoId)) throw InvalidInputException("videoId 형식이 올바르지 않습니다.")
+            val kind = body.requireString("sourceKind", 20)
+            if (kind !in setOf("curated", "monthly_pick", "user_folder", "episode")) throw InvalidInputException("sourceKind 형식이 올바르지 않습니다.")
+            val folderId = if (kind != "episode") body.requireUuid("folderId") else null
+            val postId = if (kind == "episode") body.requireUuid("postId") else null
+            val unusedId = body[if (kind == "episode") "folderId" else "postId"]
+            if (unusedId != null && unusedId !is JsonNull) throw InvalidInputException("sourceKind에 맞는 출처 ID 하나만 입력해 주세요.")
+            val a = body.pickDecimal("a", 0.0, 86400.0, 1)
+            val b = body.pickDecimal("b", 0.0, 86400.0, 1)
+            if (a != null && b != null && a >= b) throw InvalidInputException("a는 b보다 작아야 합니다.")
+            val rate = body.pickDecimal("rate", 0.25, 2.0, 2) ?: BigDecimal("1.00")
+            val result = communityService.pickSong(user.id, CommunitySongPickRequest(videoId, kind, folderId, postId, a, b, rate))
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, SongEnvelope(result.song))
         }
 
         get("/folders/{folderId}") {

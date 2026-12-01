@@ -11,10 +11,14 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonPrimitive
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inSubQuery
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.vendors.ForUpdateOption
@@ -23,11 +27,14 @@ import ulevelp.api.ConflictException
 import ulevelp.api.InvalidInputException
 import ulevelp.api.NotFoundException
 import ulevelp.db.*
+import ulevelp.parsePublicAppUrl
 import ulevelp.service.CategoryService.Companion.insertCategory
+import ulevelp.service.CategoryService.Companion.categoryIdsBySong
 import ulevelp.service.SharedFolderSync.KIND_CURATED
 import ulevelp.service.SharedFolderSync.KIND_MONTHLY_PICK
 import ulevelp.service.SharedFolderSync.KIND_USER
 import ulevelp.service.SharedFolderSync.copyCategory
+import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -103,7 +110,28 @@ data class PublicFolderItemDto(
     val a: Double?,
     val b: Double?,
     val rate: Double,
-    val noteI18n: JsonObject
+    val noteI18n: JsonObject,
+    val isAvailable: Boolean = true
+)
+
+@Serializable
+data class PublicFolderSearchResponse(val results: List<PublicFolderSearchHitDto>, val next: String?)
+
+@Serializable
+data class PublicFolderSearchHitDto(
+    val folder: PublicFolderSummaryDto,
+    val matchedTrackCount: Int,
+    val firstMatchedTrackTitle: String?
+)
+
+data class CommunitySongPickRequest(
+    val videoId: String,
+    val sourceKind: String,
+    val folderId: UUID?,
+    val postId: UUID?,
+    val a: BigDecimal?,
+    val b: BigDecimal?,
+    val rate: BigDecimal
 )
 
 @Serializable
@@ -200,7 +228,8 @@ fun nextPublicNameChangeAt(name: String?, changedAt: OffsetDateTime?, now: Offse
  */
 class CommunityService(
     private val db: Database?,
-    private val videoMetaClient: VideoMetaClient
+    private val videoMetaClient: VideoMetaClient,
+    private val songService: SongService = SongService(db, videoMetaClient, parsePublicAppUrl(null))
 ) {
     companion object {
         const val MAX_TITLE_LENGTH = CategoryService.MAX_NAME_LENGTH // 복제하면 분류 이름이 되므로 같게(20)
@@ -435,10 +464,13 @@ class CommunityService(
      * 보이는 폴더 하나 — user(공개·숨김 아님·소유자 유료) 또는 운영자 폴더(공개·숨김 아님).
      * 비공개·숨김·없음·무료 소유자는 404 (M1-4b: 상세·좋아요·복제가 운영자 폴더도 받는다)
      */
-    private fun Transaction.requireVisibleFolder(folderId: UUID): ResultRow {
-        val row = SharedFoldersTable.selectAll()
+    private fun Transaction.requireVisibleFolder(folderId: UUID, lock: Boolean = false): ResultRow {
+        val thisMonth = OffsetDateTime.now(KST).toLocalDate().withDayOfMonth(1)
+        val query = SharedFoldersTable.selectAll()
             .where { (SharedFoldersTable.id eq folderId) and (SharedFoldersTable.isPublic eq true) and SharedFoldersTable.hiddenAt.isNull() }
-            .singleOrNull() ?: throw NotFoundException("공개 폴더를 찾을 수 없습니다.")
+            .andWhere { (SharedFoldersTable.kind neq KIND_MONTHLY_PICK) or (SharedFoldersTable.month lessEq thisMonth) }
+        if (lock) query.forUpdate()
+        val row = query.singleOrNull() ?: throw NotFoundException("공개 폴더를 찾을 수 없습니다.")
         val ownerId = row[SharedFoldersTable.ownerId]
         if (row[SharedFoldersTable.kind] == KIND_USER) {
             val owner = ownerId ?: throw NotFoundException("공개 폴더를 찾을 수 없습니다.")
@@ -450,8 +482,8 @@ class CommunityService(
     private fun Transaction.itemCounts(folderIds: List<UUID>): Map<UUID, Int> {
         if (folderIds.isEmpty()) return emptyMap()
         val countExpr = SharedFolderItemsTable.videoId.count()
-        return SharedFolderItemsTable.select(SharedFolderItemsTable.folderId, countExpr)
-            .where { SharedFolderItemsTable.folderId inList folderIds }
+        return itemsWithTitles().select(SharedFolderItemsTable.folderId, countExpr)
+            .where { (SharedFolderItemsTable.folderId inList folderIds) and availablePublicVideo() }
             .groupBy(SharedFolderItemsTable.folderId)
             .associate { it[SharedFolderItemsTable.folderId] to it[countExpr].toInt() }
     }
@@ -461,16 +493,18 @@ class CommunityService(
         if (rows.isEmpty()) return emptyList()
         val folderIds = rows.map { it[SharedFoldersTable.id] }
         val counts = itemCounts(folderIds)
-        // 앞 곡들(위치는 0부터 연속) — 표지 썸네일·부제 아티스트
-        val heads = SharedFolderItemsTable
-            .join(VideoTitlesTable, JoinType.LEFT, SharedFolderItemsTable.videoId, VideoTitlesTable.videoId)
-            .select(SharedFolderItemsTable.folderId, SharedFolderItemsTable.videoId, SharedFolderItemsTable.position, VideoTitlesTable.author)
-            .where {
-                (SharedFolderItemsTable.folderId inList folderIds) and
-                    (SharedFolderItemsTable.position less maxOf(CurationPolicy.COVER_COUNT, CurationPolicy.ARTIST_SCAN))
-            }
-            .orderBy(SharedFolderItemsTable.position to SortOrder.ASC)
-            .groupBy({ it[SharedFolderItemsTable.folderId] }) { it }
+        // 가용 앞 곡들(위치 순) — 앞쪽 곡이 비공개·삭제돼도 뒤쪽 가용 곡으로 표지·아티스트를 채운다
+        val headLimit = maxOf(CurationPolicy.COVER_COUNT, CurationPolicy.ARTIST_SCAN)
+        val heads = buildMap<UUID, MutableList<ResultRow>> {
+            itemsWithTitles()
+                .select(SharedFolderItemsTable.folderId, SharedFolderItemsTable.videoId, SharedFolderItemsTable.position, VideoTitlesTable.author)
+                .where { (SharedFolderItemsTable.folderId inList folderIds) and availablePublicVideo() }
+                .orderBy(SharedFolderItemsTable.folderId to SortOrder.ASC, SharedFolderItemsTable.position to SortOrder.ASC)
+                .forEach { row ->
+                    val list = getOrPut(row[SharedFolderItemsTable.folderId]) { ArrayList(headLimit) }
+                    if (list.size < headLimit) list.add(row)
+                }
+        }
         val liked = FolderLikesTable.select(FolderLikesTable.folderId)
             .where { (FolderLikesTable.userId eq viewerId) and (FolderLikesTable.folderId inList folderIds) }
             .map { it[FolderLikesTable.folderId] }
@@ -545,6 +579,51 @@ class CommunityService(
         }
 
     /** `GET /community/folders/{id}` — 비공개·숨김은 404 */
+    suspend fun searchFolders(viewerId: UUID, q: String, cursor: Int): PublicFolderSearchResponse =
+        DatabaseFactory.dbQuery(requireDb()) {
+            val pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            val titleMatches = SharedFoldersTable.title.iLikeLiteral(pattern)
+            val operatorTitleMatches = listOf("ko", "en", "ja").map { language ->
+                SharedFoldersTable.titleI18n.textAt(language).iLikeLiteral(pattern)
+            }.reduce { left, right -> left or right }
+            val folderMatches = titleMatches or ((SharedFoldersTable.kind neq KIND_USER) and operatorTitleMatches)
+            val trackMatches = itemsWithTitles().select(SharedFolderItemsTable.folderId).where {
+                availablePublicVideo() and (VideoTitlesTable.title.iLikeLiteral(pattern) or VideoTitlesTable.author.iLikeLiteral(pattern))
+            }
+            val matches = folderMatches or (SharedFoldersTable.id inSubQuery trackMatches)
+            val owners = SharedFoldersTable.select(SharedFoldersTable.ownerId)
+                .where { visibleUserFolders() and matches and SharedFoldersTable.ownerId.isNotNull() }
+                .withDistinct().mapNotNull { it[SharedFoldersTable.ownerId] }
+            val paid = paidOwners(owners)
+            val thisMonth = OffsetDateTime.now(KST).toLocalDate().withDayOfMonth(1)
+            val visible = visibleOperatorFolders(KIND_CURATED) or
+                (visibleOperatorFolders(KIND_MONTHLY_PICK) and (SharedFoldersTable.month lessEq thisMonth)) or
+                (visibleUserFolders() and (SharedFoldersTable.ownerId inList paid))
+            val folderRank = Case().When(folderMatches, intLiteral(0)).Else(intLiteral(1))
+            val kindRank = Case().When(SharedFoldersTable.kind eq KIND_USER, intLiteral(1)).Else(intLiteral(0))
+            val rows = SharedFoldersTable.selectAll()
+                .where { visible and matches }
+                .orderBy(
+                    folderRank to SortOrder.ASC, kindRank to SortOrder.ASC, SharedFoldersTable.likeCount to SortOrder.DESC,
+                    SharedFoldersTable.publishedAt to SortOrder.DESC_NULLS_LAST, SharedFoldersTable.id to SortOrder.ASC
+                )
+                .limit(PAGE_SIZE + 1).offset(cursor.toLong()).toList()
+            val page = rows.take(PAGE_SIZE)
+            val ids = page.map { it[SharedFoldersTable.id] }
+            val titles = if (ids.isEmpty()) emptyMap() else itemsWithTitles()
+                .select(SharedFolderItemsTable.folderId, VideoTitlesTable.title)
+                .where {
+                    (SharedFolderItemsTable.folderId inList ids) and availablePublicVideo() and VideoTitlesTable.title.iLikeLiteral(pattern)
+                }
+                .orderBy(SharedFolderItemsTable.position to SortOrder.ASC)
+                .groupBy({ it[SharedFolderItemsTable.folderId] }) { it[VideoTitlesTable.title] }
+            val results = page.zip(publicSummaries(page, viewerId)).map { (row, folder) ->
+                val matchesInFolder = titles[row[SharedFoldersTable.id]].orEmpty()
+                PublicFolderSearchHitDto(folder, matchesInFolder.size, matchesInFolder.firstOrNull())
+            }
+            PublicFolderSearchResponse(results, (cursor + PAGE_SIZE).toString().takeIf { rows.size > PAGE_SIZE })
+        }
+
     suspend fun getFolder(viewerId: UUID, folderId: UUID): PublicFolderDetailResponse {
         val database = requireDb()
         DatabaseFactory.dbQuery(database) { requireVisibleFolder(folderId) }
@@ -558,7 +637,7 @@ class CommunityService(
         }
     }
 
-    private fun Transaction.publicItems(folderId: UUID): List<PublicFolderItemDto> = publicFolderItems(folderId)
+    private fun Transaction.publicItems(folderId: UUID): List<PublicFolderItemDto> = publicFolderItems(folderId, includeUnavailable = false)
 
     // ================= 홈 큐레이션 (M1-4b, 설계 §5-5) =================
 
@@ -761,7 +840,7 @@ class CommunityService(
         return DatabaseFactory.dbQuery(database) {
             val ctx = tierContext(userId, lock = true)
             requireCommunityWrite(ctx)
-            val folder = requireVisibleFolder(folderId)
+            val folder = requireVisibleFolder(folderId, lock = true)
             if (folder[SharedFoldersTable.ownerId] == userId) throw InvalidInputException("내 폴더는 복제할 수 없습니다.")
             requireCategorySlot(ctx)
             val categoryId = insertCategory(userId, freeCategoryName(userId, folder[SharedFoldersTable.title]))
@@ -804,6 +883,7 @@ class CommunityService(
                 }
                 OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
                 linkCategory(userId, newId, categoryId)
+                recordPick(userId, item.videoId, sourceKind(folder), folderId, null)
                 imported++
                 if (remaining != null) remaining--
             }
@@ -812,6 +892,102 @@ class CommunityService(
             }
             SharedFolderSync.resyncCategories(this, userId, listOf(categoryId)) // 새 분류라 공개본은 아직 없다(설계 §4 호출 지점)
             FolderCloneResponse(categoryId.toString(), imported, already, skippedLimit)
+        }
+    }
+
+    suspend fun pickSong(userId: UUID, input: CommunitySongPickRequest): CreateSongResult {
+        val database = requireDb()
+        val existing = DatabaseFactory.dbQuery(database) {
+            requirePickSource(input)
+            existingPickedSong(userId, input.videoId)
+        }
+        if (existing != null) return CreateSongResult(existing, false)
+        fillTitles(listOf(input.videoId))
+
+        return DatabaseFactory.dbQuery(database) {
+            val context = tierContext(userId, lock = true)
+            val ownerId = requirePickSource(input, lock = true)
+            existingPickedSong(userId, input.videoId)?.let { return@dbQuery CreateSongResult(it, false) }
+            requireSongSlots(context, 1)
+            val meta = VideoTitlesTable.selectAll()
+                .where { (VideoTitlesTable.videoId eq input.videoId) and (VideoTitlesTable.isAvailable eq true) }
+                .singleOrNull()
+            val newId = UUID.randomUUID()
+            val inserted = SongsTable.insertIgnore {
+                it[id] = newId
+                it[SongsTable.userId] = userId
+                it[videoId] = input.videoId
+                it[title] = meta?.get(VideoTitlesTable.title) ?: SongService.UNTITLED
+                it[artist] = meta?.get(VideoTitlesTable.author).orEmpty()
+                it[a] = input.a
+                it[b] = input.b
+                it[rate] = input.rate
+            }.insertedCount
+            if (inserted == 0) {
+                val existingSong = existingPickedSong(userId, input.videoId)
+                    ?: error("Failed to load existing song after pick conflict")
+                return@dbQuery CreateSongResult(existingSong, false)
+            }
+            OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
+            if (ownerId != userId) recordPick(userId, input.videoId, input.sourceKind, input.folderId, input.postId)
+            val row = SongsTable.selectAll().where { SongsTable.id eq newId }.single()
+            CreateSongResult(songService.rowToDto(row, 0L, emptyList()), true)
+        }
+    }
+
+    private fun Transaction.requirePickSource(input: CommunitySongPickRequest, lock: Boolean = false): UUID? {
+        val folderId = input.folderId
+        if (folderId != null) {
+            val folder = requireVisibleFolder(folderId, lock)
+            if (sourceKind(folder) != input.sourceKind || itemsWithTitles().select(SharedFolderItemsTable.videoId).where {
+                    (SharedFolderItemsTable.folderId eq folderId) and (SharedFolderItemsTable.videoId eq input.videoId) and availablePublicVideo()
+                }.empty()) {
+                throw NotFoundException("공개 폴더에 해당 영상이 없습니다.")
+            }
+            return folder[SharedFoldersTable.ownerId]
+        }
+
+        val cards = SharedPracticeCardsTable
+        val query = cards.selectAll().where {
+            (cards.id eq requireNotNull(input.postId)) and (cards.status eq "published") and
+                cards.hiddenAt.isNull() and cards.withdrawnAt.isNull() and cards.tierPausedAt.isNull()
+        }
+        if (lock) query.forUpdate()
+        val card = query.singleOrNull() ?: throw NotFoundException("공개 연습 기록을 찾을 수 없습니다.")
+        val ownerId = card[cards.userId]
+        val profile = ProfilesTable.selectAll().where { ProfilesTable.id eq ownerId }.singleOrNull()
+        val videoId = (card[cards.publicSession].asObject()["videoId"] as? JsonPrimitive)?.content
+        val videoAvailable = VideoTitlesTable.select(VideoTitlesTable.isAvailable)
+            .where { VideoTitlesTable.videoId eq input.videoId }
+            .singleOrNull()?.get(VideoTitlesTable.isAvailable) != false
+        if (videoId != input.videoId || !videoAvailable || profile == null || !TierLimits.isPaid(effectiveTier(profile)) ||
+            profile[ProfilesTable.publicName].isNullOrBlank()) {
+            throw NotFoundException("공개 연습 기록을 찾을 수 없습니다.")
+        }
+        return ownerId
+    }
+
+    private fun Transaction.existingPickedSong(userId: UUID, videoId: String): SongDto? {
+        val row = SongsTable.selectAll().where { (SongsTable.userId eq userId) and (SongsTable.videoId eq videoId) }
+            .singleOrNull() ?: return null
+        val songId = row[SongsTable.id]
+        val total = SessionsTable.seconds.sum()
+        val totalSeconds = SessionsTable.select(total)
+            .where { (SessionsTable.userId eq userId) and (SessionsTable.songId eq songId) }
+            .single()[total]?.toLong() ?: 0L
+        return songService.rowToDto(row, totalSeconds, categoryIdsBySong(userId, listOf(songId))[songId].orEmpty())
+    }
+
+    private fun sourceKind(folder: ResultRow): String =
+        folder[SharedFoldersTable.kind].let { if (it == KIND_USER) "user_folder" else it }
+
+    private fun Transaction.recordPick(userId: UUID, videoId: String, kind: String, folderId: UUID?, postId: UUID?) {
+        CommunitySongPickLogsTable.insertIgnore {
+            it[CommunitySongPickLogsTable.userId] = userId
+            it[CommunitySongPickLogsTable.videoId] = videoId
+            it[sourceKind] = kind
+            it[sourceFolderId] = folderId
+            it[sourceCardId] = postId
         }
     }
 
@@ -950,15 +1126,15 @@ class CommunityService(
 internal fun JsonElement.asObject(): JsonObject = this as? JsonObject ?: CommunityService.EMPTY_OBJECT
 
 /** 공개본 항목(위치 순). 제목·아티스트 = `video_titles`(YouTube 값), 운영자 곡 설명 `noteI18n`. 관리 API도 쓴다 */
-internal fun Transaction.publicFolderItems(folderId: UUID): List<PublicFolderItemDto> =
-        SharedFolderItemsTable
-            .join(VideoTitlesTable, JoinType.LEFT, SharedFolderItemsTable.videoId, VideoTitlesTable.videoId)
+internal fun Transaction.publicFolderItems(folderId: UUID, includeUnavailable: Boolean = true): List<PublicFolderItemDto> =
+        itemsWithTitles()
             .select(
                 SharedFolderItemsTable.videoId, SharedFolderItemsTable.position, SharedFolderItemsTable.a,
                 SharedFolderItemsTable.b, SharedFolderItemsTable.rate, SharedFolderItemsTable.noteI18n,
-                VideoTitlesTable.title, VideoTitlesTable.author
+                VideoTitlesTable.title, VideoTitlesTable.author, VideoTitlesTable.isAvailable
             )
             .where { SharedFolderItemsTable.folderId eq folderId }
+            .apply { if (!includeUnavailable) andWhere { availablePublicVideo() } }
             .orderBy(SharedFolderItemsTable.position to SortOrder.ASC)
             .map {
                 PublicFolderItemDto(
@@ -969,6 +1145,27 @@ internal fun Transaction.publicFolderItems(folderId: UUID): List<PublicFolderIte
                     a = it[SharedFolderItemsTable.a]?.toDouble(),
                     b = it[SharedFolderItemsTable.b]?.toDouble(),
                     rate = it[SharedFolderItemsTable.rate].toDouble(),
-                    noteI18n = it[SharedFolderItemsTable.noteI18n].asObject()
+                    noteI18n = it[SharedFolderItemsTable.noteI18n].asObject(),
+                    isAvailable = it.getOrNull(VideoTitlesTable.isAvailable) != false
                 )
             }
+
+private fun itemsWithTitles() =
+    SharedFolderItemsTable.join(VideoTitlesTable, JoinType.LEFT, SharedFolderItemsTable.videoId, VideoTitlesTable.videoId)
+
+private fun availablePublicVideo(): Op<Boolean> =
+    VideoTitlesTable.isAvailable.isNull() or (VideoTitlesTable.isAvailable eq true)
+
+private fun Expression<String>.iLikeLiteral(pattern: String): Op<Boolean> {
+    val expression = this
+    return object : Op<Boolean>() {
+        override fun toQueryBuilder(queryBuilder: QueryBuilder) {
+            queryBuilder {
+                append("(", expression, " ILIKE ", stringParam(pattern), " ESCAPE E'\\\\')")
+            }
+        }
+    }
+}
+
+private fun Expression<*>.textAt(key: String): Expression<String> =
+    CustomOperator("->>", TextColumnType(), this, stringParam(key))

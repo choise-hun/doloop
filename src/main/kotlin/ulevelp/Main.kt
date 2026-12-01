@@ -81,6 +81,9 @@ import ulevelp.service.VideoMetaClient
 import ulevelp.service.PlaylistClient
 import ulevelp.service.PlaylistImportService
 import ulevelp.service.YoutubeDataPlaylistClient
+import ulevelp.service.YoutubeChannelClient
+import ulevelp.service.YoutubeVerifiedChannelClient
+import ulevelp.service.VerifiedChannelService
 import ulevelp.service.YoutubeOEmbedClient
 import ulevelp.storage.StorageClient
 import ulevelp.storage.SupabaseStorageClient
@@ -169,7 +172,8 @@ fun Application.module(
     cronOidcVerifier: CronOidcVerifier? = CronOidcConfig.fromEnvOrNull()?.let { CronOidcVerifier(it) },
     geminiClient: GeminiClient = HttpGeminiClient(),
     geminiApiKey: String? = systemGeminiApiKeyFromEnv(),
-    analyzeJobDispatcher: AnalyzeJobDispatcher? = null
+    analyzeJobDispatcher: AnalyzeJobDispatcher? = null,
+    youtubeChannelClient: YoutubeChannelClient = YoutubeVerifiedChannelClient()
 ) {
     val db: Database? = if (dbConfig != null) {
         val (dataSource, database) = DatabaseFactory.init(dbConfig)
@@ -204,10 +208,11 @@ fun Application.module(
     val profileService = ProfileService(db)
     val tierService = TierService(db)
     val adminService = AdminService(db)
+    val verifiedChannels = VerifiedChannelService(db, adminService, youtubeChannelClient, playlistClient)
     val creditService = CreditService(db, videoDurationClient)
     val songService = SongService(db, videoMetaClient, publicAppUrl)
     val categoryService = CategoryService(db)
-    val communityService = CommunityService(db, videoMetaClient)
+    val communityService = CommunityService(db, videoMetaClient, songService)
     val practiceLogService = PracticeLogService(db, communityService)
     val storageTrashService = StorageTrashService(db, storageClient)
     val tabSongService = TabSongService(db, storageClient, songService)
@@ -377,7 +382,7 @@ fun Application.module(
             registerNotionSyncRoutes(jwtVerifier, profileService, notionPushWorker, notionSyncService)
             registerNoteRoutes(jwtVerifier, profileService, noteService, effectiveDispatcher)
             registerNoteWorkspaceRoutes(jwtVerifier, profileService, noteFolderService, noteDocService, noteFileService, storageTrashService)
-            registerAdminRoutes(jwtVerifier, profileService, adminService, communityService)
+            registerAdminRoutes(jwtVerifier, profileService, adminService, communityService, verifiedChannels)
             registerCreditRoutes(jwtVerifier, profileService, creditService)
 
             route("{...}") {
@@ -404,7 +409,7 @@ fun Application.module(
             }
         }
 
-        registerInternalCronRoutes(cronOidcVerifier, notionPushWorker, tierService, creditService, shareAttachmentService, storageTrashService)
+        registerInternalCronRoutes(cronOidcVerifier, notionPushWorker, tierService, creditService, shareAttachmentService, storageTrashService, verifiedChannels)
 
         route("{path...}") {
             handle {
