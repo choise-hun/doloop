@@ -31,19 +31,19 @@
 | **LB-0b (시안·상세 명세)** | 시니어 (Gemini 임시 운용) | **검토 대기** (2026-12-01 초안 완료) | 로컬 문서 (`main` `efeb852`) | [LB_시안.html](명세/LB_시안.html) · [LB_구현명세.md](명세/LB_구현명세.md) | HTML 시안·선택지 + 3 Step(`LB-1`~`LB-3`) 전수 계약·테스트 명세 작성 완료 |
 | **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **완료** (2026-12-01 PR #93 `main` 머지 `01d379e`) | `step/LB-1` · [PR #93](https://github.com/choise-hun/doloop/pull/93) | [결과/LB-1.md](결과/LB-1.md) | `V18__user_pinned_folders.sql`, 참조 폴더 API, `POST /api/v1/songs/batch`, `pinnedByMe`. 전체 회귀(`./gradlew test` 52 suites / 481 tests, `npm test` 58 suites / 579 tests) · PR #93 CI 6/6 통과 · Codex 리뷰 무결함 확인 |
 | **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P → 주니어 4단계 | **구현·최종 회귀·PR #94 CI/리뷰 확인 완료 (머지 대기)** (2026-12-01) | `step/LB-2` · [PR #94](https://github.com/choise-hun/doloop/pull/94) | [결과/LB-2.md](결과/LB-2.md) | 3-P 반영(`21f3e6a`), `npm test` 583/583 · `test:e2e` 1099/1099 · `FT practice` 21/21 · CI 5/5(Kotlin skipped) 통과, 새 리뷰 없음 |
-| **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-3.md` | `--ref-ink` 토큰 3블록, 플레이어 참조 폴더·읽기 전용 재생·복제/해제, 커뮤니티 `FolderSheet`/`QuickAddSheet` 참조·복제 통합, E2E·4폭 스크린샷 |
+| **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **시니어 구현·표적 검증 완료, 주니어 4단계 대기** (2026-12-01) | `step/LB-3` (PR 미생성 — 4단계에서 생성) | `결과/LB-3.md` (4단계 작성) | §6 기록. `--ref-ink` 3블록, `AppSelect` `tone`·`badge`, 플레이어 참조 폴더·읽기 전용 재생·복제/해제, `FolderSheet`(하트·⋯·툴바 2개)·`QuickAddSheet` 참조·복제 |
 
 ---
 
-## 2. 다음 세션 시작 지시 — LB-2 주니어 4단계 마무리
+## 2. 다음 세션 시작 지시 — LB-3 주니어 4단계
 
 ```text
-# Gemini(주니어) — LB-2 PR #94 최종 검증·문서·PR 마무리
-AGENTS.md, .team_docs/프롬프트_템플릿_4단계.md §4, 개발산출물/진행_LB_개인보관함.md §5를 읽는다.
-- 선행 조건: step/LB-2의 미커밋 변경과 PR #94 head를 확인하고 다른 변경을 보존한다.
-- 범위: §5의 3-P 수정 확인, 최종 회귀 및 결과 갱신, 수정 커밋·push로 기존 PR #94 갱신.
-- 금지 범위: 신규 설계, LB-3 착수, 신규 PR, 머지, 배포.
-- 완료 조건: PR #94의 최종 head에서 CI 종료와 새 리뷰를 각각 확인하고 결과를 기록한다.
+# Gemini(주니어) — LB-3 4단계 전체 회귀·4폭 스크린샷·PR·CI 마무리
+AGENTS.md, .team_docs/프롬프트_템플릿_4단계.md §4, 개발산출물/진행_LB_개인보관함.md §6을 읽는다.
+- 선행 조건: origin/step/LB-3를 받아 작업 트리를 확인하고 다른 변경을 보존한다(main 머지 대상 PR은 아직 없음).
+- 범위: §6.4 전체 회귀 목록 실행, LAYOUT_SHOTS 4폭(390·768·1150·1280)×라이트·다크 Q1~Q9 검토, 결과/LB-3.md 작성, PR 생성(base main)·CI 대기·리뷰 확인.
+- 금지 범위: 신규 설계·계약 변경, §6.2 결정 변경(이견은 결과 파일에 기록), 머지, 배포.
+- 완료 조건: 최신 head의 CI 종료·새 리뷰를 확인하고 PR 번호·결과를 진행 파일 단계 표와 결과 파일에 기록한다.
 ```
 
 ---
@@ -149,3 +149,55 @@ npx playwright test test/e2e/layout/practice.spec.js test/e2e/player-category.sp
 - 미커밋 파일: `frontend/src/pages/PracticePage.tsx`, `frontend/src/components/practice/PlayerDialog.tsx`, `test/e2e/layout/practice-lb2.spec.js`, 이 진행 파일, `개발산출물/결과/LB-2.md`.
 - 읽지 않은 PR 범위는 미검증이다. 전체 회귀, 실제 백엔드 연동·4폭 스크린샷 재검수, 수정 후 CI는 미실행이다. 4단계에서 작업 트리와 PR #94 head 확인 후 최종 검증·결과 갱신·커밋·push를 하고, 새 head의 CI 및 리뷰를 각각 확인한다.
 - **4단계 최종 회귀 및 PR #94 확인 (2026-12-01, Gemini):** `npx tsc --noEmit -p .` 오류 0, `npm test` 583/583, `npm run build` 성공, `npm run test:e2e -- --workers=4` 1099 passed(0 failed), `LAYOUT_SHOTS=1 ... FT practice` 21 passed, `git diff --check` 통과. `step/LB-2` `21f3e6a` 푸시 후 [CI run 46643761200](https://github.com/choise-hun/doloop/actions/runs/46643761200) 5개 통과(`Kotlin test` skipped) 및 새 리뷰 없음 확인.
+
+## 6. LB-3 시니어 구현 기록 (2026-12-01, Claude · `step/LB-3`)
+
+- **선행 확인:** PR #94(LB-2) `main` 머지 확인(`cb7e898`, 2026-12-01T12:17Z) → `main` fast-forward → `step/LB-3` 생성.
+
+### 6.1 변경 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `frontend/src/styles/tokens.css` · `test/design_rules.test.js` | `--ref-ink` 3블록(라이트 `#38586B`, OS 다크·수동 다크 `#8CB4C9`), `DS2_COLOR_TOKENS`에 추가(T3-1) |
+| `frontend/src/components/common/AppSelect.tsx` · `.module.css` | `AppSelectOption.tone?: 'default'\|'ref'`(항목 `data-tone="ref"` → 이름 `--ref-ink`·700), `badge?`(12px 모노 테두리 라벨), `optMeta` `min-width:44px`·오른쪽 정렬·`tabular-nums` |
+| `frontend/src/lib/apiClient.ts` · `auth.ts` | `PinnedFolderDto`·`PinnedFolderToggleDto`(서버 `PinnedFolderService.kt:23-45` 대조), `apiClient.pinnedFolders.{list,get,pin,unpin}`, `PublicFolderDto.pinnedByMe?`, `/me` `usage/limits.pinnedFolders?` |
+| `frontend/src/pages/PracticePage.tsx` · `.module.css` | `PINNED_FOLDER_PREFIX='__pinned:'`, `loadSongList`에서 참조 목록 병렬 로드(실패는 `[]`로 격리), 선택기 `내 보관함 → 참조 폴더 → 아티스트별`(참조 행 `tone:'ref'`, 박스 라벨 없음), 참조 폴더 선택 시 EDIT·드래그·정렬 비활성, 선택 박스 안 `--ref-ink` 이름 + `[참조]` 라벨(`#folderRefBadge`), `#refHeader`(안내 + `#refCloneBtn` 아웃라인 + `#refUnpinBtn` 위험 글자, 모두 3px), 상세 `GET /pinned-folders/{id}`(`pinnedDetailSeqRef` + uid, 렌더 시점 uid·folderId 대조), `#refSongList`(내 보관함 매칭 → `switchToSong`, 미등록 → `openSongById(videoId,{params:{a,b,rate},song:null})`), 원본 불가 → `#refUnavailable` + 해제 버튼만, 계정 전환 시 참조 상태 초기화 |
+| `frontend/src/components/community/FolderSheet.tsx` · `Community.module.css` | 확정 시안대로: 제목 줄 오른쪽 박스 없는 하트 `#folderLike`(SVG만, `aria-label`) + `#folderMoreBtn` ⋯ 팝오버(`#folderShare`·`#folderReportBtn`, 바깥 누름·Esc는 메뉴만 닫음), 작성자 옆 `#folderFollow`, 툴바 `#folderPin`(주 행동 `--fill1`, `data-primary-cta`) + `#folderClone`(아웃라인), 곡 목록 머리글 `TRACKS · N` + `#folderSelectMode`. `togglePin`(`pin:` 잠금·`isCurrent`·서버 값 반영·403 `PINNED_FOLDER_LIMIT_EXCEEDED` → `folder.err.pinLimit`) |
+| `frontend/src/components/community/QuickAddSheet.tsx` | 폴더 대상: `#quickAddPin`(주 행동) → `#quickAddClone` → `#quickAddOpen` → `#quickAddCancel`, 모두 3px·`quickAddActions:left,right`. `pinErrorKey`를 `songAddErrorKey` 옆에 export(FolderSheet와 공용, 순환 import 회피) |
+| `frontend/src/lib/i18n/{ko,en,ja}.mts` | 명세 §3.6 LB-3 키 14개 + `folder.more`·`folder.tracksHead`(시안의 ⋯ 접근 이름·`TRACKS · N`). 기존 `folder.clone`→"내 폴더로 복제", `folder.selectMode`→"곡 선택해 담기"(명세 §3.4 문구) |
+| `test/e2e/lb3-pinned.spec.js` (신규) | T3-2(무료 참조 PUT/DELETE·툴바 채움 1개·3px), T3-2b(참조 상한 403), T3-3(무료 복제 요청 0), QuickAddSheet 순서·3px·참조 토글, ⋯ Esc/바깥 누름, T3-4(읽기 전용 재생·POST 0·EDIT 없음·`--ref-ink`), T3-4b(플레이어 무료 복제 요청 0), T3-5(원본 삭제 안내·해제·목록 제거), 참조 목록 실패 격리 |
+| `test/e2e/community.spec.js` · `av2-community.spec.js` · `layout/community.spec.js` | 확정 시안으로 바뀐 계약 반영(단언 완화 아님): CM-3 좋아요 개수는 `#folderSheetMeta`·상태는 `aria-checked`, CMR3-15 툴바 `['folderPin','folderClone']` + 하트·⋯·곡 선택 위치, 공유·신고는 `#folderMoreBtn` 연 뒤 클릭, CMR3-24 자기 폴더는 툴바·참조 없음, CMR3-25 첫 Tab은 `#quickAddPin` |
+
+### 6.2 명세 해석·결정 (주니어는 바꾸지 않는다 — 이견은 결과 파일에 기록)
+
+1. **API 이름:** 명세 §3.3의 `apiClient.songs.batchCreate`는 LB-2가 이미 `apiClient.songs.batch`로 추가했으므로 중복을 만들지 않았다.
+2. **`--fill1` 버튼 글자색:** `#folderPin`·`#quickAddPin`은 `--accent-ink`(라이트 `#F1F4F7` · 다크 `#171716`) — 확정 시안 `.btnPrimary`의 라이트/다크 글자색과 정확히 같은 토큰이다. `--ink-strong`은 다크에서 주황 위 밝은 글자라 대비가 낮았다(스크린샷 확인). LB-2 `.smartPastePrimary`는 `--ink-strong` 그대로다(범위 밖 — 4단계 Q9에서 다크 대비만 기록).
+3. **하트·⋯ 크기:** 시안 36px 대신 44×44(G7b 권장, 박스 없음이라 보이는 모양은 같음). `#folderFollow`·`#folderSelectMode`는 시안대로 28px 작은 아웃라인(G7b 경고 가능 — 4단계에서 기록).
+4. **자기 폴더(isMine):** 툴바(참조·복제) 자체를 그리지 않는다(서버도 내 폴더 참조는 400). ⋯ 메뉴에는 공유만.
+5. **참조 폴더 선택 박스:** 좁은 폭에서 곡 수 → 이름 순으로 줄고 `[참조]` 라벨은 항상 보인다(390px 스크린샷에서 라벨이 잘리던 문제 수정). 원본 불가면 곡 수를 숨긴다.
+6. **참조 해제 성공:** 목록에서 빼고 `전체 곡`으로 이동, `#folderNotice` 자리에 `folder.unpinDone`.
+7. **미등록 곡 재생:** `openSongById(..., song:null)`은 기존대로 `GET /songs/by-video/{id}`로 계정 기록만 확인한다(곡 생성 없음). 저장 버튼은 `곡 추가`(`practice.btnAddSong`)로 바뀌고 누르면 기존 1곡 추가 흐름.
+8. **서랍(`#lib`)에는 참조 폴더를 넣지 않았다**(명세 §3.3은 인라인 선택기만 규정). 제목 일괄 정리 범위 선택기에도 넣지 않는다(내 곡 아님).
+
+### 6.3 시니어 표적 검증 (로컬, `npm run build` 후)
+
+```text
+npx tsc --noEmit -p .                                             → 오류 0
+node --test test/design_rules.test.js                             → 9/9 (T3-1 --ref-ink 3블록 포함)
+npm test                                                          → 583/583
+npx playwright test test/e2e/lb3-pinned.spec.js                   → 9/9
+npx playwright test test/e2e/community.spec.js test/e2e/av2-community.spec.js test/e2e/layout/community.spec.js --workers=4 → 187/187
+npx playwright test test/e2e/layout/practice-lb2.spec.js test/e2e/layout/practice.spec.js test/e2e/player-category.spec.js test/e2e/cm-ui.spec.js --workers=4 → 164/164
+(마지막 수정 뒤) lb3-pinned + practice-lb2 + layout/practice + community → 190/190, git diff --check 통과
+```
+
+- 임시 스크린샷(390·1280 × 라이트·다크: FolderSheet ⋯ 열림, 플레이어 선택기, 참조 폴더 패널)을 눈으로 확인했다(세션 임시 폴더, 커밋 안 함). 다크 주황 버튼 대비·390px 라벨 잘림을 찾아 고쳤다.
+- **미실행(주니어 4단계):** 아래 §6.4.
+
+### 6.4 주니어 4단계 실행 목록
+
+1. `npx tsc --noEmit -p .`, `npm test`, `npm run build`, `npm run test:e2e -- --workers=4`(전체), `git diff --check`.
+2. `LAYOUT_SHOTS=1` 4폭(390·768·1150·1280) × 라이트·다크: FolderSheet(⋯ 열림·닫힘), QuickAddSheet(폴더), 플레이어 참조 폴더(정상·원본 불가), 선택기 목록. 배치 약속 `detailControls:center-y`, `quickAddActions:left,right`, `refHeader:center-y@768`(명세 §3.5)와 G0~G8·Q1~Q9 표를 결과 파일에 적는다. 특히 Q1(선택 모드에서 `#folderAddSelected` 잉크 채움과 `#folderPin` 주황 채움 동시 노출 여부), Q9(`--ref-ink`·`--accent-ink` 대비), G7b(28px 작은 버튼).
+3. `./gradlew test`(백엔드 무변경이지만 CI 동일).
+4. PR 생성(base `main`, `step/LB-3`) → `gh pr checks --watch` → 리뷰 확인·기록 → `결과/LB-3.md`. LB가 마지막 Step이므로 PR에서 이 진행 파일을 `개발산출물/완료/`로 옮기고 인수인계 메모 "진행 파일" 줄을 맞춘다(`CLAUDE.md` 진행 파일 규칙).
+
