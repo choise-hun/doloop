@@ -29,18 +29,63 @@
 | --- | --- | --- | --- | --- | --- |
 | **LB-0 (사전 기획)** | 시니어 (Gemini 임시 운용) | **완료** (2026-12-01 사용자 확정) | 로컬 문서 (`main` `efeb852`) | 이 진행 파일 | `D1-A`, `D2-A`, `D3-A`(`D3-1a`), `D4-A`, `D5` 확정 · 3 Step 고정 |
 | **LB-0b (시안·상세 명세)** | 시니어 (Gemini 임시 운용) | **검토 대기** (2026-12-01 초안 완료) | 로컬 문서 (`main` `efeb852`) | [LB_시안.html](명세/LB_시안.html) · [LB_구현명세.md](명세/LB_구현명세.md) | HTML 시안·선택지 + 3 Step(`LB-1`~`LB-3`) 전수 계약·테스트 명세 작성 완료 |
-| **LB-1 (백엔드·DB)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-1.md` | `V18__user_pinned_folders.sql`, 참조 폴더 핀/목록/해제 API, `POST /api/v1/songs/batch` (`videos.list` + oEmbed fallback + 부분 등록), 단위·통합 테스트 |
+| **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **시니어 구현 완료 · 주니어 4단계 대기** (2026-12-01) | `step/LB-1` (PR 없음 — 주니어가 생성) | `결과/LB-1.md` (주니어 작성) | `V18__user_pinned_folders.sql`, 참조 폴더 핀/목록/해제/상세 API, `POST /api/v1/songs/batch`, `pinnedByMe`, 표적 테스트 19건 통과 — §3 참조 |
 | **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-2.md` | 다중 URL 파서·일괄 추가 모달, `categoryIds` 병합 전수 점검 + 곡 카드 소속 폴더 뱃지, 내 곡 `artist` 기반 아티스트별 뷰 |
 | **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-3.md` | `--ref-ink` 토큰 3블록, 플레이어 참조 폴더·읽기 전용 재생·복제/해제, 커뮤니티 `FolderSheet`/`QuickAddSheet` 참조·복제 통합, E2E·4폭 스크린샷 |
 
 ---
 
-## 2. 다음 세션 시작 지시 — LB-1 백엔드·DB 구현 (시안·명세 확정 후 착수)
+## 2. 다음 세션 시작 지시 — LB-1 주니어 4단계 (전체 회귀·PR·CI·결과 파일)
 
 ```text
-# 시니어 (Gemini 임시 운용) - LB-1 구현
-AGENTS.md, GEMINI.md, 개발산출물/진행_LB_개인보관함.md, 개발산출물/명세/LB_구현명세.md, .team_docs/rules/backend-kotlin.md를 읽고 LB-1(백엔드·DB) 핵심 구현을 진행한다.
-- 이번 세션 범위: V18__user_pinned_folders.sql 및 Tables.kt 매핑, TierLimits pinnedFolders 한도(무료 10 / 유료 50 / owner 무제한), POST /api/v1/songs/batch(videos.list 50개 배치 + oEmbed fallback + 부분 등록), 참조 폴더 API(/api/v1/pinned-folders GET·PUT·DELETE·상세), PublicFolderSummaryDto.pinnedByMe 확장, 표적 통합 테스트(T1-1~T1-12 핵심) 검증 후 step/LB-1 브랜치 커밋·push까지 수행한다(PR은 만들지 않고 주니어 4단계에 전체 회귀·PR·CI 인계).
-- 금지 범위: 4 Step 이상 추가 분할 금지, 프론트엔드(LB-2·LB-3) 소스 수정 금지, 직접 PR 머지 금지.
-- 완료 조건: LB-1 핵심 구현 + 표적 테스트 통과 + step/LB-1 브랜치 push 완료 + 주니어 4단계 인계 멘트 제공.
+# Gemini (주니어) — LB-1 4단계 최종 검증·문서·PR 마무리
+.team_docs/프롬프트_템플릿_4단계.md §4(4단계)를 따른다. 입력: 개발산출물/진행_LB_개인보관함.md §3, 개발산출물/명세/LB_구현명세.md §1, 브랜치 step/LB-1.
+목표: 시니어가 push한 LB-1(백엔드·DB) 구현의 전체 회귀를 돌리고 main 대상 PR 생성·CI 통과·결과 파일 작성까지 마친다.
+기준: LB_구현명세.md §1.3~§1.5(T1-1~T1-12) + 진행 파일 §3의 명세 해석 4건(사유 우선순위·경로 UUID 400·songs 응답 범위·메타 조회 순서).
+선행 조건: git fetch 후 step/LB-1 체크아웃(새 브랜치 만들지 않음), 로컬 Docker 실행 중, 사용자 미커밋 변경 보존.
+범위: 코드 수정은 회귀 실패의 원인 수정만(설계 변경·프론트 LB-2/LB-3 금지). 결과/LB-1.md 신규, 진행 파일 LB-1 상태·PR 번호·CI 결과 갱신.
+완료 기준: ./gradlew test 전체 통과 + node 테스트(npm test) 통과 + PR(step/LB-1 → main) 최신 head CI 통과 + 리뷰 확인 기록.
+Git 처리: 커밋·step/LB-1 push·main 대상 신규 PR 생성·gh pr checks --watch까지. 머지·배포는 하지 않는다.
 ```
+
+---
+
+## 3. LB-1 시니어 구현 기록 (2026-12-01, Claude · `step/LB-1`)
+
+### 3.1 변경 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/main/resources/db/migration/V18__user_pinned_folders.sql` | 명세 §1.1 그대로(FK는 `users`만, `folder_id` FK 없음) |
+| `src/main/kotlin/ulevelp/db/Tables.kt` | `UserPinnedFoldersTable`(+`MAX_TITLE_SNAPSHOT=100`), `ALL_TABLES` 추가 |
+| `src/main/kotlin/ulevelp/service/TierService.kt` | `TierLimits.pinnedFolders`(무료 10 / Pro 50 / Pro+ 50 / owner `null`), DTO 2종 필드, `pinnedFolderCount`, `requirePinnedFolderSlot`(403 `PINNED_FOLDER_LIMIT_EXCEEDED`, detail `feature·limit·used·tier·nextTier·nextLimit`) |
+| `src/main/kotlin/ulevelp/service/ProfileService.kt` | `/me` `usage.pinnedFolders` |
+| `src/main/kotlin/ulevelp/service/SongService.kt` | `SongBatchTarget`·`SongBatchResponse`·`batchCreate`, 생성자 선택 인자 `youtubeChannelClient`, `MAX_BATCH_VIDEO_IDS=50` |
+| `src/main/kotlin/ulevelp/routes/SongRoutes.kt` | `POST /songs/batch` 입력 검증 |
+| `src/main/kotlin/ulevelp/service/PinnedFolderService.kt` (신규) | 목록·핀·해제·상세, 가용성 판정 |
+| `src/main/kotlin/ulevelp/routes/PinnedFolderRoutes.kt` (신규) | `/api/v1/pinned-folders` GET·GET/{id}·PUT/{id}·DELETE/{id} |
+| `src/main/kotlin/ulevelp/service/CommunityService.kt` | `PublicFolderSummaryDto.pinnedByMe`, `paidOwners`·`requireVisibleFolder`·`publicSummaries`·`publicItems`를 `private`→`internal`(공개 규칙 재사용) |
+| `src/main/kotlin/ulevelp/Main.kt` | `SongService`에 `youtubeChannelClient` 주입, `PinnedFolderService`·라우트 등록 |
+| `src/test/kotlin/ulevelp/song/SongBatchApiTest.kt` (신규) | T1-2~T1-6 (+T1-4b 새 분류·409, T1-6b `videos.list` 성공·둘 다 실패) |
+| `src/test/kotlin/ulevelp/community/PinnedFolderApiTest.kt` (신규) | T1-1, T1-7~T1-12 |
+| `src/test/kotlin/ulevelp/db/DatabaseMigrationAndIntegrityTest.kt` | 37개 테이블·스키마 18, `videoTitlesUpgradeUsesOriginalFetchTime` 실행 마이그레이션 수 1→2(V17+V18) |
+
+### 3.2 명세 해석·결정 (주니어는 바꾸지 않는다 — 이견은 결과 파일에 기록)
+
+1. **불가 사유 우선순위:** `deleted` → `hidden` → `owner_downgraded` → `private`(+미래 `monthly_pick`). 명세 §1.4 B는 `private`를 먼저 나열했지만, 실제 강등은 `downgradeCleanup`이 `is_public=false`로 만들어 `private`로만 보이게 되므로 소유자 무료 강등을 먼저 판정한다(T1-10 기대값과 일치).
+2. **경로 `folderId` 형식 오류:** 명세 §1.4 C-1대로 `400 INVALID_INPUT`. GET 상세·DELETE도 같은 파서를 써서 일관(기존 커뮤니티 경로의 `parsePathUuid` 404와 다름).
+3. **`songs/batch` 응답 `songs`:** 새로 만든 곡 + 분류에 연결된 기존 곡(요청 순서). 분류 미지정이면 기존 곡은 넣지 않는다. 이미 연결돼 있던 기존 곡도 포함.
+4. **메타 조회 순서:** 사전 트랜잭션(잠금 없음)에서 분류 검증(남의 분류 404·분류 칸 403을 외부 호출 전에) → 보관함·`video_titles` 캐시에 없는 영상만 `videos.list` 1회(키 없음·실패 시 경고 로그) → 누락·빈 제목·비공개만 oEmbed(`Semaphore(8)`) → 잠금 트랜잭션에서 재검증·캐시 저장·삽입. 둘 다 실패하면 `(제목 없음)`·아티스트 `""`로 등록.
+5. 핀 목록·상세 조회 때 원본 제목이 스냅숏과 다르면 `title_snapshot`을 최신 제목으로 갱신한다(원본 삭제 뒤 마지막 정상 제목 표시).
+
+### 3.3 시니어 표적 검증 (로컬 Docker Postgres)
+
+```text
+./gradlew test --tests 'ulevelp.song.SongBatchApiTest' --tests 'ulevelp.community.PinnedFolderApiTest' --tests 'ulevelp.db.DatabaseMigrationAndIntegrityTest'
+→ 25 tests (LB-1 신규 15 + 마이그레이션 10) 모두 PASSED
+./gradlew test --tests 'ulevelp.community.CommunityApiTest' --tests 'ulevelp.integration.IntegrationApiTest' --tests 'ulevelp.song.PlaylistImportApiTest' --tests 'ulevelp.song.SongApiTest'
+→ BUILD SUCCESSFUL (응답 모양이 바뀐 /me·공개 폴더 요약 인접 회귀)
+```
+
+- **미실행(주니어 4단계):** `./gradlew test` 전체, `npm test`(프론트 소스 무변경이지만 CI 동일 실행), PR 생성·CI, `결과/LB-1.md`.
+- 프론트(`frontend/`) 소스는 건드리지 않았다. `apiClient`의 새 API·`pinnedByMe` 타입은 LB-3에서 추가한다.
