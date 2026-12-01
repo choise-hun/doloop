@@ -60,14 +60,17 @@ data class CurationHomeResponse(
 
 ### 2.3 집계 규칙 (`CommunityService.topPicks(now)`)
 
-1. `since = now - 30일`. 후보: `community_song_pick_logs`에서 `created_at >= since`인 행을 `video_id`로 묶어 `count(*) DESC, max(created_at) DESC, video_id ASC`로 정렬하고 앞 50개를 가져온다.
-2. 후보 `video_id`마다 들어 있는 폴더를 찾는다. 조건은 `SharedFolderItemsTable`과 `SharedFoldersTable`을 JOIN하고 다음 중 하나를 만족하는 것이다.
-   - `visibleOperatorFolders(KIND_MONTHLY_PICK)` 그리고 그 폴더가 `monthlyPickRow(now)`의 폴더
+1. **자격 있는 폴더 집합 `F`를 먼저 정한다**(PR #98 Codex P2 반영 — 순위를 자르기 전에 자격을 거른다). `F`는 다음 중 하나다.
+   - `monthlyPickRow(now)`의 폴더 1개(지금 보이는 이달의 곡)
    - `visibleOperatorFolders(KIND_CURATED)`
    - `visibleUserFolders()` 그리고 `owner_id in paidOwners(...)`
-   - 그리고 `coalesce(video_titles.is_available, true) = true`
-3. 폴더가 하나도 없는 후보는 뺀다. 남은 후보에 S5 우선순위로 대표 폴더 1개를 붙인다.
-4. 앞 5개에 `rank` 1..5를 매긴다. 5개보다 적으면 있는 만큼만, 0개면 `[]`이다.
+2. `since = now - 30일`. 집계 대상은 `community_song_pick_logs` 행 가운데 다음 조건을 모두 만족하는 것이다.
+   - `created_at >= since`
+   - `coalesce(video_titles.is_available, true) = true`(`video_titles` LEFT JOIN)
+   - `EXISTS (SELECT 1 FROM shared_folder_items i WHERE i.video_id = logs.video_id AND i.folder_id IN F)`
+   이 행들을 `video_id`로 묶어 `count(*) DESC, max(created_at) DESC, video_id ASC`로 정렬하고 **LIMIT 5**로 자른다. 자격 검사가 LIMIT보다 앞에 있으므로 상위 곡이 비가용이 되거나 폴더에서 빠져도 그 아래의 자격 있는 곡이 올라온다.
+3. 남은 곡(최대 5개)마다 `F` 가운데 그 곡을 담은 폴더에서 S5 우선순위로 대표 폴더 1개를 고른다.
+4. `rank` 1..n을 매긴다. 5개보다 적으면 있는 만큼만, 0개면 `[]`이다.
 5. `item`은 대표 폴더의 `publicFolderItems(folderId, includeUnavailable = false)`에서 같은 `videoId` 항목이다. 제목이 없으면 `title = null`로 두고, 화면은 기존처럼 `videoId`로 대신 보인다. 이 경로에서는 YouTube 제목을 새로 조회하지 않는다.
 - 트랜잭션: 1~5를 `DatabaseFactory.dbQuery` 안 한 번에 읽기 전용으로 한다. 외부 HTTP는 없다.
 - 캐시(S4): `AtomicReference<Pair<Instant, List<TopPickDto>>?>`에 둔다. `now - computedAt < 10분`이면 재사용한다. 테스트용으로 `internal fun clearTopPicksCache()`를 둔다. 캐시 때문에 최대 10분 동안 숨긴 폴더 출처가 남을 수 있다. 이때 담기는 기존 pick API가 `404`로 막고, 화면은 기존 담기 오류 문구를 보인다.
@@ -85,6 +88,12 @@ export interface TopPickDto {
 }
 export interface CurationHomeDto { /* 기존 4개 */ topPicks?: TopPickDto[] }  // 옛 서버 대비: `?? []`
 ```
+
+- **응답 정규화(PR #98 Codex P2 반영):** `CurationRows.tsx:76`은 응답을 `normalizeCurationHome`(`frontend/src/lib/community.mts:139`)으로 통과시킨다. 이 함수는 지금 기존 4개 필드만 다시 만들어 `topPicks`를 버리므로 반드시 함께 고친다.
+  - 반환 타입에 `topPicks: TopPickDto[]`를 넣는다.
+  - 배열이 아니면 `[]`로 둔다.
+  - 항목은 다음을 모두 만족할 때만 남긴다: 객체, `rank`·`pickCount`가 유한 정수 ≥ 1, `sourceKind`가 세 값 중 하나, `folderId`가 비어 있지 않은 문자열, `item.videoId`가 문자열.
+  - 남은 항목을 `rank` 오름차순으로 정렬하고 앞 5개만 쓴다.
 
 ## 3. 화면 (커뮤니티 페이지만)
 
@@ -140,12 +149,14 @@ export interface CurationHomeDto { /* 기존 4개 */ topPicks?: TopPickDto[] }  
 | CV4-T6 | 캐시: 10분 안에는 새 기록이 반영되지 않고, `now + 10분 1초`에는 반영됨 |
 | CV4-T7 | 기록 0건 → `topPicks: []`, 기존 4개 필드 값·순서 변화 없음(`GET /curation/home` JSON) |
 | CV4-T8 | `topPicks` 항목으로 `POST /community/songs/pick` 200(출처 검증 통과) |
+| CV4-T9 | 담은 수 상위 60곡이 모두 자격 없음(비가용·숨김 폴더)이고 그 아래 담은 수 1인 자격 있는 곡 3개 → `topPicks` 3개(LIMIT 전에 거르는지 확인) |
 | 회귀 | `DatabaseMigrationAndIntegrityTest`(V19 적용), `./gradlew test` 전체 |
 
 ### 4.2 화면
 
 | ID | 파일 | 확인 |
 |---|---|---|
+| CV4-U1 | `test/m223_community.test.js` | `CM-U5` 빈 결과에 `topPicks: []` 추가, `topPicks` 정상 통과·비정상 항목 제거·rank 정렬·5개 상한 |
 | CV4-E1 | `test/e2e/community.spec.js` (+ `support/community-fixtures.js`에 `topPicks` 픽스처) | 두 탭 표시, 기본 monthly, Top 5 탭 → 카드 5개·`data-rank` 1~5·`N명 담음` |
 | CV4-E2 | 〃 | `topPicks: []` 또는 필드 없음 → 탭 없음, 기존 `CMR3-*` 단언 그대로 |
 | CV4-E3 | 〃 | monthly 없음 + Top 5만 → 단일 제목 `담기 Top 5` |
@@ -159,11 +170,11 @@ export interface CurationHomeDto { /* 기존 4개 */ topPicks?: TopPickDto[] }  
 
 | Step | 담당 | 입력 → 결과 | 범위 | 완료 기준 | 권장 effort |
 |---|---|---|---|---|---|
-| **CV4-1** 집계 API | 시니어 직접 구현 → 주니어 4단계 | 이 명세 §1·§2·§4.1 → `결과/CV4-1.md` | V19 SQL, `CommunityService.kt`, `CommunityTopPicksTest.kt`(신규), 필요 시 `DatabaseMigrationAndIntegrityTest.kt` — 4개 | CV4-T1~T8, `./gradlew test`, CI | high |
-| **CV4-2** 탭 UI | 시니어 직접 구현 → 주니어 4단계 | §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | `apiClient.ts`, `CurationRows.tsx`, `CommunityParts.tsx`, `Community.module.css`, i18n 3개, `community-fixtures.js`, `community.spec.js`, `layout/community.spec.js` — 10개(핵심 4개, i18n·테스트 6개) | CV4-E1~E6·L1, 공통, 로컬 앱 확인 | high |
+| **CV4-1** 집계 API | 시니어 직접 구현 → 주니어 4단계 | 이 명세 §1·§2·§4.1 → `결과/CV4-1.md` | V19 SQL, `CommunityService.kt`, `CommunityTopPicksTest.kt`(신규), 필요 시 `DatabaseMigrationAndIntegrityTest.kt` — 4개 | CV4-T1~T9, `./gradlew test`, CI | high |
+| **CV4-2** 탭 UI | 시니어 직접 구현 → 주니어 4단계 | §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | `apiClient.ts`, `community.mts`(`normalizeCurationHome`), `CurationRows.tsx`, `CommunityParts.tsx`, `Community.module.css`, i18n 3개, `m223_community.test.js`, `community-fixtures.js`, `community.spec.js`, `layout/community.spec.js` — 12개(핵심 로직 4개 + CSS, i18n·테스트 7개) | CV4-U1·E1~E6·L1, 공통, 로컬 앱 확인 | high |
 
 - 배정 판정: CV4-1은 기존 `curationHome` 응답과 캐시(③)를 건드린다. CV4-2는 공용 `FolderRow`·`SongCard` DOM과 기존 `CMR3-*`·`AS-3` 셀렉터(①)를 건드린다. 따라서 둘 다 **[시니어 직접 구현]**이다.
-- CV4-2는 CV4-1 PR이 머지된 뒤 시작한다. 파일 수가 7개를 넘지만 i18n 3개와 테스트 3개는 기계적 변경이다. 핵심 로직 파일은 4개로 상한(5개) 안이다(CV-1·CV-3 표기 관례와 같음).
+- CV4-2는 CV4-1 PR이 머지된 뒤 시작한다. 파일 수가 7개를 넘지만 i18n 3개와 테스트 4개는 기계적 변경이다. 핵심 로직 파일은 4개로 상한(5개) 안이다(CV-1·CV-3 표기 관례와 같음).
 - 4단계에 남길 일: 운영 키 배포, 스케줄러 등록, owner 계정 실연동 스모크. 운영 DB에 실제 담기 기록이 쌓였을 때 Top 5가 나타나는지는 운영 배포 뒤 확인한다.
 
 ## 6. 범위 밖·미확인

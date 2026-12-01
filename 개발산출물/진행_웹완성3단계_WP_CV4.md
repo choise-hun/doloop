@@ -15,8 +15,8 @@
 | **WP-1** 플레이어 크게 보기 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§2·§5, 시안 §1 → `결과/WP-1.md` | WP1-L1~L3·공통·로컬 확인·CI | medium | 대기 (명세 PR 머지 뒤) |
 | **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | 대기 (WP-1 머지 뒤) |
 | **WP-3** 운영 화면 후속 M2-4c | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3.md` | WP3-E1~E6·공통·owner 로컬 확인·CI | high | 대기 (WP-2 머지 뒤) |
-| **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T8·`./gradlew test`·CI | high | 대기 (WP-3 머지 뒤) |
-| **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-E1~E6·L1·공통·로컬 확인·CI | high | 대기 (CV4-1 머지 뒤) |
+| **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | 대기 (WP-3 머지 뒤) |
+| **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | 대기 (CV4-1 머지 뒤) |
 
 - 순서는 WP-1 → WP-2 → WP-3 → CV4-1 → CV4-2다. Step마다 직전 PR이 머지된 뒤 main을 최신화하고 `step/<ID>` 브랜치를 만든다(base main, 쌓지 않음).
 - WP-3 diff가 700줄을 넘으면 `WP-3a`(사용자 관리 + 감사 기록)와 `WP-3b`(신고 처리 + 곡 ▲▼)로 나눈다(WP 명세 §4.3).
@@ -58,6 +58,12 @@
   - 관리자 API 13개 가운데 프론트에 연결되지 않은 것은 tier-override, credits, reports(GET·PATCH), public-name, audit이다(`AdminRoutes.kt`).
   - 플레이어 측면 열은 `#ppCtl`과 `#ppFolderPanel`이 `practice-side:left,right@961`로 정렬된다.
 - **미실행:** 이번 세션 범위가 아니어서 제품 소스·테스트 구현, 빌드·테스트 실행을 하지 않았다. 시안은 브라우저로 열어 사용자가 검토했다.
+
+## PR #98 리뷰 처리 (2026-12-02 Claude 시니어)
+
+- CI: `aa0782b`에서 통과했다(`CI ok`, 문서 전용이라 테스트 작업은 skip, [run 46698147275](https://github.com/choise-hun/doloop/actions/runs/46698147275)).
+- Codex P2 ① `CV-4_구현명세.md` §2.3: 상위 50개를 자른 뒤 자격을 거르면 Top 5가 비거나 모자랄 수 있다는 지적이다. **타당하다.** 자격 폴더 집합 `F`와 비가용 조건을 집계 WHERE(EXISTS)에 넣고 LIMIT 5를 마지막에 하도록 고쳤다. CV4-T9를 추가했다.
+- Codex P2 ② CV4-2 범위: `normalizeCurationHome`(`community.mts:139`)이 기존 4개 필드만 다시 만들어 `topPicks`를 버린다는 지적이다. **타당하다(코드로 확인).** 정규화 규칙(§2.4)을 추가하고, CV4-2 범위에 `community.mts`·`m223_community.test.js`를 넣었다(12개). CV4-U1을 추가했다.
 
 ## 겪은 문제
 
