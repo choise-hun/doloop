@@ -589,6 +589,31 @@ export interface PublicFolderDto {
   cloneCount: number;
   autoSync: boolean;
   publishedAt: string | null;
+  /** LB-1: 내가 이 폴더를 참조(핀)했는지. 옛 서버 응답에는 없을 수 있다 */
+  pinnedByMe?: boolean;
+}
+
+/** LB-1 GET /api/v1/pinned-folders 항목(PinnedFolderService.kt PinnedFolderDto) */
+export interface PinnedFolderDto {
+  folderId: string;
+  available: boolean;
+  /** 'deleted' | 'hidden' | 'private' | 'owner_downgraded' */
+  unavailableReason: string | null;
+  title: string;
+  titleI18n: I18nText;
+  kind: string | null;
+  owner: PublicOwnerDto | null;
+  itemCount: number;
+  coverVideoId: string | null;
+  autoSync: boolean;
+  sortOrder: number;
+  pinnedAt: string;
+}
+
+export interface PinnedFolderToggleDto {
+  pinned: boolean;
+  folderId: string;
+  pinnedCount: number;
 }
 
 export interface PublicFolderSearchResponse {
@@ -2399,6 +2424,29 @@ async function importPlaylist(
   });
 }
 
+// LB-3 참조 폴더(핀) — 무료 포함 전 티어, 상한 초과 시 403 PINNED_FOLDER_LIMIT_EXCEEDED
+async function listPinnedFolders(): Promise<PinnedFolderDto[]> {
+  requireLogin();
+  const r = await getAuthRef().apiFetch('/api/v1/pinned-folders');
+  return r && Array.isArray(r.folders) ? r.folders : [];
+}
+
+async function getPinnedFolder(folderId: string): Promise<{ folder: PinnedFolderDto; items: PublicFolderItemDto[] }> {
+  requireLogin();
+  const r = await getAuthRef().apiFetch('/api/v1/pinned-folders/' + encodeURIComponent(folderId));
+  return { folder: r?.folder, items: r && Array.isArray(r.items) ? r.items : [] };
+}
+
+async function pinFolder(folderId: string): Promise<PinnedFolderToggleDto> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/pinned-folders/' + encodeURIComponent(folderId), { method: 'PUT' });
+}
+
+async function unpinFolder(folderId: string): Promise<PinnedFolderToggleDto> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/pinned-folders/' + encodeURIComponent(folderId), { method: 'DELETE' });
+}
+
 // LB-2 Smart Paste: 영상 1~50개를 한 번에 등록(한도 초과분은 서버가 건너뛴다)
 async function batchCreateSongs(body: SongBatchBody, signal?: AbortSignal): Promise<SongBatchResultDto> {
   requireLogin();
@@ -2445,6 +2493,12 @@ export const apiClient = {
   },
   curation: {
     home: curationHome,
+  },
+  pinnedFolders: {
+    list: listPinnedFolders,
+    get: getPinnedFolder,
+    pin: pinFolder,
+    unpin: unpinFolder,
   },
   community: {
     folders: communityFolders,

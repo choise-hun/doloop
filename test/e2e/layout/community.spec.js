@@ -207,7 +207,7 @@ test('AS-3 커뮤니티 #folderReportReason .selectPill 3px 전환·접근이름
   await mockApp(page, COMMUNITY_PRO);
   await page.goto('/community.html', { waitUntil: 'load' });
   await page.locator('[data-row="showcase"] [data-folder-id]').first().click();
-  await page.locator('#folderReportBtn').click();
+  await page.locator('#folderMoreBtn').click(); await page.locator('#folderReportBtn').click();
   await page.locator('#folderReportReason').waitFor();
   await expect(page.getByRole('combobox', { name: '신고' })).toHaveCount(1);
   const style = await page.locator('#folderReportReason').evaluate((el) => {

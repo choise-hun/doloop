@@ -89,6 +89,8 @@
   --relief-bottom-mid: #BCBFC4;
   --shadow-ambient: rgba(24, 28, 36, 0.11);
   --streak-done: #CDD7DC;
+  /* LB-3 참조 폴더 이름(D4-A) — --surface 대비 약 6.7:1 */
+  --ref-ink: #38586B;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -145,6 +147,7 @@
     --relief-bottom-mid: #444340;
     --shadow-ambient: rgba(0, 0, 0, 0.35);
     --streak-done: #3B403B;
+    --ref-ink: #8CB4C9;
     color-scheme: dark;
   }
 }
@@ -202,6 +205,7 @@
   --relief-bottom-mid: #444340;
   --shadow-ambient: rgba(0, 0, 0, 0.35);
   --streak-done: #3B403B;
+  --ref-ink: #8CB4C9;
   color-scheme: dark;
 }
 

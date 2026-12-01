@@ -6,9 +6,9 @@ import { SafeLink } from '../components/common/SafeLink';
 import { AppSelect } from '../components/common/AppSelect';
 import { SongRecordPanel } from '../components/songRecord/SongRecordPanel';
 import { auth, useAuth } from '../lib/auth';
-import { apiClient, CategoryDto, SongDto, SongPresetDto, TakeDto, TabSongDto } from '../lib/apiClient';
+import { apiClient, CategoryDto, SongDto, SongPresetDto, TakeDto, TabSongDto, type PinnedFolderDto, type PublicFolderItemDto } from '../lib/apiClient';
 import { takeOpenCategory } from '../lib/categories';
-import { playlistUrlFrom } from '../lib/community.mts';
+import { i18nPick, playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
 import { applySubsetOrder, moveId, sortSongs, type SongSortMode } from '../lib/songOrder.mts';
 import { ARTIST_FOLDER_PREFIX, buildArtistGroups, isMultiYoutubeInput, type ArtistGroup } from '../lib/smartPaste.mts';
@@ -30,7 +30,7 @@ import { TabUploadDialog } from '../components/practice/TabUploadDialog';
 import { SmartPasteModal } from '../components/practice/SmartPasteModal';
 import { DIALOG_FOCUSABLE, PlayerDialog } from '../components/practice/PlayerDialog';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
-import { t, type I18nKey } from '../lib/i18n.mts';
+import { getLang, t, type I18nKey } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
 import { blockNativeNavigation, useNativeNavigationBlock } from '../lib/nativeNavigation';
 
@@ -63,6 +63,11 @@ export function formatPlayerTime(s: number | null | undefined, tenths = false): 
 
 export function round1(x: number): number {
   return Math.round(x * 10) / 10;
+}
+
+function normalizePlaybackRate(value: number | undefined): number {
+  const rate = Number(value);
+  return RATES.includes(rate) ? rate : 1;
 }
 
 export function getTodayStr(): string {
@@ -126,6 +131,8 @@ export interface PendingTakeState {
 const UNCATEGORIZED_FOLDER = '__uncategorized';
 // 인라인 곡 목록의 "전체 곡" 가상 선택지(서버 분류 ID와 겹치지 않는다)
 const ALL_FOLDER = '__all';
+// LB-3 참조 폴더(커뮤니티 핀) 선택 값 접두사 — 분류 UUID·아티스트 키와 겹치지 않는다
+const PINNED_FOLDER_PREFIX = '__pinned:';
 
 type ResumeParams = { a: number | null; b: number | null; rate: number; t: number | null };
 const INCLUDE_TAB = { includeTab: true };
@@ -209,6 +216,18 @@ export function PracticePage(): React.ReactElement {
   const [listUid, setListUid] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState(ALL_FOLDER);
   const [folderNotice, setFolderNotice] = useState('');
+  // LB-3 참조 폴더: 목록(곡 목록과 같은 요청 세대), 고른 참조 폴더 상세(uid·folderId로 렌더 시점 대조), 복제·해제 결과
+  const [pinnedFolders, setPinnedFolders] = useState<PinnedFolderDto[]>([]);
+  const [pinnedDetail, setPinnedDetail] = useState<{
+    uid: string;
+    folderId: string;
+    folder: PinnedFolderDto;
+    items: PublicFolderItemDto[];
+  } | null>(null);
+  const [pinnedDetailErr, setPinnedDetailErr] = useState<{ uid: string; folderId: string } | null>(null);
+  const [pinnedReload, setPinnedReload] = useState(0);
+  const [refMsg, setRefMsg] = useState<{ text: string; err: boolean } | null>(null);
+  const [refBusy, setRefBusy] = useState(false);
   // LB-2 Smart Paste: 여러 URL을 붙여 넣으면 일괄 추가 확인 모달을 연다(null이면 닫힘)
   const [smartPasteRaw, setSmartPasteRaw] = useState<string | null>(null);
   // SL-1 ⑧: 곡 목록 EDIT(수정 중) — 카드를 누르면 곡 수정 창
@@ -327,6 +346,8 @@ export function PracticePage(): React.ReactElement {
   const songReqSeqRef = useRef(0);
   const selectionIntent = useRef(0);
   const songsListReqSeqRef = useRef(0);
+  const pinnedDetailSeqRef = useRef(0);
+  const refBusyRef = useRef(false);
   const migrationAttemptedRef = useRef<Record<string, boolean>>({});
   const lastUidRef = useRef<string | null>(null);
 
@@ -844,7 +865,7 @@ export function PracticePage(): React.ReactElement {
     const validTime = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= limit;
     const a = validTime(base.a) ? base.a : null;
     const b = validTime(base.b) ? base.b : null;
-    const nextRate = RATES.includes(Number(base.rate)) ? Number(base.rate) : 1;
+    const nextRate = normalizePlaybackRate(base.rate);
     const loop = a != null && b != null && b > a;
     const rawStart = base.t ?? base.pos ?? 0;
     let start = Math.max(0, Math.min(limit, Number.isFinite(rawStart) ? rawStart : 0));
@@ -1649,6 +1670,7 @@ export function PracticePage(): React.ReactElement {
     if (!apiClient.isLoggedIn() || !myUid) {
       songsListReqSeqRef.current++;
       setSongsList(null);
+      setPinnedFolders([]);
       setSongsErr('');
       setListStatus('idle');
       setListUid(null);
@@ -1662,10 +1684,16 @@ export function PracticePage(): React.ReactElement {
       setListUid(myUid);
     }
     try {
-      const [list, cats] = await Promise.all([apiClient.songs.list(undefined, INCLUDE_TAB), apiClient.categories.list()]);
+      // LB-3: 참조 폴더 실패는 내 목록과 격리한다(참조만 빈 목록)
+      const [list, cats, pinned] = await Promise.all([
+        apiClient.songs.list(undefined, INCLUDE_TAB),
+        apiClient.categories.list(),
+        apiClient.pinnedFolders.list().catch((): PinnedFolderDto[] => []),
+      ]);
       if (mySeq !== songsListReqSeqRef.current || (auth.getUser()?.id ?? null) !== myUid) return;
       setCategories(cats);
       setSongsList(list);
+      setPinnedFolders(pinned);
       setSongsErr('');
       setListStatus('success');
       setListUid(myUid);
@@ -1684,7 +1712,13 @@ export function PracticePage(): React.ReactElement {
       } else {
         const sel = selectedFolderRef.current;
         // 아티스트별 가상 폴더는 분류가 아니다 — 곡이 사라지면 렌더 시점에 전체로 정규화한다
-        if (sel !== ALL_FOLDER && sel !== UNCATEGORIZED_FOLDER && !sel.startsWith(ARTIST_FOLDER_PREFIX) && !known(sel)) {
+        if (
+          sel !== ALL_FOLDER &&
+          sel !== UNCATEGORIZED_FOLDER &&
+          !sel.startsWith(ARTIST_FOLDER_PREFIX) &&
+          !sel.startsWith(PINNED_FOLDER_PREFIX) &&
+          !known(sel)
+        ) {
           setSelectedFolderId(ALL_FOLDER);
           setFolderNotice(t('practice.folderMissing'));
         }
@@ -2148,6 +2182,11 @@ export function PracticePage(): React.ReactElement {
     setCatPopOpen(false);
     setSelectedFolderId(ALL_FOLDER);
     setFolderNotice('');
+    pinnedDetailSeqRef.current++;
+    setPinnedFolders([]);
+    setPinnedDetail(null);
+    setPinnedDetailErr(null);
+    setRefMsg(null);
     setListEditing(false);
     setEditSongId(null);
     setDrawerEditing(false);
@@ -2260,18 +2299,36 @@ export function PracticePage(): React.ReactElement {
   // LB-2 아티스트별 뷰: 내 곡 artist 기반 가상 폴더(DB 저장 없음)
   const artistGroups = buildArtistGroups(allSongs, t('practice.artistUnknown'));
   const artistGroupByKey = new Map(artistGroups.map((g) => [g.key, g] as const));
+  // LB-3 참조 폴더: 목록에 없는 핀(해제·계정 전환)은 렌더 시점에 전체로 정규화한다
+  const pinnedByKey = new Map(
+    (listState === 'success' ? pinnedFolders : []).map((p) => [PINNED_FOLDER_PREFIX + p.folderId, p] as const)
+  );
   const folderId =
     selectedFolderId === ALL_FOLDER ||
     selectedFolderId === UNCATEGORIZED_FOLDER ||
     knownCategoryIds.has(selectedFolderId) ||
-    artistGroupByKey.has(selectedFolderId)
+    artistGroupByKey.has(selectedFolderId) ||
+    pinnedByKey.has(selectedFolderId)
       ? selectedFolderId
       : ALL_FOLDER;
   const artistFolder = artistGroupByKey.get(folderId) || null;
+  const pinnedFolder = pinnedByKey.get(folderId) || null;
+  const pinnedName = (p: PinnedFolderDto) => i18nPick(p.titleI18n, getLang(), p.title) || p.title;
+  // 상세는 같은 계정·같은 폴더의 응답만 쓴다(늦은 응답·계정 전환 직후 첫 렌더 방어)
+  const refDetail =
+    pinnedFolder && pinnedDetail && pinnedDetail.uid === activeUid && pinnedDetail.folderId === pinnedFolder.folderId
+      ? pinnedDetail
+      : null;
+  const refDetailFailed = Boolean(
+    pinnedFolder && pinnedDetailErr && pinnedDetailErr.uid === activeUid && pinnedDetailErr.folderId === pinnedFolder.folderId
+  );
+  const refUnavailable = (refDetail?.folder.available ?? pinnedFolder?.available) === false;
   const rawVisibleSongs =
     folderId === ALL_FOLDER
       ? allSongs
-      : artistFolder
+      : pinnedFolder
+        ? []
+        : artistFolder
         ? artistFolder.songs
         : folderId === UNCATEGORIZED_FOLDER
           ? allSongs.filter((x) => !(x.categoryIds || []).some((id) => knownCategoryIds.has(id)))
@@ -2288,6 +2345,8 @@ export function PracticePage(): React.ReactElement {
       ? t('practice.folderAll')
       : artistFolder
         ? artistFolder.name
+        : pinnedFolder
+        ? pinnedName(pinnedFolder)
         : folderId === UNCATEGORIZED_FOLDER
         ? t('practice.uncategorized')
         : sortedCategories.find((c) => c.id === folderId)?.name || '';
@@ -2296,6 +2355,8 @@ export function PracticePage(): React.ReactElement {
       ? allSongs.length
       : artistGroupByKey.has(fid)
         ? artistGroupByKey.get(fid)!.songs.length
+        : pinnedByKey.has(fid)
+        ? pinnedByKey.get(fid)!.itemCount
         : fid === UNCATEGORIZED_FOLDER
         ? allSongs.filter((x) => !(x.categoryIds || []).some((id) => knownCategoryIds.has(id))).length
         : allSongs.filter((x) => (x.categoryIds || []).includes(fid)).length;
@@ -2303,10 +2364,19 @@ export function PracticePage(): React.ReactElement {
     listState === 'success' ? t('practice.folderCount', { count: songCountIn(fid) }) : undefined;
   const groupMy = t('practice.folderGroupMy');
   const groupArtist = t('practice.folderGroupArtist');
-  const folderOptions = [
+  const groupPinned = t('practice.folderGroupPinned');
+  const folderOptions: Array<{ value: string; label: string; meta?: string; group?: string; tone?: 'ref' }> = [
     { value: ALL_FOLDER, label: t('practice.folderAll'), meta: countMeta(ALL_FOLDER), group: groupMy },
     ...sortedCategories.map((c) => ({ value: c.id, label: c.name, meta: countMeta(c.id), group: groupMy })),
     { value: UNCATEGORIZED_FOLDER, label: t('practice.uncategorized'), meta: countMeta(UNCATEGORIZED_FOLDER), group: groupMy },
+    // LB-3: PINNED 그룹 머리글로 구분하므로 행 오른쪽 [참조] 박스는 생략(--ref-ink 이름 + 곡 수)
+    ...[...pinnedByKey.entries()].map(([key, p]) => ({
+      value: key,
+      label: pinnedName(p),
+      meta: p.available ? countMeta(key) : undefined,
+      group: groupPinned,
+      tone: 'ref' as const,
+    })),
     ...artistGroups.map((g) => ({ value: g.key, label: g.name, meta: countMeta(g.key), group: groupArtist })),
   ];
   const presetOptions = [
@@ -2317,7 +2387,7 @@ export function PracticePage(): React.ReactElement {
     })),
   ];
   // 목록이 없거나(게스트·로딩·오류) 곡이 0개면 수정 중을 풀어 보인다(렌더 시점 정규화)
-  const editingList = listEditing && listState === 'success' && allSongs.length > 0;
+  const editingList = listEditing && listState === 'success' && allSongs.length > 0 && !pinnedFolder;
   // SL-2 ⑥: 끄는 중이면 그 순서로 보인다. 수정 중이 아니거나 목록이 바뀌어 곡 묶음이 다르면 무시(렌더 시점 정규화)
   const visibleIds = visibleSongs.map((x) => x.id);
   const draftIds =
@@ -2334,7 +2404,124 @@ export function PracticePage(): React.ReactElement {
   const editSong = editingList && editSongId ? allSongs.find((x) => x.id === editSongId) || null : null;
   const catEditTarget = catPopOpen && catEditing && catEditId ? sortedCategories.find((c) => c.id === catEditId) || null : null;
   const currentNotInFolder =
-    listState === 'success' && song != null && !visibleSongs.some((x) => x.id === song.id);
+    listState === 'success' && !pinnedFolder && song != null && !visibleSongs.some((x) => x.id === song.id);
+
+  // LB-3 참조 폴더 상세: 고른 폴더·계정이 바뀌면 이전 요청을 버린다(pinnedDetailSeqRef + uid 대조)
+  const pinnedSelId = pinnedFolder?.folderId ?? null;
+  useEffect(() => {
+    const mySeq = ++pinnedDetailSeqRef.current;
+    setRefMsg(null);
+    if (!pinnedSelId || !activeUid) return;
+    const myUid = activeUid;
+    const stale = () => mySeq !== pinnedDetailSeqRef.current || (auth.getUser()?.id ?? null) !== myUid;
+    apiClient.pinnedFolders
+      .get(pinnedSelId)
+      .then((d) => {
+        if (stale()) return;
+        setPinnedDetail({ uid: myUid, folderId: pinnedSelId, folder: d.folder, items: d.items });
+        setPinnedDetailErr(null);
+      })
+      .catch(() => {
+        if (stale()) return;
+        setPinnedDetailErr({ uid: myUid, folderId: pinnedSelId });
+      });
+    return () => {
+      pinnedDetailSeqRef.current++;
+    };
+  }, [pinnedSelId, activeUid, pinnedReload]);
+
+  // [내 폴더로 복제]: 무료면 요청 0건으로 업그레이드 안내(D3-1a), 유료면 기존 커뮤니티 복제
+  const handleRefClone = async (p: PinnedFolderDto) => {
+    if (refBusyRef.current) return;
+    const myUid = auth.getUser()?.id ?? null;
+    if (!myUid) return;
+    if (!authState.me?.limits?.communityWrite) {
+      setRefMsg({ text: t('community.err.upgrade'), err: true });
+      return;
+    }
+    refBusyRef.current = true;
+    setRefBusy(true);
+    setRefMsg(null);
+    try {
+      const r = await apiClient.community.clone(p.folderId);
+      if ((auth.getUser()?.id ?? null) !== myUid) return;
+      setRefMsg({ text: t('folder.cloneDone', { n: r.imported, have: r.alreadyInLibrary, skip: r.skippedLimit }), err: false });
+      void loadSongList({ silent: true });
+    } catch (e: any) {
+      if ((auth.getUser()?.id ?? null) !== myUid) return;
+      setRefMsg({ text: (e && e.message) || t('community.err.generic'), err: true });
+    } finally {
+      refBusyRef.current = false;
+      setRefBusy(false);
+    }
+  };
+
+  // [참조 해제]: 원본이 비공개·삭제여도 항상 해제된다(서버 멱등). 성공하면 목록에서 빼고 전체로 이동
+  const handleRefUnpin = async (p: PinnedFolderDto) => {
+    if (refBusyRef.current) return;
+    const myUid = auth.getUser()?.id ?? null;
+    if (!myUid) return;
+    refBusyRef.current = true;
+    setRefBusy(true);
+    setRefMsg(null);
+    try {
+      await apiClient.pinnedFolders.unpin(p.folderId);
+      if ((auth.getUser()?.id ?? null) !== myUid) return;
+      setPinnedFolders((prev) => prev.filter((x) => x.folderId !== p.folderId));
+      setSelectedFolderId(ALL_FOLDER);
+      setFolderNotice(t('folder.unpinDone'));
+    } catch (e: any) {
+      if ((auth.getUser()?.id ?? null) !== myUid) return;
+      setRefMsg({ text: (e && e.message) || t('community.err.generic'), err: true });
+    } finally {
+      refBusyRef.current = false;
+      setRefBusy(false);
+    }
+  };
+
+  // 참조 곡 한 줄: 내 보관함에 있으면 내 곡으로, 없으면 읽기 전용(songs 미등록)으로 바로 재생(D2-A)
+  const renderRefItem = (it: PublicFolderItemDto, idx: number) => {
+    const matched = allSongs.find((x) => x.mediaType === 'youtube' && x.videoId === it.videoId) || null;
+    const isCurrent = matched
+      ? song?.id === matched.id
+      : song == null && tabId == null && videoId === it.videoId
+        && pointA === it.a && pointB === it.b && rate === normalizePlaybackRate(it.rate);
+    const parts: string[] = [];
+    if (it.artist) parts.push(it.artist);
+    if (it.a != null && it.b != null) parts.push(`${formatPlayerTime(it.a)}–${formatPlayerTime(it.b)}`);
+    if (it.rate && it.rate !== 1) parts.push(`${it.rate}×`);
+    return (
+      <li key={`${it.videoId}-${idx}`} data-ref-video={it.videoId}>
+        <div className={styles.cardWrapPlain}>
+          <button
+            type="button"
+            className={styles.ppSongBtn}
+            aria-current={isCurrent ? 'true' : undefined}
+            aria-disabled={switchingSong || undefined}
+            onClick={() => {
+              if (isCurrent || switchingSong) return;
+              if (matched) {
+                void switchToSong(matched);
+                return;
+              }
+              void openSongById(it.videoId, { params: { a: it.a, b: it.b, rate: it.rate, t: null }, song: null });
+            }}
+          >
+            <span className={`t ${styles.ppSongTitle}`}>{it.title || matched?.title || it.videoId}</span>
+            {parts.length > 0 && <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>}
+            <span className={styles.songCatBadges}>
+              <span
+                className={`${styles.songCatBadge} ${matched ? '' : styles.refChipReadOnly}`}
+                data-ref-chip={matched ? 'library' : 'readonly'}
+              >
+                {matched ? t('practice.refInLibraryChip') : t('practice.refReadOnlyChip')}
+              </span>
+            </span>
+          </button>
+        </div>
+      </li>
+    );
+  };
 
   // 폴더를 바꾸면 목록 안에서만 맨 위로 되돌리고, 현재 곡이 있으면 그 행만 보이게 한다(문서 스크롤 없음)
   useEffect(() => {
@@ -3323,7 +3510,7 @@ export function PracticePage(): React.ReactElement {
                   {t('practice.folderChange')}
                   {editingList && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
                 </span>
-                {listState === 'success' && allSongs.length > 0 && (
+                {listState === 'success' && allSongs.length > 0 && !pinnedFolder && (
                   <button
                     type="button"
                     id="folderEditBtn"
@@ -3351,19 +3538,37 @@ export function PracticePage(): React.ReactElement {
                       setOrderErr('');
                     }}
                   >
-                    <span className={styles.folderName}>{folderName}</span>
-                    {listState === 'success' && (
-                      <span id="folderCount" className={styles.folderCountText}>
-                        {' · '}
-                        {t('practice.folderCount', { count: visibleSongs.length })}
+                    {pinnedFolder ? (
+                      // 좁은 폭에서는 곡 수 → 이름 순으로 줄고 [참조] 라벨은 항상 보인다
+                      <span className={styles.refTrigger}>
+                        <span className={`${styles.folderName} ${styles.refName}`}>{folderName}</span>
+                        <span id="folderRefBadge" className={styles.refBadge}>
+                          {t('practice.refBadge')}
+                        </span>
+                        {listState === 'success' && !refUnavailable && (
+                          <span id="folderCount" className={`${styles.folderCountText} ${styles.refCount}`}>
+                            {' · '}
+                            {t('practice.folderCount', { count: refDetail ? refDetail.items.length : pinnedFolder.itemCount })}
+                          </span>
+                        )}
                       </span>
+                    ) : (
+                      <>
+                        <span className={styles.folderName}>{folderName}</span>
+                        {listState === 'success' && (
+                          <span id="folderCount" className={styles.folderCountText}>
+                            {' · '}
+                            {t('practice.folderCount', { count: visibleSongs.length })}
+                          </span>
+                        )}
+                      </>
                     )}
                   </AppSelect>
                   <AppSelect
                     id="folderSortSelect"
                     className={styles.sortSelect}
                     value={sortMode}
-                    disabled={listState !== 'success'}
+                    disabled={listState !== 'success' || Boolean(pinnedFolder)}
                     ariaLabel={t('practice.sortLabel')}
                     options={sortOptions}
                     onChange={(v) => {
@@ -3373,6 +3578,35 @@ export function PracticePage(): React.ReactElement {
                   />
                 </div>
               </div>
+              {pinnedFolder && (
+                <div id="refHeader" className={styles.refHeader}>
+                  {!refUnavailable && <p className={`note ${styles.refHint}`}>{t('practice.refReadOnlyHint')}</p>}
+                  <div className={styles.refActions}>
+                    {!refUnavailable && (
+                      <button
+                        type="button"
+                        id="refCloneBtn"
+                        className={styles.refCloneBtn}
+                        data-align-group="refHeader:center-y@768"
+                        disabled={refBusy}
+                        onClick={() => void handleRefClone(pinnedFolder)}
+                      >
+                        {t('practice.refCloneBtn')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      id="refUnpinBtn"
+                      className={styles.refUnpinBtn}
+                      data-align-group={refUnavailable ? undefined : 'refHeader:center-y@768'}
+                      disabled={refBusy}
+                      onClick={() => void handleRefUnpin(pinnedFolder)}
+                    >
+                      {t('practice.refUnpinBtn')}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className={styles.folderStatus} aria-live="polite" aria-busy={listState === 'loading'}>
                 {listState === 'guest' && <p className="note">{t('practice.folderLoginPrompt')}</p>}
                 {listState === 'loading' && <p className="note">{t('practice.folderLoading')}</p>}
@@ -3385,6 +3619,11 @@ export function PracticePage(): React.ReactElement {
                   </>
                 )}
                 {folderNotice && <p className="note">{folderNotice}</p>}
+                {refMsg && pinnedFolder && (
+                  <p id="refMsg" className={refMsg.err ? `note ${styles.folderErr}` : 'note'} role={refMsg.err ? 'alert' : 'status'}>
+                    {refMsg.text}
+                  </p>
+                )}
                 {currentNotInFolder && <p className="note">{t('practice.folderCurrentNotIn')}</p>}
                 {orderErr && listState === 'success' && (
                   <p id="folderOrderErr" className={`note ${styles.folderErr}`} role="alert">
@@ -3398,7 +3637,26 @@ export function PracticePage(): React.ReactElement {
                 className={styles.folderBody}
                 hidden={listState !== 'success'}
               >
-                {listState !== 'success' ? null : visibleSongs.length === 0 ? (
+                {listState !== 'success' ? null : pinnedFolder ? (
+                  refUnavailable ? (
+                    <p id="refUnavailable" className="note">{t('practice.refUnavailable')}</p>
+                  ) : refDetail ? (
+                    refDetail.items.length === 0 ? (
+                      <p className="note">{t('practice.folderEmptyFolder')}</p>
+                    ) : (
+                      <ul id="refSongList" className={styles.ppSongs}>{refDetail.items.map(renderRefItem)}</ul>
+                    )
+                  ) : refDetailFailed ? (
+                    <>
+                      <p className={`note ${styles.folderErr}`}>{t('practice.folderLoadFailed')}</p>
+                      <button type="button" id="refRetry" className="ghostBtn" onClick={() => setPinnedReload((n) => n + 1)}>
+                        {t('practice.folderRetry')}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="note">{t('practice.folderLoading')}</p>
+                  )
+                ) : visibleSongs.length === 0 ? (
                   <p className="note">
                     {folderId === ALL_FOLDER ? t('practice.folderEmptyAll') : t('practice.folderEmptyFolder')}
                   </p>

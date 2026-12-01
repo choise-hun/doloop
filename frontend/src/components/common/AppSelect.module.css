@@ -110,9 +110,30 @@
 
 .optMeta {
   flex: none;
+  /* LB-3: 자릿수(5곡·10곡)와 무관하게 badge 세로선이 맞도록 폭 고정 */
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--muted);
+}
+
+/* LB-3 참조 폴더 항목: 이름 --ref-ink 700 + 오른쪽 모노 테두리 라벨 */
+.option[data-tone="ref"] .optLabel {
+  color: var(--ref-ink);
+  font-weight: 700;
+}
+
+.optBadge {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--ref-ink);
+  border-radius: var(--radius-block);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ref-ink);
 }
 
 /* --surface2 면 위 글자는 --ink (frontend-design §1) */

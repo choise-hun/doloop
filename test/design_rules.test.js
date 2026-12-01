@@ -172,7 +172,7 @@ test('DR-7: 정의하지 않은 CSS 변수를 쓰지 않는다', () => {
 const DS2_COLOR_TOKENS = [
   '--paper', '--cream', '--surface3', '--ink-strong', '--fill1', '--fill2', '--fill3',
   '--section-spine', '--panel-frosted', '--seam-hairline', '--seam-highlight',
-  '--relief-bottom-mid', '--shadow-ambient', '--streak-done',
+  '--relief-bottom-mid', '--shadow-ambient', '--streak-done', '--ref-ink',
 ];
 
 function blockBody(src, startIdx) {

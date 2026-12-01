@@ -1139,6 +1139,24 @@
   color: var(--ink);
 }
 
+/* LB-3 폴더 빠른 시트의 대표 주 행동(참조) 1개: --fill1 채움 */
+.quickPin {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-block);
+  border: 1px solid var(--ink);
+  background: var(--fill1);
+  color: var(--accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quickPin:disabled,
 .quickPrimary:disabled,
 .quickSecondary:disabled {
   opacity: 0.45;
@@ -1151,6 +1169,166 @@
   font-weight: 800;
   color: var(--ink);
   word-break: break-word;
+}
+
+/* LB-3 FolderSheet(확정 시안 LB_FolderSheet_전체시안.html): 제목 줄 오른쪽 박스 없는 하트 + ⋯ */
+.sheetTitleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sheetTopActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-top: -10px;
+}
+
+.iconPlainBtn {
+  font: inherit;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
+.iconPlainBtn:hover {
+  background: var(--surface2);
+}
+
+.moreGlyph {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 하트: 미선택은 --ink 선, 선택은 --fill1 채움(SVG 속성 — 글자색 아님) */
+.heartSvg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.iconPlainBtn[aria-checked="true"] .heartSvg {
+  fill: var(--fill1);
+  stroke: var(--fill1);
+}
+
+.moreWrap {
+  position: relative;
+}
+
+.moreMenu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 148px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  box-shadow: var(--card-shadow);
+}
+
+.moreItem {
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.moreItem:hover {
+  background: var(--surface2);
+}
+
+.moreItemDanger {
+  color: var(--bad);
+}
+
+/* 작성자 옆 팔로우 · 곡 목록 머리글의 곡 선택 — 작은 아웃라인 3px */
+.btnInlineMini {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--cream);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btnInlineMini:hover {
+  border-color: var(--ink);
+}
+
+.btnInlineMini[aria-checked="true"],
+.btnInlineMini[aria-pressed="true"] {
+  background: var(--surface2);
+  border-color: var(--ink);
+}
+
+.btnInlineMini:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 대표 주 행동 1개(D3-A): --fill1 채움 + 3px 블록(frontend-design §1 Q1) */
+.pinPrimary {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-block);
+  background: var(--fill1);
+  color: var(--accent-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tracksHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.tracksCountLabel {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
 }
 
 .sheetOwnerRow {
