@@ -63,6 +63,13 @@ suites=52 tests=481 failures=0 errors=0 skipped=0
 
 ## 4. PR 및 CI · 리뷰 상태
 
-- **PR:** 생성 대기 (`step/LB-1` → `main`)
-- **CI:** 대기
-- **리뷰 확인:** 대기
+- **PR:** [#93](https://github.com/choise-hun/doloop/pull/93) (`step/LB-1` → `main`)
+- **코드·결과 반영 HEAD `950bb26` CI ([run 46628565400](https://github.com/choise-hun/doloop/actions/runs/46628565400)):**
+  - `Detect code changes`: **pass** (10s)
+  - `Test (Node 22)`: **pass** (51s)
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 35s)
+  - `Kotlin test (JDK 21)`: **pass** (2m 30s)
+  - `Docker build & smoke test`: **pass** (2m 14s)
+  - `CI ok`: **pass** (3s)
+- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `950bb26` 기준):** Code Review 완료 (`has_any_findings: false`, 리뷰 코멘트 0건).
+- **문서 최종 기록 반영 후 최신 head CI:** 반영 후 `gh pr checks 93 --watch`로 재확인 예정.
