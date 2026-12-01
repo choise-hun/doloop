@@ -53,7 +53,9 @@ async function setup({ pending, native = true, session: initial = null, restoreG
     if (mocks[name]) return mocks[name];
     if (cache[name]) return cache[name].exports;
     const module = { exports: {} }; cache[name] = module;
-    const code = ts.transpileModule(fs.readFileSync(`frontend/src/lib/${name.replace('./','')}.ts`, 'utf8'), {
+    const clean = name.replace('./', '');
+    const filePath = clean.endsWith('.mts') || clean.endsWith('.ts') ? clean : `${clean}.ts`;
+    const code = ts.transpileModule(fs.readFileSync(`frontend/src/lib/${filePath}`, 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
     const fn = vm.runInContext(`(function(require,exports,module){${code}\n})`, context);

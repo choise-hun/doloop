@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AU-1·AU-2 일반 Email 로그인·회원가입 확정 시안 · RE:DO</title>
+<style>
+  :root {
+    --bg: #ECEEF0;
+    --surface: #F1F4F7;
+    --surface2: #DCE0E5;
+    --paper: #F1F4F7;
+    --cream: #EDF0F3;
+    --ink: #1d1d1f;
+    --ink-strong: #1D1D1F;
+    --muted: #61656C;
+    --line: #C7CCD3;
+    --seam-hairline: #CBCDCF;
+    --accent: #1d1d1f;
+    --accent-ink: #F1F4F7;
+    --fill1: #E64D01;
+    --fill2: #7F93A8;
+    --fill3: #8BA1A8;
+    --good: #2f6b3a;
+    --bad: #b3261e;
+    --scrim: rgb(0 0 0 / 0.45);
+    --shadow-ambient: rgba(24, 28, 36, 0.11);
+    --card-shadow: 0 6px 18px var(--shadow-ambient);
+    --radius-pill: 9999px;
+    --radius-block: 3px;
+    --radius-card: 0px;
+    --spine-width: 3px;
+    --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #171716;
+    --surface: #20201e;
+    --surface2: #2b2a27;
+    --paper: #242422;
+    --cream: #20201E;
+    --ink: #ecece4;
+    --ink-strong: #ECECE4;
+    --muted: #9c9a92;
+    --line: #3a3935;
+    --seam-hairline: #30302E;
+    --accent: #ecece4;
+    --accent-ink: #171716;
+    --fill1: #FF6B2B;
+    --fill2: #ECECE4;
+    --fill3: #6C7D72;
+    --good: #6fbf7e;
+    --bad: #f2867c;
+    --scrim: rgb(0 0 0 / 0.6);
+    --shadow-ambient: rgba(0, 0, 0, 0.35);
+    --card-shadow: 0 6px 18px var(--shadow-ambient);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 24px 16px 64px;
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 18px; background: var(--paper); border: 1px solid var(--seam-hairline);
+    border-left: var(--spine-width) solid var(--fill1); border-radius: var(--radius-block);
+  }
+  .toolbar h1 { margin: 0; font-size: 18px; font-weight: 700; }
+  .toolbar .meta { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+  .ctrlGroup { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ctrlBtn {
+    font: inherit; font-size: 13px; font-weight: 700; min-height: 36px; padding: 0 12px;
+    border-radius: var(--radius-block); border: 1px solid var(--seam-hairline);
+    background: var(--cream); color: var(--ink); cursor: pointer;
+  }
+  .ctrlBtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+  .sec {
+    background: var(--paper); border: 1px solid var(--seam-hairline);
+    border-radius: var(--radius-block); padding: 20px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .secHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .sec h2 { margin: 0; font-size: 18px; font-weight: 700; }
+  .secTag {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .secDesc { margin: 0; color: var(--muted); font-size: 13px; }
+
+  .stageWrap { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  .stateBar { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .viewportFrame {
+    width: 100%; display: flex; justify-content: center;
+    padding: 24px 12px; background: var(--bg); border: 1px dashed var(--seam-hairline);
+    border-radius: var(--radius-block); transition: max-width 0.15s ease;
+  }
+  .viewportFrame.mobile { max-width: 390px; padding: 16px 12px; }
+
+  /* AuthPanel 제품 기준 스타일 */
+  .authCard {
+    width: 100%;
+    max-width: 440px;
+    background: var(--paper);
+    border: 1px solid var(--seam-hairline);
+    border-left: var(--spine-width) solid var(--fill1);
+    border-radius: var(--radius-block);
+    box-shadow: var(--card-shadow);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .authHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .authKicker {
+    margin: 0; font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+  }
+  .authTitle {
+    margin: 2px 0 0; font-family: var(--font-body); font-size: 24px; font-weight: 300;
+    letter-spacing: -0.025em; color: var(--ink); line-height: 1.25;
+  }
+  .closeBtn {
+    min-width: 44px; min-height: 44px; padding: 0;
+    border: 1px solid transparent; border-radius: var(--radius-block);
+    background: transparent; color: var(--muted); font-size: 18px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .closeBtn:hover { color: var(--ink); border-color: var(--seam-hairline); }
+
+  .tabRow { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--seam-hairline); }
+  .tabBtn {
+    font: inherit; font-size: 14px; font-weight: 700; min-height: 44px;
+    background: transparent; border: 0; border-bottom: 2px solid transparent;
+    color: var(--muted); cursor: pointer; margin-bottom: -1px;
+  }
+  .tabBtn[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+
+  .form { display: flex; flex-direction: column; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .labelRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .lab { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .optNote { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  .inpField {
+    font: inherit; font-size: 16px; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--seam-hairline); border-radius: var(--radius-block);
+    padding: 0 14px; min-height: 48px; width: 100%; min-width: 0;
+  }
+  .inpField[readonly] { background: var(--surface2); color: var(--ink); cursor: default; }
+  .inpField:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .pwWrap { position: relative; display: flex; align-items: center; }
+  .pwWrap .inpField { padding-right: 68px; }
+  .pwToggle {
+    position: absolute; right: 4px; min-height: 40px; padding: 0 10px;
+    border: 0; border-radius: var(--radius-block); background: transparent;
+    color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pwToggle:hover { color: var(--ink); }
+
+  /* D2 비밀번호 안전도 미터 */
+  .strengthBox { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+  .strengthHead { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+  .strengthLabel { font-weight: 700; }
+  .strengthLabel.weak { color: var(--bad); }
+  .strengthLabel.fair { color: var(--muted); }
+  .strengthLabel.strong { color: var(--good); }
+  .strengthBars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .strengthSeg { height: 6px; border-radius: var(--radius-block); background: var(--surface2); }
+  .strengthSeg.onWeak { background: var(--bad); }
+  .strengthSeg.onFair { background: var(--fill2); }
+  .strengthSeg.onStrong { background: var(--good); }
+  .ruleList { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--muted); margin: 0; padding: 0; list-style: none; }
+  .ruleList li.ok { color: var(--good); font-weight: 500; }
+  .symHint {
+    margin: 0; font-size: 12px; color: var(--muted);
+    line-height: 1.5; word-break: break-word;
+  }
+
+  .hint { margin: 0; font-size: 12px; color: var(--muted); }
+
+  .primaryBtn {
+    font: inherit; font-size: 16px; font-weight: 700; min-height: 48px; width: 100%;
+    padding: 0 20px; border-radius: var(--radius-block);
+    border: 1px solid var(--ink); background: var(--ink); color: var(--bg);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .primaryBtn:disabled { opacity: 0.4; cursor: default; }
+
+  .ghostBtn {
+    font: inherit; font-size: 15px; font-weight: 700; min-height: 48px; width: 100%;
+    padding: 0 20px; border-radius: var(--radius-block);
+    border: 1px solid var(--seam-hairline); background: var(--cream); color: var(--ink);
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  }
+  .ghostBtn:hover:not(:disabled) { border-color: var(--ink); }
+  .ghostBtn:disabled { opacity: 0.4; cursor: default; }
+
+  .textBtn {
+    font: inherit; font-size: 13px; font-weight: 700; color: var(--muted);
+    background: transparent; border: 0; padding: 0 4px; min-height: 44px;
+    cursor: pointer; display: inline-flex; align-items: center; width: fit-content;
+  }
+  .textBtn:hover { color: var(--ink); text-decoration: underline; }
+
+  .divider {
+    display: flex; align-items: center; gap: 12px; color: var(--muted);
+    font-size: 12px; font-family: var(--font-mono); letter-spacing: 0.06em;
+  }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--seam-hairline); }
+
+  .statusBox {
+    padding: 12px 14px; border-radius: var(--radius-block);
+    border: 1px solid var(--seam-hairline); background: var(--cream);
+    font-size: 13px; color: var(--ink); display: flex; flex-direction: column; gap: 10px;
+  }
+  .statusBox.err { border-color: var(--bad); }
+  .statusBox.err .statusTitle { color: var(--bad); font-weight: 700; }
+  .statusBox.ok { border-color: var(--good); color: var(--good); }
+  .statusBox p { margin: 0; }
+
+  .btnRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 420px) { .btnRow { grid-template-columns: 1fr; } }
+
+  /* 설정 > 로그인 방식 관리 카드 */
+  .linkRow {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 14px; background: var(--cream); border: 1px solid var(--seam-hairline);
+    border-radius: var(--radius-block); flex-wrap: wrap;
+  }
+  .linkInfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .linkBadge {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+    padding: 2px 8px; border-radius: var(--radius-block);
+    border: 1px solid var(--good); color: var(--good); background: var(--paper);
+  }
+  .linkBadge.off { border-color: var(--seam-hairline); color: var(--muted); }
+  .smBtn { min-height: 40px; width: auto; font-size: 13px; padding: 0 14px; }
+
+  .footRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--surface2); color: var(--ink); padding: 1px 5px; border-radius: var(--radius-block); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="toolbar">
+    <div>
+      <div class="meta">RE:DO · AU-1 / AU-2 FINAL PROTOTYPE · D1-A · D2-STRENGTH · D3-LINKING</div>
+      <h1>일반 Email 로그인 · 회원가입 · 계정 연동 확정 시안</h1>
+    </div>
+    <div class="ctrlGroup">
+      <button type="button" class="ctrlBtn" id="btnLight" aria-pressed="true">라이트</button>
+      <button type="button" class="ctrlBtn" id="btnDark" aria-pressed="false">다크</button>
+      <button type="button" class="ctrlBtn" id="btnDesk" aria-pressed="true">데스크톱</button>
+      <button type="button" class="ctrlBtn" id="btnMob" aria-pressed="false">모바일 390px</button>
+    </div>
+  </div>
+
+  <section class="sec">
+    <div class="secHead">
+      <h2>확정 화면 상태 미리보기 (8가지 흐름 인터랙티브)</h2>
+      <span class="secTag">DS2 · RADIUS-BLOCK 3PX · LIVE STRENGTH METER</span>
+    </div>
+    <p class="secDesc">
+      D1-A(<code>AuthDialog</code> 모달 + <code>settings.html#account</code> 인라인 공용), D2(8자+영문·숫자 필수, 기호 권장·허용 기호 표기, 실시간 안전도 3단계), D3(이메일↔Google 중복 시 연동 유도 및 설정 내 로그인 방식 관리)를 모두 직접 체험해 볼 수 있습니다.
+    </p>
+
+    <div class="stageWrap">
+      <div class="stateBar" role="group" aria-label="시안 상태 전환">
+        <button type="button" class="ctrlBtn stateBtn" data-state="signin" aria-pressed="true">① 로그인</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="signup" aria-pressed="false">② 회원가입 (안전도 라이브)</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="dup-google" aria-pressed="false">③-a 중복(Google→이메일 가입)</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="link-pw" aria-pressed="false">③-b 이메일 로그인 비밀번호 등록</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="link-google" aria-pressed="false">③-c Google 연동 확인 (Email→Google)</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="settings-methods" aria-pressed="false">④ 설정 &gt; 로그인 방식 관리</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="forgot" aria-pressed="false">⑤ 비밀번호 재설정</button>
+        <button type="button" class="ctrlBtn stateBtn" data-state="recovery" aria-pressed="false">⑥ 새 비밀번호 설정</button>
+      </div>
+
+      <div class="viewportFrame" id="viewportFrame">
+
+        <!-- ① 로그인 -->
+        <div class="authCard" data-view="signin">
+          <div class="authHead">
+            <div>
+              <p class="authKicker">RE:DO ACCOUNT</p>
+              <h3 class="authTitle">로그인</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <div class="tabRow" role="tablist">
+            <button type="button" class="tabBtn" role="tab" aria-selected="true" data-go="signin">로그인</button>
+            <button type="button" class="tabBtn" role="tab" aria-selected="false" data-go="signup">회원가입</button>
+          </div>
+          <form class="form" onsubmit="return false;">
+            <label class="field">
+              <span class="lab">이메일</span>
+              <input class="inpField" type="email" placeholder="you@example.com" value="guitarist@gmail.com">
+            </label>
+            <label class="field">
+              <span class="lab">비밀번호</span>
+              <span class="pwWrap">
+                <input class="inpField" type="password" placeholder="비밀번호 입력" value="••••••••">
+                <button type="button" class="pwToggle" onclick="togglePw(this)">표시</button>
+              </span>
+            </label>
+            <button type="submit" class="primaryBtn" data-primary-cta="true">로그인</button>
+          </form>
+          <div class="footRow">
+            <button type="button" class="textBtn" data-go="forgot">비밀번호를 잊으셨나요?</button>
+          </div>
+          <div class="divider">또는</div>
+          <button type="button" class="ghostBtn">Google로 계속하기</button>
+        </div>
+
+        <!-- ② 회원가입 (실시간 안전도 체험) -->
+        <div class="authCard" data-view="signup" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">RE:DO ACCOUNT</p>
+              <h3 class="authTitle">회원가입</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <div class="tabRow" role="tablist">
+            <button type="button" class="tabBtn" role="tab" aria-selected="false" data-go="signin">로그인</button>
+            <button type="button" class="tabBtn" role="tab" aria-selected="true" data-go="signup">회원가입</button>
+          </div>
+          <form class="form" onsubmit="return false;">
+            <label class="field">
+              <span class="lab">이메일</span>
+              <input class="inpField" type="email" placeholder="you@example.com" value="guitarist@gmail.com">
+            </label>
+            <label class="field">
+              <span class="lab">비밀번호</span>
+              <span class="pwWrap">
+                <input class="inpField" id="livePw" type="password" placeholder="영문·숫자 포함 8자 이상" value="guitar2026" oninput="updateMeter(this.value)">
+                <button type="button" class="pwToggle" onclick="togglePw(this)">표시</button>
+              </span>
+              <div class="strengthBox" aria-live="polite">
+                <div class="strengthHead">
+                  <span class="hint">비밀번호 안전도</span>
+                  <span class="strengthLabel fair" id="meterLabel">적절</span>
+                </div>
+                <div class="strengthBars" aria-hidden="true">
+                  <div class="strengthSeg onFair" id="seg1"></div>
+                  <div class="strengthSeg onFair" id="seg2"></div>
+                  <div class="strengthSeg" id="seg3"></div>
+                </div>
+                <ul class="ruleList">
+                  <li id="rLen" class="ok">✓ 8자 이상 (필수)</li>
+                  <li id="rAlnum" class="ok">✓ 영문·숫자 조합 (필수)</li>
+                  <li id="rSym">○ 기호 포함 (권장)</li>
+                </ul>
+                <div class="symHint">사용 가능한 기호: ! @ # $ % ^ &amp; * ( ) _ + - = [ ] { } ; : , . ? / ~</div>
+              </div>
+            </label>
+            <label class="field">
+              <span class="lab">비밀번호 확인</span>
+              <input class="inpField" type="password" placeholder="비밀번호 다시 입력">
+            </label>
+            <label class="field">
+              <span class="labelRow">
+                <span class="lab">표시 이름</span>
+                <span class="optNote">선택 · 미입력 시 이메일 앞부분 사용</span>
+              </span>
+              <input class="inpField" type="text" placeholder="예: 홍길동" maxlength="100">
+            </label>
+            <button type="submit" class="primaryBtn" data-primary-cta="true">가입하기</button>
+          </form>
+          <div class="divider">또는</div>
+          <button type="button" class="ghostBtn">Google로 계속하기</button>
+        </div>
+
+        <!-- ③-a 중복: Google 가입자가 동일 Gmail로 이메일 가입 시도 -->
+        <div class="authCard" data-view="dup-google" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">ACCOUNT LINKING</p>
+              <h3 class="authTitle">회원가입</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <div class="statusBox err" role="alert">
+            <p class="statusTitle">이미 가입된 이메일입니다.</p>
+            <p><strong>guitarist@gmail.com</strong> 주소로 이미 계정이 등록되어 있습니다. Google로 가입하셨다면 아래에서 비밀번호를 등록해 이메일 로그인을 함께 사용할 수 있습니다.</p>
+            <button type="button" class="primaryBtn" data-primary-cta="true" data-go="link-pw">이메일 로그인 등록으로 이동 →</button>
+            <button type="button" class="ghostBtn" data-go="signin">로그인 화면으로 이동</button>
+          </div>
+        </div>
+
+        <!-- ③-b 이메일 칸이 채워진 비밀번호 등록 창 (Google 연동 이메일 로그인 설정) -->
+        <div class="authCard" data-view="link-pw" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">ADD EMAIL LOGIN</p>
+              <h3 class="authTitle">이메일 로그인 등록</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <p class="hint" style="font-size:13px;color:var(--ink);">
+            아래 이메일에 비밀번호를 설정하면 기존 Google 계정과 연동되어 이메일·Google 모두로 로그인할 수 있습니다.
+          </p>
+          <form class="form" onsubmit="return false;">
+            <label class="field">
+              <span class="lab">연동할 이메일</span>
+              <input class="inpField" type="email" value="guitarist@gmail.com" readonly>
+            </label>
+            <label class="field">
+              <span class="lab">새 비밀번호</span>
+              <span class="pwWrap">
+                <input class="inpField" type="password" placeholder="영문·숫자 포함 8자 이상">
+                <button type="button" class="pwToggle" onclick="togglePw(this)">표시</button>
+              </span>
+              <div class="symHint">필수: 8자 이상 + 영문·숫자 · 권장 기호: ! @ # $ % ^ &amp; * ( ) _ + - = [ ] { } ; : , . ? / ~</div>
+            </label>
+            <label class="field">
+              <span class="lab">새 비밀번호 확인</span>
+              <input class="inpField" type="password" placeholder="비밀번호 다시 입력">
+            </label>
+            <button type="submit" class="primaryBtn" data-primary-cta="true">비밀번호 설정하고 연동 완료</button>
+          </form>
+          <p class="hint">※ 비로그인 상태에서 진입한 경우, 본인 확인을 위해 Google 로그인(또는 이메일 확인 링크)을 1회 거친 뒤 비밀번호가 저장됩니다.</p>
+          <div class="footRow">
+            <button type="button" class="textBtn" data-go="signin">← 로그인으로 돌아가기</button>
+          </div>
+        </div>
+
+        <!-- ③-c 중복: Email 가입자가 동일 Gmail로 Google 로그인 시도 (연동 확인) -->
+        <div class="authCard" data-view="link-google" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">SOCIAL LINKING</p>
+              <h3 class="authTitle">Google 계정 연동</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <div class="statusBox">
+            <p><strong>이미 가입된 이메일입니다.</strong></p>
+            <p><strong>guitarist@gmail.com</strong> 이메일 계정에 Google 로그인을 연동하시겠습니까? 연동하면 기존 곡·연습 기록·노트를 그대로 유지한 채 Google로도 로그인할 수 있습니다.</p>
+          </div>
+          <div class="btnRow">
+            <button type="button" class="ghostBtn" data-go="signin">취소</button>
+            <button type="button" class="primaryBtn" data-primary-cta="true">Google 연동하기</button>
+          </div>
+        </div>
+
+        <!-- ④ 설정 > 계정 > 로그인 방식 관리 (SETTING에도 존재) -->
+        <div class="authCard" data-view="settings-methods" style="max-width:480px;" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">SETTINGS · #ACCOUNT</p>
+              <h3 class="authTitle">로그인 방식 관리</h3>
+            </div>
+          </div>
+          <p class="hint" style="font-size:13px;">현재 로그인된 <strong>guitarist@gmail.com</strong> 계정에 연결된 로그인 수단입니다.</p>
+          <div class="linkRow">
+            <div class="linkInfo">
+              <strong>Google 로그인</strong>
+              <span class="hint">Google 계정으로 간편 로그인</span>
+            </div>
+            <span class="linkBadge">연동됨</span>
+          </div>
+          <div class="linkRow">
+            <div class="linkInfo">
+              <strong>이메일 · 비밀번호 로그인</strong>
+              <span class="hint">비밀번호를 등록하면 이메일로도 로그인할 수 있습니다</span>
+            </div>
+            <button type="button" class="ghostBtn smBtn" data-go="link-pw">비밀번호 등록</button>
+          </div>
+          <div class="linkRow">
+            <div class="linkInfo">
+              <strong>Google 로그인 (Email 전용 계정 예시)</strong>
+              <span class="hint">기존 이메일 계정에 Google 계정을 연동합니다</span>
+            </div>
+            <button type="button" class="ghostBtn smBtn" data-go="link-google">Google 연동</button>
+          </div>
+        </div>
+
+        <!-- ⑤ 비밀번호 재설정 -->
+        <div class="authCard" data-view="forgot" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">PASSWORD RECOVERY</p>
+              <h3 class="authTitle">비밀번호 재설정</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <p class="hint" style="font-size:13px;">가입하신 이메일 주소를 입력하면 새 비밀번호를 설정할 수 있는 링크를 보내드립니다.</p>
+          <form class="form" onsubmit="return false;">
+            <label class="field">
+              <span class="lab">이메일</span>
+              <input class="inpField" type="email" placeholder="you@example.com">
+            </label>
+            <button type="submit" class="primaryBtn" data-primary-cta="true">재설정 메일 보내기</button>
+          </form>
+          <div class="footRow">
+            <button type="button" class="textBtn" data-go="signin">← 로그인으로 돌아가기</button>
+          </div>
+        </div>
+
+        <!-- ⑥ 새 비밀번호 설정 (복구 링크 복귀) -->
+        <div class="authCard" data-view="recovery" hidden>
+          <div class="authHead">
+            <div>
+              <p class="authKicker">SET NEW PASSWORD</p>
+              <h3 class="authTitle">새 비밀번호 설정</h3>
+            </div>
+            <button type="button" class="closeBtn" aria-label="닫기">✕</button>
+          </div>
+          <p class="hint" style="font-size:13px;">복구 링크 확인이 완료되었습니다. 새 비밀번호를 입력해 주세요.</p>
+          <form class="form" onsubmit="return false;">
+            <label class="field">
+              <span class="lab">새 비밀번호</span>
+              <span class="pwWrap">
+                <input class="inpField" type="password" placeholder="영문·숫자 포함 8자 이상">
+                <button type="button" class="pwToggle" onclick="togglePw(this)">표시</button>
+              </span>
+            </label>
+            <label class="field">
+              <span class="lab">새 비밀번호 확인</span>
+              <input class="inpField" type="password" placeholder="새 비밀번호 다시 입력">
+            </label>
+            <button type="submit" class="primaryBtn" data-primary-cta="true">비밀번호 변경</button>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  const root = document.documentElement;
+  const frame = document.getElementById('viewportFrame');
+  const btnLight = document.getElementById('btnLight');
+  const btnDark = document.getElementById('btnDark');
+  const btnDesk = document.getElementById('btnDesk');
+  const btnMob = document.getElementById('btnMob');
+  const views = [...document.querySelectorAll('[data-view]')];
+  const stateBtns = [...document.querySelectorAll('.stateBtn')];
+
+  btnLight.onclick = () => { root.removeAttribute('data-theme'); btnLight.setAttribute('aria-pressed','true'); btnDark.setAttribute('aria-pressed','false'); };
+  btnDark.onclick = () => { root.setAttribute('data-theme','dark'); btnDark.setAttribute('aria-pressed','true'); btnLight.setAttribute('aria-pressed','false'); };
+  btnDesk.onclick = () => { frame.classList.remove('mobile'); btnDesk.setAttribute('aria-pressed','true'); btnMob.setAttribute('aria-pressed','false'); };
+  btnMob.onclick = () => { frame.classList.add('mobile'); btnMob.setAttribute('aria-pressed','true'); btnDesk.setAttribute('aria-pressed','false'); };
+
+  function showState(st) {
+    views.forEach(v => { v.hidden = v.dataset.view !== st; });
+    stateBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.state === st)));
+  }
+
+  stateBtns.forEach(b => b.addEventListener('click', () => showState(b.dataset.state)));
+  document.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => showState(el.dataset.go)));
+
+  function togglePw(btn) {
+    const inp = btn.previousElementSibling;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.textContent = show ? '숨김' : '표시';
+  }
+
+  function updateMeter(val) {
+    const hasLen = val.length >= 8 && val.length <= 72;
+    const hasLetter = /[A-Za-z]/.test(val);
+    const hasNum = /[0-9]/.test(val);
+    const hasAlnum = hasLetter && hasNum;
+    const hasSym = /[!@#$%^&*()_+\-=\[\]{};:,.?/~]/.test(val);
+    const hasCaseMix = /[a-z]/.test(val) && /[A-Z]/.test(val);
+
+    const rLen = document.getElementById('rLen');
+    const rAlnum = document.getElementById('rAlnum');
+    const rSym = document.getElementById('rSym');
+    rLen.className = hasLen ? 'ok' : '';
+    rLen.textContent = (hasLen ? '✓ ' : '○ ') + '8자 이상 (필수)';
+    rAlnum.className = hasAlnum ? 'ok' : '';
+    rAlnum.textContent = (hasAlnum ? '✓ ' : '○ ') + '영문·숫자 조합 (필수)';
+    rSym.className = hasSym ? 'ok' : '';
+    rSym.textContent = (hasSym ? '✓ ' : '○ ') + '기호 포함 (권장)';
+
+    let level = 'weak';
+    if (hasLen && hasAlnum) {
+      if ((val.length >= 10 && hasSym) || (val.length >= 12 && hasCaseMix)) level = 'strong';
+      else level = 'fair';
+    }
+
+    const label = document.getElementById('meterLabel');
+    const [s1, s2, s3] = [document.getElementById('seg1'), document.getElementById('seg2'), document.getElementById('seg3')];
+    s1.className = 'strengthSeg'; s2.className = 'strengthSeg'; s3.className = 'strengthSeg';
+    if (!val) {
+      label.className = 'strengthLabel fair'; label.textContent = '입력 대기';
+    } else if (level === 'weak') {
+      label.className = 'strengthLabel weak'; label.textContent = '위험';
+      s1.classList.add('onWeak');
+    } else if (level === 'fair') {
+      label.className = 'strengthLabel fair'; label.textContent = '적절';
+      s1.classList.add('onFair'); s2.classList.add('onFair');
+    } else {
+      label.className = 'strengthLabel strong'; label.textContent = '안전';
+      s1.classList.add('onStrong'); s2.classList.add('onStrong'); s3.classList.add('onStrong');
+    }
+  }
+</script>
+</body>
+</html>

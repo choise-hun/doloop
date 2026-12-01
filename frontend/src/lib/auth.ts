@@ -4,6 +4,13 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { resolveApiUrl } from './apiUrl';
 import { createNativeAuth, type NativeLoginState } from './nativeAuth';
+import {
+  getLinkedProviders,
+  mapSupabaseAuthError,
+  normalizeEmail,
+  resolveEmailRedirectUrl,
+  type EmailRedirectKind,
+} from './authErrors.mts';
 import type { SupabaseClientLike, SupabaseSessionLike, SupabaseUserLike } from '../vite-env';
 
 export interface KeySummaryDto {
@@ -91,6 +98,10 @@ export interface AuthState {
   session: SupabaseSessionLike | null;
   user: SupabaseUserLike | null;
   me: MeProfile | null;
+  passwordResetRequestMode: boolean;
+  recoveryMode: boolean;
+  linkPasswordMode: boolean;
+  linkedProviders: { email: boolean; google: boolean };
 }
 
 export interface ApiClientError extends Error {
@@ -122,7 +133,12 @@ function createAuthModule() {
   let currentSession: SupabaseSessionLike | null = null;
   let currentMe: MeProfile | null = null;
   let lastFetchedUid: string | null = null;
+  let passwordResetRequestMode = false;
+  let recoveryMode = false;
+  let linkPasswordMode = false;
   let signingOut = false;
+  const emailSessionOperations = new Set<Promise<unknown>>();
+  let emailSessionLogout: Promise<void> | null = null;
   let authGeneration = 0;
   let profileSeq = 0;
   let profilePatchQueue: Promise<void> = Promise.resolve();
@@ -132,6 +148,7 @@ function createAuthModule() {
     changed: () => { queueMicrotask(notify); },
     authenticated: (session) => {
       // Only the current coordinator attempt can publish after serialized cleanup.
+      if (emailSessionLogout) return;
       signingOut = false;
       acceptSession(session);
       notify();
@@ -194,12 +211,17 @@ function createAuthModule() {
   }
 
   function getSnapshot(): AuthState {
+    const user = currentSession ? currentSession.user : null;
     return {
       login: nativeAuth?.getState(),
       configured: isConfigured(),
       session: currentSession,
-      user: currentSession ? currentSession.user : null,
+      user,
       me: currentMe,
+      passwordResetRequestMode,
+      recoveryMode,
+      linkPasswordMode,
+      linkedProviders: getLinkedProviders(user),
     };
   }
 
@@ -327,6 +349,7 @@ function createAuthModule() {
   }
 
   async function signIn(redirectTo?: string): Promise<void> {
+    if (emailSessionLogout) await emailSessionLogout;
     if (isEmbedded()) {
       if (typeof window !== 'undefined' && typeof window.open === 'function') {
         window.open('settings.html#account', '_blank', 'noopener');
@@ -358,11 +381,213 @@ function createAuthModule() {
     if (error) throw error;
   }
 
+  function readAuthModeFromUrl(): void {
+    try {
+      if (typeof location === 'undefined' || !location.search) return;
+      const mode = new URLSearchParams(location.search).get('auth_mode');
+      if (mode === 'reset_request' && !native) {
+        passwordResetRequestMode = true;
+      }
+      if (mode === 'recovery') {
+        recoveryMode = true;
+        linkPasswordMode = false;
+      } else if (mode === 'link_password') {
+        linkPasswordMode = true;
+        recoveryMode = false;
+      }
+    } catch {
+      /* URL 파싱 불가 환경 무시 */
+    }
+  }
+
+  function clearAuthModeFromUrl(): void {
+    try {
+      if (typeof location === 'undefined' || !location.href) return;
+      const url = new URL(location.href);
+      if (!url.searchParams.has('auth_mode')) return;
+      url.searchParams.delete('auth_mode');
+      if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      /* history API 미지원 환경 무시 */
+    }
+  }
+
+  function resolveRedirect(kind: EmailRedirectKind): string {
+    const locationOrigin = typeof location !== 'undefined' && location.origin ? location.origin : '';
+    const apiBaseUrl = String(cfg.apiBaseUrl || '').trim() || undefined;
+    return resolveEmailRedirectUrl(kind, {
+      isNative: native,
+      locationOrigin,
+      apiBaseUrl,
+    });
+  }
+
+  function assertEmailAuthReady(): SupabaseClientLike {
+    if (!client) {
+      throw Object.assign(new Error(t('auth.supabaseConfigReq')), { code: 'NOT_CONFIGURED' });
+    }
+    if (nativeAuth?.blocksSession()) {
+      throw Object.assign(new Error('Native authentication is in progress'), { code: 'NATIVE_AUTH_BUSY' });
+    }
+    return client;
+  }
+
+  function trackEmailSession<T>(start: () => Promise<T>): Promise<T> {
+    const operation = Promise.resolve().then(start).finally(() => {
+      emailSessionOperations.delete(operation);
+    });
+    emailSessionOperations.add(operation);
+    return operation;
+  }
+
+  async function signUpWithEmail(input: {
+    email: string;
+    password: string;
+    displayName?: string;
+  }): Promise<{ status: 'signed_in' | 'verify_sent' | 'already_registered' }> {
+    if (emailSessionLogout) await emailSessionLogout;
+    const c = assertEmailAuthReady();
+    const email = normalizeEmail(input.email);
+    const fullName = String(input.displayName || '').trim().slice(0, 100);
+    const generation = authGeneration;
+    const { data, error } = await trackEmailSession(() => c.auth.signUp({
+      email,
+      password: input.password,
+      options: {
+        emailRedirectTo: resolveRedirect('signup'),
+        ...(fullName ? { data: { full_name: fullName } } : {}),
+      },
+    }));
+    if (error) {
+      const mapped = mapSupabaseAuthError(error);
+      if (mapped.code === 'EMAIL_ALREADY_REGISTERED') {
+        return { status: 'already_registered' };
+      }
+      throw error;
+    }
+    if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return { status: 'already_registered' };
+    }
+    if (data?.session) {
+      if (generation !== authGeneration) return { status: 'signed_in' };
+      signingOut = false;
+      acceptSession(data.session);
+      notify();
+      await fetchMe();
+      return { status: 'signed_in' };
+    }
+    return { status: 'verify_sent' };
+  }
+
+  async function signInWithEmail(input: { email: string; password: string }): Promise<void> {
+    if (emailSessionLogout) await emailSessionLogout;
+    const c = assertEmailAuthReady();
+    const generation = authGeneration;
+    const { data, error } = await trackEmailSession(() => c.auth.signInWithPassword({
+      email: normalizeEmail(input.email),
+      password: input.password,
+    }));
+    if (error) throw error;
+    if (generation !== authGeneration) return;
+    if (data?.session) {
+      signingOut = false;
+      acceptSession(data.session);
+      notify();
+      await fetchMe();
+    }
+  }
+
+  async function requestPasswordReset(email: string): Promise<{ status: 'browser_handoff' | 'email_sent' }> {
+    if (emailSessionLogout) await emailSessionLogout;
+    const c = assertEmailAuthReady();
+    if (native) {
+      // Capacitor hands external top-level navigation to the OS. The browser
+      // submitting the reset request must also hold the PKCE verifier.
+      location.assign(resolveRedirect('reset_request'));
+      return { status: 'browser_handoff' };
+    }
+    const { error } = await c.auth.resetPasswordForEmail(normalizeEmail(email), {
+      redirectTo: resolveRedirect('recovery'),
+    });
+    if (error) throw error;
+    return { status: 'email_sent' };
+  }
+
+  async function resendSignupEmail(email: string): Promise<void> {
+    const c = assertEmailAuthReady();
+    const { error } = await c.auth.resend({
+      type: 'signup',
+      email: normalizeEmail(email),
+      options: {
+        emailRedirectTo: resolveRedirect('signup'),
+      },
+    });
+    if (error) throw error;
+  }
+
+  async function updatePassword(newPassword: string): Promise<void> {
+    const c = assertEmailAuthReady();
+    const generation = authGeneration;
+    const { data, error } = await c.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    if (generation !== authGeneration) return;
+    recoveryMode = false;
+    linkPasswordMode = false;
+    clearAuthModeFromUrl();
+    if (data?.user && currentSession) {
+      currentSession = { ...currentSession, user: data.user };
+    }
+    await getAccessToken();
+    if (generation !== authGeneration) return;
+    notify();
+  }
+
+  async function beginGoogleLinkPassword(): Promise<void> {
+    if (isEmbedded()) {
+      if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open('settings.html#account', '_blank', 'noopener');
+      }
+      return;
+    }
+    const c = assertEmailAuthReady();
+    const { error } = await c.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: resolveRedirect('link_password') },
+    });
+    if (error) throw error;
+  }
+
+  async function linkGoogleIdentity(): Promise<void> {
+    const c = assertEmailAuthReady();
+    if (typeof c.auth.linkIdentity !== 'function') {
+      throw Object.assign(new Error('Account linking is not enabled'), { code: 'manual_linking_disabled' });
+    }
+    const { error } = await c.auth.linkIdentity({
+      provider: 'google',
+      options: { redirectTo: resolveRedirect('link_google') },
+    });
+    if (error) throw error;
+  }
+
+  function clearAuthMode(): void {
+    passwordResetRequestMode = false;
+    recoveryMode = false;
+    linkPasswordMode = false;
+    clearAuthModeFromUrl();
+    notify();
+  }
+
   async function signOut(): Promise<void> {
+    if (emailSessionLogout) return emailSessionLogout;
     signingOut = true;
     authGeneration++;
     profileSeq++;
     profilePatchQueue = Promise.resolve();
+    passwordResetRequestMode = false;
+    recoveryMode = false;
+    linkPasswordMode = false;
     clearKeysCache();
     try { localStorage.removeItem('ulp:recentSong'); } catch { /* 저장 불가 무시 */ } // lib/recentSongCache.mts: 홈 RECENT 캐시
     syncLangFromProfile(null);
@@ -370,7 +595,17 @@ function createAuthModule() {
     currentSession = null;
     lastFetchedUid = null;
     const generation = authGeneration;
+    if (emailSessionOperations.size) {
+      // The SDK persists and publishes a session before its email operation resolves.
+      emailSessionLogout = Promise.allSettled(emailSessionOperations)
+        .then(() => finishSignOut(generation))
+        .finally(() => { emailSessionLogout = null; });
+    }
     notify();
+    return emailSessionLogout ?? finishSignOut(generation);
+  }
+
+  async function finishSignOut(generation: number): Promise<void> {
     if (nativeAuth) {
       await nativeAuth.cancel();
     } else if (client) {
@@ -444,20 +679,28 @@ function createAuthModule() {
   }
 
   async function init(): Promise<void> {
+    readAuthModeFromUrl();
     if (!client) {
       notify();
       return;
     }
     client.auth.onAuthStateChange((event, session) => {
-      if (nativeAuth?.blocksSession() || (nativeAuth && signingOut)) return;
+      if (emailSessionLogout || nativeAuth?.blocksSession() || (nativeAuth && signingOut)) return;
       const prevUid = currentSession && currentSession.user ? currentSession.user.id : null;
       const nextUid = session && session.user ? session.user.id : null;
       if (session) signingOut = false;
+      if (event === 'PASSWORD_RECOVERY') {
+        passwordResetRequestMode = false;
+        recoveryMode = true;
+        linkPasswordMode = false;
+      }
       acceptSession(session || null);
 
       if (event === 'SIGNED_OUT' || !session) {
         currentMe = null;
         lastFetchedUid = null;
+        recoveryMode = false;
+        linkPasswordMode = false;
         clearKeysCache();
         syncLangFromProfile(null);
         notify();
@@ -509,11 +752,20 @@ function createAuthModule() {
     apiFetch,
     fetchMe,
     signIn,
+    signUpWithEmail,
+    signInWithEmail,
+    requestPasswordReset,
+    resendSignupEmail,
+    updatePassword,
+    beginGoogleLinkPassword,
+    linkGoogleIdentity,
+    clearAuthMode,
     signOut,
     updateProfile,
     deleteAccount,
     clearKeysCache,
     computeInitial,
+    getSnapshot,
     onChange,
   };
 }
@@ -525,12 +777,7 @@ if (typeof window !== 'undefined' && !window.ULAuth) {
 }
 
 export function useAuth(): AuthState {
-  const [state, setState] = useState<AuthState>(() => ({
-    configured: auth.isConfigured(),
-    session: auth.getSession(),
-    user: auth.getUser(),
-    me: auth.getMe(),
-  }));
+  const [state, setState] = useState<AuthState>(() => auth.getSnapshot());
 
   useEffect(() => {
     return auth.onChange((next) => {

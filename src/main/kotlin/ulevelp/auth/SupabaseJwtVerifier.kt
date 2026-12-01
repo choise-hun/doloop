@@ -360,7 +360,7 @@ class SupabaseJwtVerifier(private val config: SupabaseAuthConfig) {
         val metadataObj = payloadObj["user_metadata"] as? JsonObject
         val metaName = metadataObj?.get("full_name")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
             ?: metadataObj?.get("name")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-        val displayNameHint = metaName ?: email.substringBefore('@')
+        val displayNameHint = (metaName ?: email.substringBefore('@')).take(100)
 
         return AuthenticatedUser(
             id = userId,
