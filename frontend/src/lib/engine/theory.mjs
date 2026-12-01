@@ -414,6 +414,85 @@ const CT = (function () {
     return seg1.concat(seg2, seg3);
   }
 
+  // ---------- 3NPS 7포지션 (줄당 3음) — 명세 E2-1_R2-2_3NPS_구현명세.md §3 R1~R7 ----------
+  const NPS3 = Object.freeze({
+    scales: Object.freeze(['harmMinor', 'melMinor']),
+    tunings: Object.freeze(['g6']),
+    wideMinFret: Object.freeze({ g6: 8 }), // 한 줄 4프렛 벌림을 허용하는 최소 시작 프렛 (R3)
+    maxSpan: 4,
+  });
+
+  function nps3Supported(scaleId, tuningId) {
+    return NPS3.scales.includes(scaleId) && NPS3.tunings.includes(tuningId);
+  }
+
+  function scaleNps3(rootPc, scaleId, tuningId, position) {
+    if (!Number.isInteger(position) || position < 1 || position > 7) throw new Error('position 1..7');
+    if (!nps3Supported(scaleId, tuningId)) return null;
+    const tuning = TUNING_BY[tuningId];
+    const open = tuning.open;
+    const minWide = NPS3.wideMinFret[tuningId];
+    const info = scaleInfo(rootPc, scaleId);
+    const byPc = Object.fromEntries(info.notes.map((n) => [n.pc, n]));
+    const start = info.notes[position - 1];
+    // R1: 6번줄 시작 프렛 1~12 (개방현 제외), 스케일 음 18개
+    let f0 = pc(start.pc - open[0]);
+    if (f0 === 0) f0 = 12;
+    const pitches = [];
+    for (let p = open[0] + f0; pitches.length < 18; p++) if (byPc[pc(p)]) pitches.push(p);
+    // R2: k번째 음 -> floor(k/3) 줄. 개방현이 생기면 18점 모두 +12
+    const place = (shift) => pitches.map((p, k) => {
+      const s = Math.floor(k / 3);
+      return { s, f: p + shift - open[s], pitch: p + shift };
+    });
+    let low = place(0);
+    if (low.some((n) => n.f < 1)) low = place(12);
+    // R3: 줄마다 span <= 3, 또는 span = 4 이고 첫 프렛 >= minWide
+    const failStrings = (pts) => {
+      const out = [];
+      for (let s = 0; s * 3 < pts.length; s++) {
+        const first = pts[s * 3].f, span = pts[s * 3 + 2].f - first;
+        if (!(span <= 3 || (span === NPS3.maxSpan && first >= minWide))) out.push(s);
+      }
+      return out;
+    };
+    // R4·R5: low 통과 -> low, 아니면 +12 (22프렛 이내·전 줄 통과) -> high, 아니면 low 좌표 + wide
+    let chosen = low, octave = 'low', wide = false, wideStrings = [];
+    const lowFail = failStrings(low);
+    if (lowFail.length) {
+      const high = low.map((n) => ({ s: n.s, f: n.f + 12, pitch: n.pitch + 12 }));
+      if (Math.max(...high.map((n) => n.f)) <= tuning.frets && failStrings(high).length === 0) {
+        chosen = high;
+        octave = 'high';
+      } else {
+        wide = true;
+        wideStrings = lowFail;
+      }
+    }
+    // R6: 메타·음 정보
+    const lowestRootIdx = chosen.findIndex((n) => byPc[pc(n.pitch)].iv === 0);
+    const notes = chosen.map((n, i) => {
+      const sn = byPc[pc(n.pitch)];
+      return { s: n.s, f: n.f, pitch: n.pitch, deg: sn.deg, name: sn.name, isRoot: sn.iv === 0, isLowestRoot: i === lowestRootIdx };
+    });
+    const frets = notes.map((n) => n.f);
+    return {
+      position,
+      startDegree: start.deg,
+      octave,
+      wide,
+      wideStrings,
+      lo: Math.min(...frets),
+      hi: Math.max(...frets),
+      notes,
+    };
+  }
+
+  // R7 (D3-B): 최저 근음 -> 위 끝 -> 아래 끝 -> 최저 근음, CAGED 블럭 루프와 같은 순서 (18음 -> 35음)
+  function scaleNps3Seq(notes) {
+    return scaleBlockSeq(notes);
+  }
+
   // ---------- 더블 스탑 (3도 · 6도 · 4도) ----------
   const DOUBLE_STOP_INTERVALS = [
     { id: '3rd', name: '3도 (3rds)', degreeStep: 2, minSemi: 3, maxSemi: 4, desc: '인접 줄 중심의 가장 대중적인 화음 (R&B·팝)' },
@@ -471,6 +550,7 @@ const CT = (function () {
     FAM, interpret, transposeShape, TOP_DEG, TOP_Q, circleSteps, topFret, spanOf,
     SCALES, SCALE_BY, TUNINGS, TUNING_BY, CIRCLE5, scaleInfo, scaleOnBoard, scaleCircle,
     CAGED_FORMS, scaleBlocks, scaleBlockSeq, DOUBLE_STOP_INTERVALS, doubleStops,
+    NPS3, nps3Supported, scaleNps3, scaleNps3Seq,
   };
 })();
 export default CT;
