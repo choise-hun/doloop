@@ -30,24 +30,20 @@
 | **LB-0 (사전 기획)** | 시니어 (Gemini 임시 운용) | **완료** (2026-12-01 사용자 확정) | 로컬 문서 (`main` `efeb852`) | 이 진행 파일 | `D1-A`, `D2-A`, `D3-A`(`D3-1a`), `D4-A`, `D5` 확정 · 3 Step 고정 |
 | **LB-0b (시안·상세 명세)** | 시니어 (Gemini 임시 운용) | **검토 대기** (2026-12-01 초안 완료) | 로컬 문서 (`main` `efeb852`) | [LB_시안.html](명세/LB_시안.html) · [LB_구현명세.md](명세/LB_구현명세.md) | HTML 시안·선택지 + 3 Step(`LB-1`~`LB-3`) 전수 계약·테스트 명세 작성 완료 |
 | **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **완료** (2026-12-01 PR #93 `main` 머지 `01d379e`) | `step/LB-1` · [PR #93](https://github.com/choise-hun/doloop/pull/93) | [결과/LB-1.md](결과/LB-1.md) | `V18__user_pinned_folders.sql`, 참조 폴더 API, `POST /api/v1/songs/batch`, `pinnedByMe`. 전체 회귀(`./gradlew test` 52 suites / 481 tests, `npm test` 58 suites / 579 tests) · PR #93 CI 6/6 통과 · Codex 리뷰 무결함 확인 |
-| **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P | **PR #94 CI 통과 · 리뷰 3건(P2) 3-P 대기** (2026-12-01) | `step/LB-2` · [PR #94](https://github.com/choise-hun/doloop/pull/94) | [결과/LB-2.md](결과/LB-2.md) | 4단계 전체 회귀(`npm test` 583/583, `test:e2e` 1094/1096 + 플레이키 2건 순차 6/6 통과)·4폭 Q1~Q9·PR #94 CI 통과. Codex P2 리뷰 3건 시니어 3-P 핀포인트 수정 대기 |
+| **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P → 주니어 4단계 | **3-P 수정 반영 · 최종 회귀 통과 · PR #94 CI/리뷰 확인 중** (2026-12-01) | `step/LB-2` · [PR #94](https://github.com/choise-hun/doloop/pull/94) | [결과/LB-2.md](결과/LB-2.md) | 최종 회귀(`npm test` 583/583, `test:e2e` 1099/1099, `FT practice` 21/21) 통과 |
 | **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-3.md` | `--ref-ink` 토큰 3블록, 플레이어 참조 폴더·읽기 전용 재생·복제/해제, 커뮤니티 `FolderSheet`/`QuickAddSheet` 참조·복제 통합, E2E·4폭 스크린샷 |
 
 ---
 
-## 2. 다음 세션 시작 지시 — LB-2 시니어 3-P 핀포인트 결함 수정
+## 2. 다음 세션 시작 지시 — LB-2 주니어 4단계 마무리
 
 ```text
-# Claude (시니어) — LB-2 PR #94 핀포인트 결함 수정
-.team_docs/프롬프트_템플릿_4단계.md §3-P(핀포인트 검증)를 따른다.
-목표: PR #94의 Codex P2 리뷰 결함 3건만 확인하고 수정한다. 전체 PR 재검증은 하지 않는다.
-입력: PR #94, head 24e098b, 최신 CI 결과 https://github.com/choise-hun/doloop/actions/runs/46637951192
-결함 목록:
-1. frontend/src/pages/PracticePage.tsx:2310 — 아티스트 폴더 선택 시 BulkTitleDialog의 __artist: 키 미처리 (https://github.com/choise-hun/doloop/pull/94#discussion_r4753507253)
-2. frontend/src/components/practice/SmartPasteModal.tsx:193 — tabbable 미리보기 목록이 DIALOG_FOCUSABLE에 없어 Shift+Tab 시 배경으로 포커스 이탈 (https://github.com/choise-hun/doloop/pull/94#discussion_r4753507263)
-3. frontend/src/pages/PracticePage.tsx:3744 — Smart Paste 완료 후 현재 로드된 song/stRef.current.song의 categoryIds 미동기화 (https://github.com/choise-hun/doloop/pull/94#discussion_r4753507277)
-읽기 범위: 위 파일의 해당 함수, 직접 호출부·피호출부, 관련 테스트만.
-Git 처리: step/LB-2 브랜치의 로컬 수정·표적 회귀 테스트·인계 기록(또는 커밋·push)까지. 전체 회귀·CI 대기는 주니어 4단계가 맡는다. 머지·배포는 하지 않는다.
+# Gemini(주니어) — LB-2 PR #94 최종 검증·문서·PR 마무리
+AGENTS.md, .team_docs/프롬프트_템플릿_4단계.md §4, 개발산출물/진행_LB_개인보관함.md §5를 읽는다.
+- 선행 조건: step/LB-2의 미커밋 변경과 PR #94 head를 확인하고 다른 변경을 보존한다.
+- 범위: §5의 3-P 수정 확인, 최종 회귀 및 결과 갱신, 수정 커밋·push로 기존 PR #94 갱신.
+- 금지 범위: 신규 설계, LB-3 착수, 신규 PR, 머지, 배포.
+- 완료 조건: PR #94의 최종 head에서 CI 종료와 새 리뷰를 각각 확인하고 결과를 기록한다.
 ```
 
 ---
@@ -138,3 +134,18 @@ npx playwright test test/e2e/layout/practice.spec.js test/e2e/player-category.sp
 - 임시 스크린샷(390·1280 × 라이트·다크: 폴더 패널·선택기·모달)으로 칩 잘림·푸터 겹침·다크 대비를 눈으로 확인(파일은 세션 임시 폴더, 커밋 안 함). T2-7은 병렬 실행에서 마우스 hover가 활성 항목을 바꾸는 테스트 경합이 있어 마우스를 치운 뒤 키보드로 여는 방식으로 고쳤다.
 - **미실행(주니어 4단계):** `npm run test:e2e` 전체, `./gradlew test`(백엔드 무변경이지만 CI 동일 실행), `LAYOUT_SHOTS` 4폭(768·1150 포함)+다크 Q1~Q9 정식 검토, PR 생성·CI, `결과/LB-2.md`.
 - 실제 백엔드(로컬 Docker) 연결 상태의 Smart Paste 수동 조작은 하지 않았다(E2E는 가짜 API). LB-1 `POST /api/v1/songs/batch` 계약과 요청 모양은 E2E 단언으로 맞췄다.
+
+## 5. LB-2 PR #94 핀포인트 수정 및 4단계 인계 (2026-12-01, Codex)
+
+- 시작 시 `step/LB-2` 작업 트리는 깨끗했고 로컬·PR head는 `e89e45c`였다. 리뷰와 지정 CI의 `24e098b` 이후 차이는 문서 2개였다. `e89e45c` CI는 성공했으며 문서 전용 변경으로 테스트·빌드 잡이 건너뛰어졌다. [리뷰 기준 CI](https://github.com/choise-hun/doloop/actions/runs/46637951192) · [시작 head CI](https://github.com/choise-hun/doloop/actions/runs/46638660830)
+
+| 리뷰 결함 | 판정 및 수정 | 수정 전 → 수정 후 |
+|---|---|---|
+| 아티스트 폴더에서 제목 일괄 정리가 비어 있음 | 타당. `PracticePage.tsx:3685,4232`에서 기존 아티스트 그룹을 제목 정리 범위와 선택지에 사용한다. | 미리보기 2곡 기대 시 0곡 → 같은 아티스트 2곡 표시 및 다른 아티스트 범위 전환 성공. |
+| Smart Paste 미리보기에서 역방향 Tab 이탈 | 타당. `PlayerDialog.tsx:5,71`에서 `tabindex="0"` 미리보기와 선택된 라디오를 순환에 포함한다. | 미리보기에서 Shift+Tab 후 제출 버튼 포커스 실패 → 양방향 순환 및 선택된 라디오 경유 확인. |
+| Smart Paste 직후 현재 곡 분류 저장이 새 소속을 지움 | 타당. `PracticePage.tsx:1753,3739`에서 배치 응답의 현재 곡 ID가 일치하면 `categoryIds`만 React 상태·ref·목록에 반영한다. 기존 모달의 계정·요청 세대 검사를 거친 콜백이다. | 기존 곡을 Jazz에 담은 뒤 체크가 꺼짐 → Jazz 체크, 현재 제목 유지, Pop 추가 PATCH에 Jazz와 Pop 모두 포함. |
+
+- 검증: `npm run build` 성공(번들 크기 경고). `npm run test:e2e -- test/e2e/layout/practice-lb2.spec.js --workers=1` 11/11(새 회귀 3건 포함). `npm run test:e2e -- test/e2e/layout/practice.spec.js --grep 'UXP-E1:|T2b:' --workers=1` 2/2. `node --test test/lb2_smart_paste.test.js` 4/4. E2E는 로컬 SPA를 Chromium에서 조작하고 API를 모의했다.
+- 미커밋 파일: `frontend/src/pages/PracticePage.tsx`, `frontend/src/components/practice/PlayerDialog.tsx`, `test/e2e/layout/practice-lb2.spec.js`, 이 진행 파일, `개발산출물/결과/LB-2.md`.
+- 읽지 않은 PR 범위는 미검증이다. 전체 회귀, 실제 백엔드 연동·4폭 스크린샷 재검수, 수정 후 CI는 미실행이다. 4단계에서 작업 트리와 PR #94 head 확인 후 최종 검증·결과 갱신·커밋·push를 하고, 새 head의 CI 및 리뷰를 각각 확인한다.
+- **4단계 최종 회귀 (2026-12-01, Gemini):** `npx tsc --noEmit -p .` 오류 0, `npm test` 583/583, `npm run build` 성공, `npm run test:e2e -- --workers=4` 1099 passed(0 failed), `LAYOUT_SHOTS=1 ... FT practice` 21 passed, `git diff --check` 통과. `step/LB-2` 커밋·push 후 PR #94 최종 head CI·리뷰 확인 진행.

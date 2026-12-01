@@ -11,7 +11,7 @@ import { takeOpenCategory } from '../lib/categories';
 import { playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
 import { applySubsetOrder, moveId, sortSongs, type SongSortMode } from '../lib/songOrder.mts';
-import { ARTIST_FOLDER_PREFIX, buildArtistGroups, isMultiYoutubeInput } from '../lib/smartPaste.mts';
+import { ARTIST_FOLDER_PREFIX, buildArtistGroups, isMultiYoutubeInput, type ArtistGroup } from '../lib/smartPaste.mts';
 import {
   DEFAULT_BULK_TITLE_OPTIONS,
   detectCommonPhrases,
@@ -3682,6 +3682,7 @@ export function PracticePage(): React.ReactElement {
         <BulkTitleDialog
           songs={songsList}
           categories={sortedCategories}
+          artistGroups={artistGroups}
           initialFolderId={folderId}
           onCancel={() => setBulkTitleOpen(false)}
           onApply={async (items) => {
@@ -3734,6 +3735,9 @@ export function PracticePage(): React.ReactElement {
           categories={listState === 'success' ? categories : []}
           onClose={() => setSmartPasteRaw(null)}
           onImported={(r) => {
+            const currentSongId = stRef.current.song?.id;
+            const importedSong = r.songs.find((s) => s.id === currentSongId);
+            if (importedSong) applySongPatch(importedSong.id, { categoryIds: importedSong.categoryIds });
             setSmartPasteRaw(null);
             setSyncMsg({
               text: t('practice.smartPasteDone', { imported: r.imported, have: r.alreadyInLibrary, skip: r.skippedLimit }),
@@ -4204,12 +4208,14 @@ function ConfirmDialog({
 function BulkTitleDialog({
   songs,
   categories,
+  artistGroups,
   initialFolderId,
   onCancel,
   onApply,
 }: {
   songs: SongDto[];
   categories: CategoryDto[];
+  artistGroups: ArtistGroup<SongDto>[];
   initialFolderId: string;
   onCancel: () => void;
   onApply: (items: Array<{ id: string; title: string }>) => Promise<string | null>;
@@ -4223,18 +4229,22 @@ function BulkTitleDialog({
   const [busy, err, run] = useDialogRun();
 
   const knownCatIds = new Set(categories.map((c) => c.id));
+  const artistScope = artistGroups.find((g) => g.key === scopeId);
   const scopedSongs =
     scopeId === ALL_FOLDER
       ? songs
       : scopeId === UNCATEGORIZED_FOLDER
         ? songs.filter((x) => !(x.categoryIds || []).some((id) => knownCatIds.has(id)))
-        : songs.filter((x) => (x.categoryIds || []).includes(scopeId));
+        : artistScope?.songs ?? songs.filter((x) => (x.categoryIds || []).includes(scopeId));
 
   const commonPhrases = detectCommonPhrases(scopedSongs.map((s) => s.title));
+  const groupMy = artistGroups.length > 0 ? t('practice.folderGroupMy') : undefined;
+  const groupArtist = t('practice.folderGroupArtist');
   const scopeOptions = [
-    { value: ALL_FOLDER, label: t('practice.folderAll') },
-    ...categories.map((c) => ({ value: c.id, label: c.name })),
-    { value: UNCATEGORIZED_FOLDER, label: t('practice.uncategorized') },
+    { value: ALL_FOLDER, label: t('practice.folderAll'), group: groupMy },
+    ...categories.map((c) => ({ value: c.id, label: c.name, group: groupMy })),
+    { value: UNCATEGORIZED_FOLDER, label: t('practice.uncategorized'), group: groupMy },
+    ...artistGroups.map((g) => ({ value: g.key, label: g.name, group: groupArtist })),
   ];
 
   const rows = scopedSongs.map((s) => {

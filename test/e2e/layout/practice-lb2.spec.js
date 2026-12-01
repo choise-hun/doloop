@@ -271,3 +271,90 @@ test('LB-2 T2-7: 폴더 선택기 아티스트별 그룹 — 그 아티스트 �
   await page.locator('#folderSelect-list [data-value="__artist:"]').click();
   await expect(page.locator('#folderList li .t')).toHaveText([/No artist/]);
 });
+
+test('LB-2 3-P: 아티스트 폴더에서 제목 일괄 정리를 열면 해당 곡만 표시된다', async ({ page }) => {
+  const songs = [
+    songAt(0, { title: 'Neon', artist: 'John Mayer' }),
+    songAt(1, { title: 'Hello', artist: 'Adele' }),
+    songAt(2, { title: 'Gravity', artist: ' john mayer ' }),
+  ];
+  const { opts } = lb2Mock({ songs, categories: [], onBatch: () => ({}) });
+  await mockApp(page, opts);
+  await page.goto('/practice.html', { waitUntil: 'load' });
+  await expect(page.locator('#folderList li')).toHaveCount(3);
+  await page.locator('#folderSelect').click();
+  await page.locator('#folderSelect-list').getByRole('option', { name: /John Mayer/ }).click();
+  await page.locator('#libBtn').click();
+  await page.locator('#libEditBtn').click();
+  await page.locator('#libBulkTitleBtn').click();
+
+  const modal = page.locator('#bulkTitleDialog');
+  await expect(modal.getByRole('checkbox')).toHaveCount(2);
+  await expect(modal.getByRole('checkbox', { name: 'Neon' })).toBeChecked();
+  await expect(modal.getByRole('checkbox', { name: 'Gravity' })).toBeChecked();
+  await expect(modal.locator('#bulkScopeSelect')).toHaveText('John Mayer');
+  await modal.locator('#bulkScopeSelect').click();
+  await page.locator('#bulkScopeSelect-list').getByRole('option', { name: 'Adele' }).click();
+  await expect(modal.getByRole('checkbox')).toHaveCount(1);
+  await expect(modal.getByRole('checkbox', { name: 'Hello' })).toBeChecked();
+});
+
+test('LB-2 3-P: Smart Paste 미리보기에서 역방향 Tab이 모달 안에서 순환한다', async ({ page }) => {
+  const { opts } = lb2Mock({ songs: [], categories: [], onBatch: () => ({}) });
+  await mockApp(page, opts);
+  await page.goto('/practice.html', { waitUntil: 'load' });
+  await page.locator('#urlInput').focus();
+  await pasteInto(page, '#urlInput', 'https://youtu.be/newVideo001\nhttps://youtu.be/newVideo002');
+
+  const list = page.locator('#smartPasteList');
+  await list.focus();
+  await expect(list).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#smartPasteSubmit')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(list).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#smartPasteCatNone')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(list).toBeFocused();
+});
+
+test('LB-2 3-P: Smart Paste 직후 현재 곡 분류를 바꿔도 일괄 추가 소속이 유지된다', async ({ page }) => {
+  const current = songAt(0, { mediaType: 'youtube', categoryIds: [], a: 12 });
+  const { opts } = lb2Mock({
+    songs: [current],
+    categories: [
+      { id: CAT_JAZZ, name: 'Jazz', sortOrder: 0, onHome: true, songCount: 0 },
+      { id: CAT_POP, name: 'Pop', sortOrder: 1, onHome: true, songCount: 0 },
+    ],
+    onBatch: (body, state) => {
+      state.songs[0] = { ...current, categoryIds: [body.categoryId], title: 'Title from batch response' };
+      const added = songAt(1, { mediaType: 'youtube', categoryIds: [body.categoryId] });
+      state.songs.push(added);
+      return { categoryId: body.categoryId, categoryCreated: false, imported: 1, alreadyInLibrary: 1, skippedLimit: 0, songs: [state.songs[0], added] };
+    },
+  });
+  await mockApp(page, opts);
+  const currentPath = `/api/v1/songs/${current.id}`;
+  await page.route((url) => url.pathname === currentPath, (route) =>
+    route.request().method() === 'PATCH'
+      ? JSON_OK(route, { song: { ...current, ...route.request().postDataJSON() } })
+      : route.fallback()
+  );
+  await page.goto(`/practice.html?v=${current.videoId}`, { waitUntil: 'load' });
+  await expect(page.locator('#songCatBtn')).toBeVisible();
+  await expect(page.locator('#folderList li')).toHaveCount(1);
+  await page.locator('#libBtn').click();
+  await expect(page.locator('#urlInput2')).toBeVisible();
+  await pasteInto(page, '#urlInput2', `https://youtu.be/${current.videoId}\nhttps://youtu.be/abcdefghij2`);
+  await page.locator('#smartPasteSubmit').click();
+  await expect(page.locator('#smartPasteModal')).toHaveCount(0);
+
+  await expect(page.locator('#songTitle')).toHaveText(current.title);
+  await page.locator('#songCatBtn').click();
+  const popup = page.locator('#songCatPop');
+  await expect(popup.getByRole('checkbox', { name: 'Jazz' })).toBeChecked();
+  const patch = page.waitForRequest((req) => req.method() === 'PATCH' && new URL(req.url()).pathname === currentPath);
+  await popup.getByRole('checkbox', { name: 'Pop' }).check();
+  expect((await patch).postDataJSON()).toEqual({ categoryIds: [CAT_JAZZ, CAT_POP] });
+});

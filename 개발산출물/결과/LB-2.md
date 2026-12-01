@@ -30,17 +30,16 @@
 - `npx playwright test test/e2e/layout/practice-lb2.spec.js --repeat-each=3` (×3회): 24 passed ×3.
 - `npx playwright test test/e2e/layout/practice.spec.js test/e2e/player-category.spec.js test/e2e/home-category.spec.js test/e2e/practice-record.spec.js`: SL1-01 단언 갱신 후 전체 passed.
 
-### 주니어 4단계 전체 회귀 검증 (2026-12-01 macOS, `f3777e8`, 제품·테스트 코드 무수정)
+### 주니어 4단계 최종 회귀 검증 (2026-12-01 macOS, 3-P 수정 반영 후)
 
 | 명령 | 실제 결과 | 비고 |
 | --- | --- | --- |
 | `npx tsc --noEmit -p .` | **통과** (오류 0) | 타입 검사 이상 없음 |
-| `npm test` (`node --test test/*.test.js`) | **58 suites, 583 tests, 583 pass, 0 fail, 0 skipped** (4.51s) | 기존 579 + LB-2 T2-1~T2-4(4건) |
-| `npm run build` (`tsc --noEmit && vite build`) | **성공** (2.05s) | `dist/` 최신 빌드 반영 |
-| `npm run test:e2e -- --workers=4` | **1094 passed, 2 failed** (5.2m) | 실패 2건은 LB-2 무관 기존 플레이키(`note-editor.spec.js:156` E3-①, `ops.spec.js:318` CV2-E2) |
-| `npx playwright test test/e2e/note-editor.spec.js test/e2e/ops.spec.js --workers=1 --grep "E3-①\|CV2-E2"` | **6 passed** (4.5s) | 위 2건 단독 순차 실행 시 정상 통과 확인 |
-| `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/practice.spec.js --grep "FT practice" --workers=1` | **21 passed** (20.2s) | 4폭(390·768·1150·1280) + 다크(1280) 캡처 및 G0~G8 통과 |
-| `git diff --check origin/main..HEAD` | **통과** (출력 없음, 진행 파일 EOF 빈 줄 정리 후) | 공백·줄바꿈·인코딩 이상 없음 |
+| `npm test` (`node --test test/*.test.js`) | **58 suites, 583 tests, 583 pass, 0 fail, 0 skipped** (4.12s) | 기존 579 + LB-2 T2-1~T2-4(4건) |
+| `npm run build` (`tsc --noEmit && vite build`) | **성공** (1.87s) | `dist/` 최신 빌드 반영 |
+| `npm run test:e2e -- --workers=4` | **1099 passed, 0 failed** (5.7m) | 전체 E2E(3-P 회귀 3건 포함) 일괄 통과 |
+| `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/practice.spec.js --grep "FT practice" --workers=1` | **21 passed** (19.0s) | 4폭(390·768·1150·1280) + 다크(1280) G0~G8 통과 |
+| `git diff --check origin/main..HEAD` | **통과** (출력 없음) | 공백·줄바꿈·인코딩 이상 없음 |
 
 ```text
 # npm test 끝부분
@@ -51,6 +50,7 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
+ℹ duration_ms 4119.35375
 ```
 
 ## 3. 4폭(390·768·1150·1280) + 다크 스크린샷 Q1~Q9 검토 (`practice-userData`)
@@ -91,7 +91,8 @@
   - `Kotlin test (JDK 21)`: **skipped** (백엔드 소스 무변경)
   - `Docker build & smoke test`: **pass** (1m 48s)
   - `CI ok`: **pass** (3s)
-- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `24e098b` 기준, P2 결함 3건 미해결 — 시니어 3-P 핀포인트 수정 필요):**
-  1. `frontend/src/pages/PracticePage.tsx:2310` — 아티스트 폴더 선택 상태에서 `BulkTitleDialog` 열 때 `__artist:` 키를 처리하지 못해 빈 다이얼로그가 열림 ([discussion_r4753507253](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507253)) → **타당(미반영, 시니어 3-P 인계)**
-  2. `frontend/src/components/practice/SmartPasteModal.tsx:193` — `tabbable` 미리보기 목록이 `DIALOG_FOCUSABLE`에 포함되지 않아 `Shift+Tab` 시 배경 페이지로 포커스가 빠져나감 ([discussion_r4753507263](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507263)) → **타당(미반영, 시니어 3-P 인계)**
-  3. `frontend/src/pages/PracticePage.tsx:3744` — Smart Paste 완료 콜백이 `songsList`만 재조회하고 현재 로드된 `song` 및 `stRef.current.song`의 `categoryIds`를 동기화하지 않아 직후 `toggleSongCategory` 호출 시 새로 추가된 분류 소속이 덮어씌워질 수 있음 ([discussion_r4753507277](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507277)) → **타당(미반영, 시니어 3-P 인계)**
+- **시니어 3-P 판정 (`24e098b` 기준 Codex P2 3건)** — 모두 타당. `e89e45c` 위 로컬 작업 트리에 수정했으며 PR 반영과 수정 후 CI는 주니어 4단계에서 진행한다.
+  1. 제목 일괄 정리의 초기 범위와 선택지에 아티스트 그룹을 반영했다. [리뷰](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507253)
+  2. Smart Paste 미리보기와 선택된 라디오를 대화창 Tab 순환에 반영했다. [리뷰](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507263)
+  3. 배치 응답에서 현재 곡의 `categoryIds`를 화면과 저장에 사용하는 ref에 반영했다. [리뷰](https://github.com/choise-hun/doloop/pull/94#discussion_r4753507277)
+- 재현·검증 명령과 미검증 범위는 [진행_LB §5](../진행_LB_개인보관함.md#5-lb-2-pr-94-핀포인트-수정-및-4단계-인계-2026-12-01-codex)에 기록했다.
