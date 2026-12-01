@@ -83,6 +83,14 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- **PR:** (생성 후 기록 예정)
-- **HEAD CI:** (대기 후 기록 예정)
-- **리뷰:** (확인 후 기록 예정)
+- **PR:** [#95](https://github.com/choise-hun/doloop/pull/95) (`step/LB-3` → `main`)
+- **HEAD `95f4ac5` CI ([run 46652251542](https://github.com/choise-hun/doloop/actions/runs/46652251542)):**
+  - `Detect code changes`: **pass** (8s)
+  - `Test (Node 22)`: **pass** (36s)
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 45s)
+  - `Kotlin test (JDK 21)`: **skipped** (백엔드 소스 무변경 — 로컬 `./gradlew test --rerun-tasks` 52 suites / 481 tests 통과)
+  - `Docker build & smoke test`: **pass** (1m 52s)
+  - `CI ok`: **pass** (4s)
+- **리뷰 (`95f4ac5` 기준 `chatgpt-codex-connector` P2 2건 — 시니어 3-P 인계):**
+  1. **타당 (`PracticePage.tsx:2320`):** 초기 목록에서 `pinnedFolder.available === false`일 때 상세 응답(`refDetail.folder.available === true`)이 와도 `!pinnedFolder.available` 조건으로 `refUnavailable`이 유지되는 문제. [리뷰](https://github.com/choise-hun/doloop/pull/95#discussion_r4754517870)
+  2. **타당 (`PracticePage.tsx:2480,2494`):** 미등록 참조 곡 `isCurrent`가 `videoId`만 비교해, 다른 `a`/`b`/`rate`를 가진 참조 항목 클릭 시 `if (isCurrent || switchingSong) return;`으로 조기 반환되는 문제. [리뷰](https://github.com/choise-hun/doloop/pull/95#discussion_r4754517878)
