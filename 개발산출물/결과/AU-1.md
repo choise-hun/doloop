@@ -33,4 +33,7 @@ AU-1 변경 파일(`auth.ts`, `authErrors.mts`, `vite-env.d.ts`, 테스트 등)�
 
 ## 5. PR·CI
 
-(PR 생성 후 기록)
+- **PR:** [#87](https://github.com/choise-hun/doloop/pull/87) (`full-e2e` 라벨). 최신 run `46581547305`(2026-12-01 14:35 KST 기준): Kotlin test·Test (Node 22)·Docker build **통과**, `E2E XSS & CSP` 큐 대기(미종료). `CI ok` fail은 라벨 추가로 취소된 이전 run(`46581541689`, concurrency cancel)이며 최신 run이 아니다. Node 22 CI 통과로 로컬 `npm test` 3건 실패는 로컬 환경 문제임이 뒷받침된다.
+- **리뷰 (Codex, 커밋 `12d793d`) — 미처리, 시니어 판정 필요 (제품 코드 수정 금지 범위):**
+  - **P1** `frontend/src/lib/auth.ts:486` — 네이티브 앱에서 비밀번호 재설정 메일 콜백이 HTTPS 웹 URL이라 WebView의 PKCE verifier로 교환 불가(앱 사용자 복구 불가). D4-A(웹 콜백 통일)와 충돌하는 설계 쟁점.
+  - **P2** `frontend/src/lib/auth.ts:473` — 로그아웃 중 대기 중이던 이메일 로그인이 SDK `SIGNED_IN` 이벤트로 사용자를 되살릴 수 있음(세대 검사가 이벤트 이후에 실행). 레이스 테스트 mock이 SDK 영속화·알림을 재현하지 못함.
