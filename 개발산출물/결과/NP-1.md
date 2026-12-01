@@ -46,4 +46,12 @@
 
 ## 4. PR 및 CI · 리뷰 상태
 
-- PR 생성 및 CI·리뷰 확인 후 갱신 예정.
+- **PR:** [#96](https://github.com/choise-hun/doloop/pull/96) (`step/NP-1` → `main`)
+- **HEAD `2b10a77` CI (6/6 통과):**
+  - `CI/Detect code changes`: **pass** (6s)
+  - `CI/Test (Node 22)`: **pass** (52s)
+  - `CI/E2E XSS & CSP (Playwright)`: **pass** (1m 40s)
+  - `CI/Kotlin test (JDK 21)`: **pass** (3m 13s)
+  - `CI/Docker build & smoke test`: **pass** (1m 52s)
+  - `CI/CI ok`: **pass** (2s)
+- **리뷰 (`2b10a77` 기준 `chatgpt-codex-connector`):** ✅ Completed (`has_any_findings: false`, 인라인 리뷰 코멘트 0건). [코멘트](https://github.com/choise-hun/doloop/pull/96#issuecomment-7317208223)
