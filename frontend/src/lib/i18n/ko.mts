@@ -1351,6 +1351,8 @@ export const KO = {
   'practice.songCatPopTitle': "이 곡의 분류",
   'practice.songCatEmpty': "아직 분류가 없어요. EDIT에서 추가할 수 있어요.",
   'practice.tabSongsList': "곡 목록",
+  'practice.wideOn': "⤢ 크게 보기",
+  'practice.wideOff': "⤡ 기본 보기",
   'practice.folderTitle': "폴더별 곡 목록",
   'practice.folderChange': "폴더 선택",
   // LB-2 Smart Paste · 폴더 그룹 · 아티스트별 뷰

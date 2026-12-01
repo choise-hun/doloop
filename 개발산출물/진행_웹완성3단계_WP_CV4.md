@@ -1,6 +1,6 @@
 # 웹 완성 3단계 — WP(크게 보기 · RECENT ▶ · M2-4c) + CV-4(담기 Top 5) 진행
 
-2026-12-02 시니어 기획·명세 완료. 사용자 결정(D0~D3, C1~C4) 반영. 다음은 WP-1 시니어 구현이다.
+2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 시니어 구현·push 완료 → 다음은 WP-1 주니어 4단계(전체 회귀·PR·CI·`결과/WP-1.md`).
 
 - **목표:** [웹 완성 계획 §3](../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
 - **근거 문서:** [WP 명세](명세/WP_구현명세.md) · [CV-4 명세](명세/CV-4_구현명세.md) · [시안](명세/WP_CV4_시안.html)
@@ -12,7 +12,7 @@
 | 단계 | 담당 | 입력 → 결과 | 완료 기준 | 권장 effort | 상태 |
 |---|---|---|---|---|---|
 | 기획·명세·시안 | 시니어 | 계획 §3·코드 → 명세 2개·시안 | 사용자 결정 기록 | — | **완료** 2026-12-02 (브랜치 `docs/wp-cv4-spec`) |
-| **WP-1** 플레이어 크게 보기 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§2·§5, 시안 §1 → `결과/WP-1.md` | WP1-L1~L3·공통·로컬 확인·CI | medium | 대기 (명세 PR 머지 뒤) |
+| **WP-1** 플레이어 크게 보기 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§2·§5, 시안 §1 → `결과/WP-1.md` | WP1-L1~L3·공통·로컬 확인·CI | medium | **시니어 구현 완료** 2026-12-02 (`step/WP-1` push) → 주니어 4단계 대기 |
 | **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | 대기 (WP-1 머지 뒤) |
 | **WP-3** 운영 화면 후속 M2-4c | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3.md` | WP3-E1~E6·공통·owner 로컬 확인·CI | high | 대기 (WP-2 머지 뒤) |
 | **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | 대기 (WP-3 머지 뒤) |
@@ -65,11 +65,34 @@
 - Codex P2 ① `CV-4_구현명세.md` §2.3: 상위 50개를 자른 뒤 자격을 거르면 Top 5가 비거나 모자랄 수 있다는 지적이다. **타당하다.** 자격 폴더 집합 `F`와 비가용 조건을 집계 WHERE(EXISTS)에 넣고 LIMIT 5를 마지막에 하도록 고쳤다. CV4-T9를 추가했다.
 - Codex P2 ② CV4-2 범위: `normalizeCurationHome`(`community.mts:139`)이 기존 4개 필드만 다시 만들어 `topPicks`를 버린다는 지적이다. **타당하다(코드로 확인).** 정규화 규칙(§2.4)을 추가하고, CV4-2 범위에 `community.mts`·`m223_community.test.js`를 넣었다(12개). CV4-U1을 추가했다.
 
+## WP-1 시니어 구현 (2026-12-02 Claude 시니어)
+
+- **선행:** `gh pr view 98` MERGED(2026-12-01T17:13Z). main `c0c8214`에서 `step/WP-1`을 만들었다.
+- **변경 (6파일, +196/−5):**
+  - `PracticePage.tsx`: `ulp:playerWide` 지연 초기화 읽기·쓰기(try/catch, 실패하면 끔), `#playerWideBtn`(`.ppHeadActions` 첫 자식, `aria-pressed`)을 넣었다. `.ppMain`에 `data-wide`를 달고, `#ppCtl`·`#ppFolderPanel`의 정렬 그룹이 켬 상태면 `practice-wide:top@961`로 바뀐다. 헤더 버튼 3개에는 `ppHeadBtns:top,bottom@961`을 붙였다.
+  - **명세 보완 1건:** 켬 상태에서는 `#videoBox`도 `practice-top`에서 뺐다. 짝인 `#ppCtl`이 빠지면 구성원 1개로 A1 경고가 나기 때문이다.
+  - `PracticePage.module.css`: 960 이하에서는 `.ppWideBtn`을 `display:none`으로 숨긴다. 961 이상 `[data-wide='true']`는 1열 grid이고, `.ppSide`는 2열 grid(`align-items:start`)다. SL-2 ⑥ 높이 맞춤(`contain:size`)은 끔 상태 전용으로 두고, 켬 상태에서는 목록 상한을 320px로 되돌린다. TAB 곡의 `grid-row` 규칙은 같은 명시도 뒤에 오는 규칙으로 덮는다.
+  - i18n ko/en/ja: `practice.wideOn`·`practice.wideOff`를 추가했다.
+  - `layout/practice.spec.js`: WP1-L1~L3를 추가했다(`checkLayout`으로 G0~G8 확인, 기존 suite와 같이 `G3 #songTitle`은 알려진 예외).
+- **검증 (실행함):**
+  - `npm run build` 성공
+  - `npx playwright test test/e2e/layout/practice.spec.js -g "WP1"` → 3 passed
+  - `practice.spec.js` 전체 → 89 passed
+  - `npm test` → 585 pass / 0 fail
+  - 1280 켬 상태 스크린샷을 눈으로 확인했다(임시, 커밋 안 함).
+  - 3000번 포트는 비어 있었다.
+- **미실행 (주니어 4단계 인계):**
+  - `npm run test:e2e` 전체 회귀
+  - `LAYOUT_SHOTS=1` 4폭+다크 스크린샷 Q1~Q9 검토(켬 상태와 TAB 곡 켬 상태 포함)
+  - 로컬 앱(도커/`node server.js`)에서 실제 조작 확인
+  - PR 생성(base main)·CI 대기·리뷰 처리
+  - `결과/WP-1.md` 작성
+
 ## 겪은 문제
 
 - 계획 §0·상용 계획 §1에 LB-3 #95와 3NPS가 "대기"로 남아 있었다. 실제로는 둘 다 머지 완료였으므로 이번 문서 PR에서 바로잡았다.
 
 ## 다음 세션 시작 지시
 
-1. 이 진행 파일과 [WP 명세](명세/WP_구현명세.md) §1·§2·§5, [시안](명세/WP_CV4_시안.html) §1을 읽는다.
-2. 명세 PR이 머지되면 main을 최신화하고 `step/WP-1`을 만든 뒤 WP-1을 시니어가 직접 구현한다.
+1. 주니어: `step/WP-1`을 받아 위 "WP-1 시니어 구현"의 미실행 항목을 처리한다(`.team_docs/프롬프트_템플릿_4단계.md` §4). 결과는 `결과/WP-1.md`에 적고, 이 표의 상태를 고친다.
+2. WP-1 PR이 머지되면 시니어가 main을 최신화하고 `step/WP-2`에서 WP-2를 구현한다(WP 명세 §1·§3·§5, 시안 §2).
