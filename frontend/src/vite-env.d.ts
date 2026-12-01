@@ -47,9 +47,21 @@ declare global {
   }
 }
 
+export interface SupabaseAuthErrorLike {
+  message?: string;
+  status?: number;
+  code?: string;
+}
+
+export interface SupabaseIdentityLike {
+  id?: string;
+  provider?: string;
+}
+
 export interface SupabaseUserLike {
   id: string;
   email?: string;
+  identities?: SupabaseIdentityLike[];
   user_metadata?: {
     full_name?: string;
     name?: string;
@@ -70,11 +82,46 @@ export interface SupabaseClientLike {
     signInWithOAuth: (params: {
       provider: 'google';
       options: { redirectTo: string; skipBrowserRedirect?: boolean };
-    }) => Promise<{ data?: { provider: 'google'; url: string | null; flowId: string | null }; error?: Error | null }>;
-    exchangeCodeForSession: (code: string, options?: { flowId?: string }) => Promise<{
-      data?: { session: SupabaseSessionLike | null; user: SupabaseUserLike | null }; error?: Error | null;
+    }) => Promise<{ data?: { provider: 'google'; url: string | null; flowId: string | null }; error?: SupabaseAuthErrorLike | null }>;
+    linkIdentity?: (params: {
+      provider: 'google';
+      options?: { redirectTo?: string };
+    }) => Promise<{ data?: { provider: 'google'; url: string | null }; error?: SupabaseAuthErrorLike | null }>;
+    signUp: (params: {
+      email: string;
+      password: string;
+      options?: { emailRedirectTo?: string; data?: { full_name?: string } };
+    }) => Promise<{
+      data?: { user: SupabaseUserLike | null; session: SupabaseSessionLike | null };
+      error?: SupabaseAuthErrorLike | null;
     }>;
-    signOut: (opts: { scope: 'local' }) => Promise<{ error?: Error | null }>;
+    signInWithPassword: (params: {
+      email: string;
+      password: string;
+    }) => Promise<{
+      data?: { user: SupabaseUserLike | null; session: SupabaseSessionLike | null };
+      error?: SupabaseAuthErrorLike | null;
+    }>;
+    resetPasswordForEmail: (
+      email: string,
+      options?: { redirectTo?: string }
+    ) => Promise<{ data?: unknown; error?: SupabaseAuthErrorLike | null }>;
+    resend: (params: {
+      type: 'signup';
+      email: string;
+      options?: { emailRedirectTo?: string };
+    }) => Promise<{ data?: unknown; error?: SupabaseAuthErrorLike | null }>;
+    updateUser: (params: {
+      password: string;
+    }) => Promise<{
+      data?: { user: SupabaseUserLike | null };
+      error?: SupabaseAuthErrorLike | null;
+    }>;
+    exchangeCodeForSession: (code: string, options?: { flowId?: string }) => Promise<{
+      data?: { session: SupabaseSessionLike | null; user: SupabaseUserLike | null };
+      error?: SupabaseAuthErrorLike | null;
+    }>;
+    signOut: (opts: { scope: 'local' }) => Promise<{ error?: SupabaseAuthErrorLike | null }>;
   };
 }
 

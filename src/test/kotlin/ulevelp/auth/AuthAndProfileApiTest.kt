@@ -862,4 +862,73 @@ class AuthAndProfileApiTest {
         }
     }
 
+    @Test
+    fun `AU1-K1 email JWT without user_metadata truncates displayNameHint to 100 chars, blocks deleted token resurrection, and enforces A-B isolation`() = testApplication {
+        configureTestApp()
+
+        // 1. user_metadata 없는 Email JWT (로컬 파트 120자) -> displayName 100자 절삭 검증
+        val userA = UUID.randomUUID()
+        val longLocalPart = "a".repeat(120)
+        val emailA = "$longLocalPart@example.com"
+        val tokenA = signJwt(sub = userA.toString(), email = emailA, fullName = null)
+
+        val meARes = client.get("/api/v1/me") {
+            header(HttpHeaders.Authorization, "Bearer $tokenA")
+        }
+        assertEquals(HttpStatusCode.OK, meARes.status)
+        val meAJson = Json.parseToJsonElement(meARes.bodyAsText()).jsonObject
+        assertEquals(userA.toString(), meAJson["id"]?.jsonPrimitive?.content)
+        assertEquals(emailA, meAJson["email"]?.jsonPrimitive?.content)
+        val actualDisplayName = meAJson["displayName"]?.jsonPrimitive?.content.orEmpty()
+        assertEquals(100, actualDisplayName.length)
+        assertEquals("a".repeat(100), actualDisplayName)
+
+        // 2. 사용자 A 곡 생성 후 Email 사용자 B 토큰으로 교차 조회 -> 404 NOT_FOUND
+        val songAId = UUID.randomUUID()
+        transaction(db) {
+            SongsTable.insert {
+                it[id] = songAId
+                it[userId] = userA
+                it[title] = "Email User A Song"
+                it[videoId] = "dQw4w9WgXcQ"
+            }
+        }
+
+        val userB = UUID.randomUUID()
+        val tokenB = signJwt(sub = userB.toString(), email = "email-user-b@example.com", fullName = null)
+        val meBRes = client.get("/api/v1/me") {
+            header(HttpHeaders.Authorization, "Bearer $tokenB")
+        }
+        assertEquals(HttpStatusCode.OK, meBRes.status)
+        assertEquals(
+            "email-user-b",
+            Json.parseToJsonElement(meBRes.bodyAsText()).jsonObject["displayName"]?.jsonPrimitive?.content
+        )
+
+        val crossReadRes = client.get("/api/v1/songs/$songAId") {
+            header(HttpHeaders.Authorization, "Bearer $tokenB")
+        }
+        assertEquals(HttpStatusCode.NotFound, crossReadRes.status)
+        assertStandardError(crossReadRes.bodyAsText(), 404, "NOT_FOUND")
+
+        // 3. Email 사용자 A 탈퇴(DELETE /api/v1/me) 후 만료 전 잔여 토큰 재요청 -> 401 UNAUTHORIZED (빈 프로필 부활 차단)
+        val deleteRes = client.delete("/api/v1/me") {
+            header(HttpHeaders.Authorization, "Bearer $tokenA")
+            contentType(ContentType.Application.Json)
+            setBody("""{"confirmText":"삭제합니다"}""")
+        }
+        assertEquals(HttpStatusCode.OK, deleteRes.status)
+
+        val afterDeleteMeRes = client.get("/api/v1/me") {
+            header(HttpHeaders.Authorization, "Bearer $tokenA")
+        }
+        assertEquals(HttpStatusCode.Unauthorized, afterDeleteMeRes.status)
+        assertStandardError(afterDeleteMeRes.bodyAsText(), 401, "UNAUTHORIZED")
+
+        transaction(db) {
+            assertEquals(0L, UsersTable.selectAll().where { UsersTable.id eq userA }.count())
+            assertEquals(0L, ProfilesTable.selectAll().where { ProfilesTable.id eq userA }.count())
+        }
+    }
+
 }

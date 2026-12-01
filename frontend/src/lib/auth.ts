@@ -4,6 +4,13 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { resolveApiUrl } from './apiUrl';
 import { createNativeAuth, type NativeLoginState } from './nativeAuth';
+import {
+  getLinkedProviders,
+  mapSupabaseAuthError,
+  normalizeEmail,
+  resolveEmailRedirectUrl,
+  type EmailRedirectKind,
+} from './authErrors.mts';
 import type { SupabaseClientLike, SupabaseSessionLike, SupabaseUserLike } from '../vite-env';
 
 export interface KeySummaryDto {
@@ -91,6 +98,9 @@ export interface AuthState {
   session: SupabaseSessionLike | null;
   user: SupabaseUserLike | null;
   me: MeProfile | null;
+  recoveryMode: boolean;
+  linkPasswordMode: boolean;
+  linkedProviders: { email: boolean; google: boolean };
 }
 
 export interface ApiClientError extends Error {
@@ -122,6 +132,8 @@ function createAuthModule() {
   let currentSession: SupabaseSessionLike | null = null;
   let currentMe: MeProfile | null = null;
   let lastFetchedUid: string | null = null;
+  let recoveryMode = false;
+  let linkPasswordMode = false;
   let signingOut = false;
   let authGeneration = 0;
   let profileSeq = 0;
@@ -194,12 +206,16 @@ function createAuthModule() {
   }
 
   function getSnapshot(): AuthState {
+    const user = currentSession ? currentSession.user : null;
     return {
       login: nativeAuth?.getState(),
       configured: isConfigured(),
       session: currentSession,
-      user: currentSession ? currentSession.user : null,
+      user,
       me: currentMe,
+      recoveryMode,
+      linkPasswordMode,
+      linkedProviders: getLinkedProviders(user),
     };
   }
 
@@ -358,11 +374,189 @@ function createAuthModule() {
     if (error) throw error;
   }
 
+  function readAuthModeFromUrl(): void {
+    try {
+      if (typeof location === 'undefined' || !location.search) return;
+      const mode = new URLSearchParams(location.search).get('auth_mode');
+      if (mode === 'recovery') {
+        recoveryMode = true;
+        linkPasswordMode = false;
+      } else if (mode === 'link_password') {
+        linkPasswordMode = true;
+        recoveryMode = false;
+      }
+    } catch {
+      /* URL 파싱 불가 환경 무시 */
+    }
+  }
+
+  function clearAuthModeFromUrl(): void {
+    try {
+      if (typeof location === 'undefined' || !location.href) return;
+      const url = new URL(location.href);
+      if (!url.searchParams.has('auth_mode')) return;
+      url.searchParams.delete('auth_mode');
+      if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      /* history API 미지원 환경 무시 */
+    }
+  }
+
+  function resolveRedirect(kind: EmailRedirectKind): string {
+    const locationOrigin = typeof location !== 'undefined' && location.origin ? location.origin : '';
+    const apiBaseUrl = String(cfg.apiBaseUrl || '').trim() || undefined;
+    return resolveEmailRedirectUrl(kind, {
+      isNative: native,
+      locationOrigin,
+      apiBaseUrl,
+    });
+  }
+
+  function assertEmailAuthReady(): SupabaseClientLike {
+    if (!client) {
+      throw Object.assign(new Error(t('auth.supabaseConfigReq')), { code: 'NOT_CONFIGURED' });
+    }
+    if (nativeAuth?.blocksSession()) {
+      throw Object.assign(new Error('Native authentication is in progress'), { code: 'NATIVE_AUTH_BUSY' });
+    }
+    return client;
+  }
+
+  async function signUpWithEmail(input: {
+    email: string;
+    password: string;
+    displayName?: string;
+  }): Promise<{ status: 'signed_in' | 'verify_sent' | 'already_registered' }> {
+    const c = assertEmailAuthReady();
+    const email = normalizeEmail(input.email);
+    const fullName = String(input.displayName || '').trim().slice(0, 100);
+    const generation = authGeneration;
+    const { data, error } = await c.auth.signUp({
+      email,
+      password: input.password,
+      options: {
+        emailRedirectTo: resolveRedirect('signup'),
+        ...(fullName ? { data: { full_name: fullName } } : {}),
+      },
+    });
+    if (error) {
+      const mapped = mapSupabaseAuthError(error);
+      if (mapped.code === 'EMAIL_ALREADY_REGISTERED') {
+        return { status: 'already_registered' };
+      }
+      throw error;
+    }
+    if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return { status: 'already_registered' };
+    }
+    if (data?.session) {
+      if (generation !== authGeneration) return { status: 'signed_in' };
+      signingOut = false;
+      acceptSession(data.session);
+      notify();
+      await fetchMe();
+      return { status: 'signed_in' };
+    }
+    return { status: 'verify_sent' };
+  }
+
+  async function signInWithEmail(input: { email: string; password: string }): Promise<void> {
+    const c = assertEmailAuthReady();
+    const generation = authGeneration;
+    const { data, error } = await c.auth.signInWithPassword({
+      email: normalizeEmail(input.email),
+      password: input.password,
+    });
+    if (error) throw error;
+    if (generation !== authGeneration) return;
+    if (data?.session) {
+      signingOut = false;
+      acceptSession(data.session);
+      notify();
+      await fetchMe();
+    }
+  }
+
+  async function requestPasswordReset(email: string): Promise<void> {
+    const c = assertEmailAuthReady();
+    const { error } = await c.auth.resetPasswordForEmail(normalizeEmail(email), {
+      redirectTo: resolveRedirect('recovery'),
+    });
+    if (error) throw error;
+  }
+
+  async function resendSignupEmail(email: string): Promise<void> {
+    const c = assertEmailAuthReady();
+    const { error } = await c.auth.resend({
+      type: 'signup',
+      email: normalizeEmail(email),
+      options: {
+        emailRedirectTo: resolveRedirect('signup'),
+      },
+    });
+    if (error) throw error;
+  }
+
+  async function updatePassword(newPassword: string): Promise<void> {
+    const c = assertEmailAuthReady();
+    const generation = authGeneration;
+    const { data, error } = await c.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    if (generation !== authGeneration) return;
+    recoveryMode = false;
+    linkPasswordMode = false;
+    clearAuthModeFromUrl();
+    if (data?.user && currentSession) {
+      currentSession = { ...currentSession, user: data.user };
+    }
+    await getAccessToken();
+    if (generation !== authGeneration) return;
+    notify();
+  }
+
+  async function beginGoogleLinkPassword(): Promise<void> {
+    if (isEmbedded()) {
+      if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open('settings.html#account', '_blank', 'noopener');
+      }
+      return;
+    }
+    const c = assertEmailAuthReady();
+    const { error } = await c.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: resolveRedirect('link_password') },
+    });
+    if (error) throw error;
+  }
+
+  async function linkGoogleIdentity(): Promise<void> {
+    const c = assertEmailAuthReady();
+    if (typeof c.auth.linkIdentity !== 'function') {
+      throw Object.assign(new Error('Account linking is not enabled'), { code: 'manual_linking_disabled' });
+    }
+    const { error } = await c.auth.linkIdentity({
+      provider: 'google',
+      options: { redirectTo: resolveRedirect('link_google') },
+    });
+    if (error) throw error;
+  }
+
+  function clearAuthMode(): void {
+    recoveryMode = false;
+    linkPasswordMode = false;
+    clearAuthModeFromUrl();
+    notify();
+  }
+
   async function signOut(): Promise<void> {
     signingOut = true;
     authGeneration++;
     profileSeq++;
     profilePatchQueue = Promise.resolve();
+    recoveryMode = false;
+    linkPasswordMode = false;
     clearKeysCache();
     try { localStorage.removeItem('ulp:recentSong'); } catch { /* 저장 불가 무시 */ } // lib/recentSongCache.mts: 홈 RECENT 캐시
     syncLangFromProfile(null);
@@ -444,6 +638,7 @@ function createAuthModule() {
   }
 
   async function init(): Promise<void> {
+    readAuthModeFromUrl();
     if (!client) {
       notify();
       return;
@@ -453,11 +648,17 @@ function createAuthModule() {
       const prevUid = currentSession && currentSession.user ? currentSession.user.id : null;
       const nextUid = session && session.user ? session.user.id : null;
       if (session) signingOut = false;
+      if (event === 'PASSWORD_RECOVERY') {
+        recoveryMode = true;
+        linkPasswordMode = false;
+      }
       acceptSession(session || null);
 
       if (event === 'SIGNED_OUT' || !session) {
         currentMe = null;
         lastFetchedUid = null;
+        recoveryMode = false;
+        linkPasswordMode = false;
         clearKeysCache();
         syncLangFromProfile(null);
         notify();
@@ -509,11 +710,20 @@ function createAuthModule() {
     apiFetch,
     fetchMe,
     signIn,
+    signUpWithEmail,
+    signInWithEmail,
+    requestPasswordReset,
+    resendSignupEmail,
+    updatePassword,
+    beginGoogleLinkPassword,
+    linkGoogleIdentity,
+    clearAuthMode,
     signOut,
     updateProfile,
     deleteAccount,
     clearKeysCache,
     computeInitial,
+    getSnapshot,
     onChange,
   };
 }
@@ -525,12 +735,7 @@ if (typeof window !== 'undefined' && !window.ULAuth) {
 }
 
 export function useAuth(): AuthState {
-  const [state, setState] = useState<AuthState>(() => ({
-    configured: auth.isConfigured(),
-    session: auth.getSession(),
-    user: auth.getUser(),
-    me: auth.getMe(),
-  }));
+  const [state, setState] = useState<AuthState>(() => auth.getSnapshot());
 
   useEffect(() => {
     return auth.onChange((next) => {
