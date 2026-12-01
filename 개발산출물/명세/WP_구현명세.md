@@ -69,6 +69,7 @@
 
 - URL 얻기: `take.storage === 'drive'`면 `drive.fetchMediaObjectUrl(take.storageKey)`(사용자 클릭 안에서 호출해 Drive 인증 팝업 허용), 그 밖에는 `apiClient.takes.getUrl(take.id)`. 둘 다 `safeAudioUrl`로 검증한다(`SongRecordParts.tsx:92-140`과 같은 규칙. 공용 함수로 뽑아 쓰는 것은 자유).
 - 오디오: 화면에 보이지 않는 `<audio preload="none">` 하나를 `ref`로 둔다. 첫 클릭에 URL을 얻고 재생하며, 이후 클릭은 `play()`↔`pause()`만 한다. 끝나면(`ended`) ▶로 돌아가고 진행선을 0으로 둔다.
+- 재시도: `play()` 거절 또는 `<audio>`의 `error` 이벤트가 발생하면 재생 소스와 진행 위치를 초기화하고 Drive `blob:` URL을 해제한다. 다음 클릭은 실패 메시지를 지우고 새 URL을 요청한다.
 - 정리: 언마운트, uid 변경, `recentTake.id` 변경 때 `pause()`하고 Drive가 만든 `blob:` URL은 `URL.revokeObjectURL`로 해제한다.
 - 대표 주 행동 채움(`--fill1`)은 쓰지 않는다(홈의 대표 행동은 기존 그대로).
 
@@ -130,6 +131,7 @@
 | WP2-E3 | 〃 | `storage: 'drive'` → Drive 경로 사용(`/takes/{id}/url` 미호출) |
 | WP2-E4 | 〃 | 지연 응답 경합: 첫 `songs.get`을 늦추고 uid 전환 → 이전 사용자 버튼이 나타나지 않음 |
 | WP2-E5 | 〃 | 비로그인 → `GET /songs/{id}` 미호출·버튼 없음 |
+| WP2-R1 / E3 | 〃 | 첫 재생·재개 거절 또는 Drive 미디어 로드 오류 → ▶ 대기·실패 표시, Drive blob 해제, 재클릭 시 새 URL·실패 표시 제거 |
 | WP2-L1 | `layout/home.spec.js` | 버튼 있음/없음 두 상태 4폭 G0~G8, `#recentSongCard` 높이 변화 없음 |
 | WP3-E1~E6 | `ops.spec.js` | 티어 override 저장·해제 요청 본문, 크레딧 delta 0 차단·음수 허용, 공개 이름 초기화 confirm, 신고 목록 탭 전환·숨김·처리·409 재조회, 감사 기록 더 보기(limit=200)·사용자 필터, ▲▼ 후 PUT items 순서 |
 | 공통 | — | `npm test`(DR-4·DR-6·DR-7 포함)·`npm run build` 오류 0, 4폭(390·768·1280·1920)+다크 스크린샷 Q1~Q9 |

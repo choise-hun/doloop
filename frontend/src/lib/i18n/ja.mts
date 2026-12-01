@@ -1193,6 +1193,8 @@ export const JA: Record<I18nKey, string> = {
   'home.ariaDashboard': "練習継続ダッシュボード",
   'home.linkViewLog': "記録を見る →",
   'home.titleRecentSong': "RECENT",
+  'home.recentTakePlay': "最新の録音を再生",
+  'home.recentTakePause': "一時停止",
   'home.shortcutLabel': "続きから練習 →",
   'home.emptyRecentSong': "まだ練習中の曲がありません。上の入力欄にYouTubeリンクを貼り付けて始めましょう。",
   'home.hubPractice': "練習室",
