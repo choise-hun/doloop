@@ -480,7 +480,8 @@ class ProfileService(private val db: Database?) {
                 noteFolders = noteFolderCount(userId),
                 noteDocs = noteDocCount(userId),
                 noteFileBytes = noteFileBytesUsed(userId),
-                fileBytes = fileBytesUsed(userId)
+                fileBytes = fileBytesUsed(userId),
+                pinnedFolders = pinnedFolderCount(userId)
             ),
             credits = CreditsDto(row[ProfilesTable.monthlyCredits], row[ProfilesTable.purchasedCredits]),
             locale = row[ProfilesTable.locale],

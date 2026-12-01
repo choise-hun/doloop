@@ -42,7 +42,9 @@ data class TierLimits(
     /** NT-1: 자료 노트·첨부 업로드 가능 여부 */
     val noteFiles: Boolean = true,
     /** NT-1 N5: 파일 총량 = TAB 파일 + 노트 첨부(Supabase). null = 제한 없음 */
-    val fileBytes: Long? = null
+    val fileBytes: Long? = null,
+    /** LB-1 D3-1a: 커뮤니티 폴더 참조(핀) 수. categories 쿼터와 별개. null = 제한 없음 */
+    val pinnedFolders: Int? = 10
 ) {
     companion object {
         const val FREE = "free"
@@ -53,13 +55,13 @@ data class TierLimits(
         private val BY_TIER = mapOf(
             FREE to TierLimits(100, 5, 5_242_880L, 2, 120, drive = false, ai = false, communityWrite = false,
                 tabSongs = 5, tabBytes = 20_971_520L,
-                noteFolders = 0, noteDocs = 30, noteFiles = false, fileBytes = 20_971_520L),
+                noteFolders = 0, noteDocs = 30, noteFiles = false, fileBytes = 20_971_520L, pinnedFolders = 10),
             PRO to TierLimits(1000, 15, 104_857_600L, null, null, drive = true, ai = true, communityWrite = true, monthlyCredits = 170,
                 tabSongs = null, tabBytes = 524_288_000L,
-                noteFolders = 15, noteDocs = 1000, noteFiles = true, fileBytes = 524_288_000L),
+                noteFolders = 15, noteDocs = 1000, noteFiles = true, fileBytes = 524_288_000L, pinnedFolders = 50),
             PRO_PLUS to TierLimits(2000, 30, 209_715_200L, null, null, drive = true, ai = true, communityWrite = true, monthlyCredits = 350,
                 tabSongs = null, tabBytes = 1_073_741_824L,
-                noteFolders = 30, noteDocs = 2000, noteFiles = true, fileBytes = 1_073_741_824L)
+                noteFolders = 30, noteDocs = 2000, noteFiles = true, fileBytes = 1_073_741_824L, pinnedFolders = 50)
         )
 
         /** 관리자(role == "owner")용 한도: 크레딧만 기존 티어 정책 유지, 곡·분류·녹음·Drive·AI·커뮤니티·TAB·노트(NT-1) 제약 전면 해제 */
@@ -76,7 +78,8 @@ data class TierLimits(
             noteFolders = null,
             noteDocs = null,
             noteFiles = true,
-            fileBytes = null
+            fileBytes = null,
+            pinnedFolders = null
         )
 
         fun of(tier: String): TierLimits = BY_TIER[tier] ?: BY_TIER.getValue(FREE)
@@ -107,7 +110,8 @@ data class TierLimitsDto(
     val noteFolders: Int? = null,
     val noteDocs: Int? = null,
     val noteFiles: Boolean = true,
-    val fileBytes: Long? = null
+    val fileBytes: Long? = null,
+    val pinnedFolders: Int? = null
 )
 
 @Serializable
@@ -121,7 +125,8 @@ data class TierUsageDto(
     val noteFolders: Long = 0,
     val noteDocs: Long = 0,
     val noteFileBytes: Long = 0,
-    val fileBytes: Long = 0
+    val fileBytes: Long = 0,
+    val pinnedFolders: Long = 0
 )
 
 @Serializable
@@ -129,7 +134,7 @@ data class CreditsDto(val monthly: Int, val purchased: Int)
 
 fun TierLimits.toDto() = TierLimitsDto(
     songs, categories, takeBytes, takeSongs, takeDurationSec, drive, ai, communityWrite, tabSongs, tabBytes,
-    noteFolders, noteDocs, noteFiles, fileBytes
+    noteFolders, noteDocs, noteFiles, fileBytes, pinnedFolders
 )
 
 /**
@@ -210,6 +215,10 @@ fun Transaction.noteFileBytesUsed(userId: UUID): Long {
 /** NT-1 N5: 파일 총량 = TAB 파일 + 노트 첨부(Supabase) */
 fun Transaction.fileBytesUsed(userId: UUID): Long = tabBytesUsed(userId) + noteFileBytesUsed(userId)
 
+/** LB-1: 커뮤니티 폴더 참조(핀) 수(원본이 지워진 참조 행도 센다 — 해제해야 칸이 빈다) */
+fun Transaction.pinnedFolderCount(userId: UUID): Long =
+    UserPinnedFoldersTable.selectAll().where { UserPinnedFoldersTable.userId eq userId }.count()
+
 fun Transaction.categoryCount(userId: UUID): Long =
     CategoriesTable.selectAll().where { CategoriesTable.userId eq userId }.count()
 
@@ -280,6 +289,27 @@ fun Transaction.requireCategorySlot(ctx: TierContext) {
             "CATEGORY_LIMIT_EXCEEDED",
             "분류는 ${limit}개까지 만들 수 있습니다.",
             detail = limitDetail(used, limit, ctx.tier, nextLimitOf(ctx.tier) { it.categories })
+        )
+    }
+}
+
+/** LB-1 D3-1a: 폴더 참조를 하나 더 할 수 있는지. 넘으면 403 `PINNED_FOLDER_LIMIT_EXCEEDED` */
+fun Transaction.requirePinnedFolderSlot(ctx: TierContext) {
+    val limit = ctx.limits.pinnedFolders ?: return
+    val used = pinnedFolderCount(ctx.userId)
+    if (used + 1 > limit) {
+        throw ApiException(
+            HttpStatusCode.Forbidden,
+            "PINNED_FOLDER_LIMIT_EXCEEDED",
+            "폴더 참조는 ${limit}개까지 할 수 있습니다.",
+            detail = buildJsonObject {
+                put("feature", "pinned_folders")
+                put("limit", limit)
+                put("used", used)
+                put("tier", ctx.tier)
+                put("nextTier", TierLimits.nextTier(ctx.tier))
+                put("nextLimit", nextLimitOf(ctx.tier) { it.pinnedFolders })
+            }
         )
     }
 }

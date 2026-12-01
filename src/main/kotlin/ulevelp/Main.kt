@@ -38,6 +38,7 @@ import ulevelp.routes.BadRequestException
 import ulevelp.routes.ChordApi
 import ulevelp.routes.registerAdminRoutes
 import ulevelp.routes.registerCommunityRoutes
+import ulevelp.routes.registerPinnedFolderRoutes
 import ulevelp.routes.registerCurationRoutes
 import ulevelp.routes.registerCategoryRoutes
 import ulevelp.routes.registerChordRoutes
@@ -59,6 +60,7 @@ import ulevelp.security.CryptoService
 import ulevelp.service.AdminService
 import ulevelp.service.CategoryService
 import ulevelp.service.CommunityService
+import ulevelp.service.PinnedFolderService
 import ulevelp.service.PracticeLogService
 import ulevelp.service.CreditService
 import ulevelp.service.VideoDurationClient
@@ -210,10 +212,11 @@ fun Application.module(
     val adminService = AdminService(db)
     val verifiedChannels = VerifiedChannelService(db, adminService, youtubeChannelClient, playlistClient)
     val creditService = CreditService(db, videoDurationClient)
-    val songService = SongService(db, videoMetaClient, publicAppUrl)
+    val songService = SongService(db, videoMetaClient, publicAppUrl, youtubeChannelClient)
     val categoryService = CategoryService(db)
     val communityService = CommunityService(db, videoMetaClient, songService)
     val practiceLogService = PracticeLogService(db, communityService)
+    val pinnedFolderService = PinnedFolderService(db, communityService)
     val storageTrashService = StorageTrashService(db, storageClient)
     val tabSongService = TabSongService(db, storageClient, songService)
     val noteFolderService = ulevelp.service.NoteFolderService(db)
@@ -373,6 +376,7 @@ fun Application.module(
             registerCategoryRoutes(jwtVerifier, profileService, categoryService, communityService)
             registerCommunityRoutes(jwtVerifier, profileService, communityService, practiceLogService, episodeLogService)
             registerCurationRoutes(jwtVerifier, profileService, communityService)
+            registerPinnedFolderRoutes(jwtVerifier, profileService, pinnedFolderService)
             registerProgressionRoutes(jwtVerifier, profileService, progressionService, noteService, effectiveDispatcher)
             registerPracticeRoutes(jwtVerifier, profileService, practiceService)
             registerTakeRoutes(jwtVerifier, profileService, takeService, storageTrashService)
