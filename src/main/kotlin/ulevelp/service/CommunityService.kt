@@ -94,7 +94,9 @@ data class PublicFolderSummaryDto(
     val likedByMe: Boolean,
     val cloneCount: Int,
     val autoSync: Boolean,
-    val publishedAt: String?
+    val publishedAt: String?,
+    /** LB-1 D3-A: 보는 사람이 이 폴더를 내 목록에 참조(핀)했는지 */
+    val pinnedByMe: Boolean = false
 )
 
 @Serializable
@@ -448,7 +450,7 @@ class CommunityService(
         (SharedFoldersTable.kind eq KIND_USER) and (SharedFoldersTable.isPublic eq true) and SharedFoldersTable.hiddenAt.isNull()
 
     /** 소유자 중 실제 티어가 유료인 사람(무료가 된 소유자의 폴더는 정리 전이라도 안 보인다) */
-    private fun Transaction.paidOwners(ownerIds: Collection<UUID>): Set<UUID> {
+    internal fun Transaction.paidOwners(ownerIds: Collection<UUID>): Set<UUID> {
         if (ownerIds.isEmpty()) return emptySet()
         return ProfilesTable.selectAll().where { ProfilesTable.id inList ownerIds.distinct() }
             .filter { TierLimits.isPaid(effectiveTier(it)) }
@@ -464,7 +466,7 @@ class CommunityService(
      * 보이는 폴더 하나 — user(공개·숨김 아님·소유자 유료) 또는 운영자 폴더(공개·숨김 아님).
      * 비공개·숨김·없음·무료 소유자는 404 (M1-4b: 상세·좋아요·복제가 운영자 폴더도 받는다)
      */
-    private fun Transaction.requireVisibleFolder(folderId: UUID, lock: Boolean = false): ResultRow {
+    internal fun Transaction.requireVisibleFolder(folderId: UUID, lock: Boolean = false): ResultRow {
         val thisMonth = OffsetDateTime.now(KST).toLocalDate().withDayOfMonth(1)
         val query = SharedFoldersTable.selectAll()
             .where { (SharedFoldersTable.id eq folderId) and (SharedFoldersTable.isPublic eq true) and SharedFoldersTable.hiddenAt.isNull() }
@@ -489,7 +491,7 @@ class CommunityService(
     }
 
     /** 폴더 행 → 공개 요약. 행 순서를 지킨다 */
-    private fun Transaction.publicSummaries(rows: List<ResultRow>, viewerId: UUID): List<PublicFolderSummaryDto> {
+    internal fun Transaction.publicSummaries(rows: List<ResultRow>, viewerId: UUID): List<PublicFolderSummaryDto> {
         if (rows.isEmpty()) return emptyList()
         val folderIds = rows.map { it[SharedFoldersTable.id] }
         val counts = itemCounts(folderIds)
@@ -508,6 +510,10 @@ class CommunityService(
         val liked = FolderLikesTable.select(FolderLikesTable.folderId)
             .where { (FolderLikesTable.userId eq viewerId) and (FolderLikesTable.folderId inList folderIds) }
             .map { it[FolderLikesTable.folderId] }
+            .toSet()
+        val pinned = UserPinnedFoldersTable.select(UserPinnedFoldersTable.folderId)
+            .where { (UserPinnedFoldersTable.userId eq viewerId) and (UserPinnedFoldersTable.folderId inList folderIds) }
+            .map { it[UserPinnedFoldersTable.folderId] }
             .toSet()
         val owners = publicOwners(rows.mapNotNull { it[SharedFoldersTable.ownerId] })
         return rows.map { row ->
@@ -535,7 +541,8 @@ class CommunityService(
                 likedByMe = id in liked,
                 cloneCount = row[SharedFoldersTable.cloneCount],
                 autoSync = row[SharedFoldersTable.autoSync],
-                publishedAt = row[SharedFoldersTable.publishedAt]?.let { ts(it) }
+                publishedAt = row[SharedFoldersTable.publishedAt]?.let { ts(it) },
+                pinnedByMe = id in pinned
             )
         }
     }
@@ -637,7 +644,7 @@ class CommunityService(
         }
     }
 
-    private fun Transaction.publicItems(folderId: UUID): List<PublicFolderItemDto> = publicFolderItems(folderId, includeUnavailable = false)
+    internal fun Transaction.publicItems(folderId: UUID): List<PublicFolderItemDto> = publicFolderItems(folderId, includeUnavailable = false)
 
     // ================= 홈 큐레이션 (M1-4b, 설계 §5-5) =================
 

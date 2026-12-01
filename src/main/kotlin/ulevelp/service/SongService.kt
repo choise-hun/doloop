@@ -2,6 +2,7 @@ package ulevelp.service
 
 import io.ktor.http.*
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
@@ -18,7 +19,9 @@ import ulevelp.api.ApiException
 import ulevelp.api.InvalidInputException
 import ulevelp.api.NotFoundException
 import ulevelp.db.*
+import org.slf4j.LoggerFactory
 import ulevelp.service.CategoryService.Companion.categoryIdsBySong
+import ulevelp.service.CategoryService.Companion.insertCategory
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -154,11 +157,33 @@ data class LocalSongItem(
 private val DATE_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 private val MIN_DATE = LocalDate.of(2000, 1, 1)
 
+/** LB-1 `POST /songs/batch` 분류 지정: 없음 · 기존 내 분류 · 새 분류(이름은 라우트가 trim·1..20 검증) */
+sealed interface SongBatchTarget {
+    data object None : SongBatchTarget
+    data class Existing(val categoryId: UUID) : SongBatchTarget
+    data class NewCategory(val name: String) : SongBatchTarget
+}
+
+@Serializable
+data class SongBatchResponse(
+    val categoryId: String?,
+    val categoryCreated: Boolean,
+    val imported: Int,
+    val alreadyInLibrary: Int,
+    val skippedLimit: Int,
+    /** 이번에 새로 만든 곡 + 분류에 연결된 기존 곡(요청 순서) */
+    val songs: List<SongDto>
+)
+
 class SongService(
     private val db: Database?,
     private val videoMetaClient: VideoMetaClient,
-    private val publicAppUrl: String
+    private val publicAppUrl: String,
+    /** LB-1: `videos.list` 50개 일괄 조회. null이거나 실패하면 oEmbed로 대신한다 */
+    private val youtubeChannelClient: YoutubeChannelClient? = null
 ) {
+    private val log = LoggerFactory.getLogger(SongService::class.java)
+
     private fun requireDb(): Database =
         db ?: throw ApiException(
             status = HttpStatusCode.ServiceUnavailable,
@@ -595,6 +620,180 @@ class SongService(
         }
     }
 
+    /**
+     * LB-1 Smart Paste 일괄 등록(`POST /songs/batch`, LB_구현명세 §1.4 A). [videoIds]는 라우트가 형식·1..50·중복 제거를 마친 목록.
+     * 메타 조회(YouTube `videos.list` → oEmbed)는 트랜잭션 밖. 쓰기는 프로필 잠금 아래에서 한도 검사·삽입·분류 연결을 원자적으로 한다.
+     * 이미 내 보관함에 있는 곡은 곡 칸을 쓰지 않고 분류에만, 새 곡은 남은 칸까지(나머지 skippedLimit)
+     */
+    suspend fun batchCreate(userId: UUID, videoIds: List<String>, target: SongBatchTarget): SongBatchResponse {
+        val database = requireDb()
+
+        // 1. 사전 확인(잠금 없음): 분류 검증으로 외부 호출 낭비를 줄이고, 메타가 필요한 새 곡만 고른다
+        val needMeta = DatabaseFactory.dbQuery(database) {
+            val ctx = tierContext(userId)
+            checkBatchTarget(ctx, target)
+            val inLibrary = SongsTable.select(SongsTable.videoId)
+                .where { (SongsTable.userId eq userId) and (SongsTable.videoId inList videoIds) }
+                .mapNotNull { it[SongsTable.videoId] }
+                .toSet()
+            val cached = VideoTitlesTable.select(VideoTitlesTable.videoId)
+                .where { VideoTitlesTable.videoId inList videoIds }
+                .map { it[VideoTitlesTable.videoId] }
+                .toSet()
+            videoIds.filter { it !in inLibrary && it !in cached }
+        }
+
+        // 2. 트랜잭션 밖 메타 조회(backend-kotlin §1·§5)
+        val fetched = fetchBatchMeta(needMeta)
+
+        // 3. 잠금 트랜잭션
+        return DatabaseFactory.dbQuery(database) {
+            val ctx = tierContext(userId, lock = true)
+            val (categoryId, created) = when (target) {
+                SongBatchTarget.None -> null to false
+                is SongBatchTarget.Existing -> {
+                    checkBatchTarget(ctx, target)
+                    target.categoryId to false
+                }
+                is SongBatchTarget.NewCategory -> {
+                    // 칸이 없으면 403 CATEGORY_LIMIT_EXCEEDED, 이름 중복 409 — 아무 곡도 등록하지 않는다
+                    requireCategorySlot(ctx)
+                    insertCategory(userId, target.name) to true
+                }
+            }
+
+            if (fetched.isNotEmpty()) {
+                VideoTitlesTable.batchInsert(fetched.entries, ignore = true) { (videoId, meta) ->
+                    this[VideoTitlesTable.videoId] = videoId
+                    this[VideoTitlesTable.title] = meta.title.take(300)
+                    this[VideoTitlesTable.author] = meta.author.take(200)
+                }
+            }
+            val titles: Map<String, VideoMeta> = VideoTitlesTable.selectAll()
+                .where { VideoTitlesTable.videoId inList videoIds }
+                .associate { it[VideoTitlesTable.videoId] to VideoMeta(it[VideoTitlesTable.title], it[VideoTitlesTable.author]) }
+
+            val existing: Map<String, UUID> = SongsTable.select(SongsTable.videoId, SongsTable.id)
+                .where { (SongsTable.userId eq userId) and (SongsTable.videoId inList videoIds) }
+                .associate { it[SongsTable.videoId]!! to it[SongsTable.id] } // inList 조건이라 null 없음
+
+            var remaining = remainingSongSlots(ctx) // null = 제한 없음
+            var imported = 0
+            var already = 0
+            var skippedLimit = 0
+            val affected = mutableListOf<UUID>()
+            for (videoId in videoIds) {
+                val existingId = existing[videoId]
+                if (existingId != null) {
+                    if (categoryId != null) {
+                        linkCategory(userId, existingId, categoryId)
+                        affected += existingId
+                    }
+                    already++
+                    continue
+                }
+                if (remaining != null && remaining <= 0L) {
+                    skippedLimit++
+                    continue
+                }
+                val meta = titles[videoId]
+                val newId = UUID.randomUUID()
+                SongsTable.insert {
+                    it[id] = newId
+                    it[SongsTable.userId] = userId
+                    it[title] = meta?.title?.takeIf { t -> t.isNotBlank() } ?: UNTITLED
+                    it[artist] = meta?.author.orEmpty()
+                    it[SongsTable.videoId] = videoId
+                }
+                OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
+                if (categoryId != null) linkCategory(userId, newId, categoryId)
+                affected += newId
+                imported++
+                if (remaining != null) remaining--
+            }
+            if (categoryId != null) {
+                SharedFolderSync.resyncCategories(this, userId, listOf(categoryId)) // 자동 연동(M1-4a)
+            }
+
+            SongBatchResponse(
+                categoryId = categoryId?.toString(),
+                categoryCreated = created,
+                imported = imported,
+                alreadyInLibrary = already,
+                skippedLimit = skippedLimit,
+                songs = loadSongsByIds(userId, affected)
+            )
+        }
+    }
+
+    /** 기존 분류는 내 것이어야 하고(아니면 404), 새 분류는 칸이 있어야 한다(아니면 403) */
+    private fun Transaction.checkBatchTarget(ctx: TierContext, target: SongBatchTarget) {
+        when (target) {
+            SongBatchTarget.None -> Unit
+            is SongBatchTarget.Existing -> {
+                val own = CategoriesTable.selectAll()
+                    .where { (CategoriesTable.userId eq ctx.userId) and (CategoriesTable.id eq target.categoryId) }
+                    .count() > 0L
+                if (!own) throw NotFoundException("분류를 찾을 수 없습니다.")
+            }
+            is SongBatchTarget.NewCategory -> requireCategorySlot(ctx)
+        }
+    }
+
+    /**
+     * 메타 일괄 조회: `videos.list`(최대 50개 1회) 우선, 실패·누락·빈 제목은 oEmbed 병렬(8개씩).
+     * 둘 다 실패한 영상은 결과에서 빠진다(곡은 "(제목 없음)"으로 등록)
+     */
+    private suspend fun fetchBatchMeta(videoIds: List<String>): Map<String, VideoMeta> {
+        if (videoIds.isEmpty()) return emptyMap()
+        val found = linkedMapOf<String, VideoMeta>()
+        val client = youtubeChannelClient
+        if (client != null) {
+            for (chunk in videoIds.chunked(MAX_BATCH_VIDEO_IDS)) {
+                try {
+                    client.fetchVideos(chunk).forEach { (id, v) ->
+                        if (v.isAvailable && v.title.isNotBlank()) found[id] = VideoMeta(v.title.trim(), v.channelTitle.trim())
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log.warn("videos.list 일괄 조회 실패, oEmbed로 대신합니다: {}", e.message)
+                }
+            }
+        }
+        val rest = videoIds.filter { it !in found }
+        if (rest.isNotEmpty()) {
+            val sem = Semaphore(8)
+            coroutineScope {
+                rest.map { id -> async { sem.withPermit { id to videoMetaClient.fetch(id) } } }.awaitAll()
+            }.forEach { (id, meta) -> if (meta != null) found[id] = meta }
+        }
+        return found
+    }
+
+    private fun Transaction.linkCategory(userId: UUID, songId: UUID, categoryId: UUID) {
+        SongCategoriesTable.insertIgnore {
+            it[SongCategoriesTable.userId] = userId
+            it[SongCategoriesTable.songId] = songId
+            it[SongCategoriesTable.categoryId] = categoryId
+        }
+    }
+
+    /** [ids] 순서대로 곡 DTO(연습 시간·분류 포함) */
+    private fun Transaction.loadSongsByIds(userId: UUID, ids: List<UUID>): List<SongDto> {
+        if (ids.isEmpty()) return emptyList()
+        val rows = SongsTable.selectAll()
+            .where { (SongsTable.userId eq userId) and (SongsTable.id inList ids) }
+            .associateBy { it[SongsTable.id] }
+        val sumExpr = SessionsTable.seconds.sum()
+        val totals = SessionsTable.select(SessionsTable.songId, sumExpr)
+            .where { (SessionsTable.userId eq userId) and (SessionsTable.songId inList ids) }
+            .groupBy(SessionsTable.songId)
+            .associate { it[SessionsTable.songId] to (it[sumExpr]?.toLong() ?: 0L) }
+        val cats = categoryIdsBySong(userId, ids)
+        return ids.distinct().mapNotNull { id -> rows[id]?.let { rowToDto(it, totals[id] ?: 0L, cats[id].orEmpty()) } }
+    }
+
     private fun Transaction.replaceCategories(userId: UUID, songId: UUID, categoryIds: List<UUID>) {
         if (categoryIds.isNotEmpty()) {
             val ownCount = CategoriesTable.selectAll()
@@ -772,6 +971,9 @@ class SongService(
             return result
         }
         val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+
+        /** LB-1 `POST /songs/batch` 한 번에 보낼 수 있는 영상 수(= `videos.list` 한 번) */
+        const val MAX_BATCH_VIDEO_IDS = 50
         val STATUS_LABELS: Map<String, String> = mapOf(
             "practicing" to "연습 중",
             "paused" to "보류",

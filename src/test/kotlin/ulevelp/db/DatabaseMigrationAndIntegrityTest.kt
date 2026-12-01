@@ -68,6 +68,7 @@ class DatabaseMigrationAndIntegrityTest {
             "follows",
             "folder_likes",
             "folder_reports",
+            "user_pinned_folders",
             "song_presets",
             "shared_practice_cards",
             "shared_practice_card_reports",
@@ -116,7 +117,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1)
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -135,9 +136,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V17__community_revival migrations apply cleanly and create all 36 tables`() {
-        assertEquals("17", targetSchemaVersion, "Flyway target schema version should be 17")
-        assertTrue(migrationsExecutedCount >= 17, "V1__init.sql ~ V17__community_revival.sql migrations must have executed")
+    fun `Flyway V1__init to V18__user_pinned_folders migrations apply cleanly and create all 37 tables`() {
+        assertEquals("18", targetSchemaVersion, "Flyway target schema version should be 18")
+        assertTrue(migrationsExecutedCount >= 18, "V1__init.sql ~ V18__user_pinned_folders.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -161,7 +162,7 @@ class DatabaseMigrationAndIntegrityTest {
         }
 
         println("[Flyway] Created tables (${actualTables.size}): ${actualTables.joinToString(", ")}")
-        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 36 domain tables must exist in PostgreSQL")
+        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 37 domain tables must exist in PostgreSQL")
 
         // Verify Exposed table definitions query cleanly against migrated schema
         transaction(db) {

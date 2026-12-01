@@ -232,6 +232,42 @@ fun Route.registerSongRoutes(
             call.respond(HttpStatusCode.OK, result)
         }
 
+        // LB-1 Smart Paste 일괄 등록(LB_구현명세 §1.4 A). 리터럴 경로라 /{songId} 계열과 겹치지 않는다
+        post("/batch") {
+            val user = call.requireAuthUser()
+            val body = call.receiveJsonObject()
+            val arr = body.requireArray("videoIds", SongService.MAX_BATCH_VIDEO_IDS)
+            if (arr.isEmpty()) throw InvalidInputException("videoIds는 1개 이상이어야 합니다.")
+            val videoIds = arr.map { elem ->
+                if (elem !is JsonPrimitive || !elem.isString || !SongService.VIDEO_ID_REGEX.matches(elem.content)) {
+                    throw InvalidInputException("videoIds 형식이 올바르지 않습니다.")
+                }
+                elem.content
+            }.distinct() // 순서 유지 dedup
+
+            val hasCategoryId = body.containsKey("categoryId") && body["categoryId"] !is JsonNull
+            val newCategory = body.optBoolean("newCategory", false)
+            val categoryName = body.optString("categoryName", CategoryService.MAX_NAME_LENGTH)
+            if (hasCategoryId && newCategory) {
+                throw InvalidInputException("categoryId와 newCategory:true는 함께 보낼 수 없습니다.")
+            }
+            if (categoryName != null && !newCategory) {
+                throw InvalidInputException("categoryName은 newCategory:true와 함께만 쓸 수 있습니다.")
+            }
+            val target = when {
+                newCategory -> {
+                    if (categoryName.isNullOrEmpty()) throw InvalidInputException("categoryName은 비워 둘 수 없습니다.")
+                    SongBatchTarget.NewCategory(categoryName)
+                }
+                hasCategoryId -> SongBatchTarget.Existing(body.requireUuid("categoryId"))
+                else -> SongBatchTarget.None
+            }
+
+            val result = songService.batchCreate(user.id, videoIds, target)
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(HttpStatusCode.OK, result)
+        }
+
         // SL-2 ⑥: 보이는 폴더의 곡 순서 저장(명세 §5). 리터럴 경로라 /{songId} 계열과 겹치지 않는다
         put("/order") {
             val user = call.requireAuthUser()

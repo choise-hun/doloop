@@ -517,7 +517,8 @@ val ALL_TABLES: List<Table> = listOf(
     FollowsTable,
     FolderLikesTable,
     FolderReportsTable,
-    SongPresetsTable
+    SongPresetsTable,
+    UserPinnedFoldersTable
 )
 
 
@@ -596,6 +597,21 @@ object SharedFolderItemsTable : Table("shared_folder_items") {
     val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
 
     override val primaryKey = PrimaryKey(folderId, videoId)
+}
+
+/**
+ * LB-1 (V18, D1-A): 커뮤니티 폴더 참조(핀). folder_id는 FK 없음 — 원본이 지워져도 행을 남겨 안내·해제를 보여 준다
+ */
+object UserPinnedFoldersTable : Table("user_pinned_folders") {
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val folderId = uuid("folder_id")
+    val titleSnapshot = text("title_snapshot").default("")
+    val sortOrder = integer("sort_order").default(0)
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(userId, folderId)
+
+    const val MAX_TITLE_SNAPSHOT = 100
 }
 
 object FollowsTable : Table("follows") {
