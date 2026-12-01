@@ -75,6 +75,19 @@
   cursor: pointer;
 }
 
+/* LB-2 그룹 머리글(MY LIBRARY · BY ARTIST): 고를 수 없는 12px 모노 글자 */
+.groupHead {
+  padding: 10px 12px 4px;
+  border-bottom: 1px solid var(--seam-hairline);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--paper);
+  cursor: default;
+}
+
 .option:last-child {
   border-bottom: 0;
 }

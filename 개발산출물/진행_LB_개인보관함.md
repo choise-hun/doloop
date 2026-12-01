@@ -29,23 +29,21 @@
 | --- | --- | --- | --- | --- | --- |
 | **LB-0 (사전 기획)** | 시니어 (Gemini 임시 운용) | **완료** (2026-12-01 사용자 확정) | 로컬 문서 (`main` `efeb852`) | 이 진행 파일 | `D1-A`, `D2-A`, `D3-A`(`D3-1a`), `D4-A`, `D5` 확정 · 3 Step 고정 |
 | **LB-0b (시안·상세 명세)** | 시니어 (Gemini 임시 운용) | **검토 대기** (2026-12-01 초안 완료) | 로컬 문서 (`main` `efeb852`) | [LB_시안.html](명세/LB_시안.html) · [LB_구현명세.md](명세/LB_구현명세.md) | HTML 시안·선택지 + 3 Step(`LB-1`~`LB-3`) 전수 계약·테스트 명세 작성 완료 |
-| **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **구현·PR 검증 완료 (머지 대기)** (2026-12-01) | `step/LB-1` · [PR #93](https://github.com/choise-hun/doloop/pull/93) | [결과/LB-1.md](결과/LB-1.md) | `V18__user_pinned_folders.sql`, 참조 폴더 API, `POST /api/v1/songs/batch`, `pinnedByMe`. 전체 회귀(`./gradlew test` 52 suites / 481 tests, `npm test` 58 suites / 579 tests) · PR #93 CI 6/6 통과 · Codex 리뷰 무결함 확인 |
-| **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-2.md` | 다중 URL 파서·일괄 추가 모달, `categoryIds` 병합 전수 점검 + 곡 카드 소속 폴더 뱃지, 내 곡 `artist` 기반 아티스트별 뷰 |
+| **LB-1 (백엔드·DB)** | 시니어 직접 구현 (Claude) → 주니어 4단계 | **완료** (2026-12-01 PR #93 `main` 머지 `01d379e`) | `step/LB-1` · [PR #93](https://github.com/choise-hun/doloop/pull/93) | [결과/LB-1.md](결과/LB-1.md) | `V18__user_pinned_folders.sql`, 참조 폴더 API, `POST /api/v1/songs/batch`, `pinnedByMe`. 전체 회귀(`./gradlew test` 52 suites / 481 tests, `npm test` 58 suites / 579 tests) · PR #93 CI 6/6 통과 · Codex 리뷰 무결함 확인 |
+| **LB-2 (프론트 1: Smart Paste · N:M 뱃지 · 아티스트 뷰)** | 시니어 직접 구현 (Claude) → 주니어 4단계 → 시니어 3-P → 주니어 4단계 | **구현·최종 회귀·PR #94 CI/리뷰 확인 완료 (머지 대기)** (2026-12-01) | `step/LB-2` · [PR #94](https://github.com/choise-hun/doloop/pull/94) | [결과/LB-2.md](결과/LB-2.md) | 3-P 반영(`21f3e6a`), `npm test` 583/583 · `test:e2e` 1099/1099 · `FT practice` 21/21 · CI 5/5(Kotlin skipped) 통과, 새 리뷰 없음 |
 | **LB-3 (프론트 2: 참조·복제 폴더 통합 UI + 커뮤니티 연동)** | 시니어 직접 구현 → 주니어 4단계 | 대기 | - | `결과/LB-3.md` | `--ref-ink` 토큰 3블록, 플레이어 참조 폴더·읽기 전용 재생·복제/해제, 커뮤니티 `FolderSheet`/`QuickAddSheet` 참조·복제 통합, E2E·4폭 스크린샷 |
 
 ---
 
-## 2. 다음 세션 시작 지시 — LB-1 주니어 4단계 (전체 회귀·PR·CI·결과 파일)
+## 2. 다음 세션 시작 지시 — LB-2 주니어 4단계 마무리
 
 ```text
-# Gemini (주니어) — LB-1 4단계 최종 검증·문서·PR 마무리
-.team_docs/프롬프트_템플릿_4단계.md §4(4단계)를 따른다. 입력: 개발산출물/진행_LB_개인보관함.md §3, 개발산출물/명세/LB_구현명세.md §1, 브랜치 step/LB-1.
-목표: 시니어가 push한 LB-1(백엔드·DB) 구현의 전체 회귀를 돌리고 main 대상 PR 생성·CI 통과·결과 파일 작성까지 마친다.
-기준: LB_구현명세.md §1.3~§1.5(T1-1~T1-12) + 진행 파일 §3의 명세 해석 4건(사유 우선순위·경로 UUID 400·songs 응답 범위·메타 조회 순서).
-선행 조건: git fetch 후 step/LB-1 체크아웃(새 브랜치 만들지 않음), 로컬 Docker 실행 중, 사용자 미커밋 변경 보존.
-범위: 코드 수정은 회귀 실패의 원인 수정만(설계 변경·프론트 LB-2/LB-3 금지). 결과/LB-1.md 신규, 진행 파일 LB-1 상태·PR 번호·CI 결과 갱신.
-완료 기준: ./gradlew test 전체 통과 + node 테스트(npm test) 통과 + PR(step/LB-1 → main) 최신 head CI 통과 + 리뷰 확인 기록.
-Git 처리: 커밋·step/LB-1 push·main 대상 신규 PR 생성·gh pr checks --watch까지. 머지·배포는 하지 않는다.
+# Gemini(주니어) — LB-2 PR #94 최종 검증·문서·PR 마무리
+AGENTS.md, .team_docs/프롬프트_템플릿_4단계.md §4, 개발산출물/진행_LB_개인보관함.md §5를 읽는다.
+- 선행 조건: step/LB-2의 미커밋 변경과 PR #94 head를 확인하고 다른 변경을 보존한다.
+- 범위: §5의 3-P 수정 확인, 최종 회귀 및 결과 갱신, 수정 커밋·push로 기존 PR #94 갱신.
+- 금지 범위: 신규 설계, LB-3 착수, 신규 PR, 머지, 배포.
+- 완료 조건: PR #94의 최종 head에서 CI 종료와 새 리뷰를 각각 확인하고 결과를 기록한다.
 ```
 
 ---
@@ -89,3 +87,65 @@ Git 처리: 커밋·step/LB-1 push·main 대상 신규 PR 생성·gh pr checks -
 
 - **미실행(주니어 4단계):** `./gradlew test` 전체, `npm test`(프론트 소스 무변경이지만 CI 동일 실행), PR 생성·CI, `결과/LB-1.md`.
 - 프론트(`frontend/`) 소스는 건드리지 않았다. `apiClient`의 새 API·`pinnedByMe` 타입은 LB-3에서 추가한다.
+
+---
+
+## 4. LB-2 시니어 구현 기록 (2026-12-01, Claude · `step/LB-2`)
+
+- **선행 확인:** PR #93(LB-1) `main` 머지 확인(`01d379e`, 2026-12-01T10:59Z) → `main` fast-forward → `step/LB-2` 생성. 구현 커밋 `c1aa582`.
+
+### 4.1 변경 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `frontend/src/lib/smartPaste.mts` (신규) | 명세 §2.1 그대로: `MAX_BATCH_VIDEO_IDS=50`, `parseMultipleYoutubeUrls`(`[\s,;]+`, 순서 유지 dedup, 잘림 수), `isMultiYoutubeInput`, `ARTIST_FOLDER_PREFIX`·`UNKNOWN_ARTIST_KEY`(`'__artist:'`), `buildArtistGroups`(제네릭 — `SongDto` 외 객체도 가능) |
+| `frontend/src/lib/youtubeId.mts` (신규) | `videoIdFrom` 본체(`parseYoutubeVideoId`). `security.ts`의 `export function videoIdFrom`은 위임만 — export 이름·동작 불변(R0-T5 소스 검사 유지) |
+| `frontend/src/components/practice/SmartPasteModal.tsx` (신규) | 미리보기 칩(감지·신규·이미 보관함·한도 초과)·항목 목록(최대 148px 스크롤)·50개 초과 안내, 분류 라디오 3종(기존 분류 기본 / 새 분류: 남은 칸 0이면 비활성 + 안내 / 지정 안 함), 비로그인은 안내 + `[취소]`만(API 0건). `busyRef`·`seqRef`(언마운트 시 증가)·제출 시 uid 대조 |
+| `frontend/src/components/practice/PlayerDialog.tsx` (신규) | `PracticePage.tsx` 안의 `PlayerDialog`를 그대로 옮김(동작 동일) + 선택 인자 `footAlignGroup`. `DIALOG_FOCUSABLE` export |
+| `frontend/src/pages/PracticePage.tsx` | `#urlInput`·`#urlInput2` `type="text"` + `onPaste` 감지, `handleUrlSubmit` 판정 순서, 계정 전환 시 모달 닫기, 일괄 추가 완료 → `#syncState` 문구 + 분류 폴더 열기 + `loadSongList({silent})`, 곡 카드 소속 폴더 칩, 아티스트별 가상 폴더(렌더 시점 정규화·드래그 핸들 비활성) |
+| `frontend/src/components/common/AppSelect.tsx` · `.module.css` | `AppSelectOption.group?`(앞 항목과 다르면 머리글 `li[role=presentation][data-group-head]`, 12px 모노 `--muted`). 키보드 ↑↓는 항목 인덱스만, 활성 항목 스크롤은 id로 찾음, 목록 높이 계산에 머리글 포함 |
+| `frontend/src/lib/apiClient.ts` | `SongBatchResultDto`·`SongBatchBody`, `apiClient.songs.batch` (`POST /api/v1/songs/batch`) |
+| `frontend/src/lib/i18n/{ko,en,ja}.mts` | 명세 §3.6 중 LB-2 키 18개(`practice.smartPaste*` 15 · `folderGroupMy` · `folderGroupArtist` · `artistUnknown`). `folderGroupPinned`·`ref*`·`folder.*`는 LB-3 |
+| `frontend/src/pages/PracticePage.module.css` | `smartPaste*`(칩·목록·라디오 44px·주 행동 `--fill1` 채움 `--radius-block`), `songCatBadges`·`songCatBadge`(12px·`--radius-block`·`--line` 테두리·`--cream`/`--muted`)·`songCatBadgeMore`(`--surface2`/`--ink`) |
+| `test/lb2_smart_paste.test.js` (신규) | T2-1~T2-4 |
+| `test/e2e/layout/practice-lb2.spec.js` (신규) | T2-5(붙여넣기·일괄 추가·분류 폴더 열림·칩 / 공백 구분 제출·새 분류 이름 필수·390px 푸터 / 한도 초과 미리보기·Esc 요청 0 / 비로그인 API 0 / 단일 URL 미가로채기), T2-6(390·1280), T2-7 |
+| `test/e2e/layout/practice.spec.js` | SL1-01의 폴더 선택지 전체 열거 단언에 아티스트 그룹 항목(`Artist 3곡`)·머리글 2개 추가 — 명세 §2.4로 바뀐 계약 반영(단언 완화 아님) |
+
+### 4.2 명세 해석·결정 (주니어는 바꾸지 않는다 — 이견은 결과 파일에 기록)
+
+1. **곡 카드 뱃지 = 선택지 A**(명세 §2.3 "추천"). 분류 정렬 순서로 앞 2개 + `+N`, 지워진 분류 ID는 세지 않음, 미분류 곡은 칩 줄 없음. 인라인 목록·서랍 카드 모두 표시.
+2. **`AppSelectOption.group`을 LB-2에서 먼저 추가:** §2.4의 `MY LIBRARY`/`BY ARTIST` 그룹 표시에 필요해서다. §3.2의 `tone`·`badge`·`meta` 고정 폭은 LB-3에 그대로 남는다.
+3. **테스트 파일명:** 명세의 `test/smart_paste.test.mjs` 대신 `test/lb2_smart_paste.test.js` — `npm test`가 `test/*.test.js`만 돌기 때문(CI 포함 보장).
+4. **입력 id:** 실제 id는 `#urlInput`(상태 변수 `urlInput1`)·`#urlInput2`. 명세의 `#urlInput1`은 상태 변수 이름이다.
+5. **재생목록 판정:** `handleUrlSubmit`은 명세 순서(`playlistUrlFrom` → `isMultiYoutubeInput` → `videoIdFrom`)를 지키되, 입력에 구분자(`[\s,;]`)가 있으면 재생목록 판정을 건너뛴다(URL 파서가 개행을 지워 여러 URL을 재생목록 하나로 오인하는 경우 방지). 단일 토큰 재생목록은 기존 `PlaylistImportModal` 그대로.
+6. **완료 후 동작:** 모달을 닫고 `#syncState`에 `practice.smartPasteDone`, 응답 `categoryId`가 있으면 기존 `pendingCategoryRef` 흐름으로 그 분류 폴더를 연다. 미리보기 남은 칸은 `limits.songs − 현재 목록 곡 수`(목록 없으면 `/me usage.songs`) 추정이고 실제 결과는 서버가 정한다. 신규 0곡이어도 기존 곡을 분류에 담는 경우는 제출 가능.
+7. **`categoryIds` 병합 전수 점검(§2.3):** `toggleSongCategory`(낙관 반영 후 서버 `categoryIds` 배열 전체로 교체·실패 시 원래 배열), `saveSongEdit`(서버 배열 전체), 분류 삭제 정리(해당 ID만 제거), `PlaylistImportModal` "이 곡만 열기"(`[...ids, catId]` 병합), Smart Paste(목록 재조회) — 단일 값 덮어쓰기 0건. 수정 불필요.
+
+### 4.3 시니어 표적 검증 (로컬, Node 24 · `npm run build` 후)
+
+```text
+npx tsc --noEmit -p .                                   → 오류 0
+npm test                                                → 583 tests, pass 583, fail 0 (기존 579 + T2-1~T2-4)
+npx playwright test test/e2e/layout/practice-lb2.spec.js --repeat-each=3 (×3회) → 24 passed ×3
+npx playwright test test/e2e/layout/practice.spec.js test/e2e/player-category.spec.js test/e2e/home-category.spec.js test/e2e/practice-record.spec.js
+  → 111 passed, 1 failed(SL1-01: 아티스트 그룹 추가로 선택지 열거 단언 변경) → 단언 갱신 후 SL1-01 passed
+```
+
+- 임시 스크린샷(390·1280 × 라이트·다크: 폴더 패널·선택기·모달)으로 칩 잘림·푸터 겹침·다크 대비를 눈으로 확인(파일은 세션 임시 폴더, 커밋 안 함). T2-7은 병렬 실행에서 마우스 hover가 활성 항목을 바꾸는 테스트 경합이 있어 마우스를 치운 뒤 키보드로 여는 방식으로 고쳤다.
+- **미실행(주니어 4단계):** `npm run test:e2e` 전체, `./gradlew test`(백엔드 무변경이지만 CI 동일 실행), `LAYOUT_SHOTS` 4폭(768·1150 포함)+다크 Q1~Q9 정식 검토, PR 생성·CI, `결과/LB-2.md`.
+- 실제 백엔드(로컬 Docker) 연결 상태의 Smart Paste 수동 조작은 하지 않았다(E2E는 가짜 API). LB-1 `POST /api/v1/songs/batch` 계약과 요청 모양은 E2E 단언으로 맞췄다.
+
+## 5. LB-2 PR #94 핀포인트 수정 및 4단계 인계 (2026-12-01, Codex)
+
+- 시작 시 `step/LB-2` 작업 트리는 깨끗했고 로컬·PR head는 `e89e45c`였다. 리뷰와 지정 CI의 `24e098b` 이후 차이는 문서 2개였다. `e89e45c` CI는 성공했으며 문서 전용 변경으로 테스트·빌드 잡이 건너뛰어졌다. [리뷰 기준 CI](https://github.com/choise-hun/doloop/actions/runs/46637951192) · [시작 head CI](https://github.com/choise-hun/doloop/actions/runs/46638660830)
+
+| 리뷰 결함 | 판정 및 수정 | 수정 전 → 수정 후 |
+|---|---|---|
+| 아티스트 폴더에서 제목 일괄 정리가 비어 있음 | 타당. `PracticePage.tsx:3685,4232`에서 기존 아티스트 그룹을 제목 정리 범위와 선택지에 사용한다. | 미리보기 2곡 기대 시 0곡 → 같은 아티스트 2곡 표시 및 다른 아티스트 범위 전환 성공. |
+| Smart Paste 미리보기에서 역방향 Tab 이탈 | 타당. `PlayerDialog.tsx:5,71`에서 `tabindex="0"` 미리보기와 선택된 라디오를 순환에 포함한다. | 미리보기에서 Shift+Tab 후 제출 버튼 포커스 실패 → 양방향 순환 및 선택된 라디오 경유 확인. |
+| Smart Paste 직후 현재 곡 분류 저장이 새 소속을 지움 | 타당. `PracticePage.tsx:1753,3739`에서 배치 응답의 현재 곡 ID가 일치하면 `categoryIds`만 React 상태·ref·목록에 반영한다. 기존 모달의 계정·요청 세대 검사를 거친 콜백이다. | 기존 곡을 Jazz에 담은 뒤 체크가 꺼짐 → Jazz 체크, 현재 제목 유지, Pop 추가 PATCH에 Jazz와 Pop 모두 포함. |
+
+- 검증: `npm run build` 성공(번들 크기 경고). `npm run test:e2e -- test/e2e/layout/practice-lb2.spec.js --workers=1` 11/11(새 회귀 3건 포함). `npm run test:e2e -- test/e2e/layout/practice.spec.js --grep 'UXP-E1:|T2b:' --workers=1` 2/2. `node --test test/lb2_smart_paste.test.js` 4/4. E2E는 로컬 SPA를 Chromium에서 조작하고 API를 모의했다.
+- 미커밋 파일: `frontend/src/pages/PracticePage.tsx`, `frontend/src/components/practice/PlayerDialog.tsx`, `test/e2e/layout/practice-lb2.spec.js`, 이 진행 파일, `개발산출물/결과/LB-2.md`.
+- 읽지 않은 PR 범위는 미검증이다. 전체 회귀, 실제 백엔드 연동·4폭 스크린샷 재검수, 수정 후 CI는 미실행이다. 4단계에서 작업 트리와 PR #94 head 확인 후 최종 검증·결과 갱신·커밋·push를 하고, 새 head의 CI 및 리뷰를 각각 확인한다.
+- **4단계 최종 회귀 및 PR #94 확인 (2026-12-01, Gemini):** `npx tsc --noEmit -p .` 오류 0, `npm test` 583/583, `npm run build` 성공, `npm run test:e2e -- --workers=4` 1099 passed(0 failed), `LAYOUT_SHOTS=1 ... FT practice` 21 passed, `git diff --check` 통과. `step/LB-2` `21f3e6a` 푸시 후 [CI run 46643761200](https://github.com/choise-hun/doloop/actions/runs/46643761200) 5개 통과(`Kotlin test` skipped) 및 새 리뷰 없음 확인.

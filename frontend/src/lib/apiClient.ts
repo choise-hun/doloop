@@ -689,6 +689,22 @@ export interface PlaylistImportResultDto {
   skippedUnavailable: number;
 }
 
+/** LB-1 POST /api/v1/songs/batch 응답 */
+export interface SongBatchResultDto {
+  categoryId: string | null;
+  categoryCreated: boolean;
+  imported: number;
+  alreadyInLibrary: number;
+  skippedLimit: number;
+  /** 새로 만든 곡 + 분류에 연결된 기존 곡(요청 순서) */
+  songs: SongDto[];
+}
+
+export type SongBatchBody =
+  | { videoIds: string[] }
+  | { videoIds: string[]; categoryId: string }
+  | { videoIds: string[]; newCategory: true; categoryName: string };
+
 export interface PublicPartStatDto {
   name: string;
   a: number;
@@ -2383,6 +2399,16 @@ async function importPlaylist(
   });
 }
 
+// LB-2 Smart Paste: 영상 1~50개를 한 번에 등록(한도 초과분은 서버가 건너뛴다)
+async function batchCreateSongs(body: SongBatchBody, signal?: AbortSignal): Promise<SongBatchResultDto> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/songs/batch', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
 export const apiClient = {
   isLoggedIn,
   getCachedKeys,
@@ -2402,6 +2428,7 @@ export const apiClient = {
     remove: removeSong,
     importPreview: importPlaylistPreview,
     importPlaylist,
+    batch: batchCreateSongs,
     listPresets,
     putPreset,
     deletePreset,

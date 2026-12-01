@@ -10,6 +10,8 @@ export interface AppSelectOption {
   label: string;
   /** 오른쪽 보조 글자(곡 수 등) */
   meta?: string;
+  /** LB-2: 앞 항목과 다르면 이 항목 위에 그룹 머리글을 그린다(고를 수 없음, 키보드 이동은 항목만) */
+  group?: string;
 }
 
 interface AppSelectProps {
@@ -57,6 +59,7 @@ const EDGE = 8;
 const MIN_LIST_HEIGHT = 96;
 const MAX_LIST_HEIGHT = 320;
 const OPTION_HEIGHT = 45; // 항목 최소 높이 44 + 줄 1
+const GROUP_HEAD_HEIGHT = 32; // 그룹 머리글(12px 글자 + 위 10 · 아래 4 + 줄 1)
 
 export function AppSelect(props: AppSelectProps): React.ReactElement {
   const { value, options, onChange, disabled, ariaLabel, ariaLabelledBy, placeholder, className, children, dataAttrs } = props;
@@ -80,7 +83,8 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
     const el = triggerRef.current;
     if (!el) return;
     // 박스가 화면 아래쪽이면 목록이 들어갈 만큼 페이지를 먼저 올린다(목록은 항상 박스 아래, D3)
-    const want = Math.min(options.length * OPTION_HEIGHT + 2, MAX_LIST_HEIGHT);
+    const heads = options.filter((o, i) => o.group && o.group !== options[i - 1]?.group).length;
+    const want = Math.min(options.length * OPTION_HEIGHT + heads * GROUP_HEAD_HEIGHT + 2, MAX_LIST_HEIGHT);
     let r = el.getBoundingClientRect();
     const room = window.innerHeight - r.bottom - GAP - EDGE;
     if (room < want) {
@@ -131,7 +135,8 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
   useEffect(() => {
     if (!open) return;
     const list = listRef.current;
-    const item = list?.children[active] as HTMLElement | undefined;
+    // 그룹 머리글이 섞여 있어 children 순번 대신 항목 id로 찾는다
+    const item = list?.querySelector<HTMLElement>(`[id="${optPrefix}-${active}"]`) ?? undefined;
     if (!list || !item) return;
     if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
     else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight)
@@ -249,8 +254,13 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
               onKeyDown={onListKey}
             >
               {options.map((o, i) => (
+                <React.Fragment key={o.value}>
+                {o.group && o.group !== options[i - 1]?.group ? (
+                  <li role="presentation" className={styles.groupHead} data-group-head="">
+                    {o.group}
+                  </li>
+                ) : null}
                 <li
-                  key={o.value}
                   id={`${optPrefix}-${i}`}
                   role="option"
                   className={styles.option}
@@ -263,6 +273,7 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
                   <span className={styles.optLabel}>{o.label}</span>
                   {o.meta ? <span className={styles.optMeta}>{o.meta}</span> : null}
                 </li>
+                </React.Fragment>
               ))}
             </ul>,
             document.body

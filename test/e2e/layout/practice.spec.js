@@ -1331,7 +1331,9 @@ test('SL1-01 1280: ①버튼 크기 ②라벨 13px ④⑦폴더 박스·목록 �
   expect(Math.abs(p.dw)).toBeLessThanOrEqual(1);
   expect(p.dy).toBeGreaterThanOrEqual(0);
   expect(p.dy).toBeLessThanOrEqual(6);
-  await expect(list.locator('[role="option"]')).toHaveText([/전체 곡\s*3곡/, /Jazz\s*2곡/, /Pop\s*1곡/, /빈 분류\s*0곡/, /미분류\s*1곡/]);
+  // LB-2: 내 보관함 그룹 아래 아티스트별 가상 폴더 그룹(UX3 곡 3개 모두 artist 'Artist')
+  await expect(list.locator('[role="option"]')).toHaveText([/전체 곡\s*3곡/, /Jazz\s*2곡/, /Pop\s*1곡/, /빈 분류\s*0곡/, /미분류\s*1곡/, /Artist\s*3곡/]);
+  await expect(list.locator('[data-group-head]')).toHaveText(['내 보관함', '아티스트별']);
   // Esc = 닫고 박스로 초점, 재생 단축키로 새지 않음
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
