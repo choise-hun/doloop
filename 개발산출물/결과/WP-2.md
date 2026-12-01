@@ -1,8 +1,8 @@
 # WP-2 결과 — 홈 RECENT 최신 녹음 ▶ 재생·진행선
 
 > 입력: [명세/WP_구현명세.md](../명세/WP_구현명세.md) (§1·§3·§5·§6) · [진행_웹완성3단계_WP_CV4.md](../진행_웹완성3단계_WP_CV4.md)
-> 기준: `main` `4418acc` (PR #99 머지) | 작업 브랜치: `step/WP-2` (시니어 구현 `404a96c`)
-> 담당: 시니어 직접 구현(2026-12-02, Claude) → 주니어 4단계 전체 회귀·4폭+다크 Q1~Q9·PR/CI·문서 정리(2026-12-02, Gemini)
+> 기준: `main` `4418acc` (PR #99 머지) | 작업 브랜치: `step/WP-2` (시니어 구현 `404a96c` · 3-P 수정 `6f04995`)
+> 담당: 시니어 직접 구현(2026-12-02, Claude) → 주니어 4단계 전체 회귀·4폭+다크 Q1~Q9·PR/CI·문서 정리(2026-12-02, Gemini) → 시니어 3-P P2 수정(2026-12-02)
 
 ## 1. 구현 요약 (시니어 `404a96c`, 주니어 제품·테스트 코드 무수정)
 
@@ -66,6 +66,11 @@
 
 </details>
 
+### 시니어 3-P 수정 및 표적 회귀 (2026-12-02, `6f04995`)
+
+- `frontend/src/pages/HomePage.tsx:523` 공통 정리에서 재생 시퀀스 무효화·소스 제거·Drive blob 해제를 수행하고, 첫 재생/재개 실패 및 `<audio onError>`(`:892`)가 이 정리를 사용하도록 수정했다.
+- `npm run build` 통과, `npx playwright test test/e2e/home-recent-take.spec.js test/e2e/layout/home.spec.js` → **63 passed**(`WP2-R1`·`WP2-E3` 포함), `npm test` → **585 pass / 0 fail**.
+
 ## 3. 4폭 + 다크 스크린샷 Q1~Q9 검토
 
 검토 대상 (`test-results/layout-shots/`): `home-recentTake-{390,768,1150,1280}.png`, `home-curation-1280-dark.png` (다크 모드의 `recentTake` 재생 중 화면은 시니어 구현 단계에서 1280 다크 별도 확인 완료).
@@ -93,13 +98,13 @@
 ## 5. PR 및 CI · 리뷰 상태
 
 - **PR:** [#100](https://github.com/choise-hun/doloop/pull/100) (`step/WP-2` → `main`)
-- **CI (`5bdb0a7` 기준, 5 pass · 1 skipped):**
-  - `CI/Detect code changes`: **pass** (10s)
-  - `CI/Test (Node 22)`: **pass** (37s)
-  - `CI/E2E XSS & CSP (Playwright)`: **pass** (1m 59s)
+- **CI (`6f04995` 기준, 5 pass · 1 skipped):**
+  - `CI/Detect code changes`: **pass** (7s)
+  - `CI/Test (Node 22)`: **pass** (41s)
+  - `CI/E2E XSS & CSP (Playwright)`: **pass** (1m 49s)
   - `CI/Kotlin test (JDK 21)`: **skipped** (Kotlin 무변경)
-  - `CI/Docker build & smoke test`: **pass** (2m 10s)
-  - `CI/CI ok`: **pass** (3s)
+  - `CI/Docker build & smoke test`: **pass** (2m 16s)
+  - `CI/CI ok`: **pass** (4s)
 - **리뷰 (`chatgpt-codex-connector`, `5bdb0a7` PR opened 기준):** ✅ Completed (`has_any_findings: true`, 인라인 코멘트 1건).
   - **P2 (`frontend/src/pages/HomePage.tsx:558-561`, [#4758567966](https://github.com/choise-hun/doloop/pull/100#discussion_r4758567966)):** "미디어 재생 실패 후 캐시된 소스(`takeSrcRef.current`)를 초기화하지 않아 재클릭 시 새 URL을 다시 받아오지 못하며, `<audio>` `error` 이벤트 핸들러도 없음."
-  - **판단 (타당):** `HomePage.tsx:593-601`에서 `takeSrcRef.current = { url, blob }`를 `audio.play()` 전에 할당하고, 실패 시 `takeSrcRef.current`를 비우지 않아 이후 클릭이 `547`행 캐시 분기로 들어가며 `<audio>`에 `onError`가 없다. 주니어 4단계 규칙에 따라 제품 코드를 수정하지 않고 **시니어 3-P**로 인계한다.
+  - **처리 (해결 완료, `6f04995`):** 타당한 지적으로 판정하여 `HomePage.tsx` 공통 정리 및 `<audio onError>` 처리, `WP2-R1`·`WP2-E3` 회귀 테스트를 반영하고 `6f04995` 기준 CI 통과를 확인했다.
