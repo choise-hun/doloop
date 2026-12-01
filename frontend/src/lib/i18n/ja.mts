@@ -1335,6 +1335,8 @@ export const JA: Record<I18nKey, string> = {
   'practice.songCatPopTitle': "この曲の分類",
   'practice.songCatEmpty': "まだ分類がありません。EDITから追加できます。",
   'practice.tabSongsList': "曲一覧",
+  'practice.wideOn': "⤢ ワイド表示",
+  'practice.wideOff': "⤡ 標準表示",
   'practice.folderTitle': "フォルダ別の曲リスト",
   'practice.folderChange': "フォルダを選択",
   // LB-2 Smart Paste · 폴더 그룹 · 아티스트별 뷰

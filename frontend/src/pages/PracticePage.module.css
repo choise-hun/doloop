@@ -1883,3 +1883,40 @@
   border-color: var(--ref-ink);
   color: var(--ref-ink);
 }
+
+/* WP-1 크게 보기(961px 이상): 영상 → 재생 → (구간 설정 | 곡 목록) 세로 쌓기. DOM 순서는 그대로, 가로 배치만 바뀐다.
+   960px 이하는 원래 1열이라 버튼만 숨긴다(DOM 유지, UXR3-PL02 불변식) */
+@media (max-width: 960px) {
+  .ppWideBtn {
+    display: none;
+  }
+}
+@media (min-width: 961px) {
+  .ppMain[data-wide='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .ppMain[data-wide='true'] > .ppStage,
+  .ppMain[data-wide='true'] > .ppActions,
+  .ppMain[data-wide='true'] > .ppSide {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .ppMain[data-wide='true'] > .ppSide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    align-self: start;
+  }
+  /* 오른쪽 열 높이 맞춤(SL-2 ⑥)은 2열 배치에서만 쓴다. 크게 보기에서는 목록이 기본 상한(320px) 안에서 스크롤 */
+  .ppMain[data-wide='true'] .ppFolderPanel {
+    flex: none;
+  }
+  .ppMain[data-wide='true'] .folderBody {
+    flex: none;
+    min-height: 0;
+    max-height: 320px;
+    contain: none;
+  }
+}

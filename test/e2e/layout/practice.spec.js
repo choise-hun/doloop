@@ -2,7 +2,7 @@
 // 규격: 개발산출물/프론트_정렬규격.md · 명세: 개발산출물/명세/SR-1_구현명세.md §3
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { layoutSuite } = require('../support/layout-check');
+const { layoutSuite, checkLayout } = require('../support/layout-check');
 const { mockApp, STATES, FIXTURES, DEFAULT_ME, LONG_TITLE } = require('../support/mock-app');
 const { pickOptionAt, expectValueAt } = require('../support/app-select');
 
@@ -1905,4 +1905,115 @@ test('UXP-E1: --:-- +/- 시간 지정, 정렬 전환, EDIT 카드 ✕ 모달 삭
   await expect(page.locator('#confirmDialog')).toBeVisible();
   await page.locator('#confirmDialogOk').click();
   await expect.poll(() => delCalls.length).toBe(1);
+});
+
+// WP-1 크게 보기 (WP 명세 §2·§5)
+async function wideRects(page) {
+  return page.evaluate(() => {
+    const b = (sel) => document.querySelector(sel).getBoundingClientRect();
+    let actions = document.getElementById('ppPlayCard');
+    while (actions.parentElement && !actions.parentElement.classList.contains('pp-main')) actions = actions.parentElement;
+    return {
+      main: b('.pp-main'), video: b('#videoBox'), actions: actions.getBoundingClientRect(),
+      ctl: b('#ppCtl'), folder: b('#ppFolderPanel'),
+    };
+  });
+}
+
+async function expectLayoutOk(page, width) {
+  const { fails } = await checkLayout(page, { width });
+  expect(fails.filter((f) => !/^G3 #songTitle /.test(f))).toEqual([]);
+}
+
+test('WP1-L1: 1280 크게 보기 — 영상 폭 = 본문 폭, 구간 설정·곡 목록은 영상 아래 좌우 2열 윗선 일치, G0~G8', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApp(page, ux3Mock());
+  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await page.locator('#songRecord').waitFor();
+  const btn = page.locator('#playerWideBtn');
+  // D1: 헤더 버튼 순서 [크게 보기][분류][곡 목록], 높이·윗선 일치(ppHeadBtns)
+  const order = await page.evaluate(() =>
+    ['playerWideBtn', 'songCatBtn', 'libBtn'].map((id) => document.getElementById(id).getBoundingClientRect()));
+  expect(order[0].right).toBeLessThanOrEqual(order[1].left);
+  expect(order[1].right).toBeLessThanOrEqual(order[2].left);
+  for (const r of order) {
+    expect(Math.abs(r.top - order[0].top)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.bottom - order[0].bottom)).toBeLessThanOrEqual(1);
+  }
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  await expect(btn).toHaveText('⤢ 크게 보기');
+
+  await btn.click();
+  await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
+  await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  await expect(btn).toHaveText('⤡ 기본 보기');
+  await expect(page.locator('#ppCtl')).toHaveAttribute('data-align-group', 'practice-wide:top@961');
+  await expect(page.locator('#ppFolderPanel')).toHaveAttribute('data-align-group', 'practice-wide:top@961');
+  const r = await wideRects(page);
+  expect(Math.abs(r.video.width - r.main.width), JSON.stringify(r)).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.video.width / r.video.height - 16 / 9)).toBeLessThan(0.02);
+  expect(Math.abs(r.ctl.top - r.folder.top)).toBeLessThanOrEqual(1);
+  expect(r.ctl.top).toBeGreaterThanOrEqual(r.actions.bottom - 1);
+  expect(r.ctl.right).toBeLessThanOrEqual(r.folder.left);
+  expect(Math.abs(r.ctl.left - r.main.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.folder.right - r.main.right)).toBeLessThanOrEqual(1);
+  await expectLayoutOk(page, 1280);
+});
+
+test('WP1-L2: 새로고침 뒤 크게 보기 유지(ulp:playerWide), 다시 누르면 기존 2열·practice-side 정렬 복귀', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApp(page, ux3Mock());
+  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await page.locator('#songRecord').waitFor();
+  await page.locator('#playerWideBtn').click();
+  expect(await page.evaluate(() => localStorage.getItem('ulp:playerWide'))).toBe('1');
+
+  await page.reload({ waitUntil: 'load' });
+  await page.locator('#songRecord').waitFor();
+  await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
+  await expect(page.locator('#playerWideBtn')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('#playerWideBtn').click();
+  await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'false');
+  expect(await page.evaluate(() => localStorage.getItem('ulp:playerWide'))).toBeNull();
+  await expect(page.locator('#ppCtl')).toHaveAttribute('data-align-group', 'practice-top:top@961; practice-side:left,right@961');
+  await expect(page.locator('#ppFolderPanel')).toHaveAttribute('data-align-group', 'practice-side:left,right@961');
+  const r = await wideRects(page);
+  expect(Math.abs(r.video.top - r.ctl.top)).toBeLessThanOrEqual(1);
+  expect(r.ctl.left).toBeGreaterThan(r.video.right - 1);
+  expect(Math.abs(r.ctl.left - r.folder.left)).toBeLessThanOrEqual(1);
+  await expectLayoutOk(page, 1280);
+});
+
+test('WP1-L3: 960에서 버튼 숨김·켜진 상태여도 1열, 960↔961 전환 시 플레이어 노드 유지', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('wp1-seeded')) {
+      localStorage.setItem('ulp:playerWide', '1');
+      sessionStorage.setItem('wp1-seeded', '1');
+    }
+  });
+  await page.setViewportSize({ width: 960, height: 900 });
+  await mockApp(page, ux3Mock());
+  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await page.locator('#songRecord').waitFor();
+  await expect(page.locator('#playerWideBtn')).toBeHidden();
+  await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
+  const narrow = await page.evaluate(() => {
+    const ids = ['videoBox', 'seekRow', 'ppPlayCard', 'ppCtl', 'ppFolderPanel', 'songRecord'];
+    const rs = ids.map((i) => document.getElementById(i).getBoundingClientRect());
+    return { tops: rs.map((r) => r.top), ctl: rs[3], folder: rs[4] };
+  });
+  expect([...narrow.tops].sort((a, b) => a - b)).toEqual(narrow.tops);
+  expect(Math.abs(narrow.ctl.left - narrow.folder.left)).toBeLessThanOrEqual(1);
+  expect(narrow.folder.top).toBeGreaterThanOrEqual(narrow.ctl.bottom - 1);
+  await expectLayoutOk(page, 960);
+
+  await page.evaluate(() => { window.__playerEl = document.getElementById('player'); });
+  await page.setViewportSize({ width: 961, height: 900 });
+  await expect(page.locator('#playerWideBtn')).toBeVisible();
+  const r = await wideRects(page);
+  expect(Math.abs(r.ctl.top - r.folder.top)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 960, height: 900 });
+  await page.setViewportSize({ width: 961, height: 900 });
+  expect(await page.evaluate(() => window.__playerEl === document.getElementById('player'))).toBe(true);
 });

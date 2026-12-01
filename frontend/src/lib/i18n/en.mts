@@ -1335,6 +1335,8 @@ export const EN: Record<I18nKey, string> = {
   'practice.songCatPopTitle': "Categories for this song",
   'practice.songCatEmpty': "No categories yet. Add one with EDIT.",
   'practice.tabSongsList': "Songs",
+  'practice.wideOn': "⤢ Wide view",
+  'practice.wideOff': "⤡ Default view",
   'practice.folderTitle': "Songs by folder",
   'practice.folderChange': "Select folder",
   // LB-2 Smart Paste · 폴더 그룹 · 아티스트별 뷰

@@ -140,6 +140,24 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type ListStatus = 'idle' | 'loading' | 'success' | 'error';
 
+// WP-1: 961px 이상 '크게 보기'. 기기별 저장(값 '1' = 켬, 없음 = 끔). 읽기·쓰기 실패는 끔으로 본다
+const PLAYER_WIDE_KEY = 'ulp:playerWide';
+function readPlayerWide(): boolean {
+  try {
+    return window.localStorage.getItem(PLAYER_WIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writePlayerWide(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(PLAYER_WIDE_KEY, '1');
+    else window.localStorage.removeItem(PLAYER_WIDE_KEY);
+  } catch {
+    // 저장 불가(사생활 모드 등): 이번 화면에서만 적용
+  }
+}
+
 export function PracticePage(): React.ReactElement {
   const authState = useAuth();
   const activeUid = authState.user?.id ?? null;
@@ -178,6 +196,13 @@ export function PracticePage(): React.ReactElement {
     if (engine) void engine.destroy().catch(() => setTabStatus({ key: 'tab.reload', retry: false }));
   };
   const [song, setSong] = useState<SongDto | null>(null);
+  const [wide, setWide] = useState<boolean>(readPlayerWide);
+  const toggleWide = () => {
+    setWide((v) => {
+      writePlayerWide(!v);
+      return !v;
+    });
+  };
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -2869,12 +2894,23 @@ export function PracticePage(): React.ReactElement {
             </span>
           </div>
           <div className={styles.ppHeadActions}>
+            <button
+              type="button"
+              className={`ghostBtn ${styles.ppWideBtn}`}
+              id="playerWideBtn"
+              aria-pressed={wide}
+              data-align-group="ppHeadBtns:top,bottom@961"
+              onClick={toggleWide}
+            >
+              {wide ? t('practice.wideOff') : t('practice.wideOn')}
+            </button>
             {song && (
               <div className={styles.ppCatWrap} ref={catWrapRef}>
                 <button
                   type="button"
                   className="ghostBtn"
                   id="songCatBtn"
+                  data-align-group="ppHeadBtns:top,bottom@961"
                   aria-expanded={catPopOpen}
                   aria-controls="songCatPop"
                   onClick={() => setCatPopOpen((v) => !v)}
@@ -2963,6 +2999,7 @@ export function PracticePage(): React.ReactElement {
               type="button"
               className="ghostBtn pp-lib-btn"
               id="libBtn"
+              data-align-group="ppHeadBtns:top,bottom@961"
               aria-expanded={libOpen}
               aria-controls="lib"
               onClick={() => (libOpen ? closeDrawer() : openDrawer())}
@@ -2985,14 +3022,14 @@ export function PracticePage(): React.ReactElement {
               onClick={(event) => setUploadTrigger(event.currentTarget)}>{t('tab.upload')}</button>
           </form>
         )}
-        <div className={`pp-main ${styles.ppMain}`} data-tab={tabId !== null}>
+        <div className={`pp-main ${styles.ppMain}`} data-tab={tabId !== null} data-wide={wide}>
           <TabPlayerView visible={tabId !== null} view={tabView} status={tabStatus} host={tabHost} scroll={tabScroll}
             retry={() => { if (tabId !== null) void openSavedSong(tabId, tabRestore.current, false); }}
             onTrack={changeTabTrack}
             onMix={(index, update) => { if (tabEngine.current && stRef.current.ready) setTabView(tabEngine.current.updateTrack(index, update)); }}
             onMetronome={() => { if (tabEngine.current && stRef.current.ready) setTabView(tabEngine.current.toggleMetronome()); }} />
           <section className={`pp-stage ${styles.ppStage}`} data-align-group="sr-left:left">
-            <div className={`pp-video ${styles.ppVideo}`} id="videoBox" data-align-group="practice-top:top@961" hidden={tabId !== null}>
+            <div className={`pp-video ${styles.ppVideo}`} id="videoBox" data-align-group={wide ? undefined : 'practice-top:top@961'} hidden={tabId !== null}>
               <div className={styles.playerMount} ref={youtubeMount}>
                 <div id="player" />
               </div>
@@ -3296,7 +3333,7 @@ export function PracticePage(): React.ReactElement {
               id="ppCtl"
               className={`pp-ctl ${styles.ppCtl}`}
               aria-label={t('practice.ariaPracticeControls')}
-              data-align-group="practice-top:top@961; practice-side:left,right@961"
+              data-align-group={wide ? 'practice-wide:top@961' : 'practice-top:top@961; practice-side:left,right@961'}
             >
             <div className={`pp-group ${styles.ppGroup}`}>
               <div className={`pp-lab ${styles.ppLab}`}>{t('practice.labSpeed')}</div>
@@ -3502,7 +3539,7 @@ export function PracticePage(): React.ReactElement {
               id="ppFolderPanel"
               className={`${styles.ppCard} ${styles.ppFolderPanel}`}
               aria-label={t('practice.folderTitle')}
-              data-align-group="practice-side:left,right@961"
+              data-align-group={wide ? 'practice-wide:top@961' : 'practice-side:left,right@961'}
               data-editing={editingList || undefined}
             >
               <div className={`pp-lab ${styles.ppLab}`}>
