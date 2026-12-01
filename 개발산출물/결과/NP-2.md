@@ -66,4 +66,5 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- **PR:** 생성 및 CI 확인 후 갱신 예정 (`step/NP-2` → `main`)
+- **PR:** [#97](https://github.com/choise-hun/doloop/pull/97) (`step/NP-2` → `main`)
+- **CI · 리뷰:** 최종 커밋 push 후 확인 중
