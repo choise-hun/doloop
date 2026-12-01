@@ -991,7 +991,7 @@ for (const [state, width] of ['userOwner', 'userOwnerData', 'communityFree', 'co
 // Conditional descendants are checked when present; full branch coverage is part of ST1-07/09.
 const ST1_RENDERED = [
   { renderKey: 'account', targetId: 'account', availability: 'always', kind: 'fixed',
-    descendantIds: ["hAccount", "accDesc", "accGuest", "btnLogin", "btnLoginBlank", "accUser", "accEmail", "accName", "accQuota", "quotaText", "quotaBar", "driveStoragePanel", "driveProviderText", "driveStatusMsg", "driveConflictNotice", "btnDriveEnable", "btnDriveDisable", "btnDriveMigrate", "btnLogout", "delConfirm", "btnDeleteAcc", "accMsg"] },
+    descendantIds: ["hAccount", "accDesc", "accGuest", "btnLogin", "btnLoginBlank", "accUser", "accEmail", "accName", "authMethodsPanel", "authMethodsTitle", "accQuota", "quotaText", "quotaBar", "driveStoragePanel", "driveProviderText", "driveStatusMsg", "driveConflictNotice", "btnDriveEnable", "btnDriveDisable", "btnDriveMigrate", "btnLogout", "delConfirm", "btnDeleteAcc", "accMsg"] },
   { renderKey: 'backup', targetId: 'nx', availability: 'always', kind: 'fixed',
     descendantIds: ["hNx", "chkExportAudio", "btnExportZip", "nxMsg"] },
   { renderKey: 'credits', targetId: 'credits', availability: 'always', kind: 'fixed',
@@ -1081,10 +1081,18 @@ test('ST1-01 role DOM, group navigation, keyboard and hash focus', async ({ brow
         // Dynamic server rows belong to OpsPanel; the registry owns only its fixed host.
         if (contract.kind === 'fixed') {
           // UF-4: 표시 이름 폼(accDisplayName*, accMeStatus/Retry)은 로그인 상태에서만 붙는 추가 요소
-          expect(item.descendants.filter(id => !contract.descendantIds.includes(id) && !/^(accDisplayName|accMe(Status|Retry))/.test(id))).toEqual([]);
+          expect(item.descendants.filter(id => !contract.descendantIds.includes(id)
+            && !/^(accDisplayName|accMe(Status|Retry))/.test(id)
+            && !(item.key === 'account' && /^auth-(field|tab|confirm)-/.test(id)))).toEqual([]);
           // These IDs depend on tier/error state; all other baseline IDs must remain mounted.
-          const conditional = ['creditTier', 'creditMsg', 'creditTotal', 'creditBuckets', 'creditNext', 'creditExpire', 'commProNotice', 'commNameRequiredNotice', 'commErrMsg'];
+          const conditional = ['creditTier', 'creditMsg', 'creditTotal', 'creditBuckets', 'creditNext', 'creditExpire',
+            'commProNotice', 'commNameRequiredNotice', 'commErrMsg', 'btnLogin', 'btnLoginBlank', 'authMethodsPanel', 'authMethodsTitle'];
           expect(item.descendants).toEqual(expect.arrayContaining(contract.descendantIds.filter(id => !conditional.includes(id))));
+          if (item.key === 'account') {
+            expect(item.descendants.includes('btnLogin')).toBe(entry.role === 'guest');
+            expect(item.descendants.includes('btnLoginBlank')).toBe(false);
+            expect(item.descendants.includes('authMethodsPanel')).toBe(entry.role !== 'guest');
+          }
         } else expect(item.descendants).toEqual(expect.arrayContaining(['hOps', 'opsDetails', 'opsCreator']));
         const metadata = groups.flatMap(group => group.items).find(candidate => candidate.renderKey === item.key);
         expect(metadata.targetId).toBe(item.target);

@@ -7,6 +7,7 @@ import { t, type I18nKey } from '../../lib/i18n.mts';
 import { BetaBadge } from '../common/BetaBadge';
 import { BrandLogo } from '../common/BrandLogo';
 import { communityEnabled } from '../../lib/features';
+import { AuthDialog } from '../account/AuthDialog';
 
 export type AppShellVariant = 'default' | 'narrow' | 'player' | 'home';
 export type ActiveNavKey = 'home' | 'learn' | 'play' | 'trails' | 'community' | 'chords' | 'notes' | 'settings' | 'privacy' | 'profile';
@@ -36,6 +37,8 @@ export function AppShell({
   children,
 }: AppShellProps): React.ReactElement {
   const authState = useAuth();
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const authTrigger = React.useRef<HTMLAnchorElement>(null);
   const [theme, setThemeState] = useState<'light' | 'dark' | ''>(() => getTheme());
   const shellRef = React.useRef<HTMLDivElement | null>(null);
   const tabBarRef = React.useRef<HTMLElement | null>(null);
@@ -83,17 +86,16 @@ export function AppShell({
     ? errorKeys[login.errorCode] || 'auth.nativeExchangeFailed'
     : 'auth.nativePending';
 
-  const handleAuthClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (signedInUser) return;
-    if (embedded) return;
+  const nativeStatus = Capacitor.isNativePlatform() && (
+    <p id="nativeAuthStatus" className="hint" role="status" aria-live="polite"
+      hidden={!login || login.status === 'idle'}>{t(loginKey)}</p>
+  );
+
+  const handleAuthClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (signedInUser || embedded || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!auth.isConfigured()) return;
     e.preventDefault();
-    try {
-      await auth.signIn();
-    } catch {
-      // Native failures are already announced by nativeAuthStatus on this page.
-      if (!Capacitor.isNativePlatform()) window.location.href = 'settings.html#account';
-    }
+    setAuthDialogOpen(true);
   };
 
   const handleThemePick = (next: 'light' | 'dark') => {
@@ -170,6 +172,8 @@ export function AppShell({
           <a
             href={signedInUser ? 'profile.html' : 'settings.html#account'}
             id="navAuth"
+            ref={authTrigger}
+            aria-haspopup={!signedInUser && !embedded && authState.configured ? 'dialog' : undefined}
             data-nav-auth="1"
             data-auth-state={signedInUser ? 'signed-in' : 'signed-out'}
             className={styles.navItem}
@@ -184,10 +188,13 @@ export function AppShell({
         </span>
       </nav>
       <main className={mainClass}>
-        {Capacitor.isNativePlatform() && <p id="nativeAuthStatus" className="hint" role="status" aria-live="polite"
-          hidden={!login || login.status === 'idle'}>{t(loginKey)}</p>}
+        {!authDialogOpen && nativeStatus}
         {children}
       </main>
+      {authDialogOpen && <AuthDialog nativeStatus={nativeStatus} signedIn={Boolean(signedInUser)} onClose={() => {
+        setAuthDialogOpen(false);
+        authTrigger.current?.focus();
+      }} />}
       <nav ref={tabBarRef} className={styles.tabBar} aria-label={t('nav.ariaTabs')} data-tabbar="1">
         {navItems.map((item) =>
           item.href ? (

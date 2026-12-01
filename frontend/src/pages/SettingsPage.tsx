@@ -14,6 +14,8 @@ import { getTheme, raw, safeUrl, setTheme, THEME_EVENT } from '../lib/security';
 import commStyles from '../components/community/Community.module.css';
 import { communityEnabled } from '../lib/features';
 import { DisplayNameForm } from '../components/account/DisplayNameForm';
+import { AuthPanel, authErrorKey } from '../components/account/AuthPanel';
+import authStyles from '../components/account/AuthPanel.module.css';
 import styles from './SettingsPage.module.css';
 
 // 노션 DB 링크를 그대로 붙여넣어도 DB ID만 꺼낸다. ID는 마지막 경로 끝에 있고 ?v= 뒤는 보기 ID라 보지 않는다.
@@ -38,6 +40,89 @@ const LANG_LABEL_KEY: Record<LangChoice, I18nKey> = {
   ja: 'settings.langJa',
 };
 
+function AuthMethods({ email, linked, disabled }: {
+  email: string; linked: { google: boolean; email: boolean }; disabled: boolean;
+}) {
+  const [active, setActive] = useState<'change' | 'password' | 'google'>();
+  const [message, setMessage] = useState<{ key: I18nKey; error?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const [panelBusy, setPanelBusy] = useState(false);
+  const pending = useRef(false);
+  const confirmId = 'auth-confirm-' + React.useId();
+  const locked = busy || panelBusy;
+
+  function select(next: typeof active) {
+    if (locked) return;
+    setActive(active === next ? undefined : next);
+    setMessage(undefined);
+  }
+
+  async function linkGoogle() {
+    if (pending.current || disabled) return;
+    pending.current = true;
+    setBusy(true);
+    setMessage(undefined);
+    const generation = auth.getSessionGeneration();
+    try {
+      await auth.linkGoogleIdentity();
+      if (generation === auth.getSessionGeneration()) setActive(undefined);
+    } catch (error) {
+      if (generation === auth.getSessionGeneration()) setMessage({ key: authErrorKey(error), error: true });
+    } finally {
+      pending.current = false;
+      if (generation === auth.getSessionGeneration()) setBusy(false);
+    }
+  }
+
+  return (
+    <section id="authMethodsPanel" className={authStyles.methods} aria-labelledby="authMethodsTitle">
+      <h3 id="authMethodsTitle">{t('auth.methodsTitle')}</h3>
+      <div className={authStyles.methodRow}>
+        <span data-align-group="authMethodRow:center-y@481">{t('auth.methodGoogle')}</span>
+        <span className={authStyles.methodActions} data-align-group="authMethodRow:center-y@481">
+          {linked.google ? <span className={authStyles.badge}>{t('auth.methodLinked')}</span> : (
+            <button type="button" aria-expanded={active === 'google'} disabled={locked || disabled}
+              onClick={() => select('google')}>{t('auth.methodLinkGoogle')}</button>
+          )}
+        </span>
+      </div>
+      <div className={authStyles.methodRow}>
+        <span data-align-group="authMethodRowEmail:center-y@481">{t('auth.methodEmail')}</span>
+        <span className={authStyles.methodActions} data-align-group="authMethodRowEmail:center-y@481">
+          {linked.email && <span className={authStyles.badge}>{t('auth.methodLinked')}</span>}
+          <button type="button" aria-expanded={active === 'change' || active === 'password'}
+            disabled={locked || disabled} onClick={() => select(linked.email ? 'change' : 'password')}>
+            {t(linked.email ? 'auth.methodChangePw' : 'auth.methodAddPw')}
+          </button>
+        </span>
+      </div>
+      {active === 'google' && !linked.google && (
+        <div className={authStyles.form} role="group" aria-labelledby={confirmId}>
+          <h3 id={confirmId}>{t('auth.titleLinkGoogle')}</h3>
+          <p>{t('auth.linkGoogleConfirm', { email })}</p>
+          <button type="button" className={authStyles.primary} data-primary-cta="true"
+            disabled={locked || disabled} onClick={() => void linkGoogle()}>{t('auth.submitLinkGoogle')}</button>
+          <button type="button" className={authStyles.text} disabled={locked}
+            onClick={() => select(undefined)}>{t('auth.cancelBtn')}</button>
+        </div>
+      )}
+      {(active === 'password' || active === 'change') && (
+        <AuthPanel key={active} variant="inline" initialEmail={email}
+          initialMode={active === 'password' ? 'link_password' : 'recovery'}
+          onPendingChange={setPanelBusy}
+          onClose={() => { setPanelBusy(false); setActive(undefined); setMessage(undefined); }}
+          onSuccess={key => {
+            setPanelBusy(false);
+            setActive(undefined);
+            setMessage({ key });
+          }} />
+      )}
+      {message && <p role={message.error ? 'alert' : 'status'}
+        className={message.error ? authStyles.error : authStyles.notice}>{t(message.key)}</p>}
+    </section>
+  );
+}
+
 export function SettingsPage(): React.ReactElement {
   useEffect(() => {
     document.title = '설정 · RE:DO'; // i18n-keep: RZ3-4 소스 문자열 단언
@@ -48,6 +133,17 @@ export function SettingsPage(): React.ReactElement {
   const signedIn = Boolean(authState.user);
   const activeUid = authState.user?.id ?? null;
   const embedded = auth.isEmbedded();
+  const authMode = authState.recoveryMode ? 'recovery'
+    : authState.linkPasswordMode ? 'link_password'
+      : authState.passwordResetRequestMode ? 'forgot' : undefined;
+  const accountDisclosure = useRef<HTMLDetailsElement>(null);
+  const [authNotice, setAuthNotice] = useState<{ generation: number; key: I18nKey }>();
+
+  useEffect(() => {
+    if (!authMode || embedded) return;
+    setAuthNotice(undefined);
+    if (accountDisclosure.current) accountDisclosure.current.open = true;
+  }, [authMode, embedded]);
 
   // 계정 상태
   const [accMsg, setAccMsg] = useState<{ text: string; kind: '' | 'ok' | 'err' }>({ text: '', kind: '' });
@@ -440,43 +536,34 @@ export function SettingsPage(): React.ReactElement {
 
       {/* 1. 계정 및 Google Drive 저장소 */}
       <section className={`set-sec ${styles.setSec} ${styles.serviceSection}`} data-align-group="col: left; secs: right" id="account" data-setting-render-key="account" aria-labelledby="hAccount">
-        <details className={styles.serviceDisclosure} data-setting-disclosure="account">
+        <details ref={accountDisclosure} className={styles.serviceDisclosure} data-setting-disclosure="account">
           <summary className={styles.serviceSummary} data-align-group="accountDisclosure:left,right">{groupSummary('accountStorage')}</summary>
           <div className={styles.serviceBody} data-align-group="accountDisclosure:left,right">
         <h2 id="hAccount">{t('settings.secAccount')}</h2>
         <p id="accDesc">{t('settings.accDesc')}</p>
 
-        <div id="accGuest" className={styles.row} hidden={signedIn}>
-          <button
-            className="pillBtn"
-            type="button"
-            id="btnLogin"
-            disabled={Boolean(authState.login && ['opening', 'waiting', 'exchanging'].includes(authState.login.status))}
-            hidden={embedded}
-            onClick={async () => {
-              setAccMsg({ text: '', kind: '' });
-              try {
-                await auth.signIn(window.location.href);
-              } catch (e: any) {
-                setAccMsg({ text: (e && e.message) || t('settings.loginFailed'), kind: 'err' });
-              }
-            }}
-          >
-            {t('settings.loginGoogle')}
-          </button>
-          <SafeLink
+        {authMode && !embedded && (
+          <AuthPanel key={authMode + ':' + (activeUid ?? '')} variant="inline" initialMode={authMode}
+            initialEmail={user?.email} onClose={auth.clearAuthMode} onSuccess={key => {
+              setAuthNotice({ generation: auth.getSessionGeneration(), key });
+            }} />
+        )}
+        {authNotice && !authMode && authNotice.generation === auth.getSessionGeneration() && (
+          <p role="status" className={authStyles.notice}>{t(authNotice.key)}</p>
+        )}
+        <div id="accGuest" className={styles.stack} hidden={signedIn || Boolean(authMode && !embedded)}>
+          {embedded ? <SafeLink
             className="pillBtn"
             id="btnLoginBlank"
             href="settings.html#account"
             target="_blank"
             rel="noopener"
-            hidden={!embedded}
           >
             {t('settings.loginBlank')}
-          </SafeLink>
+          </SafeLink> : !signedIn && !authMode && <AuthPanel variant="inline" googleButtonId="btnLogin" />}
         </div>
 
-        <div className={styles.stack} id="accUser" hidden={!signedIn}>
+        <div className={styles.stack} id="accUser" hidden={!signedIn || Boolean(authMode && !embedded)}>
           <p>
             {t('settings.accEmailLabel')} <b id="accEmail">{email}</b>{' '}
             <span id="accName" className="hint">
@@ -484,6 +571,9 @@ export function SettingsPage(): React.ReactElement {
             </span>
           </p>
           <DisplayNameForm />
+          {activeUid && !embedded && !authMode && <AuthMethods key={activeUid} email={user?.email ?? email}
+            linked={authState.linkedProviders} disabled={busyAuth || !authState.configured ||
+              ['opening', 'waiting', 'exchanging'].includes(authState.login?.status ?? '')} />}
           <div className={styles.field} id="accQuota">
             <span className={styles.lab}>
               {t('settings.quotaTitle')} (<span id="quotaText">{quotaText}</span>)

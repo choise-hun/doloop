@@ -16,7 +16,7 @@ type RegistryError = { code: 'DUPLICATE_ID' | 'DUPLICATE_ALIAS' | 'UNKNOWN_RENDE
 export const SETTINGS_GROUPS: readonly SettingGroup[] = [
   { id: 'accountStorage', titleKey: 'settings.groups.accountStorage', items: [
     { id: 'account', titleKey: 'settings.secAccount', renderKey: 'account', targetId: 'account',
-      aliases: ['hAccount', 'accDesc', 'accGuest', 'btnLogin', 'btnLoginBlank', 'accUser', 'accEmail', 'accName', 'accQuota', 'quotaText', 'quotaBar', 'driveStoragePanel', 'driveProviderText', 'driveStatusMsg', 'driveConflictNotice', 'btnDriveEnable', 'btnDriveDisable', 'btnDriveMigrate', 'btnLogout', 'delConfirm', 'btnDeleteAcc', 'accMsg'], availability: 'always', kind: 'fixed' },
+      aliases: ['hAccount', 'accDesc', 'accGuest', 'btnLogin', 'btnLoginBlank', 'accUser', 'accEmail', 'accName', 'authMethodsPanel', 'accQuota', 'quotaText', 'quotaBar', 'driveStoragePanel', 'driveProviderText', 'driveStatusMsg', 'driveConflictNotice', 'btnDriveEnable', 'btnDriveDisable', 'btnDriveMigrate', 'btnLogout', 'delConfirm', 'btnDeleteAcc', 'accMsg'], availability: 'always', kind: 'fixed' },
   ] },
   { id: 'subscriptionCredits', titleKey: 'settings.groups.subscriptionCredits', items: [
     { id: 'credits', titleKey: 'settings.secCredits', renderKey: 'credits', targetId: 'credits',
