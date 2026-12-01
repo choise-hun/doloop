@@ -36,7 +36,7 @@ export const SETTINGS_GROUPS: readonly SettingGroup[] = [
       aliases: ['advNotion', 'hAdvanced', 'btnNotionTemplate', 'notion', 'notionKeyStatus', 'ntnGuide', 'ntnToken', 'ntnSongsDb', 'ntnSessionsDb', 'ntnNotesDb', 'btnSaveNotionKey', 'btnCheckNotionKey', 'btnDelNotionKey', 'ntnKeyMsg', 'notionSyncPanel', 'syncStatusText', 'syncErrorText', 'btnSyncEnable', 'btnSyncDisable', 'btnSyncPull', 'btnSyncPush', 'syncMsg', 'inpImportZip', 'btnPreviewZip', 'nxPreviewBox', 'nxPreviewSummary', 'nxPreviewList', 'btnConfirmZip', 'btnCancelZip', 'links', 'hLinks', 'nlPractice', 'nlNotes', 'nlSave', 'nlMsg'], availability: 'always', kind: 'fixed' },
   ] },
   { id: 'operations', titleKey: 'settings.groups.operations', items: [
-    { id: 'opsHost', titleKey: 'settings.groups.operations', renderKey: 'opsHost', targetId: 'ops', aliases: ['opsDetails', 'hOps', 'opsCreator', 'opsEmail', 'opsSearch', 'opsMsg'], availability: 'owner', kind: 'dynamicHost' },
+    { id: 'opsHost', titleKey: 'settings.groups.operations', renderKey: 'opsHost', targetId: 'ops', aliases: ['opsDetails', 'hOps', 'opsCreator', 'opsEmail', 'opsSearch', 'opsMsg', 'opsVerifiedChannels', 'opsFolders'], availability: 'owner', kind: 'dynamicHost' },
   ] },
 ];
 

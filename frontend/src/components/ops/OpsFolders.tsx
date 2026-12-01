@@ -3,9 +3,9 @@
 // 목록(초안·숨김 포함) → 만들기 → 제목·설명·순서 → 곡 편집(붙여넣기·구간·배속·설명, 상한) → 공개/비공개 → 삭제
 // 제목·설명·곡 설명은 ko 칸만 보이고, 저장할 때 기존 en·ja를 같이 보낸다(O3 — PATCH가 번역 묶음을 통째로 바꾼다)
 // 문구 한국어 고정(O2). 사용자 글자는 React 텍스트로만 넣는다
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppSelect } from '../common/AppSelect';
-import { apiClient, AdminFolderDetail, AdminFolderDto, AdminFolderKind, AdminFolderPatch } from '../../lib/apiClient';
+import { apiClient, AdminFolderDetail, AdminFolderDto, AdminFolderKind, AdminFolderPatch, type ChannelCandidateResponse, type VerifiedChannelDto } from '../../lib/apiClient';
 import { thumb, videoIdFrom } from '../../lib/security';
 import {
   checkItems,
@@ -20,6 +20,8 @@ import {
   NOTE_MAX,
   OpsAction,
   OpsItemRow,
+  parseManualLinks,
+  rankCandidatesByPriority,
   REASON_MAX,
   rowFromItem,
   sameI18n,
@@ -27,6 +29,7 @@ import {
 } from '../../lib/opsForm.mts';
 import s from '../../pages/SettingsPage.module.css';
 import o from './Ops.module.css';
+import { useVerifiedChannels } from './OpsVerifiedChannels';
 
 type Msg = { text: string; kind: '' | 'ok' | 'err' };
 const NO_MSG: Msg = { text: '', kind: '' };
@@ -35,7 +38,8 @@ interface Props {
   /** 운영 섹션이 펼쳐졌는지 — 처음 펼칠 때 목록을 불러온다(펼치기 전 /admin 요청 0건) */
   open: boolean;
   /** 403이면 true를 돌려주고 OpsPanel이 안내 한 줄로 바꾼다 */
-  onForbidden: (e: any) => boolean;
+  onForbidden: (error: unknown) => boolean;
+  sharedChannels?: VerifiedChannelDto[] | null;
 }
 
 function folderState(f: AdminFolderDto): string {
@@ -47,12 +51,225 @@ function folderTitle(f: AdminFolderDto): string {
   return (f.titleI18n && f.titleI18n.ko) || f.title || '(제목 없음)';
 }
 
-export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
+type DraftTrack = Pick<OpsItemRow, 'videoId' | 'title' | 'artist'>;
+
+export const communityOpsLabels = {
+  ko: { entry: '+ 큐레이션 관리', back: '← 커뮤니티로', heading: '운영자 큐레이션 등록' },
+  en: { entry: '+ Manage Curation', back: '← Community', heading: 'Manage Community Curation' },
+  ja: { entry: '+ キュレーション管理', back: '← コミュニティ', heading: '運営者キュレーション登録' },
+};
+
+interface GatherProps {
+  channels: VerifiedChannelDto[] | null;
+  open: boolean;
+  rows: OpsItemRow[];
+  busy: boolean;
+  atMax: boolean;
+  onApply: (tracks: DraftTrack[]) => void;
+  onError: (error: unknown, fallback: string) => void;
+}
+
+function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: GatherProps) {
+  const [chosenIds, setChosenIds] = useState<string[]>([]);
+  const [keywordText, setKeywordText] = useState('');
+  const [result, setResult] = useState<{ response: ChannelCandidateResponse; maxPages: number } | null>(null);
+  const [overrides, setOverrides] = useState(() => new Map<string, boolean>());
+  const [fetching, setFetching] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const dragId = useRef<string | null>(null);
+
+  const orderedIds = useMemo(() => chosenIds.filter(id => channels?.some(channel => channel.channelId === id)), [channels, chosenIds]);
+  const keywords = useMemo(() => keywordText.split(',').map(word => word.trim()).filter(Boolean), [keywordText]);
+  const ranked = useMemo(
+    () => result ? rankCandidatesByPriority(result.response.candidates, orderedIds, keywords) : [],
+    [result, orderedIds, keywords],
+  );
+  const existing = new Set(rows.map(row => row.videoId));
+  const checked = (id: string, duplicate: boolean) => !existing.has(id) && (overrides.get(id) ?? !duplicate);
+  const checkedItems = ranked.filter(item => checked(item.videoId, item.isDuplicateSong));
+  const truncated = result?.response.channelStats.some(stat => stat.uploadsTruncated && orderedIds.includes(stat.channelId));
+  const maxPages = result?.maxPages ?? 10;
+  const canFetch = !fetching && orderedIds.length > 0 && keywords.length >= 1 && keywords.length <= 10
+    && keywords.every(word => word.length <= 80);
+
+  useEffect(() => () => requestRef.current?.abort(), []);
+
+  function discardQuery() {
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setFetching(false);
+    setResult(null);
+    setOverrides(new Map());
+  }
+
+  useEffect(() => {
+    if (chosenIds.length === orderedIds.length) return;
+    setChosenIds(orderedIds);
+    discardQuery();
+  }, [chosenIds, orderedIds]);
+
+  useEffect(() => {
+    if (open || !requestRef.current) return;
+    requestRef.current.abort();
+    requestRef.current = null;
+    setFetching(false);
+  }, [open]);
+
+  function toggleChannel(id: string) {
+    const already = orderedIds.includes(id);
+    if (!already && orderedIds.length >= 10) return;
+    discardQuery();
+    setChosenIds(already ? orderedIds.filter(item => item !== id) : [...orderedIds, id]);
+  }
+
+  function moveChannel(id: string, to: number) {
+    const from = orderedIds.indexOf(id);
+    if (from < 0 || from === to || to < 0 || to >= orderedIds.length) return;
+    const next = orderedIds.slice();
+    next.splice(from, 1);
+    next.splice(to, 0, id);
+    setChosenIds(next);
+  }
+
+  async function fetchCandidates(uploadsMaxPages?: number) {
+    if (!canFetch || requestRef.current) return;
+    const request = new AbortController();
+    requestRef.current = request;
+    setFetching(true);
+    try {
+      const response = await apiClient.admin.fetchChannelCandidates({
+        channelIds: orderedIds, keywords, uploadsMaxPages,
+      }, request.signal);
+      if (!request.signal.aborted) setResult({ response, maxPages: uploadsMaxPages ?? 10 });
+    } catch (error: unknown) {
+      if (!request.signal.aborted) onError(error, '후보를 불러오지 못했어요.');
+    } finally {
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        setFetching(false);
+      }
+    }
+  }
+
+  return (
+    <section className={o.group} id="opsChannelGather" aria-labelledby="opsChannelGatherTitle">
+      <div className={o.wrapRow}>
+        <h4 className={o.h4} id="opsChannelGatherTitle">검증 채널에서 키워드로 모으기</h4>
+        <a className="ghostBtn" href="settings.html#opsVerifiedChannels">검증 채널 관리 열기</a>
+      </div>
+      <div id="opsChannelChips" className={o.chips} role="group" aria-label="조회할 검증 채널">
+        {channels?.map(channel => {
+          const isChosen = orderedIds.includes(channel.channelId);
+          return (
+            <button key={channel.id} className={`ghostBtn opsChChip ${o.channelChip}`} type="button" aria-pressed={isChosen}
+              disabled={!isChosen && orderedIds.length >= 10} onClick={() => toggleChannel(channel.channelId)}>
+              {channel.title}
+            </button>
+          );
+        })}
+      </div>
+      {channels?.length === 0 && <p className="hint">등록된 검증 채널이 없어요.</p>}
+      <ol id="opsPriorityList" className={o.chips} aria-label="검증 채널 우선순위">
+        {orderedIds.map((id, index) => {
+          const title = channels?.find(channel => channel.channelId === id)?.title;
+          return (
+            <li key={id} className={`opsPrioTag ${o.priorityTag}`} data-channel-id={id} draggable
+              onDragStart={event => {
+                dragId.current = id;
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', id);
+              }}
+              onDragEnd={() => { dragId.current = null; }}
+              onDragOver={event => {
+                if (!dragId.current) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+              }}
+              onDrop={event => {
+                if (!dragId.current) return;
+                event.preventDefault();
+                moveChannel(dragId.current, index);
+                dragId.current = null;
+              }}>
+              <span className={o.priorityName}><b>#{index + 1}</b> ≡ {title}</span>
+              <div className={o.priorityActions}>
+                <button className={`ghostBtn ${o.priorityButton}`} type="button" disabled={index === 0}
+                  data-align-group="opsBtns:height" aria-label={`${title} 우선순위 올리기`} onClick={() => moveChannel(id, index - 1)}>◀</button>
+                <button className={`ghostBtn ${o.priorityButton}`} type="button" disabled={index === orderedIds.length - 1}
+                  data-align-group="opsBtns:height" aria-label={`${title} 우선순위 내리기`} onClick={() => moveChannel(id, index + 1)}>▶</button>
+                <button className={`ghostBtn ${o.priorityButton}`} type="button" data-align-group="opsBtns:height" aria-label={`${title} 선택 해제`}
+                  onClick={() => toggleChannel(id)}>×</button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <form className={o.group} data-align-group="opsForm:left" onSubmit={event => { event.preventDefault(); void fetchCandidates(); }}>
+        <div className={o.keywordRow}>
+          <label className={s.field}>
+            <span className={s.lab}>키워드·별칭 (쉼표로 구분)</span>
+            <input id="opsKeywords" className="inpField" value={keywordText} placeholder="RHCP, Red Hot Chili Peppers"
+              onChange={event => { discardQuery(); setKeywordText(event.target.value); }} />
+          </label>
+          <button className={`ghostBtn ${o.primaryBtn}`} id="opsFetchCandidates" type="submit" data-align-group="opsBtns:height" disabled={!canFetch}>
+            선택 채널에서 후보 조회
+          </button>
+        </div>
+        {keywords.length > 10 || keywords.some(word => word.length > 80) ? (
+          <p className="msg err">키워드는 10개까지, 각 80자 이하로 입력해 주세요.</p>
+        ) : null}
+      </form>
+      {truncated && maxPages < 20 && (
+        <button className={`ghostBtn ${o.standaloneBtn}`} id="opsScanMore" type="button" disabled={!canFetch}
+          onClick={() => void fetchCandidates(20)}>과거 업로드 더 스캔 (최대 1,000곡)</button>
+      )}
+      <p className={`hint ${o.candidateSummary}`} role="status" id="opsCandSummary">
+        {fetching ? '후보를 조회하는 중…' : result
+          ? `후보 ${ranked.length}곡 · 중복 ${ranked.filter(item => item.isDuplicateSong).length}곡 · 선택 ${checkedItems.length}곡` : ''}
+      </p>
+      {truncated && maxPages === 20 && <p className="hint">일부 채널은 최근 업로드 1,000곡까지만 조회했어요.</p>}
+      {result && (
+        <>
+          <ul className={o.folderList} id="opsCandidateList">
+            {ranked.map(item => (
+              <li key={item.videoId} className={`opsCandRow ${o.candidateRow}`} data-video-id={item.videoId}>
+                <label className={s.checkRow}>
+                  <input type="checkbox" checked={checked(item.videoId, item.isDuplicateSong)} disabled={existing.has(item.videoId)}
+                    onChange={event => setOverrides(new Map(overrides).set(item.videoId, event.target.checked))} />
+                  <span>{item.title}</span>
+                </label>
+                <div className={o.chips}>
+                  <span className={s.badge}>#{item.priorityRank} {item.channelTitle}</span>
+                  <span className={s.badge}>{item.sourceLabel}</span>
+                  {item.isDuplicateSong && <span className={s.badge}>중복 · {item.winnerChannelTitle} 우선 선택됨</span>}
+                  {existing.has(item.videoId) && <span className={s.badge}>목록에 담김</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {ranked.length ? (
+            <button className={`ghostBtn ${o.primaryBtn} ${o.standaloneBtn}`} id="opsApplyCandidates" type="button"
+              disabled={busy || atMax || !checkedItems.length} onClick={() => onApply(checkedItems.map(item => ({
+                videoId: item.videoId, title: item.title, artist: item.channelTitle,
+              })))}>
+              선택 후보 {checkedItems.length}곡 목록에 담기
+            </button>
+          ) : <p className="hint">키워드와 일치하는 곡이 없어요.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.ReactElement {
   const [folders, setFolders] = useState<AdminFolderDetail[] | null>(null);
   const [msg, setMsg] = useState<Msg>(NO_MSG);
   const [busy, setBusy] = useState(false);
   const loadSeq = useRef(0);
   const loaded = useRef(false);
+  const mounted = useRef(false);
+  const catalog = useVerifiedChannels(open && sharedChannels === undefined, onForbidden);
+  const channels = sharedChannels === undefined ? catalog.channels : sharedChannels;
 
   // 새로 만들기
   const [newKind, setNewKind] = useState<AdminFolderKind>('curated');
@@ -69,9 +286,21 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
   const [edReason, setEdReason] = useState<string | null>(null);
   const [rows, setRows] = useState<OpsItemRow[]>([]);
   const [addText, setAddText] = useState('');
+  const [manualLinks, setManualLinks] = useState('');
+  const manualRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      loadSeq.current++;
+      loaded.current = false;
+      manualRequest.current?.abort();
+    };
+  }, []);
 
   const fail = (e: any, fallback: string): void => {
-    if (onForbidden(e)) return;
+    if (!mounted.current || onForbidden(e)) return;
     setMsg({ text: (e && e.message) || fallback, kind: 'err' });
   };
 
@@ -97,6 +326,7 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
   const selected = (folders || []).find((d) => d.folder.id === selectedId) || null;
 
   const pick = (d: AdminFolderDetail | null): void => {
+    manualRequest.current?.abort();
     selectedRef.current = d ? d.folder.id : null;
     setSelectedId(d ? d.folder.id : null);
     setEdTitle(d ? (d.folder.titleI18n && d.folder.titleI18n.ko) || d.folder.title || '' : '');
@@ -105,6 +335,7 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
     setEdReason(null);
     setRows(d ? d.items.map(rowFromItem) : []);
     setAddText('');
+    setManualLinks('');
   };
 
   /** 목록에서 한 폴더를 바꾼다(목록이 늦게 와도 덮어쓰지 않게 목록 시퀀스를 올린다) */
@@ -164,6 +395,59 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
   const canWrite = !busy && !!selected && !!edReasonShown.trim();
   const max = selected ? (ITEM_MAX[selected.folder.kind as AdminFolderKind] ?? ITEM_MAX.curated) : ITEM_MAX.curated;
   const atMax = rows.length >= max;
+
+  function appendTracks(tracks: DraftTrack[]) {
+    const seen = new Set(rows.map(row => row.videoId));
+    const unique = tracks.filter(track => {
+      if (seen.has(track.videoId)) return false;
+      seen.add(track.videoId);
+      return true;
+    });
+    const added = unique.slice(0, Math.max(0, max - rows.length)).map(track => ({ ...newRow(track.videoId), ...track }));
+    setRows(prev => [...prev, ...added]);
+    const overflow = unique.length - added.length;
+    setMsg(overflow
+      ? { text: `${added.length}곡을 담았어요. 최대 ${max}곡까지 담을 수 있어 ${overflow}곡은 제외했어요.`, kind: 'err' }
+      : added.length
+        ? { text: `${added.length}곡을 목록에 담았어요.`, kind: 'ok' }
+        : { text: '새로 담을 영상이 없어요.', kind: '' });
+  }
+
+  async function addManualLinks(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selected || busy || atMax || manualRequest.current) return;
+    const parsed = parseManualLinks(manualLinks);
+    const urls = manualLinks.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+    if (parsed.invalidLines.length) {
+      setMsg({ text: `${parsed.invalidLines.join(', ')}번째 줄에 올바른 유튜브 영상 또는 재생목록 주소를 입력해 주세요.`, kind: 'err' });
+      return;
+    }
+    if (urls.length > 20) {
+      setMsg({ text: '유튜브 주소를 한 번에 20줄까지 입력해 주세요.', kind: 'err' });
+      return;
+    }
+    if (!urls.length) return;
+    if (!parsed.playlistUrls.length) {
+      appendTracks(parsed.videoIds.map(newRow));
+      setManualLinks('');
+      return;
+    }
+    const request = new AbortController();
+    manualRequest.current = request;
+    setBusy(true);
+    setMsg(NO_MSG);
+    try {
+      const { items } = await apiClient.admin.resolveYoutubeLinks(urls, request.signal);
+      if (request.signal.aborted) return;
+      appendTracks(items);
+      setManualLinks('');
+    } catch (error: unknown) {
+      if (!request.signal.aborted) fail(error, '유튜브 링크를 불러오지 못했어요.');
+    } finally {
+      manualRequest.current = null;
+      setBusy(false);
+    }
+  }
 
   const saveMeta = async (): Promise<void> => {
     if (!selected || !canWrite) return;
@@ -253,7 +537,7 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
 
   // ---- 곡 줄 ----
   const addItem = (): void => {
-    if (atMax) return;
+    if (atMax || manualRequest.current) return;
     const id = videoIdFrom(addText);
     if (!id) {
       setMsg({
@@ -450,6 +734,22 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
               {rows.length} / {max}곡
             </span>
           </div>
+          <ChannelGather key={selected.folder.id} channels={channels} open={open} rows={rows} busy={busy} atMax={atMax}
+            onApply={appendTracks} onError={fail} />
+          {catalog.error && <p className="msg err" role="status">{catalog.error}</p>}
+          <form className={o.group} id="opsManualLinksForm" data-align-group="opsForm:left" onSubmit={addManualLinks}>
+            <label className={s.field}>
+              <span className={s.lab}>수동 링크 여러 줄 추가</span>
+              <textarea id="opsManualLinks" className="inpField" value={manualLinks}
+                placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.youtube.com/playlist?list=…'}
+                disabled={busy} onChange={event => setManualLinks(event.target.value)} />
+            </label>
+            <div className={s.row} data-align-group="opsBtns:height">
+              <button className="ghostBtn" id="opsAddManualLinks" type="submit" disabled={busy || atMax || !manualLinks.trim()}>
+                링크 목록에 담기
+              </button>
+            </div>
+          </form>
           {rows.length ? (
             <ul className={o.itemList} id="opsItems">
               {rows.map((r, i) => (
@@ -494,6 +794,7 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
                       className={`ghostBtn opsItemDel ${o.smallBtn}`}
                       type="button"
                       aria-label={`${i + 1}번 곡 빼기`}
+                      disabled={Boolean(manualRequest.current)}
                       onClick={() => removeRow(i)}
                     >
                       빼기
@@ -533,7 +834,7 @@ export function OpsFolders({ open, onForbidden }: Props): React.ReactElement {
                 value={addText}
                 onChange={(e) => setAddText(e.target.value)}
               />
-              <button className="ghostBtn" type="submit" id="opsAddItem" disabled={atMax || !addText.trim()}>
+              <button className="ghostBtn" type="submit" id="opsAddItem" disabled={atMax || Boolean(manualRequest.current) || !addText.trim()}>
                 추가
               </button>
             </div>

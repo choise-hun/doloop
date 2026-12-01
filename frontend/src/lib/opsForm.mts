@@ -1,6 +1,7 @@
 // M2-4b 운영 화면(큐레이션·이달의 곡) 순수 함수 — test/ops_form.test.js가 node로 직접 부른다(DOM·apiClient import 없음)
 // 근거: 개발산출물/결과/M1-4b_큐레이션API.md §3-3(서버 검사와 같은 값), 진행_운영화면.md §2 O3(ko만 고치고 다른 언어 보존)
-// 유튜브 주소 → ID 변환은 security.ts videoIdFrom을 컴포넌트에서 부르고, 여기는 ID를 받은 뒤만 검사한다
+import { playlistUrlFrom } from './community.mts';
+import { videoIdFrom } from './security.ts';
 
 export type OpsLocale = 'ko' | 'en' | 'ja';
 export type OpsI18n = { ko?: string; en?: string; ja?: string };
@@ -16,6 +17,110 @@ export const RATE_MIN = 0.25;
 export const RATE_MAX = 2;
 
 const VIDEO_ID_RE = /^[\w-]{11}$/;
+
+export interface RawCandidateItem {
+  videoId: string;
+  title: string;
+  channelId: string;
+  channelTitle: string;
+  sourceLabel: string;
+  isUploadFallback: boolean;
+}
+
+export interface RankedCandidateItem extends RawCandidateItem {
+  priorityRank: number;
+  songKey: string;
+  isDuplicateSong: boolean;
+  winnerChannelId: string | null;
+  winnerChannelTitle: string | null;
+}
+
+const candidateNoise = [
+  'how to play', 'main riff', 'backing track', 'guitar', 'bass', 'piano', 'acoustic', 'electric',
+  'tab', 'tabs', 'lesson', 'lessons', 'tutorial', 'tutorials', 'cover', 'full', 'riff', 'solo',
+  'chords', 'strumming', 'with', 'official', 'video', 'hd', '4k',
+];
+const candidateSeparators = /[^\p{L}\p{N}]+/gu;
+
+export function normalizeCandidateSongKey(title: string, channelTitle: string, keywords: string[], videoId: string): string {
+  // VerifiedChannelService.kt의 동일곡 판정과 토큰 순서까지 맞춘다.
+  const normalize = (value: string) => value.normalize('NFKC').toLowerCase().replace(/['’‘\x60]/g, '').trim();
+  let key = normalize(title);
+  const prefix = [...keywords, channelTitle].map(normalize).find(word => word && key.startsWith(word + ' - '));
+  if (prefix) key = key.slice(prefix.length + 3);
+  const channelTokens = normalize(channelTitle).split(candidateSeparators).filter(Boolean);
+  const noise = [...new Set([...candidateNoise, ...channelTokens])].join('|');
+  key = key.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${noise})(?![\\p{L}\\p{N}])`, 'gu'), ' ')
+    .replace(candidateSeparators, ' ').trim();
+  return [...key].length >= 2 ? key : `vid:${videoId}`;
+}
+
+export function rankCandidatesByPriority(
+  items: RawCandidateItem[], orderedChannelIds: string[], keywords: string[],
+): RankedCandidateItem[] {
+  const byChannel = new Map<string, RawCandidateItem[]>();
+  for (const item of items) {
+    const group = byChannel.get(item.channelId);
+    if (group) group.push(item);
+    else byChannel.set(item.channelId, [item]);
+  }
+  const seenVideos = new Set<string>();
+  const winners = new Map<string, RawCandidateItem>();
+  const ranked: RankedCandidateItem[] = [];
+  orderedChannelIds.forEach((channelId, index) => {
+    for (const item of byChannel.get(channelId) ?? []) {
+      if (seenVideos.has(item.videoId)) continue;
+      seenVideos.add(item.videoId);
+      const songKey = normalizeCandidateSongKey(item.title, item.channelTitle, keywords, item.videoId);
+      const winner = winners.get(songKey);
+      if (!winner) winners.set(songKey, item);
+      ranked.push({
+        ...item, songKey, priorityRank: index + 1,
+        isDuplicateSong: Boolean(winner),
+        winnerChannelId: winner?.channelId ?? null,
+        winnerChannelTitle: winner?.channelTitle ?? null,
+      });
+    }
+  });
+  return ranked;
+}
+
+const youtubeLink = /^https?:\/\/((?:(?:www|m)\.)?youtube\.com|youtu\.be)(\/[^?#]*)(?:\?([^#]*))?(?:#.*)?$/i;
+
+export function parseManualLinks(raw: string): { videoIds: string[]; playlistUrls: string[]; invalidLines: number[] } {
+  const videoIds: string[] = [];
+  const playlistUrls: string[] = [];
+  const invalidLines: number[] = [];
+  raw.split(/\r\n?|\n/).forEach((line, index) => {
+    const text = line.trim();
+    if (!text) return;
+    const match = youtubeLink.exec(text);
+    if (match && !/[\s\\]|%(?![\da-f]{2})/i.test(text)) {
+      const [, host, path, query = ''] = match;
+      const params = query.split('&');
+      const short = host.toLowerCase() === 'youtu.be';
+      const list = params.find(part => part.startsWith('list='))?.slice(5);
+      if (!short && path === '/playlist' && list && /^[A-Za-z0-9_-]{2,64}$/.test(list) && playlistUrlFrom(text)) {
+        playlistUrls.push(text);
+        return;
+      }
+      const id = short ? path.slice(1) : path === '/watch' ? params.find(part => part.startsWith('v='))?.slice(2) : null;
+      if (id && VIDEO_ID_RE.test(id) && videoIdFrom(text) === id) {
+        videoIds.push(id);
+        return;
+      }
+    }
+    invalidLines.push(index + 1);
+  });
+  return { videoIds, playlistUrls, invalidLines };
+}
+
+export function defaultChannelReason(action: 'create' | 'delete', labelOrUrl: string): string {
+  const prefix = "검증 채널 '";
+  const suffix = action === 'create' ? "' 추가" : "' 삭제";
+  const label = labelOrUrl.trim().slice(0, REASON_MAX - prefix.length - suffix.length).trimEnd();
+  return prefix + label + suffix;
+}
 
 export function kindLabel(kind: string): string {
   return kind === 'monthly_pick' ? '이달의 곡' : '큐레이션';

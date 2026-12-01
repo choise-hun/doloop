@@ -510,6 +510,51 @@ export interface AdminFolderPatch {
   reason: string;
 }
 
+export interface VerifiedChannelDto {
+  id: string;
+  channelId: string;
+  uploadsPlaylistId: string;
+  title: string;
+  channelUrl: string;
+  handle: string | null;
+  createdAt: string;
+}
+
+export interface ChannelCandidateItemDto {
+  videoId: string;
+  title: string;
+  channelId: string;
+  channelTitle: string;
+  priorityRank: number;
+  songKey: string;
+  sourceLabel: string;
+  isUploadFallback: boolean;
+  isDuplicateSong: boolean;
+  winnerChannelId: string | null;
+  winnerChannelTitle: string | null;
+}
+
+export interface ChannelScanStatDto {
+  channelId: string;
+  channelTitle: string;
+  matchedPlaylists: number;
+  scannedUploadPages: number;
+  uploadsTruncated: boolean;
+}
+
+export interface ChannelCandidateResponse {
+  candidates: ChannelCandidateItemDto[];
+  channelStats: ChannelScanStatDto[];
+  selectedCount: number;
+  duplicateSongCount: number;
+}
+
+export interface ResolvedYoutubeItem {
+  videoId: string;
+  title: string;
+  artist: string;
+}
+
 export interface AdminFolderItemInput {
   videoId: string;
   a?: number | null;
@@ -545,6 +590,21 @@ export interface PublicFolderDto {
   autoSync: boolean;
   publishedAt: string | null;
 }
+
+export interface PublicFolderSearchResponse {
+  results: { folder: PublicFolderDto; matchedTrackCount: number; firstMatchedTrackTitle: string | null }[];
+  next: string | null;
+}
+
+export type CommunitySongPickInput = {
+  videoId: string;
+  a?: number | null;
+  b?: number | null;
+  rate?: number | null;
+} & (
+  | { sourceKind: 'curated' | 'monthly_pick' | 'user_folder'; folderId: string; postId?: null }
+  | { sourceKind: 'episode'; postId: string; folderId?: null }
+);
 
 export interface PublicFolderItemDto {
   videoId: string;
@@ -2073,6 +2133,44 @@ async function adminDeleteFolder(folderId: string, reason: string): Promise<{ id
   });
 }
 
+const verifiedChannelsPath = '/api/v1/admin/verified-channels';
+
+async function adminListVerifiedChannels(signal?: AbortSignal): Promise<VerifiedChannelDto[]> {
+  requireLogin();
+  const response: { channels: VerifiedChannelDto[] } = await getAuthRef().apiFetch(verifiedChannelsPath, { signal });
+  const channels = response?.channels;
+  if (!Array.isArray(channels)) throw new Error('Invalid verified channels response');
+  return channels;
+}
+
+async function adminCreateVerifiedChannel(input: { url: string; label?: string; reason: string }): Promise<VerifiedChannelDto> {
+  requireLogin();
+  return getAuthRef().apiFetch(verifiedChannelsPath, { method: 'POST', body: JSON.stringify(input) });
+}
+
+async function adminDeleteVerifiedChannel(id: string, reason: string): Promise<{ id: string; deleted: boolean }> {
+  requireLogin();
+  return getAuthRef().apiFetch(verifiedChannelsPath + '/' + encodeURIComponent(id), {
+    method: 'DELETE', body: JSON.stringify({ reason }),
+  });
+}
+
+async function adminFetchChannelCandidates(
+  input: { channelIds: string[]; keywords: string[]; uploadsMaxPages?: number }, signal?: AbortSignal,
+): Promise<ChannelCandidateResponse> {
+  requireLogin();
+  return getAuthRef().apiFetch(verifiedChannelsPath + '/candidates', {
+    method: 'POST', body: JSON.stringify(input), signal,
+  });
+}
+
+async function adminResolveYoutubeLinks(urls: string[], signal?: AbortSignal): Promise<{ items: ResolvedYoutubeItem[] }> {
+  requireLogin();
+  return getAuthRef().apiFetch('/api/v1/admin/youtube/resolve-links', {
+    method: 'POST', body: JSON.stringify({ urls }), signal,
+  });
+}
+
 // M2-23: 큐레이션 · 커뮤니티 · 내 분류 공유 · 재생목록 가져오기 (§3-1)
 async function curationHome(): Promise<CurationHomeDto> {
   requireLogin();
@@ -2093,6 +2191,21 @@ async function communityFolders(
     folders: r && Array.isArray(r.folders) ? r.folders : [],
     next: r && typeof r.next === 'string' ? r.next : null,
   };
+}
+
+async function communitySearchFolders(q: string, cursor?: string | number | null, signal?: AbortSignal): Promise<PublicFolderSearchResponse> {
+  requireLogin();
+  const params = new URLSearchParams({ q });
+  if (cursor != null && cursor !== '') params.set('cursor', String(cursor));
+  return getAuthRef().apiFetch('/api/v1/community/folders/search?' + params, { signal });
+}
+
+async function communityPickSong(input: CommunitySongPickInput): Promise<SongDto | null> {
+  requireLogin();
+  const response: { song: SongDto | null } = await getAuthRef().apiFetch('/api/v1/community/songs/pick', {
+    method: 'POST', body: JSON.stringify(input),
+  });
+  return response?.song ?? null;
 }
 
 async function communityFolder(id: string): Promise<{ folder: PublicFolderDto; items: PublicFolderItemDto[] }> {
@@ -2308,6 +2421,8 @@ export const apiClient = {
   },
   community: {
     folders: communityFolders,
+    searchFolders: communitySearchFolders,
+    pickSong: communityPickSong,
     folder: communityFolder,
     setLike: communitySetLike,
     clone: communityClone,
@@ -2416,6 +2531,11 @@ export const apiClient = {
     updateFolder: adminUpdateFolder,
     replaceItems: adminReplaceItems,
     deleteFolder: adminDeleteFolder,
+    listVerifiedChannels: adminListVerifiedChannels,
+    createVerifiedChannel: adminCreateVerifiedChannel,
+    deleteVerifiedChannel: adminDeleteVerifiedChannel,
+    fetchChannelCandidates: adminFetchChannelCandidates,
+    resolveYoutubeLinks: adminResolveYoutubeLinks,
   },
   runLocalMigration,
   listLocalSongs,
