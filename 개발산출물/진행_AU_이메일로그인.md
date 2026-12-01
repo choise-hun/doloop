@@ -18,7 +18,7 @@
 | Step | 담당 | 상태 | 브랜치 / PR | 결과 파일 | 비고 |
 | --- | --- | --- | --- | --- | --- |
 | **AU-0 (시안·명세)** | 시니어 (Gemini 임시 운용) | **완료** (사용자 확정) | 로컬 문서 확정 | [AU-1_구현명세.md](명세/AU-1_구현명세.md) · [AU_시안.html](명세/AU_시안.html) | D1~D5 확정 완료 |
-| **AU-1 (인증·연동 코어 + 백엔드 검증)** | 시니어 직접 구현 → 주니어 4단계 | **시니어 구현 완료 · 주니어 4단계 대기** | `feat/AU-1-email-auth-core` | `개발산출물/결과/AU-1.md` (주니어 작성 예정) | `vite-env.d.ts`, `authErrors.mts`, `auth.ts`, `SupabaseJwtVerifier.kt`, `AU1-U1~U4`(54/54), `AU1-K1`(8/8) 통과 |
+| **AU-1 (인증·연동 코어 + 백엔드 검증)** | 시니어 직접 구현 → 주니어 4단계 | **시니어 구현 완료 · 주니어 4단계 회귀·PR 진행 (머지 대기)** | `feat/AU-1-email-auth-core` | `개발산출물/결과/AU-1.md` (주니어 작성 예정) | `vite-env.d.ts`, `authErrors.mts`, `auth.ts`, `SupabaseJwtVerifier.kt`, `AU1-U1~U4`(54/54), `AU1-K1`(8/8) 통과 |
 | **AU-2 (공용 UI + 다국어 + E2E + 4폭)** | 시니어 직접 구현 → 주니어 4단계 | 대기 (`AU-1` 머지 후) | `feat/AU-2-email-auth-ui` | `개발산출물/결과/AU-2.md` (예정) | `AuthPanel`, `AuthDialog`, `AppShell`, `SettingsPage`, `settingsRegistry.mts`, `i18n.mts`, `AU2-E1~L1` |
 
 ---
