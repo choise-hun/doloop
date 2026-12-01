@@ -67,4 +67,11 @@
 ## 5. PR 및 CI · 리뷰 상태
 
 - **PR:** [#97](https://github.com/choise-hun/doloop/pull/97) (`step/NP-2` → `main`)
-- **CI · 리뷰:** 최종 커밋 push 후 확인 중
+- **CI (`1d0e100` 기준, 5 pass · 1 skipped):**
+  - `CI/Detect code changes`: **pass** (10s)
+  - `CI/Test (Node 22)`: **pass** (51s)
+  - `CI/E2E XSS & CSP (Playwright)`: **pass** (1m 39s)
+  - `CI/Kotlin test (JDK 21)`: **skipped** (Kotlin 무변경 — 로컬 `./gradlew test --rerun-tasks` 52 suites / 483 tests 통과)
+  - `CI/Docker build & smoke test`: **pass** (2m 24s)
+  - `CI/CI ok`: **pass** (5s)
+- **리뷰 (`chatgpt-codex-connector`, `d55ab89` PR opened 기준):** ✅ Completed (`has_any_findings: false`, 인라인 리뷰 코멘트 0건). 이후 `1d0e100` 및 이 문서 갱신은 문서 변경만 포함.
