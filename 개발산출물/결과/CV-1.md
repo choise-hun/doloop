@@ -29,12 +29,19 @@
 - `bash -n scripts/deploy-cloudrun.sh`: 통과.
 - `git diff --check`: 통과.
 
-### 주니어 4단계 전체 회귀 검증 (2026-12-01 Windows, `836a7c0`, 제품·테스트 코드 무수정)
+### 주니어 4단계 1차 전체 회귀 검증 (2026-12-01 Windows, `836a7c0`, 제품·테스트 코드 무수정)
 
 | 명령 | 실제 결과 | 비고 |
 | --- | --- | --- |
 | `.\gradlew.bat test --no-daemon` | **BUILD SUCCESSFUL** (1m 45s) — **50 suites, 464 tests, 0 failures, 0 errors, 0 skipped** | 격리 PostgreSQL 16 기반 전체 백엔드/DB 회귀 통과 |
 | `npm test` (`node --test test/*.test.js`) | **564 pass / 3 fail** (58 suites) | 실패 3건은 Windows CRLF 환경 차이(`test/ch2c1_chord_forms.test.js:28`, `test/ch2c3_form_review.test.js:62`, `test/i18n.test.js:149` `LA-1`). Linux CI(`Test (Node 22)`)에서 검증 |
+
+### 주니어 4단계 최종 전체 회귀 검증 (2026-12-01 Windows, 시니어 3-P 수정 반영 후)
+
+| 명령 | 실제 결과 | 비고 |
+| --- | --- | --- |
+| `.\gradlew.bat test --no-daemon` | **BUILD SUCCESSFUL** (1m 47s) — **50 suites, 466 tests, 0 failures, 0 errors, 0 skipped** | 시니어 3-P 회귀 테스트 2건 포함 전체 백엔드/DB 회귀 통과 |
+| `npm test` (`node --test test/*.test.js`) | **564 pass / 3 fail** (58 suites) | Windows CRLF 기존 차이 3건 동일. Linux CI(`Test (Node 22)`)에서 최종 검증 |
 
 ## 3. 명세 대비 차이 및 미실행 범위
 
@@ -51,7 +58,21 @@
   - `Kotlin test (JDK 21)`: **pass** (2m 10s)
   - `Docker build & smoke test`: **pass** (1m 29s)
   - `CI ok`: **pass** (3s)
-- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `6d3b16e`):** P2 코멘트 2건 (모두 실제 코드 대조 결과 타당함 — 시니어 3-P 반영 또는 머지 결정 필요)
-  1. `CommunityService.kt:956-958` ([r4747676310](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676310)): `requirePickSource`의 `episode` 분기에서 `video_titles.is_available`을 검사하지 않아 비공개/삭제 전환된 영상이 게시물 출처 `pick` 시 `UNTITLED`로 등록·이력 기록됨(폴더 분기는 `availablePublicVideo()`로 차단 중).
-  2. `CommunityService.kt:500-501` ([r4747676315](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676315)): `publicSummaries` `heads` 조회가 `availablePublicVideo()`와 `position < max(COVER_COUNT, ARTIST_SCAN)`을 동시에 걸어 앞 10곡이 모두 비공개 전환되면 뒤쪽 가용 곡이 있어도 `coverIds`·아티스트가 비어 반환됨.
-- **다음 단계:** PR #83 Codex P2 2건 시니어 3-P 검토/수정 또는 사용자 머지 결정 대기 (`gh pr merge`는 사용자 수행).
+- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `6d3b16e`):** P2 코멘트 2건 (시니어 3-P 판정 및 로컬 수정 완료 — 2026-12-01, 기준 HEAD `0dba13b`)
+  1. `CommunityService.kt:956-964` ([r4747676310](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676310)) — **반영 완료:** `requirePickSource`의 `episode` 분기에 `VideoTitlesTable.isAvailable != false` 검사 추가(미캐시 `null`은 허용, 명시적 `is_available = false`는 `404 NOT_FOUND`로 차단).
+     - Red(`episodePickRejectsUnavailableVideo`): `expected: <404> but was: <201>` (`"title":"(제목 없음)"`, `"artist":""`로 등록).
+     - Green: `404 NOT_FOUND` 반환, `SongsTable`·`CommunitySongPickLogsTable` 0건, `FakeVideoMetaClient` 호출 0건 통과.
+  2. `CommunityService.kt:496-507` ([r4747676315](https://github.com/choise-hun/doloop/pull/83#discussion_r4747676315)) — **반영 완료:** `publicSummaries` `heads` 조회에서 `position < maxOf(COVER_COUNT, ARTIST_SCAN)` 선필터를 제거하고 `(folderId inList folderIds) and availablePublicVideo()`를 `(folderId ASC, position ASC)`로 조회해 폴더별 가용 상위 `headLimit`(10곡)을 수집하도록 수정.
+     - Red(`publicSummaryUsesLaterAvailableTracksWhenFirstTenAreUnavailable`): 앞 10곡 `is_available = false`, 11~12번째 곡 가용 시 `coverVideoId` `expected: <cv100000210> but was: <null>`.
+     - Green: `itemCount = 2`, `coverVideoId = cv100000210`, `coverVideoIds = [cv100000210, cv100000211]`, `artists = ["Live Artist 1", "Live Artist 2"]` 통과.
+
+## 5. 시니어 3-P 검증 및 주니어 4단계 최종 정리 (2026-12-01)
+
+- **시니어 3-P 수정 검토 (주니어 4단계 대조):**
+  - `src/main/kotlin/ulevelp/service/CommunityService.kt` (`+16/-10`): `requirePickSource`의 `episode` 분기(`isAvailable != false` 검사)와 `publicSummaries` `heads` 조회(`availablePublicVideo()` + `(folderId ASC, position ASC)` 후 폴더별 `headLimit` 수집) 모두 승인 명세 §0.1·§3.2 및 기존 계약과 일치함을 확인.
+  - `src/test/kotlin/ulevelp/community/CommunityRevivalApiTest.kt` (`+56/-0`): `episodePickRejectsUnavailableVideo`, `publicSummaryUsesLaterAvailableTracksWhenFirstTenAreUnavailable` 2건 추가 확인.
+- **표적 검증 (시니어 실행):**
+  - Red 확인: `.\gradlew.bat test --no-daemon --tests "ulevelp.community.CommunityRevivalApiTest.episodePickRejectsUnavailableVideo" --tests "ulevelp.community.CommunityRevivalApiTest.publicSummaryUsesLaterAvailableTracksWhenFirstTenAreUnavailable"` → **2 tests completed, 2 failed** (예상 결함 재현 확인).
+  - Green 확인: `.\gradlew.bat test --no-daemon --tests "ulevelp.community.CommunityRevivalApiTest"` → **BUILD SUCCESSFUL (35s), 15 tests, 0 failures, 0 errors, 0 skipped**.
+  - 공백 검사: `git diff --check` 통과.
+- **최종 전체 회귀 (주니어 4단계 실행):** `.\gradlew.bat test --no-daemon` **50 suites, 466 tests, 0 failures, 0 errors, 0 skipped** 통과, `npm test` **564 pass / 3 fail** (Windows CRLF 기존 차이 3건).
