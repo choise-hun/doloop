@@ -47,6 +47,12 @@
 
 ## 4. PR 및 CI · 리뷰 상태
 
-- **PR:** (생성 후 기록)
-- **최신 HEAD CI:** (대기 중)
-- **리뷰 확인:** (대기 중)
+- **PR:** [#84](https://github.com/choise-hun/doloop/pull/84) (`feat/CV-2-ops-verified-channels` → `main`, `full-e2e` 라벨)
+- **코드·결과 반영 HEAD `e1e6f70` CI ([run 46560133549](https://github.com/choise-hun/doloop/actions/runs/46560133549)):**
+  - `Detect code changes`: **pass** (5s)
+  - `Test (Node 22)`: **pass** (44s)
+  - `E2E XSS & CSP (Playwright, spa)` (`full_e2e=true`): **pass** (12m 16s)
+  - `Kotlin test (JDK 21)`: **skipped** (백엔드 변경 없음; 로컬 `.\gradlew.bat test --no-daemon --rerun-tasks` 50 suites / 466 tests 통과)
+  - `Docker build & smoke test`: **pass** (2m 4s)
+  - `CI ok`: **pass** (3s)
+- **리뷰 확인 (`chatgpt-codex-connector[bot]` — `e1e6f70`):** **완료 (`has_any_findings: false`)** — 지적 사항 0건.
