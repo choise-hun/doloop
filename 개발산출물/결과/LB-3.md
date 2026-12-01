@@ -123,3 +123,11 @@
   - `./gradlew test`: **통과** (`UP-TO-DATE`, `BUILD SUCCESSFUL`, 456ms — 백엔드 소스 무변경)
   - `git diff --check`: **통과** (출력 없음)
 - **미실행 범위:** 3-P 수정이 CSS/DOM 레이아웃 변경 없는 로직·상태 비교 수정이므로 `LAYOUT_SHOTS=1` 4폭 스크린샷 재촬영은 미실행(`95f4ac5` 기존 34조합 `failures=0` 유지). 실제 백엔드·DB·YouTube 연동 수동 조작 및 PR 머지·배포는 미실행.
+- **HEAD `6d73411` CI ([run 46676022138](https://github.com/choise-hun/doloop/actions/runs/46676022138)):**
+  - `Detect code changes`: **pass** (8s)
+  - `Test (Node 22)`: **pass** (54s)
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 36s)
+  - `Kotlin test (JDK 21)`: **skipped** (백엔드 소스 무변경 — 로컬 `./gradlew test` `UP-TO-DATE` 통과)
+  - `Docker build & smoke test`: **pass** (2m 17s)
+  - `CI ok`: **pass** (3s)
+- **리뷰 확인:** `95f4ac5` 기준 `chatgpt-codex-connector` P2 2건(`4754517870`, `4754517878`) 반영 완료 후 `6d73411` 기준 새 리뷰 코멘트 없음.
