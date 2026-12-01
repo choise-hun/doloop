@@ -29,9 +29,10 @@
 .ownerEntry {
   flex: 0 1 auto;
   padding-inline: 12px;
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: var(--radius-block);
 }
 
 .opsPane {
@@ -39,6 +40,10 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.opsPane :global(#opsFolders) > p {
+  margin-block: 0;
 }
 
 .opsHeading {
@@ -60,12 +65,12 @@
   font-size: 13px;
   font-weight: 700;
   padding: 8px 18px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--muted);
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   transition: all 0.15s ease;
@@ -73,8 +78,8 @@
 
 .chipBtnOn {
   border-color: var(--ink);
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--surface2);
+  color: var(--ink);
 }
 
 .auxLinks {
@@ -142,10 +147,12 @@
   gap: 20px;
 }
 
-.postsRow {
+.postsRow,
+.searchResults {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  box-shadow: var(--relief-bottom-mid), var(--shadow-ambient);
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
@@ -153,6 +160,10 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+}
+
+.postsRow {
+  border-inline-start: var(--spine-width) solid var(--fill3);
 }
 
 .postsRow[hidden] {
@@ -184,7 +195,7 @@
   font-weight: 700;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-block);
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
@@ -257,6 +268,7 @@
 }
 
 .shareCta {
+  border-radius: var(--radius-block);
   width: 100%;
 }
 
@@ -306,4 +318,33 @@
     margin-left: 0;
     width: 100%;
   }
+}
+
+
+.searchBand,
+.searchError {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.searchBand label { font-weight: 800; }
+
+.searchBand .searchInput {
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-block);
+}
+
+.searchBand p,
+.searchResults p:not([class]) {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (min-width: 768px) {
+  .searchBand .searchInput { max-width: 460px; }
 }

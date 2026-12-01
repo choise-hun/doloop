@@ -3,15 +3,16 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './CommunityPage.module.css';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth, auth } from '../lib/auth';
-import { apiClient, type PracticeLogDto } from '../lib/apiClient';
+import { apiClient, type PracticeLogDto, type PublicFolderSearchResponse } from '../lib/apiClient';
 import { communityErrorKey } from '../lib/community.mts';
-import { getLang, t } from '../lib/i18n.mts';
+import { t } from '../lib/i18n.mts';
 import { CurationRows } from '../components/community/CurationRows';
 import { MySharesPanel } from '../components/community/MySharesPanel';
 import { PublicNameModal } from '../components/community/PublicNameModal';
-import { LogCard } from '../components/community/CommunityParts';
+import { FolderCard, LogCard, RailScroller } from '../components/community/CommunityParts';
 import { EpisodeLogFeed } from '../components/community/EpisodeLogFeed';
-import { communityOpsLabels, OpsFolders } from '../components/ops/OpsFolders';
+import { FolderSheet } from '../components/community/FolderSheet';
+import { OpsFolders } from '../components/ops/OpsFolders';
 import { FORBIDDEN_TEXT, isOpsForbidden } from '../components/ops/OpsVerifiedChannels';
 
 type CommunityTab = 'all' | 'logs' | 'summary' | 'my-shares' | 'ops';
@@ -79,7 +80,6 @@ function OwnedCommunityPage(): React.ReactElement {
   const isOwner = readyMe?.role === 'owner';
   const activeTab = hashTab === 'ops' && !isOwner ? 'all' : hashTab;
   const ops = activeTab === 'ops';
-  const opsLabels = communityOpsLabels[getLang()];
   const hasName = Boolean(readyMe?.publicName);
   const [gate, setGate] = useState<NameGate>(null);
   useEffect(() => {
@@ -205,7 +205,7 @@ function OwnedCommunityPage(): React.ReactElement {
           {isOwner && (
             <button type="button" id="communityOwnerEntry" ref={ownerEntry} data-align-group="communityHead:center-y"
               className={`ghostBtn ${styles.ownerEntry}`} onClick={() => switchTab('ops')}>
-              {opsLabels.entry}
+              {t('community.ownerManageBtn')}
             </button>
           )}
         </header>
@@ -217,7 +217,7 @@ function OwnedCommunityPage(): React.ReactElement {
           </p>
           {readyMe ? (
             <div className={styles.introCta} data-align-group="communityIntro:center-y@768">
-              <a href={SHARE_HREF} id="communityShareCta" className={`pillBtn ${styles.shareCta}`} onClick={onShareClick}>
+              <a href={SHARE_HREF} id="communityShareCta" data-primary-cta="true" className={`pillBtn ${styles.shareCta}`} onClick={onShareClick}>
                 {t('community.shareCta')}
               </a>
               <p className={styles.introHint} id="communityShareHint">{t('community.shareCtaHint')}</p>
@@ -232,8 +232,8 @@ function OwnedCommunityPage(): React.ReactElement {
               <button type="button" className="ghostBtn" id="communityOpsBack" onClick={() => {
                 switchTab('all');
                 ownerEntry.current?.focus();
-              }}>{opsLabels.back}</button>
-              <h2 className={styles.sectionTitle} id="communityOpsHeading">{opsLabels.heading}</h2>
+              }}>{t('community.opsBackBtn')}</button>
+              <h2 className={styles.sectionTitle} id="communityOpsHeading">{t('community.opsHeading')}</h2>
             </div>
             {opsForbidden ? <p className="msg err" id="opsForbidden" role="status">{FORBIDDEN_TEXT}</p>
               : <OpsFolders open onForbidden={onOpsForbidden} />}
@@ -282,7 +282,7 @@ function OwnedCommunityPage(): React.ReactElement {
                 {t('community.chipLog')}
               </button>
 
-              <div className={styles.auxLinks}>
+              <div className={styles.auxLinks} data-align-group="chips:center-y">
                 <a
                   href="#summary"
                   id="chipSummary"
@@ -308,12 +308,11 @@ function OwnedCommunityPage(): React.ReactElement {
               </div>
             </div>
 
-            {/* [모두 탭] 선반: 팔로잉 → 이달의 곡 → 새 연습 게시물 → 큐레이션 → 쇼케이스 */}
             {activeTab === 'all' && (
-              <div className={styles.tabContent}>
+              <CommunitySearch key={currentUid} me={readyMe}>
                 <CurationRows
                   variant="community"
-                  me={authState.me}
+                  me={readyMe}
                   deferDeepLink={nameGatePending}
                   postsEmpty={postsStatus === 'empty'}
                   emptyExtra={
@@ -331,13 +330,14 @@ function OwnedCommunityPage(): React.ReactElement {
                   postsSlot={
                     <section
                       id="communityPostsRow"
+                      data-row="posts"
                       className={styles.postsRow}
                       hidden={postsStatus === 'empty'}
-                      aria-label={t('community.newPostsHeading')}
+                      aria-label={t('community.recentLogsHeading')}
                     >
                       <div className={styles.postsHead}>
                         <h3 className={styles.postsTitle} data-align-group="postsHead:center-y">
-                          {t('community.newPostsHeading')}
+                          {t('community.recentLogsHeading')}
                         </h3>
                         <button
                           type="button"
@@ -359,7 +359,7 @@ function OwnedCommunityPage(): React.ReactElement {
                     </section>
                   }
                 />
-              </div>
+              </CommunitySearch>
             )}
 
             {/* [LOGS 탭] 개별 세션 피드 (범위 칩 + 마소니) */}
@@ -449,3 +449,116 @@ function OwnedCommunityPage(): React.ReactElement {
   );
 }
 export default CommunityPage;
+
+
+type SearchState = PublicFolderSearchResponse & { loading: boolean; error: boolean };
+const EMPTY_SEARCH: SearchState = { results: [], next: null, loading: false, error: false };
+
+function CommunitySearch({ me, children }: {
+  me: React.ComponentProps<typeof FolderSheet>['me'];
+  children: React.ReactNode;
+}) {
+  const uid = me?.id;
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState(EMPTY_SEARCH);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const seq = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  const request = useCallback(async (q: string, cursor: string | null) => {
+    if (!uid || auth.getUser()?.id !== uid || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const mySeq = ++seq.current;
+    const isCurrent = () => mySeq === seq.current && !controller.signal.aborted && auth.getUser()?.id === uid;
+    setSearch((old) => ({ ...old, loading: true, error: false }));
+    try {
+      const page = await apiClient.community.searchFolders(q, cursor, controller.signal);
+      if (!isCurrent()) return;
+      setSearch((old) => ({
+        results: cursor ? [...old.results, ...page.results.filter(({ folder }) =>
+          !old.results.some((result) => result.folder.id === folder.id))] : page.results,
+        next: page.next,
+        loading: false,
+        error: false,
+      }));
+    } catch {
+      if (isCurrent()) setSearch((old) => ({ ...old, loading: false, error: true }));
+    } finally {
+      if (pending.current === controller) pending.current = null;
+    }
+  }, [uid]);
+
+  const cancel = useCallback(() => {
+    seq.current++;
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
+  const trimmed = query.trim();
+  useEffect(() => {
+    if (!uid || !trimmed) return;
+    const timer = window.setTimeout(() => void request(trimmed, null), 250);
+    return () => {
+      window.clearTimeout(timer);
+      cancel();
+    };
+  }, [cancel, request, trimmed, uid]);
+
+  const heading = t('community.searchResultsHeading');
+  return (
+    <div className={styles.tabContent}>
+      <section className={styles.searchBand} id="communitySearchBand">
+        <label htmlFor="communitySearch">{t('community.searchLabel')}</label>
+        <input id="communitySearch" type="search" maxLength={100} value={query}
+          className={`inpField ${styles.searchInput}`} placeholder={t('community.searchPlaceholder')}
+          aria-describedby="communitySearchHint"
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (value.trim() !== trimmed) {
+              cancel();
+              setFolderId(null);
+              setSearch({ ...EMPTY_SEARCH, loading: Boolean(value.trim()) });
+            }
+            setQuery(value);
+          }}
+        />
+        <p id="communitySearchHint">{t('community.searchHint')}</p>
+      </section>
+      <div id="communityMainSections" hidden={Boolean(trimmed)}>{children}</div>
+      {trimmed && (
+        <section id="communitySearchResults" className={styles.searchResults} aria-labelledby="communitySearchHeading">
+          <div className={styles.postsHead}>
+            <h3 id="communitySearchHeading" className={styles.postsTitle} data-align-group={search.next && !search.error ? 'rowHead-search:center-y' : undefined}>{heading}</h3>
+            {search.next && !search.error && (
+              <button type="button" id="communitySearchMore" className={styles.postsAllBtn} data-align-group="rowHead-search:center-y"
+                disabled={search.loading} onClick={() => void request(trimmed, search.next)}>{t('episode.more')}</button>
+            )}
+          </div>
+          {search.results.length > 0 && (
+            <RailScroller title={heading}>
+              {search.results.map((match) => (
+                <FolderCard key={match.folder.id} folder={match.folder} rowKey="search" match={match} onOpen={setFolderId} />
+              ))}
+            </RailScroller>
+          )}
+          {search.loading && <p role="status">{t('episode.loading')}</p>}
+          {search.error && (
+            <div className={styles.searchError}>
+              <p role="alert">{t('community.err.generic')}</p>
+              <button type="button" className={styles.postsAllBtn} onClick={() => void request(trimmed, search.next)}>{t('episode.retry')}</button>
+            </div>
+          )}
+          {!search.loading && !search.error && search.results.length === 0 && (
+            <p id="communitySearchEmpty" role="status">{t('community.searchEmpty')}</p>
+          )}
+          <FolderSheet folderId={folderId} me={me} onClose={() => setFolderId(null)} onPatchFolder={(id, patch) => {
+            setSearch((old) => ({
+              ...old,
+              results: old.results.map((result) => result.folder.id === id
+                ? { ...result, folder: { ...result.folder, ...patch } } : result),
+            }));
+          }} />
+        </section>
+      )}
+    </div>
+  );
+}

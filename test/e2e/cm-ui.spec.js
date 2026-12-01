@@ -881,13 +881,15 @@ function cmrPosts(n) {
   }));
 }
 
-test('CMR1-1 community shelves keep following → monthly → posts → curated → showcase order', async ({ page }) => {
+test('CV3-E1 CMR1-1 community shelves put curation first', async ({ page }) => {
   await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ onEpisodeLogs: (r, json) => json(r, { posts: cmrPosts(3), next: null }) }) });
   await page.goto('/community.html');
   await page.locator('#communityPostsRow [data-post-id]').first().waitFor();
   const order = await page.evaluate(() => [...document.querySelectorAll('[data-row], #communityPostsRow')]
     .map((el) => el.id === 'communityPostsRow' ? 'posts' : el.getAttribute('data-row')));
-  expect(order).toEqual(['following', 'monthly', 'posts', 'curated', 'showcase']);
+  expect(order).toEqual(['curated', 'monthly', 'posts', 'showcase', 'following']);
+  const cover = await page.locator('[data-row="monthly"] [data-video-id] [class*="cardCoverWrap"]').first().boundingBox();
+  expect(Math.abs(cover.width - cover.height)).toBeLessThanOrEqual(1);
 });
 
 test('CMR1-2 ALL tab no longer requests recent public folders', async ({ page }) => {

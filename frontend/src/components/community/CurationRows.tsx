@@ -207,31 +207,34 @@ export function CurationRows({
       ) : null}
 
       <FolderRow
-        rowKey="following"
-        title={t('discover.following')}
-        folders={following}
+        rowKey="curated"
+        title={t('discover.curated')}
+        subtitle={t('discover.curatedSub')}
+        folders={curated}
         onOpenFolder={openCommunityFolder}
         onQuickAdd={setQuick}
       />
       <FolderRow
         rowKey="monthly"
         title={t('discover.monthly')}
+        subtitle={t('discover.monthlySub')}
         songItems={monthlyItems}
+        songFolderId={data?.monthlyPick?.folder.id}
         onOpenFolder={openCommunityFolder}
         onQuickAdd={setQuick}
       />
       {postsSlot}
       <FolderRow
-        rowKey="curated"
-        title={t('discover.curated')}
-        folders={curated}
+        rowKey="showcase"
+        title={t('discover.showcase')}
+        folders={showcase}
         onOpenFolder={openCommunityFolder}
         onQuickAdd={setQuick}
       />
       <FolderRow
-        rowKey="showcase"
-        title={t('discover.showcase')}
-        folders={showcase}
+        rowKey="following"
+        title={t('discover.following')}
+        folders={following}
         onOpenFolder={openCommunityFolder}
         onQuickAdd={setQuick}
       />

@@ -79,19 +79,6 @@
 }
 
 /* 모두 탭 게시물 선반: 첫 페이지 가로 스크롤 한 줄 */
-.postsRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  padding-bottom: 4px;
-}
-
 .postsRowItem {
   flex: 0 0 300px;
   min-width: 0;

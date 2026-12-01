@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './EpisodeLogFeed.module.css';
 import { apiClient, type PublicEpisodeLogDto } from '../../lib/apiClient';
 import { auth, useAuth } from '../../lib/auth';
+import { RailScroller } from './CommunityParts';
 import { EpisodeLogCard } from './EpisodeLogCard';
 import { cardAudio } from '../../lib/cardAudio';
 import { t } from '../../lib/i18n.mts';
@@ -227,13 +228,13 @@ export function EpisodeLogFeed({
       )}
 
       {!loading && !errorMsg && posts.length > 0 && layout === 'row' && (
-        <div className={styles.postsRow}>
+        <RailScroller title={t('community.recentLogsHeading')}>
           {posts.map((post) => (
             <div key={post.postId} className={styles.postsRowItem} data-align-group="postsRow:top">
               <EpisodeLogCard post={post} onPostGone={handlePostGone} onLikeChange={handleLikeChange} />
             </div>
           ))}
-        </div>
+        </RailScroller>
       )}
 
       {!loading && !errorMsg && posts.length > 0 && layout !== 'row' && (
