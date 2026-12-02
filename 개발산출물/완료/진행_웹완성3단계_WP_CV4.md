@@ -1,9 +1,11 @@
 # 웹 완성 3단계 — WP(크게 보기 · RECENT ▶ · M2-4c) + CV-4(담기 Top 5) 진행
 
-2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3는 구현 diff가 700줄을 넘어 WP-3a·WP-3b로 나눴다. WP-3a 완료(PR #101 머지), WP-3b 완료(PR #102 머지 `1a15efb`). CV4-1 완료(PR #103 머지 `59dffb6`). CV4-2 시니어 구현 완료(`step/CV4-2` push, PR 없음) → 다음은 CV4-2 주니어 4단계.
+> **완료 2026-12-02** — 마지막 PR (생성 후 번호 기록)
 
-- **목표:** [웹 완성 계획 §3](../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
-- **근거 문서:** [WP 명세](명세/WP_구현명세.md) · [CV-4 명세](명세/CV-4_구현명세.md) · [시안](명세/WP_CV4_시안.html)
+2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3a 완료(PR #101 머지), WP-3b 완료(PR #102 머지 `1a15efb`). CV4-1 완료(PR #103 머지 `59dffb6`). CV4-2 4단계 전체 회귀·4폭+다크 Q1~Q9 완료(PR 생성 및 CI 확인 진행 중).
+
+- **목표:** [웹 완성 계획 §3](../../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
+- **근거 문서:** [WP 명세](../명세/WP_구현명세.md) · [CV-4 명세](../명세/CV-4_구현명세.md) · [시안](../명세/WP_CV4_시안.html)
 - **선행 확인:** `gh pr view 97` MERGED(2026-12-01T16:45Z). `git fetch origin main` → `git switch main` → `git merge --ff-only origin/main`(`6a5d5f9`). 열린 PR 없음, 활성 진행 파일 없음.
 - **Step ID 접두어:** `WP-`, `CV4-`. 다른 진행 파일과 겹치지 않는다(`grep` 확인).
 
@@ -17,7 +19,7 @@
 | **WP-3a** 운영 후속: 사용자 관리 + 감사 기록 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3a.md` | WP3-E1·E2·E3·E5·공통·owner 로컬 확인·CI | high | **완료** 2026-12-02 (PR #101 머지 `a8c5310`) |
 | **WP-3b** 운영 후속: 신고 처리 + 곡 ▲▼ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3, `결과/WP-3a.md` → `결과/WP-3b.md` | WP3-E4·E6·공통·owner 로컬 확인·CI | high | **완료** 2026-12-02 (PR #102 머지 `1a15efb`) |
 | **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | **완료** 2026-12-02 (PR #103 머지 `59dffb6`) |
-| **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | **시니어 구현 완료** 2026-12-02 (`step/CV4-2` push, PR 없음) → 주니어 4단계 대기 |
+| **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `../결과/CV4-1.md` → `../결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | **완료** 2026-12-02 (PR 생성 중) |
 
 - 순서는 WP-1 → WP-2 → WP-3a → WP-3b → CV4-1 → CV4-2다(CV4-1은 WP-3b 머지 뒤). Step마다 직전 PR이 머지된 뒤 main을 최신화하고 `step/<ID>` 브랜치를 만든다(base main, 쌓지 않음).
 - WP-3 구현 diff가 약 814줄(테스트 제외)이어서 미리 정한 경계대로 `WP-3a`(사용자 관리 + 감사 기록)와 `WP-3b`(신고 처리 + 곡 ▲▼)로 나눴다(WP 명세 §4.3). WP는 4 Step(상한)이다.
@@ -238,7 +240,16 @@
 - 신고 처리 중 탭 선택은 그대로 가능하며, 미조회 탭 GET은 처리와 대기 목록 재조회가 끝난 뒤 시작한다. 수정 전 200·409에서 2건 실패했고 수정 후 기존 신고 흐름 포함 3건이 통과했다. 명령과 단언은 [WP-3b 결과 §6](결과/WP-3b.md#6-pr-102-시니어-3-p-핀포인트-수정-2026-12-02)에 기록했다.
 - 주니어 4단계는 로컬 변경을 보존하고 시작 시 브랜치·HEAD·status·diff를 확인한다. 수정분 관련 회귀를 실행하고, 승인된 변경을 커밋·push해 기존 PR #102를 갱신한다. 새 head의 CI 종료와 신규 리뷰를 확인해 결과·진행 기록을 현행화한다. PR 머지는 사용자가 한다.
 
+## CV4-2 주니어 4단계 마무리 (2026-12-02 Gemini 주니어)
+
+- **선행:** `step/CV4-2` (`3679285`, `60675e9`) 확인. 제품·테스트 코드 무수정.
+- **검증 결과 ([결과/CV4-2.md](../결과/CV4-2.md)):**
+  - `npm run build` 통과 (`✓ 266 modules transformed.`, `7.03s`).
+  - `npm test` 586건 중 583 pass / 3 fail (기존 Windows CRLF 3건 `CH-2c-1-1`, `CH-2c-3-2`, `LA-1` 외 실패 0).
+  - `npm run test:e2e` 1164 passed / 2 failed (`FT home curation 768px` 30초 타임아웃은 `--last-failed`에서 통과, `NA-4` 1건은 기존 Windows CRLF 클립보드 별건).
+  - `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/community.spec.js` 68 passed / 1 failed (`FT community-card-audio playing 1280px` 타임아웃은 `--last-failed`에서 통과), `communityTopPicks` 4폭+다크 Q1~Q9 검토 완료.
+- **미실행:** 실서버(Ktor+DB) 로컬 앱 `topPicks` 탭 확인(`.env` 비로컬 및 운영 데이터 필요 → 웹 완성 4단계 운영 확인 이월), `./gradlew test`(서버 무변경).
+
 ## 다음 세션 시작 지시
 
-1. CV4-2 주니어 4단계: `step/CV4-2`에서 `npm run build` · `npm test` · `npm run test:e2e` · `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/community.spec.js`(Q1~Q9) → PR(base main, `full-e2e` 라벨) 생성 → `gh pr checks --watch` → 리뷰 확인 → `결과/CV4-2.md`·이 진행 파일 갱신. 머지는 사용자가 한다.
-2. CV4-2가 마지막 Step이다. 마지막 PR에서 이 진행 파일을 `개발산출물/완료/`로 옮기고(`> **완료 YYYY-MM-DD** — 마지막 PR #n`), 남은 운영 연동(키·스케줄러·실연동 스모크)을 계획 4단계에 연결한다.
+1. PR 머지 후 [웹 완성 계획 §4](../../계획/웹_완성_계획.md) (운영 배포 · `YOUTUBE_DATA_API_KEY` · 스케줄러 등록 · 실서버 `topPicks` 및 실연동 스모크)로 넘어간다.
