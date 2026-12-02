@@ -117,7 +117,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1)
+            assertEquals(3, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1) + V19(CV-4)
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -136,9 +136,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V18__user_pinned_folders migrations apply cleanly and create all 37 tables`() {
-        assertEquals("18", targetSchemaVersion, "Flyway target schema version should be 18")
-        assertTrue(migrationsExecutedCount >= 18, "V1__init.sql ~ V18__user_pinned_folders.sql migrations must have executed")
+    fun `Flyway V1__init to V19__community_pick_logs_created_idx migrations apply cleanly and create all 37 tables`() {
+        assertEquals("19", targetSchemaVersion, "Flyway target schema version should be 19")
+        assertTrue(migrationsExecutedCount >= 19, "V1__init.sql ~ V19__community_pick_logs_created_idx.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
