@@ -22,6 +22,6 @@ test('all three locales cover email auth, including the browser reset handoff', 
       assert.deepEqual(dictionary[key].match(/\{\w+\}/g), KO[key].match(/\{\w+\}/g), key);
     }
   }
-  assert.match(JA['auth.resetSameBrowser'], /おなじ.*ブラウザ/);
+  assert.match(JA['auth.resetSameBrowser'], /同じ.*ブラウザ/);
   assert.match(JA['auth.titleSignup'], /アカウントをつくる/);
 });
