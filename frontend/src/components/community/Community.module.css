@@ -155,6 +155,70 @@
   font-size: 13px;
 }
 
+/* CV-4 §3.1: 이달의 곡 | 담기 Top 5 탭. 크기는 줄 제목(.rowTitle 16px)과 같다 */
+.rowTabs {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
+.rowTab {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 300;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 4px 0 6px;
+  min-height: 44px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rowTab[aria-selected='true'] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--ink);
+}
+
+.rowTab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.rowPanel {
+  min-width: 0;
+}
+
+/* CV-4 §3.2: Top 5 순위 숫자(표지 왼쪽 위)·담은 수 */
+.rankNum {
+  position: absolute;
+  left: 8px;
+  top: 2px;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  /* 명세는 --surface였으나 다크에서 어두워져 표지 위에서 안 보인다 → 두 테마 모두 밝은 --page-paper */
+  color: var(--page-paper);
+  text-shadow: 0 1px 4px var(--shadow-ambient);
+  pointer-events: none;
+}
+
+.pickCount {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .matchTag {
   display: block;
   align-self: flex-start;

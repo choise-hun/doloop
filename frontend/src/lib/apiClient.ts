@@ -691,11 +691,22 @@ export interface PublicFolderItemDto {
   noteI18n: I18nText;
 }
 
+/** CV-4: 최근 30일 '담기 Top 5' 항목. sourceKind·folderId는 pick API 출처 그대로 */
+export interface TopPickDto {
+  rank: number;
+  pickCount: number;
+  sourceKind: 'monthly_pick' | 'curated' | 'user_folder';
+  folderId: string;
+  item: PublicFolderItemDto;
+}
+
 export interface CurationHomeDto {
   curated: PublicFolderDto[];
   monthlyPick: { folder: PublicFolderDto; items: PublicFolderItemDto[] } | null;
   showcase: PublicFolderDto[];
   following: PublicFolderDto[];
+  /** CV-4 추가 필드. 옛 서버 응답에는 없을 수 있다(`?? []`) */
+  topPicks?: TopPickDto[];
 }
 
 export interface PracticeDayDto {
