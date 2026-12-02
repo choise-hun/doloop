@@ -35,11 +35,14 @@ import ulevelp.service.SharedFolderSync.KIND_MONTHLY_PICK
 import ulevelp.service.SharedFolderSync.KIND_USER
 import ulevelp.service.SharedFolderSync.copyCategory
 import java.math.BigDecimal
+import java.time.Duration
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 // ---- 내 분류의 공개본 (소유자만 본다) ----
 
@@ -178,13 +181,27 @@ data class PublicUserPageResponse(
 @Serializable
 data class MonthlyPickDto(val folder: PublicFolderSummaryDto, val items: List<PublicFolderItemDto>)
 
-/** `GET /curation/home` — 화면의 가로 줄(선반) 넷. 각 줄 최대 [CurationPolicy.SECTION_MAX]개 */
+/**
+ * 담기 Top 5 한 곡(CV-4). `pickCount` = 최근 [CurationPolicy.TOP_PICKS_DAYS]일 담은 사람 수.
+ * `sourceKind`·`folderId` = 대표 출처 공개 폴더(pick API 값 그대로 — 담기를 그대로 재사용), `item` = 그 폴더의 항목
+ */
+@Serializable
+data class TopPickDto(
+    val rank: Int,
+    val pickCount: Int,
+    val sourceKind: String,
+    val folderId: String,
+    val item: PublicFolderItemDto
+)
+
+/** `GET /curation/home` — 화면의 가로 줄(선반) 넷 + 담기 Top 5(CV-4 추가 필드). 각 줄 최대 [CurationPolicy.SECTION_MAX]개 */
 @Serializable
 data class CurationHomeResponse(
     val curated: List<PublicFolderSummaryDto>,
     val monthlyPick: MonthlyPickDto?,
     val showcase: List<PublicFolderSummaryDto>,
-    val following: List<PublicFolderSummaryDto>
+    val following: List<PublicFolderSummaryDto>,
+    val topPicks: List<TopPickDto> = emptyList()
 )
 
 /**
@@ -202,6 +219,9 @@ object CurationPolicy {
     const val COVER_COUNT = 4               // 카드 표지 썸네일 수
     const val ARTIST_COUNT = 3              // 카드 부제 아티스트 수
     const val ARTIST_SCAN = 10              // 아티스트를 찾을 앞 곡 수
+    const val TOP_PICKS_MAX = 5             // 담기 Top N (CV-4)
+    const val TOP_PICKS_DAYS = 30L          // 담기 집계 기간(롤링, C1)
+    const val TOP_PICKS_CACHE_MINUTES = 10L // 담기 Top 메모리 캐시(S4)
 }
 
 @Serializable
@@ -674,6 +694,101 @@ class CommunityService(
                 },
                 showcase = publicSummaries(showcaseRows(), viewerId),
                 following = publicSummaries(followingRows(viewerId), viewerId)
+            )
+        }.copy(topPicks = topPicks(now))
+    }
+
+    // ================= 담기 Top 5 (CV-4, 명세 §2.3) =================
+
+    /** 보는 사람과 무관한 결과라 인스턴스 메모리에 [CurationPolicy.TOP_PICKS_CACHE_MINUTES]분 둔다(S4). (계산 시각, 결과) */
+    private val topPicksCache = AtomicReference<Pair<Instant, List<TopPickDto>>?>(null)
+
+    internal fun clearTopPicksCache() = topPicksCache.set(null)
+
+    /**
+     * 최근 30일 담기 기록을 곡별로 센 상위 5곡. 후보는 **지금 공개 폴더에 들어 있는 가용 곡**만이고(S2),
+     * 자격 검사를 LIMIT보다 먼저 해서 상위 곡이 빠져도 아래 곡이 올라온다(PR #98 Codex P2).
+     * 캐시 때문에 최대 10분 동안 숨긴 폴더가 출처로 남을 수 있고, 그때 담기는 pick API가 404로 막는다
+     */
+    suspend fun topPicks(now: OffsetDateTime = OffsetDateTime.now(ZoneOffset.UTC)): List<TopPickDto> {
+        val at = now.toInstant()
+        topPicksCache.get()?.let { (computedAt, cached) ->
+            val age = Duration.between(computedAt, at)
+            if (!age.isNegative && age < Duration.ofMinutes(CurationPolicy.TOP_PICKS_CACHE_MINUTES)) return cached
+        }
+        val result = DatabaseFactory.dbQuery(requireDb()) { computeTopPicks(now) }
+        topPicksCache.set(at to result)
+        return result
+    }
+
+    private fun Transaction.computeTopPicks(now: OffsetDateTime): List<TopPickDto> {
+        // 1) 자격 있는 폴더 F — S5 우선순위 순서대로: 이달의 곡 → curated → 유료 소유자 user 폴더
+        val ordered = mutableListOf<Pair<UUID, String>>() // (folderId, pick API sourceKind)
+        monthlyPickRow(now)?.let { ordered += it[SharedFoldersTable.id] to KIND_MONTHLY_PICK }
+        SharedFoldersTable.select(SharedFoldersTable.id)
+            .where { visibleOperatorFolders(KIND_CURATED) }
+            .orderBy(
+                SharedFoldersTable.sortOrder to SortOrder.ASC,
+                SharedFoldersTable.createdAt to SortOrder.ASC,
+                SharedFoldersTable.id to SortOrder.ASC
+            )
+            .forEach { ordered += it[SharedFoldersTable.id] to KIND_CURATED }
+        val userRows = SharedFoldersTable.select(SharedFoldersTable.id, SharedFoldersTable.ownerId)
+            .where { visibleUserFolders() and SharedFoldersTable.ownerId.isNotNull() }
+            .orderBy(
+                SharedFoldersTable.likeCount to SortOrder.DESC,
+                SharedFoldersTable.publishedAt to SortOrder.DESC_NULLS_LAST,
+                SharedFoldersTable.id to SortOrder.ASC
+            )
+            .toList()
+        val paid = paidOwners(userRows.map { it[SharedFoldersTable.ownerId]!! })
+        userRows.filter { it[SharedFoldersTable.ownerId] in paid }
+            .forEach { ordered += it[SharedFoldersTable.id] to "user_folder" }
+        if (ordered.isEmpty()) return emptyList()
+        val eligible = ordered.map { it.first }
+
+        // 2) 기간·가용·자격 필터 → 곡별 count → LIMIT 5
+        val logs = CommunitySongPickLogsTable
+        val since = OffsetDateTime.ofInstant(now.toInstant().minus(Duration.ofDays(CurationPolicy.TOP_PICKS_DAYS)), ZoneOffset.UTC)
+        val countExpr = logs.id.count()
+        val lastExpr = logs.createdAt.max()
+        val inEligibleFolder = exists(
+            SharedFolderItemsTable.select(SharedFolderItemsTable.videoId).where {
+                (SharedFolderItemsTable.videoId eq logs.videoId) and (SharedFolderItemsTable.folderId inList eligible)
+            }
+        )
+        val top = logs.join(VideoTitlesTable, JoinType.LEFT, logs.videoId, VideoTitlesTable.videoId)
+            .select(logs.videoId, countExpr, lastExpr)
+            .where { (logs.createdAt greaterEq since) and availablePublicVideo() and inEligibleFolder }
+            .groupBy(logs.videoId)
+            .orderBy(countExpr to SortOrder.DESC, lastExpr to SortOrder.DESC, logs.videoId to SortOrder.ASC)
+            .limit(CurationPolicy.TOP_PICKS_MAX)
+            .map { it[logs.videoId] to it[countExpr].toInt() }
+        if (top.isEmpty()) return emptyList()
+
+        // 3) 곡마다 F 중 우선순위가 가장 높은 대표 폴더
+        val priority = eligible.withIndex().associate { (index, id) -> id to index }
+        val kindOf = ordered.toMap()
+        val representative = SharedFolderItemsTable.select(SharedFolderItemsTable.folderId, SharedFolderItemsTable.videoId)
+            .where { (SharedFolderItemsTable.videoId inList top.map { it.first }) and (SharedFolderItemsTable.folderId inList eligible) }
+            .groupBy({ it[SharedFolderItemsTable.videoId] }, { it[SharedFolderItemsTable.folderId] })
+            .mapValues { (_, folders) -> folders.minBy { priority.getValue(it) } }
+
+        // 4)·5) 대표 폴더 항목(구간·배속·제목·설명)과 순위. 제목은 새로 조회하지 않는다
+        val itemsByFolder = mutableMapOf<UUID, Map<String, PublicFolderItemDto>>()
+        return top.mapNotNull { (videoId, count) ->
+            val folderId = representative[videoId] ?: return@mapNotNull null
+            val item = itemsByFolder.getOrPut(folderId) {
+                publicFolderItems(folderId, includeUnavailable = false).associateBy { it.videoId }
+            }[videoId] ?: return@mapNotNull null
+            Triple(count, folderId, item)
+        }.mapIndexed { index, (count, folderId, item) ->
+            TopPickDto(
+                rank = index + 1,
+                pickCount = count,
+                sourceKind = kindOf.getValue(folderId),
+                folderId = folderId.toString(),
+                item = item
             )
         }
     }
