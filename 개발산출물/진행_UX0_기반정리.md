@@ -12,7 +12,7 @@
 | Step | 내용 | 담당 | 입력 → 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | UX0-1 | 규칙·검사 개정 (문서 + 자동 검사) | 시니어 → 주니어 4단계 | 이 파일 §UX0-1 + 재검토 §3.3·§3.4·§4 → `결과/UX0-1.md` | 규칙 문서 개정, 신규 검사 실패 확인 → 기존 위반은 `known` 등록, `npm test` 통과(기존 실패 외 0), `shell.spec.js` 통과 | medium | **주니어 4단계 완료 · 머지 대기** (`step/UX0-1` `50590b5`, [PR #107](https://github.com/choise-hun/doloop/pull/107), `full-e2e` CI 통과) |
-| UX0-2 | `lucide-react` 아이콘 부품 + 명시 수정(PLAYER 프리셋 · 운영 목록 · TRAILS) | 시니어 → 주니어 4단계 | 이 파일 §UX0-2 + 재검토 §1.3·§1.5·§1.7 → `결과/UX0-2.md` | 아래 §UX0-2 완료 기준 전부, `practice`·`log`·운영 관련 spec 통과, 4폭 스크린샷 Q1~Q13 | high | **주니어 4단계 검증 완료 · PR/CI 진행 중** (`step/UX0-2` `e40591d` + 결과·문서) |
+| UX0-2 | `lucide-react` 아이콘 부품 + 명시 수정(PLAYER 프리셋 · 운영 목록 · TRAILS) | 시니어 → 주니어 4단계 | 이 파일 §UX0-2 + 재검토 §1.3·§1.5·§1.7 → `결과/UX0-2.md` | 아래 §UX0-2 완료 기준 전부, `practice`·`log`·운영 관련 spec 통과, 4폭 스크린샷 Q1~Q13 | high | **주니어 4단계 완료 · 시니어 3-P 대기** (`step/UX0-2` [PR #108](https://github.com/choise-hun/doloop/pull/108), `full-e2e` CI 통과, Codex P2 1건 타당) |
 | UX0-T | TAB 존폐·PDF 변환 검토(결론 문서만, 코드 변경 없음) | 시니어 | 재검토 §6 D3 → `결과/UX0-T_TAB존폐검토.md` | 변환 경로 가능/불가 판정 근거, 폐기 시 삭제 범위·리소스 영향 | high | 대기(사용자 지시 시) |
 
 - UX0-1과 UX0-2는 **서로 의존하지 않는다.** 둘 다 최신 `main`에서 따로 브랜치를 만든다(PR 쌓기 금지). UX0-1의 신규 검사가 UX0-2에서 고치는 위반을 `known`으로 등록하므로, **나중에 머지되는 PR이 main을 반영하면서 해당 `known` 항목을 지운다.**
@@ -184,4 +184,4 @@ Git 처리: 결과 파일 커밋 → push → PR 생성 → gh pr checks --watch
 
 ## 다음 세션 시작 지시
 
-UX0-1([PR #107](https://github.com/choise-hun/doloop/pull/107))·UX0-2 주니어 4단계 완료(2026-12-02). PR 머지 후 시니어가 결과(Q1~Q13 판정, `UX0-2`의 `DR-10` 확인 필요 시 재실행, `#saveBtn`·1280 TRAILS 달력 정렬 판단)를 확인하고, `UX0-T`는 사용자 지시가 있을 때만 시작한다.
+UX0-1([PR #107](https://github.com/choise-hun/doloop/pull/107), `full-e2e` CI 통과, 리뷰 0건)은 사용자 머지 대기. UX0-2([PR #108](https://github.com/choise-hun/doloop/pull/108), `full-e2e` CI 통과)는 Codex P2 1건(`PracticePage.tsx:1208-1235` `submitPreset` 성공 후 `#btnUpdatePreset` 포커스 복귀)이 타당하므로 **시니어 3-P**로 해결한 뒤, Q1~Q13 판정(`1280` TRAILS 달력 정렬, `#saveBtn` 존폐)과 `UX0-1` 머지 후 `DR-10` 재실행을 이어간다. `UX0-T`는 사용자 지시가 있을 때만 시작한다.
