@@ -1508,7 +1508,6 @@ export const JA: Record<I18nKey, string> = {
   // UI-2 — プレイヤー プリセット・タイマー・セッション アコーディオン・テイク完了
   'practice.waitTimer': '0s',
   'practice.presetSave': '区間プリセットを保存',
-  'practice.presetSaveAs': '別名で保存',
   'practice.presetDelete': '削除',
   'practice.presetDeleteLabel': 'プリセットを削除',
   'practice.presetSelect': 'プリセット選択',
@@ -1516,7 +1515,6 @@ export const JA: Record<I18nKey, string> = {
   'practice.presetMergeNote': '同じ名前のプリセットがあります。保存すると既存の区間に統合されます。',
   'practice.presetMergeSave': '統合して保存',
   'practice.presetSaveBtn': '保存',
-  'practice.presetCancel': 'キャンセル',
   'practice.presetSaveFailed': 'プリセットを保存できませんでした。もう一度お試しください。',
   'practice.presetDeleteConfirm': 'このプリセットを削除しますか？',
   'record.btnComplete': '区間完了',

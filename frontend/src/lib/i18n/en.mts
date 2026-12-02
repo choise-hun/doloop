@@ -1508,7 +1508,6 @@ export const EN: Record<I18nKey, string> = {
   // UI-2 — Player preset, timer, session accordion, take complete
   'practice.waitTimer': '0s',
   'practice.presetSave': 'Save Loop Preset',
-  'practice.presetSaveAs': 'Save As',
   'practice.presetDelete': 'Delete',
   'practice.presetDeleteLabel': 'Delete Preset',
   'practice.presetSelect': 'Select Preset',
@@ -1516,7 +1515,6 @@ export const EN: Record<I18nKey, string> = {
   'practice.presetMergeNote': 'A preset with this name exists. Saving will merge into its ranges.',
   'practice.presetMergeSave': 'Merge & Save',
   'practice.presetSaveBtn': 'Save',
-  'practice.presetCancel': 'Cancel',
   'practice.presetSaveFailed': "Couldn't save the preset. Please try again.",
   'practice.presetDeleteConfirm': 'Delete this preset?',
   'record.btnComplete': 'Complete Part',

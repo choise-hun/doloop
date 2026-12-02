@@ -1526,7 +1526,6 @@ export const KO = {
   // UI-2 — 플레이어 프리셋·타이머·세션아코디언·테이크완료
   'practice.waitTimer': '0s',
   'practice.presetSave': '구간 프리셋 저장',
-  'practice.presetSaveAs': '다른 이름 저장',
   'practice.presetDelete': '삭제',
   'practice.presetDeleteLabel': '프리셋 삭제',
   'practice.presetSelect': '프리셋 선택',
@@ -1534,7 +1533,6 @@ export const KO = {
   'practice.presetMergeNote': '같은 이름의 프리셋이 있어요. 저장하면 기존 구간에 합쳐집니다.',
   'practice.presetMergeSave': '합쳐서 저장',
   'practice.presetSaveBtn': '저장',
-  'practice.presetCancel': '취소',
   'practice.presetSaveFailed': '프리셋을 저장하지 못했어요. 다시 시도해 주세요.',
   'practice.presetDeleteConfirm': '이 프리셋을 삭제하시겠습니까?',
   'record.btnComplete': '구간 완료',
