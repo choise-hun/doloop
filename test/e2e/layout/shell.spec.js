@@ -54,6 +54,34 @@ for (const width of [1150, 1280]) {
   });
 }
 
+// UX0-1: 하단 탭 라벨은 한 줄(UIUX_전면재검토 §4.3). 글자 범위의 줄 수를 세므로 flex로 늘어난 칸 높이와 무관하다.
+// 알려진 실패(정렬 규격 §8-2와 같은 방식): 맞으면 annotation layout-known으로 남기고 통과, 목록 밖 꺾임은 실패. LAYOUT_STRICT=1이면 알려진 것도 실패
+const TAB_WRAP_KNOWN = [
+  // 2026-12-02 확인: 390px PLAYER(▶ 접두 포함)·COMMUNITY, 360px CHORDS까지 2줄. 칸 폭 62/57px
+  { label: 'PLAYER', why: '6메뉴 탭 바 칸 폭(390 62px)에 ▶ 접두까지 들어가 두 줄. 해소 = UX1-1 내비 4개 통합' },
+  { label: 'COMMUNITY', why: '6메뉴 탭 바에서 칸 폭이 좁아 두 줄로 꺾임. 해소 = UX1-1 내비 4개 통합' },
+  { label: 'CHORDS', why: '360px 칸 폭 57px에서 두 줄. 해소 = UX1-1 내비 4개 통합' },
+];
+for (const width of [390, 360]) {
+  test(`UX01-T1 ${width}px 하단 탭 라벨 한 줄`, async ({ page }, testInfo) => {
+    await open(page, '/privacy.html', width);
+    const items = await page.locator('nav[data-tabbar="1"]').locator('a, span').evaluateAll((els) =>
+      els.map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map((r) => Math.round(r.top)));
+        return { label: (el.textContent || '').trim(), lines: tops.size };
+      }),
+    );
+    expect(items.length).toBe(TAB_LABELS.length);
+    const wrapped = items.filter((i) => i.lines > 1);
+    const known = wrapped.filter((i) => TAB_WRAP_KNOWN.some((k) => k.label === i.label));
+    for (const i of known) testInfo.annotations.push({ type: 'layout-known', description: `UX01-T1 ${i.label} ${i.lines}줄 (${width}px)` });
+    const fails = process.env.LAYOUT_STRICT === '1' ? wrapped : wrapped.filter((i) => !known.includes(i));
+    expect(fails.map((i) => `${i.label} ${i.lines}줄`), `${width}px 탭 라벨 꺾임`).toEqual([]);
+  });
+}
+
 test('W1-4 390px 현재 화면 탭만 aria-current', async ({ page }) => {
   await open(page, '/chords.html', 390);
   const bar = page.locator('nav[data-tabbar="1"]');

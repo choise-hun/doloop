@@ -59,6 +59,8 @@ layoutSuite({
     await page.locator('#shareChipLimitHint').waitFor();
   },
   dark: 'compose',
+  // UX0-1 G9a로 드러난 현존 위반(정렬 규격 §8-2). 대화상자 표준(취소 → 우상단 X, 푸터 대표 1개)으로 고칠 때 지운다
+  known: [{ match: /^G9a #episodeShareDialog 안 div\.actions /, why: '푸터 취소(3px 사각)+게시하기(필) 혼용. 해소 = UX2-1 FEED·공유 진입 시안' }],
 });
 
 layoutSuite({
