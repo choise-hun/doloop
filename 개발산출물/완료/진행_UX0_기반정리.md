@@ -1,7 +1,9 @@
 # 진행 — UX0 기반 정리 (규칙·검사 개정 + 아이콘 부품·명시 수정)
 
-- 목표: 운영 화면 점검 결과([UIUX_전면재검토.md](UIUX_전면재검토.md))에서 **시안 없이 바로 고칠 수 있는 것**과 **재발 방지 장치**를 먼저 반영한다. 화면 구조 개편(내비 통합·악기 연습실·FEED·NOTES·운영 모달)은 이 파일 범위가 아니며 화면별 시안을 보며 따로 진행한다.
-- 근거: [UIUX_전면재검토.md](UIUX_전면재검토.md) §1(문제 표)·§3(표준)·§4(재발 방지)·§6(결정)·§7(실행 순서)
+> **완료 2026-12-02** — 마지막 PR #109
+
+- 목표: 운영 화면 점검 결과([UIUX_전면재검토.md](../UIUX_전면재검토.md))에서 **시안 없이 바로 고칠 수 있는 것**과 **재발 방지 장치**를 먼저 반영한다. 화면 구조 개편(내비 통합·악기 연습실·FEED·NOTES·운영 모달)은 이 파일 범위가 아니며 화면별 시안을 보며 따로 진행한다.
+- 근거: [UIUX_전면재검토.md](../UIUX_전면재검토.md) §1(문제 표)·§3(표준)·§4(재발 방지)·§6(결정)·§7(실행 순서)
 - 시작: 2026-12-02 / win / Claude 시니어. 진행 파일 작성만 함(코드 변경 없음)
 - **승인 근거(2026-12-02 사용자):** "UX0-1 UX0-2 진행 파일 만들고, 새 세션에서 두 작업 진행". 결정 — 아이콘은 `lucide-react` 적용(D6), 데스크톱 메뉴 모양은 시안에서 확인(D1), TAB은 PDF 연동 가능성 검토 후 존폐(D3)
 - 담당: 기본 배정 **[시니어 직접 구현]**(CLAUDE.md 2026-11-15). 시니어는 구현 + 표적 테스트 1~2개 + 커밋 + 작업 브랜치 push까지, 전체 회귀·`LAYOUT_SHOTS` Q표·PR 생성·CI 대기·결과 파일은 주니어 4단계(`.team_docs/프롬프트_템플릿_4단계.md` §4)
@@ -13,7 +15,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | UX0-1 | 규칙·검사 개정 (문서 + 자동 검사) | 시니어 → 주니어 4단계 | 이 파일 §UX0-1 + 재검토 §3.3·§3.4·§4 → `결과/UX0-1.md` | 규칙 문서 개정, 신규 검사 실패 확인 → 기존 위반은 `known` 등록, `npm test` 통과(기존 실패 외 0), `shell.spec.js` 통과 | medium | **주니어 4단계 완료 · 머지 대기** (`step/UX0-1` `50590b5`, [PR #107](https://github.com/choise-hun/doloop/pull/107), `full-e2e` CI 통과) |
 | UX0-2 | `lucide-react` 아이콘 부품 + 명시 수정(PLAYER 프리셋 · 운영 목록 · TRAILS) | 시니어 → 주니어 4단계 | 이 파일 §UX0-2 + 재검토 §1.3·§1.5·§1.7 → `결과/UX0-2.md` | 아래 §UX0-2 완료 기준 전부, `practice`·`log`·운영 관련 spec 통과, 4폭 스크린샷 Q1~Q13 | high | **주니어 4단계 완료 · 머지 대기** (`step/UX0-2` `1bda514` + 문서 갱신, [PR #108](https://github.com/choise-hun/doloop/pull/108), `full-e2e` CI 통과, Codex P2 해소·신규 리뷰 없음 — `결과/UX0-2.md` §5~§7) |
-| UX0-T | TAB 존폐·PDF 변환 검토(결론 문서만, 코드 변경 없음) | 시니어 | 재검토 §6 D3 → `결과/UX0-T_TAB존폐검토.md` | 변환 경로 가능/불가 판정 근거, 폐기 시 삭제 범위·리소스 영향 | high | 대기(사용자 지시 시) |
+| UX0-T | TAB 존폐·PDF 변환 검토(결론 문서만, 코드 변경 없음) | 시니어 | 재검토 §6 D3 → `결과/UX0-T_TAB존폐검토.md` | 변환 경로 가능/불가 판정 근거, 폐기 시 삭제 범위·리소스 영향 | high | **완료**(2026-12-02, `step/UX0-T`, [PR #109](https://github.com/choise-hun/doloop/pull/109), 코드 변경 없음). **사용자 결정: 안 A TAB 폐기**, PDF는 NOTES에서 보기 + NOTES 형식 확대 → [진행_TX_TAB폐기_NOTES형식.md](../진행_TX_TAB폐기_NOTES형식.md) |
 
 - UX0-1과 UX0-2는 **서로 의존하지 않는다.** 둘 다 최신 `main`에서 따로 브랜치를 만든다(PR 쌓기 금지). UX0-1의 신규 검사가 UX0-2에서 고치는 위반을 `known`으로 등록하므로, **나중에 머지되는 PR이 main을 반영하면서 해당 `known` 항목을 지운다.**
 - 크기 메모: UX0-2는 파일 7개 상한을 넘을 수 있다(i18n 3개 포함). 사용자가 두 작업으로 범위를 지정했으므로 하나의 Step으로 두되 **커밋을 ① 부품 ② PLAYER ③ 운영·TRAILS로 나눈다.** diff가 700줄을 넘을 것 같으면 구현 전에 사용자에게 묻는다.
@@ -100,6 +102,13 @@
 - 현재 TAB 자원 사용: `@coderline/alphatab` 로딩 방식(`frontend/src/lib/tabEngine.ts`는 type import — 동적 로드 여부), 번들 크기, 서버 `TabFileValidator.kt`·`TabSongService.kt`, 저장소 버킷, DB 컬럼, `PracticePage.tsx`의 TAB 분기
 - 폐기 시 삭제 범위(프런트·서버·i18n·테스트·DB 마이그레이션 여부)와 기존 사용자 TAB 데이터 처리
 
+## UX0-T 시니어 검토 기록 (2026-12-02 / win / Claude 시니어)
+
+- 브랜치 `step/UX0-T`(main `6ad00a1`에서, PR #108 머지 확인 후). 결과 [결과/UX0-T_TAB존폐검토.md](../결과/UX0-T_TAB존폐검토.md). 코드·테스트·빌드 실행 없음(검토 세션 가드레일)
+- 핵심 사실: ① 오픈소스 OMR(Audiveris)은 TAB 보표를 인식해 **제외**만 하고 전사하지 못한다 ② 상용(Scan2Notes·Soundslice·Tabtify)은 PDF 입력 서버 API 근거 없음 ③ alphaTab은 alphaTex 글자 악보를 읽으므로 AI 비전→alphaTex가 유일한 미검증 후보 ④ **`vite.config.ts` `tabAssets()`가 `sonivox.sf2`를 운영 빌드에서 빼므로 운영 TAB은 재생 불가**(`dist/at/soundfont` 없음, R3 미해결) ⑤ 남겨 두기 자원: `dist/at` 6.2MB, 전용 코드·테스트 약 2,650줄, `PracticePage` 분기 124줄
+- 미확인: 운영 DB TAB 곡 수·버킷 사용량(조회 안 함), 운영 배포본 직접 재현
+- 사용자 결정(2026-12-02): 영상 캡처 도구 원리 검토(결과 §6) → 안 D(유튜브+TAB 조각) 저작권 위험으로 철회 → **안 A 폐기 확정.** 후속은 [진행_TX_TAB폐기_NOTES형식.md](../진행_TX_TAB폐기_NOTES형식.md)(TX-1·TX-2 TAB 폐기, NF-1·NF-2 NOTES 형식 확대·이미지 zip)
+
 ## UX0-1 시니어 구현 기록 (2026-12-02 / win / Claude 시니어)
 
 - 브랜치 `step/UX0-1` (main `1c1c4bc`에서) · 커밋 `6f97a35` · push 완료 · **PR 없음(주니어 4단계)**
@@ -184,4 +193,4 @@ Git 처리: 결과 파일 커밋 → push → PR 생성 → gh pr checks --watch
 
 ## 다음 세션 시작 지시
 
-UX0-1([PR #107](https://github.com/choise-hun/doloop/pull/107), `main` `100bb54` 머지 완료) 및 UX0-2([PR #108](https://github.com/choise-hun/doloop/pull/108), `1bda514` Codex P2 수정·`DR-10` 통과·전체 회귀·`full-e2e` CI 통과, 머지 대기)가 마무리되었다. PR #108 머지 후 `UX0-T`(TAB 존폐·PDF 변환 검토) 또는 다음 화면 시안(`UX1-1` 내비 통합 / `UX1-2` PLAYER `#saveBtn` 존폐 / `TRAILS` 달력 쏠림 보정)을 사용자 지시에 따라 진행한다.
+이 작업은 끝났다. 남은 범위: 화면 시안 작업(UX1-1 내비 통합 / UX1-2 PLAYER / UX1-3 NOTES / UX2-1 FEED / UX2-2 운영 모달 / TRAILS 달력 쏠림 보정)은 [UIUX_전면재검토.md](../UIUX_전면재검토.md) §7 실행 순서에서, TAB 폐기·NOTES 형식 확대는 [진행_TX_TAB폐기_NOTES형식.md](../진행_TX_TAB폐기_NOTES형식.md)에서 이어 간다.
