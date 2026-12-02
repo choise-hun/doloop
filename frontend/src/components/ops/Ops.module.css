@@ -324,6 +324,16 @@
 
 /* ---- M2-4c (WP-3) ---- */
 
+/* 곡 순서 ▲▼ — 제목 칸 맨 아래(제목·채널과 같은 6 간격) */
+.itemOrder {
+  display: flex;
+  gap: 6px;
+}
+.orderBtn {
+  width: 44px;
+  padding: 0;
+}
+
 /* 사용자 관리: 칸 + 칸 + 저장 한 줄, 좁으면 줄바꿈 */
 .inlineForm {
   display: flex;
@@ -338,6 +348,43 @@
 .inlineForm > button {
   flex: none;
   max-width: 100%;
+}
+
+/* 신고 상태 탭 */
+.segRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.segBtn,
+.rowActions > button {
+  min-width: 0;
+  padding-inline: 12px;
+}
+.segBtn[aria-selected='true'] {
+  background: var(--surface2);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.reportRow {
+  align-items: flex-start;
+}
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tagBad {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bad);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-block);
+  vertical-align: middle;
 }
 
 /* 감사 기록: 한 줄 요약 + 펼치면 before/after */

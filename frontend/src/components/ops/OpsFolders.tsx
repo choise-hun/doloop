@@ -563,6 +563,17 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     setRows((prev) => prev.filter((_, j) => j !== i));
   };
 
+  // M2-4c: 로컬 순서만 바꾼다. 서버 반영은 기존 [곡 저장](PUT items)
+  const moveRow = (i: number, step: -1 | 1): void => {
+    setRows((prev) => {
+      const j = i + step;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = prev.slice();
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  };
+
   return (
     <>
       <div className={s.panel} id="opsFolders">
@@ -758,6 +769,26 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
                   <div className={`opsItemTitle ${o.itemTitle}`} data-align-group="opsItem: top">
                     <b>{r.title || '새 곡 · 저장하면 제목이 보여요'}</b>
                     <span>{(r.artist ? r.artist + ' · ' : '') + r.videoId}</span>
+                    <div className={o.itemOrder}>
+                      <button
+                        className={`ghostBtn opsItemUp ${o.orderBtn}`}
+                        type="button"
+                        aria-label="위로"
+                        disabled={Boolean(manualRequest.current) || i === 0}
+                        onClick={() => moveRow(i, -1)}
+                      >
+                        ▲
+                      </button>
+                      <button
+                        className={`ghostBtn opsItemDown ${o.orderBtn}`}
+                        type="button"
+                        aria-label="아래로"
+                        disabled={Boolean(manualRequest.current) || i === rows.length - 1}
+                        onClick={() => moveRow(i, 1)}
+                      >
+                        ▼
+                      </button>
+                    </div>
                   </div>
                   <div className={o.itemCtrls}>
                     <label className={s.field}>
