@@ -100,4 +100,5 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- (PR 생성 및 CI 대기 후 갱신 예정)
+- **PR:** [#101](https://github.com/choise-hun/doloop/pull/101) (`step/WP-3a` → `main`)
+- CI 대기 및 리뷰 확인 후 갱신 예정.
