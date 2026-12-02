@@ -969,6 +969,53 @@ test('WP3-E4 신고: 대기 목록·건수, 숨김·처리 뒤 다시 조회, 40
   ]);
 });
 
+for (const outcome of [
+  { status: 200, message: '✓ 처리했어요' },
+  { status: 409, message: '이미 처리한 신고예요. 목록을 새로 불러왔어요.' },
+]) {
+  test(`WP3-E4 신고 처리 중 미조회 탭 전환: ${outcome.status} 재조회 후 선택한 탭이 표시된다`, async ({ page }) => {
+    const server = reportServer();
+    if (outcome.status === 409) server.state.conflict.add(1);
+    const [matchesReport, handleReport] = server.route;
+    let releasePatch;
+    const pendingPatch = new Promise((resolve) => { releasePatch = resolve; });
+    let releaseResolved;
+    const pendingResolved = new Promise((resolve) => { releaseResolved = resolve; });
+    await open(page, {
+      ...STATES.user,
+      me: { role: 'owner' },
+      routes: [[matchesReport, async (route) => {
+        const req = route.request();
+        if (req.method() === 'PATCH') await pendingPatch;
+        if (new URL(req.url()).searchParams.get('status') === 'resolved') await pendingResolved;
+        return handleReport(route);
+      }]],
+    });
+    await page.locator('#hOps').click();
+    await expect(page.locator('#opsReportTab-open')).toHaveText('대기 2');
+    await page.locator('#opsReportReason').fill('스팸 확인');
+    const resolvedTab = page.locator('#opsReportTab-resolved');
+    const patch = page.waitForRequest((req) => req.method() === 'PATCH' && matchesReport(new URL(req.url())));
+    try {
+      await page.locator('[data-report-id="1"] .opsReportResolve').click();
+      await patch;
+      await resolvedTab.click();
+      await expect(resolvedTab).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('#opsReportsLoading')).toBeVisible();
+      releasePatch();
+      // 대기 목록 재조회가 반영된 뒤 처리됨 응답을 내려, 공용 seq에 의해 버려지는 순서를 재현한다.
+      await expect(page.locator('#opsReportMsg')).toHaveText(outcome.message);
+      await expect(page.locator('#opsReportTab-open')).toHaveText('대기 1');
+    } finally {
+      releasePatch();
+      releaseResolved();
+    }
+
+    await expect(page.locator('[data-report-id="1"]')).toContainText('재즈 기초 50');
+    await expect(page.locator('#opsReportsLoading')).toHaveCount(0);
+  });
+}
+
 function auditDto(id, over = {}) {
   return {
     id,

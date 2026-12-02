@@ -55,11 +55,11 @@ export function OpsReports({ open, onForbidden }: Props): React.ReactElement {
     [onForbidden]
   );
 
-  // 처음 펼칠 때와 아직 안 불러온 탭으로 옮길 때만 조회
+  // 처리 후 대기 목록 재조회가 공용 seq를 쓰므로, 그 조회까지 끝난 뒤 선택한 미조회 탭을 불러온다.
   const loaded = lists[tab] !== undefined;
   useEffect(() => {
-    if (open && !loaded) void load(tab);
-  }, [open, loaded, tab, load]);
+    if (open && !busy && !loaded) void load(tab);
+  }, [open, busy, loaded, tab, load]);
 
   const why = reason.trim();
   const rows = lists[tab];

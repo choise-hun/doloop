@@ -110,3 +110,27 @@
 - **리뷰 (`chatgpt-codex-connector`, `9802df9` PR opened 기준):** ✅ Completed (`has_any_findings: true`, 인라인 코멘트 1건).
   - **P2 (`frontend/src/components/ops/OpsReports.tsx:78`, [#4763769248](https://github.com/choise-hun/doloop/pull/102#discussion_r4763769248)):** "신고 처리(`act`) 응답 대기 중 사용자가 아직 불러오지 않은 다른 상태 탭(`처리됨`/`기각`)으로 전환하면, 새 탭의 `load`가 시작된 뒤 `act`의 후속 `load(tab)`이 기존 `tab`(`open`)을 클로저로 읽어 공용 `seq`를 증가시키므로 대상 탭의 응답이 폐기되고 `lists[destination]`이 `undefined`로 남아 `불러오는 중…`에 갇힌다(`409` 경로도 동일)."
   - **판단 (타당):** `OpsReports.tsx:117-128` 탭 버튼에 `disabled={busy}`가 없고 `seq`가 탭별로 분리되어 있지 않아 재현 가능한 경합이다. 4단계 가드레일(제품 코드 임의 수정 금지)에 따라 주니어가 직접 수정하지 않고 **시니어 3-P 핀포인트 검증**으로 인계한다.
+
+## 6. PR #102 시니어 3-P 핀포인트 수정 (2026-12-02)
+
+- 착수 시 로컬 `step/WP-3b`와 열린 PR #102의 head가 `9b2cfb7`로 일치했고 작업 트리는 깨끗했다. §5의 CI 통과 기준은 이전 코드 커밋 `9802df9`다.
+- **P2 반영.** 처리 중 미조회 탭으로 이동하면 선택한 탭의 GET 뒤에 성공·409 공통으로 대기 탭 GET이 시작된다. 후자가 공용 `seq`를 올려 먼저 시작한 GET의 응답을 버린다. `frontend/src/components/ops/OpsReports.tsx:58`의 자동 조회 effect는 이제 `busy`가 해제된 뒤 선택한 미조회 탭을 읽는다. 처리 중에도 탭을 전환할 수 있으며, 성공·409 재조회와 다른 탭 캐시 무효화를 마친 뒤 그 시점에 선택된 탭을 조회한다.
+- **회귀.** `test/e2e/ops.spec.js:972`의 200·409 케이스에서 PATCH를 보류한 채 처리됨 탭을 선택한다. 대기 건수와 결과 문구가 갱신된 뒤 처리됨 응답을 내려 신고 행 표시와 로딩 종료를 단언한다. 로컬 SPA를 띄운 Chromium에서 모의 owner와 API로 실행했다.
+
+| 단계 | 명령 | 실제 결과 |
+| --- | --- | --- |
+| 수정 전 빌드 | `npm.cmd run build` | 통과 |
+| Red | `npx.cmd playwright test test/e2e/ops.spec.js -g 'WP3-E4 신고 처리 중' --workers=1` | 2건 모두 처리됨 탭의 신고 행이 나타나지 않아 5초 단언 시간 초과 |
+| 수정 후 빌드 | `npm.cmd run build -- --logLevel warn` | 통과 |
+| Green | `npx.cmd playwright test test/e2e/ops.spec.js -g 'WP3-E4' --workers=1` | 신규 200·409 및 기존 신고 흐름 3건 통과 |
+
+- 이번 3-P의 검증 범위는 신고 처리 경합과 기존 신고 흐름이다. 전체 PR·기타 운영 흐름·실계정 연동과 수정 후 head의 CI·신규 리뷰는 이번 검증 범위 밖이다. 주니어 4단계 인계는 [진행 기록](../진행_웹완성3단계_WP_CV4.md#wp-3b-pr-102-시니어-3-p-인계-2026-12-02)을 따른다.
+
+## 7. 3-P 수정 후 주니어 4단계 회귀·PR #102 갱신 (2026-12-02)
+
+- **시니어 3-P 수정 검토:** `OpsReports.tsx:58` effect가 `!busy` 조건을 추가해 처리 중 탭 전환 후에도 대기 목록 재조회 완료 뒤 선택한 미조회 탭을 조회함을 확인. `ops.spec.js:972`의 200·409 경합 회귀 2건이 해당 동작을 검증함.
+- **수정 후 로컬 회귀 (Windows, `step/WP-3b`, 미커밋 4파일 포함 상태):**
+  - `npm run build` (`tsc --noEmit && vite build`): **통과** (`266 modules transformed`, 오류 0)
+  - `npm test`: **58 suites, 585 tests, 582 pass, 3 fail** (`6.73s` — 기존 Windows 줄바꿈 3건 `CH-2c-1-1`, `CH-2c-3-2`, `LA-1` 외 실패 0)
+  - `npx playwright test test/e2e/ops.spec.js test/e2e/layout/settings.spec.js`: **123 passed, 0 failed** (`1.9m`)
+- **미실행 범위 (3-P 후):** 전체 `npm run test:e2e`(1152건)는 PR #102 이전 커밋(`bf6d2c4`)에서 실행했고 이번 3-P 후에는 수정 영향 범위(`ops.spec.js`·`layout/settings.spec.js` 123건)와 PR CI로 대체. `./gradlew test`·실계정 owner 로컬 확인·PR 머지는 기존 §4와 동일.
