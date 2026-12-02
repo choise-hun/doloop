@@ -1,6 +1,6 @@
 # 웹 완성 3단계 — WP(크게 보기 · RECENT ▶ · M2-4c) + CV-4(담기 Top 5) 진행
 
-2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3는 구현 diff가 700줄을 넘어 WP-3a·WP-3b로 나눴다. WP-3a 시니어 구현 완료(`step/WP-3a` push) → 다음은 WP-3a 주니어 4단계.
+2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3는 구현 diff가 700줄을 넘어 WP-3a·WP-3b로 나눴다. WP-3a 완료(PR #101 머지), WP-3b 완료(PR #102 머지 `1a15efb`). CV4-1 시니어 구현 완료(`step/CV4-1` push) → 다음은 CV4-1 주니어 4단계.
 
 - **목표:** [웹 완성 계획 §3](../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
 - **근거 문서:** [WP 명세](명세/WP_구현명세.md) · [CV-4 명세](명세/CV-4_구현명세.md) · [시안](명세/WP_CV4_시안.html)
@@ -15,8 +15,8 @@
 | **WP-1** 플레이어 크게 보기 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§2·§5, 시안 §1 → `결과/WP-1.md` | WP1-L1~L3·공통·로컬 확인·CI | medium | **완료** 2026-12-02 (PR #99 머지 `4418acc`) |
 | **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·R1·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | **완료** 2026-12-02 (PR #100 머지 `99a8834`) |
 | **WP-3a** 운영 후속: 사용자 관리 + 감사 기록 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3a.md` | WP3-E1·E2·E3·E5·공통·owner 로컬 확인·CI | high | **완료** 2026-12-02 (PR #101 머지 `a8c5310`) |
-| **WP-3b** 운영 후속: 신고 처리 + 곡 ▲▼ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3, `결과/WP-3a.md` → `결과/WP-3b.md` | WP3-E4·E6·공통·owner 로컬 확인·CI | high | **4단계 완료 · PR #102 머지 대기** 2026-12-02 (`9aa1469` CI 통과) |
-| **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | 대기 (WP-3 머지 뒤) |
+| **WP-3b** 운영 후속: 신고 처리 + 곡 ▲▼ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3, `결과/WP-3a.md` → `결과/WP-3b.md` | WP3-E4·E6·공통·owner 로컬 확인·CI | high | **완료** 2026-12-02 (PR #102 머지 `1a15efb`) |
+| **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | **시니어 구현 완료** 2026-12-02 (`step/CV4-1` push, PR 없음) → 주니어 4단계 대기 |
 | **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | 대기 (CV4-1 머지 뒤) |
 
 - 순서는 WP-1 → WP-2 → WP-3a → WP-3b → CV4-1 → CV4-2다(CV4-1은 WP-3b 머지 뒤). Step마다 직전 PR이 머지된 뒤 main을 최신화하고 `step/<ID>` 브랜치를 만든다(base main, 쌓지 않음).
@@ -185,6 +185,21 @@
   - PR 생성·CI·리뷰
   - `결과/WP-3a.md`·`결과/WP-3b.md`
 
+## CV4-1 시니어 구현 (2026-12-02 Claude 시니어)
+
+- **선행:** `gh pr view 102` MERGED(2026-12-02T02:42Z, `1a15efb`). `git fetch origin main` → `git switch main` → `git merge --ff-only origin/main` → `step/CV4-1` 생성. 작업 트리는 깨끗했다.
+- **변경 (4파일):**
+  - `src/main/resources/db/migration/V19__community_pick_logs_created_idx.sql`: `community_song_pick_logs (created_at DESC)` 인덱스 1개. 테이블·컬럼 무변경(`ALL_TABLES` 37개 그대로).
+  - `CommunityService.kt`: `TopPickDto` 추가, `CurationHomeResponse.topPicks`(기본 `[]`, 맨 뒤 필드) 추가. `CurationPolicy`에 `TOP_PICKS_MAX=5`·`TOP_PICKS_DAYS=30`·`TOP_PICKS_CACHE_MINUTES=10`. `topPicks(now)`(공개 suspend) + `computeTopPicks`: ① 자격 폴더 `F`를 S5 순서(이달의 곡 → curated `sort_order·created_at·id` → 유료 소유자 user `like_count DESC·published_at DESC NULLS LAST·id`)로 만든다. ② `created_at >= now-30일`·`coalesce(is_available,true)`·`EXISTS(F 안 항목)`을 WHERE에 넣고 `count DESC, max(created_at) DESC, video_id ASC` 정렬 후 LIMIT 5. ③ 대표 폴더 = F 우선순위 최솟값. ④ `publicFolderItems(folderId, includeUnavailable=false)`의 같은 `videoId` 항목. 한 번의 `dbQuery`, 외부 HTTP 없음. 캐시는 `AtomicReference<Pair<Instant, List<TopPickDto>>?>`(경과가 음수가 아니고 10분 미만이면 재사용), `internal fun clearTopPicksCache()`. `curationHome`은 기존 4개 필드 결과에 `.copy(topPicks = topPicks(now))`.
+  - `src/test/kotlin/ulevelp/community/CommunityTopPicksTest.kt`(신규): CV4-T1~T9. 기존 `CommunityRevivalApiTest` 픽스처(`folder`·`seedVideo`·`user`·`configureApp`)는 private이라 같은 모양으로 복제했다. 시간 의존 검사(T1~T6·T9)는 서비스 인스턴스를 직접 부르고, T7·T8은 HTTP로 확인한다.
+  - `DatabaseMigrationAndIntegrityTest.kt`: 대상 버전 18 → 19, V16→최신 업그레이드 실행 수 2 → 3.
+- **명세와 다른 점(기록):** CV4-T8은 명세에 `200`으로 적혀 있지만, 처음 담는 곡은 기존 pick API가 `201 Created`(이미 보유면 200)를 준다. 출처 검증 통과를 뜻하므로 테스트는 `201`로 단언했다. curated·user_folder 출처 둘 다 확인했다.
+- **검증 (실행함, win):**
+  - `./gradlew test --tests "ulevelp.community.CommunityTopPicksTest" --tests "ulevelp.db.DatabaseMigrationAndIntegrityTest"` → `BUILD SUCCESSFUL`, CommunityTopPicksTest 9/9 통과, DatabaseMigrationAndIntegrityTest 11/11 통과(V19 적용 로그 `Successfully applied 3 migrations ... now at version v19`).
+  - 인접 회귀(`curationHome` 변경): `./gradlew test --tests "ulevelp.community.CurationApiTest" --tests "ulevelp.community.CommunityRevivalApiTest" --tests "ulevelp.community.CommunityApiTest"` → `BUILD SUCCESSFUL`, 4·15·11건 모두 통과.
+- **알려진 한계:** 자격 폴더 `F`는 공개 user 폴더 id 전체를 메모리에 모아 `IN (...)`으로 넘긴다(유료 판정이 Kotlin의 `effectiveTier`라서). 지금 규모에서는 문제없고, 10분 캐시로 호출 빈도를 줄였다(명세 §6 미측정 항목).
+- **미실행 (주니어 4단계 인계):** `./gradlew test` 전체 회귀, PR 생성(base main)·CI 대기·리뷰 확인, `결과/CV4-1.md` 작성. CV4-2 UI는 범위 밖.
+
 ## 겪은 문제
 
 - 계획 §0·상용 계획 §1에 LB-3 #95와 3NPS가 "대기"로 남아 있었다. 실제로는 둘 다 머지 완료였으므로 이번 문서 PR에서 바로잡았다.
@@ -204,5 +219,5 @@
 
 ## 다음 세션 시작 지시
 
-1. WP-3b PR이 머지되면 `main`을 최신화하고 `step/CV4-1` 브랜치에서 `CV4-1`(Top 5 집계 API) 시니어 구현을 진행한다.
+1. CV4-1 주니어 4단계: `step/CV4-1`에서 `./gradlew test` 전체 회귀 → PR(base main) 생성 → `gh pr checks --watch` → 리뷰 확인 → `결과/CV4-1.md`·이 진행 파일 갱신. 머지는 사용자가 한다.
 2. CV4-1 머지 후 `step/CV4-2`에서 `CV4-2`(Top 5 탭 UI)를 진행한다.
