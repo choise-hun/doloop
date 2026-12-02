@@ -170,10 +170,13 @@
     - `npm run build` 성공.
     - 같은 두 spec 118 passed.
     - `npm test` 582 pass / 3 fail.
-  - WP-3b: 아래 3b 커밋에서 다시 실행한다.
+  - WP-3b(`step/WP-3b`, 3a+3b):
+    - `npm run build` 성공.
+    - 두 spec 119~120 passed(실패 1건은 위 `page.goto` 시간 초과).
+    - `npm test` 582 pass / 3 fail(같은 3건).
   - `npm test` 실패 3건(CH-2c-1-1, CH-2c-3-2, LA-1)은 `git stash -u`로 깨끗한 main에서도 똑같이 실패했다. Windows 줄바꿈 환경 문제로 보고 WP-3와 무관하다고 판단했다. Mac·CI에서 다시 확인해야 한다.
   - 390·1280·1280 다크에서 사용자 관리, 신고, 감사, 곡 ▲▼ 패널 스크린샷을 눈으로 확인했다. 임시 spec은 지웠고 커밋하지 않았다.
-- **간헐 실패 주의:** `ops.spec.js`+`layout/settings.spec.js` 전체 실행 5회 가운데 2회는 서로 다른 layoutSuite 1건(`userOwnerChannels 390`, `userOwner 768`)이 실패했다. 해당 테스트만 반복(92회)하면 재현되지 않았고 원인은 확인하지 못했다. 주니어 전체 회귀에서 다시 나면 실패 메시지를 결과 파일에 남긴다.
+- **간헐 실패 주의:** `ops.spec.js`+`layout/settings.spec.js` 전체 실행 8회 가운데 4회는 매번 다른 settings 테스트 1건이 실패했다. 실패 메시지를 남긴 1회는 `page.goto('/settings.html')`가 30초 시간 초과로 끝났다(`127.0.0.1:3000` 응답 지연). 해당 테스트만 반복(92회)하면 재현되지 않았다. 그래서 앱·레이아웃 판정이 아니라 Windows 로컬 서버 지연으로 판단했다. 주니어 전체 회귀·CI에서 시간 초과가 아닌 단언 실패가 나오면 시니어에게 알린다.
 - **미실행 (주니어 4단계 인계):**
   - `npm run test:e2e` 전체 회귀
   - `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/settings.spec.js` 4폭+다크 Q1~Q9

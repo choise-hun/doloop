@@ -507,10 +507,14 @@ export interface AdminFolderPatch {
   descriptionI18n?: I18nText;
   isPublic?: boolean;
   sortOrder?: number;
+  /** user 폴더는 hidden만 바꿀 수 있다(서버 AdminFolderPatch). hiddenReason ≤ 200 */
+  hidden?: boolean;
+  hiddenReason?: string;
   reason: string;
 }
 
 export type AdminTier = 'free' | 'pro' | 'pro_plus';
+export type AdminReportStatus = 'open' | 'resolved' | 'dismissed';
 
 /** PUT /admin/users/{id}/tier-override — tier null = 해제, until null = 무기한(ISO-8601) */
 export interface AdminTierOverrideInput {
@@ -524,6 +528,22 @@ export interface AdminCreditInput {
   delta: number;
   bucket: 'purchased' | 'monthly';
   reason: string;
+}
+
+/** 서버 AdminReportDto(AdminService.kt) 그대로 */
+export interface AdminReportDto {
+  id: number;
+  folderId: string;
+  folderTitle: string;
+  folderHidden: boolean;
+  ownerId: string | null;
+  ownerPublicName: string | null;
+  reporterId: string;
+  reason: string;
+  detail: string;
+  status: string;
+  createdAt: string;
+  resolvedAt: string | null;
 }
 
 /** 서버 AdminAuditDto(AdminService.kt) 그대로 — before/after는 임의 JSON */
@@ -2190,6 +2210,21 @@ async function adminResetPublicName(userId: string, reason: string): Promise<{ u
   });
 }
 
+async function adminListReports(status: AdminReportStatus, limit = 50): Promise<AdminReportDto[]> {
+  requireLogin();
+  const q = '?status=' + encodeURIComponent(status) + '&limit=' + encodeURIComponent(String(limit));
+  const r = await getAuthRef().apiFetch('/api/v1/admin/reports' + q);
+  return r && Array.isArray(r.rows) ? r.rows : [];
+}
+
+async function adminResolveReport(reportId: number, status: 'resolved' | 'dismissed', reason: string): Promise<AdminReportDto> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/admin/reports/' + encodeURIComponent(String(reportId)), {
+    method: 'PATCH',
+    body: JSON.stringify({ status, reason }),
+  });
+}
+
 async function adminListAudit(opts: { targetUserId?: string; limit?: number } = {}): Promise<AdminAuditDto[]> {
   requireLogin();
   const params = new URLSearchParams();
@@ -2674,6 +2709,8 @@ export const apiClient = {
     setTierOverride: adminSetTierOverride,
     adjustCredits: adminAdjustCredits,
     resetPublicName: adminResetPublicName,
+    listReports: adminListReports,
+    resolveReport: adminResolveReport,
     listAudit: adminListAudit,
     listFolders: adminListFolders,
     createFolder: adminCreateFolder,

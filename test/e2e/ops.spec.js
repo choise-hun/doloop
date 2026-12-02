@@ -1,6 +1,6 @@
 // M2-4a·M2-4b 운영 섹션(owner 전용): 비 owner 미노출·/admin 요청 0건, owner인데 /admin 403이면 안내 한 줄, 크리에이터 검색·저장 요청 본문,
 // M2-4b 큐레이션·이달의 곡: 만들기 → 곡 저장 → 공개, 6곡째 막힘, PATCH 본문에 기존 en 보존, 삭제, 잘못된 구간
-// WP-3a(M2-4c): 티어 override·크레딧·공개 이름 초기화, 감사 기록 — 개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1·E2·E3·E5
+// WP-3(M2-4c): 티어 override·크레딧·공개 이름 초기화, 신고 처리, 감사 기록, 운영 폴더 곡 ▲▼ — 개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1~E6
 // 근거: 개발산출물/진행_운영화면.md §2·§3, 결과/M1-2a_티어쿼터관리API.md(PUT /admin/users/{id}/creator)
 'use strict';
 const { test, expect } = require('@playwright/test');
@@ -711,7 +711,7 @@ test('M2-4b 삭제: 확인 → DELETE 사유, 목록에서 빠진다. 확인 취
   ]);
 });
 
-// ---- WP-3a 운영 화면 후속 M2-4c (개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1·E2·E3·E5) ----
+// ---- WP-3 운영 화면 후속 M2-4c (개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1~E6) ----
 
 /** 사용자 관리 쓰기 API 가짜 서버. 요청은 calls에 쌓는다 */
 function userServer() {
@@ -825,6 +825,108 @@ test('WP3-E3 공개 이름 초기화: 확인 취소면 요청 없음, 확인하�
   expect(server.calls).toEqual([{ method: 'DELETE', path: '/public-name', body: { reason: '부적절한 이름' } }]);
 });
 
+const REPORT_FOLDER = '00000000-0000-4000-8000-000000000500';
+function reportDto(id, over = {}) {
+  return {
+    id,
+    folderId: REPORT_FOLDER,
+    folderTitle: '재즈 기초 50',
+    folderHidden: false,
+    ownerId: '00000000-0000-4000-8000-000000000501',
+    ownerPublicName: '닉네임',
+    reporterId: '00000000-0000-4000-8000-000000000502',
+    reason: 'spam',
+    detail: '광고 링크 반복',
+    status: 'open',
+    createdAt: '2026-11-30T16:00:00Z', // KST 12-01
+    resolvedAt: null,
+    ...over,
+  };
+}
+
+/** 가짜 신고 서버: GET /reports?status, PATCH /reports/{id}(conflict에 든 id는 409), PATCH /shared-folders/{id}(숨김) */
+function reportServer() {
+  const state = { reports: [reportDto(1), reportDto(2, { folderTitle: '블루스 연습', reason: 'abuse', detail: '' })], hidden: false, conflict: new Set() };
+  const calls = [];
+  const handler = (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method();
+    const body = method === 'GET' ? null : req.postDataJSON();
+    calls.push({ method, path: url.pathname + url.search, body });
+    const withHidden = (r) => ({ ...r, folderHidden: state.hidden });
+    if (method === 'GET') {
+      const status = url.searchParams.get('status');
+      return json(route, { rows: state.reports.filter((r) => r.status === status).map(withHidden) });
+    }
+    if (url.pathname.startsWith('/api/v1/admin/shared-folders/')) {
+      state.hidden = body.hidden;
+      return json(route, folderDto({ id: REPORT_FOLDER, kind: 'user', hidden: body.hidden }));
+    }
+    const id = Number(url.pathname.split('/').pop());
+    const found = state.reports.find((r) => r.id === id);
+    if (state.conflict.has(id)) {
+      found.status = 'resolved';
+      return json(route, { error: 'CONFLICT', message: '이미 처리한 신고입니다.' }, 409);
+    }
+    found.status = body.status;
+    found.resolvedAt = '2026-12-01T16:00:00Z';
+    return json(route, withHidden(found));
+  };
+  return {
+    state,
+    calls,
+    route: [(url) => url.pathname.startsWith('/api/v1/admin/reports') || url.pathname === `/api/v1/admin/shared-folders/${REPORT_FOLDER}`, handler],
+  };
+}
+
+test('WP3-E4 신고: 대기 목록·건수, 숨김·처리 뒤 다시 조회, 409는 목록 새로 고침, 탭 전환', async ({ page }) => {
+  const server = reportServer();
+  await open(page, { ...STATES.user, me: { role: 'owner' }, routes: [server.route] });
+  await page.locator('#hOps').click();
+  await expect(page.locator('#opsReportTab-open')).toHaveText('대기 2');
+  await expect(page.locator('#opsReportTab-open')).toHaveAttribute('aria-selected', 'true');
+  const rows = page.locator('.opsReportRow');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('by 닉네임 · 12-01');
+  await expect(rows.first()).toContainText('spam — 광고 링크 반복');
+  await expect(rows.first().locator('.opsReportHide')).toBeDisabled(); // 사유 없음
+
+  await page.locator('#opsReportReason').fill('스팸 확인');
+  await rows.first().locator('.opsReportHide').click();
+  await expect(page.locator('#opsReportMsg')).toHaveText('✓ 폴더를 숨겼어요');
+  await expect(rows.first().locator('.opsReportHidden')).toHaveText('숨김');
+  await expect(rows.first().locator('.opsReportHide')).toHaveText('숨김 해제');
+
+  await rows.nth(1).locator('.opsReportResolve').click();
+  await expect(page.locator('#opsReportMsg')).toHaveText('✓ 처리했어요');
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#opsReportTab-open')).toHaveText('대기 1');
+
+  // 다른 운영자가 먼저 처리한 신고 → 409 → 목록을 새로 불러온다
+  server.state.conflict.add(1);
+  await rows.first().locator('.opsReportDismiss').click();
+  await expect(page.locator('#opsReportMsg')).toHaveText('이미 처리한 신고예요. 목록을 새로 불러왔어요.');
+  await expect(page.locator('#opsReportsEmpty')).toBeVisible();
+
+  await page.locator('#opsReportTab-resolved').click();
+  await expect(page.locator('#opsReportTab-resolved')).toHaveAttribute('aria-selected', 'true');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator('.opsReportResolve')).toHaveCount(0); // 처리된 행은 버튼 없음
+  await expect(page.locator('#opsReportReason')).toHaveCount(0);
+
+  expect(server.calls.map((c) => [c.method, c.path, c.body])).toEqual([
+    ['GET', '/api/v1/admin/reports?status=open&limit=50', null],
+    ['PATCH', `/api/v1/admin/shared-folders/${REPORT_FOLDER}`, { hidden: true, hiddenReason: '스팸 확인', reason: '스팸 확인' }],
+    ['GET', '/api/v1/admin/reports?status=open&limit=50', null],
+    ['PATCH', '/api/v1/admin/reports/2', { status: 'resolved', reason: '스팸 확인' }],
+    ['GET', '/api/v1/admin/reports?status=open&limit=50', null],
+    ['PATCH', '/api/v1/admin/reports/1', { status: 'dismissed', reason: '스팸 확인' }],
+    ['GET', '/api/v1/admin/reports?status=open&limit=50', null],
+    ['GET', '/api/v1/admin/reports?status=resolved&limit=50', null],
+  ]);
+});
+
 function auditDto(id, over = {}) {
   return {
     id,
@@ -853,7 +955,7 @@ test('WP3-E5 감사 기록: 50행 → 더 보기(limit=200), 찾은 사용자만
           const q = new URL(route.request().url()).searchParams;
           audits.push(q.toString());
           const n = Number(q.get('limit')) === 200 ? 60 : 50;
-          const rows = Array.from({ length: n }, (_, i) => auditDto(i + 1, i % 2 ? { targetUserId: null, targetId: '00000000-0000-4000-8000-000000000500', action: 'folder_hide' } : {}));
+          const rows = Array.from({ length: n }, (_, i) => auditDto(i + 1, i % 2 ? { targetUserId: null, targetId: REPORT_FOLDER, action: 'folder_hide' } : {}));
           return json(route, { rows: q.get('targetUserId') ? rows.filter((r) => r.targetUserId === q.get('targetUserId')) : rows });
         },
       ],
@@ -881,4 +983,31 @@ test('WP3-E5 감사 기록: 50행 → 더 보기(limit=200), 찾은 사용자만
   await page.locator('#opsAuditOnlyUser').check();
   await expect(rows).toHaveCount(30);
   expect(audits).toEqual(['limit=50', 'limit=200', `targetUserId=${TARGET.id}&limit=200`]);
+});
+
+test('WP3-E6 운영 폴더 곡 ▲▼: 처음·끝 막힘, 바꾼 순서대로 PUT items', async ({ page }) => {
+  const server = folderServer([
+    {
+      folder: folderDto({ title: '재즈 입문', titleI18n: { ko: '재즈 입문' }, itemCount: 3 }),
+      items: [1, 2, 3].map((n, i) => itemDto('abcdefghij' + n, i)),
+    },
+  ]);
+  await openOps(page, server);
+  await page.locator('.opsFolderRow .opsFolderPick').first().click();
+  const items = page.locator('.opsItem');
+  await expect(items).toHaveCount(3);
+  await expect(items.first().getByRole('button', { name: '위로' })).toBeDisabled();
+  await expect(items.last().getByRole('button', { name: '아래로' })).toBeDisabled();
+
+  await items.first().getByRole('button', { name: '아래로' }).click(); // 2 1 3
+  await items.last().getByRole('button', { name: '위로' }).click(); // 2 3 1
+  await expect(items.first().locator('.opsItemTitle')).toContainText('abcdefghij2');
+  await expect(items.first().getByRole('button', { name: '위로' })).toBeDisabled();
+  expect(writes(server.calls)).toEqual([]); // 저장 전에는 요청 없음
+
+  await page.locator('#opsItemsSave').click();
+  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
+  const put = writes(server.calls)[0];
+  expect(put.method).toBe('PUT');
+  expect(put.body.items.map((x) => x.videoId)).toEqual(['abcdefghij2', 'abcdefghij3', 'abcdefghij1']);
 });

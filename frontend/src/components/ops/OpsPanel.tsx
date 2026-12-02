@@ -1,6 +1,6 @@
 // frontend/src/components/ops/OpsPanel.tsx
 // 설정 맨 아래 "운영 (owner 전용)" 접힘 섹션 (M2-4a 크리에이터 지정, M2-4b 큐레이션·이달의 곡 = OpsFolders.tsx, 개발산출물/진행_운영화면.md §2 O1~O4).
-// M2-4c(WP-3, 개발산출물/명세/WP_구현명세.md §4): 사용자 관리(티어 override·크레딧·공개 이름) + 감사 기록(OpsAudit).
+// M2-4c(WP-3, 개발산출물/명세/WP_구현명세.md §4): 사용자 관리(티어 override·크레딧·공개 이름) + 신고 처리(OpsReports) + 감사 기록(OpsAudit).
 // 보일지는 /me role로 정하지만 권한 판정은 서버(/admin OwnerOnlyPlugin)다. 펼치기 전에는 /admin 요청을 보내지 않는다.
 // 문구는 한국어 고정(O2 — owner 혼자 쓴다). L1-2a 하드코딩 한글 검사에서 components/ops/는 예외
 import React, { useCallback, useState } from 'react';
@@ -12,6 +12,7 @@ import s from '../../pages/SettingsPage.module.css';
 import o from './Ops.module.css';
 import { OpsAudit } from './OpsAudit';
 import { OpsFolders } from './OpsFolders';
+import { OpsReports } from './OpsReports';
 import { FORBIDDEN_TEXT, isOpsForbidden, OpsVerifiedChannels, useVerifiedChannels } from './OpsVerifiedChannels';
 
 const BADGE_MAX = 20;
@@ -420,6 +421,7 @@ export function OpsPanel(): React.ReactElement {
                   {msg.text}
                 </p>
               </div>
+              <OpsReports open={open} onForbidden={isForbidden} />
               <OpsAudit open={open} onForbidden={isForbidden} targetUser={target ? { id: target.id, email: target.email } : null} />
               <OpsVerifiedChannels open={open} onForbidden={isForbidden} catalog={channelCatalog} />
               <OpsFolders open={open} onForbidden={isForbidden} sharedChannels={channelCatalog.channels} />
