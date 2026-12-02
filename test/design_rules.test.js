@@ -238,3 +238,27 @@ test('DR-9: CSS에서 oklab·oklch·lab·lch 색 공간을 쓰지 않는다', ()
   }
   assert.deepEqual(bad, [], 'G5b가 읽지 못하는 색 공간. hex 파생 토큰이나 color-mix(in srgb, …)로 바꾼다');
 });
+
+// UX0-1: 아이콘은 lucide-react 한 세트에서만, 공통 부품을 통해서만 쓴다(frontend-design.md §2 버튼 4단계 위계).
+// 화면 코드가 lucide-react를 직접 import하면 아이콘 대응표 밖 아이콘·aria-label 없는 버튼이 생긴다.
+const ICON_MODULE = 'frontend/src/components/common/IconButton.tsx';
+
+function walkScripts(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walkScripts(p, out);
+    else if (/\.(?:[cm]?[jt]sx?|mts)$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+test('DR-10: lucide-react import는 공통 아이콘 부품 파일에서만 허용한다', () => {
+  const bad = [];
+  for (const abs of walkScripts(CSS_ROOT)) {
+    const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+    if (rel === ICON_MODULE) continue;
+    const src = fs.readFileSync(abs, 'utf8');
+    if (/(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)['"]lucide-react(?:\/[^'"]*)?['"]/.test(src)) bad.push(rel);
+  }
+  assert.deepEqual(bad, [], 'lucide-react를 직접 import했다. ' + ICON_MODULE + '의 아이콘 맵·IconButton을 쓴다');
+});

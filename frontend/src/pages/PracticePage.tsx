@@ -1205,10 +1205,19 @@ export function PracticePage(): React.ReactElement {
     setPresetDialogSongId(song.id);
   };
 
-  const closePresetDialog = () => {
+  // 취소는 열기 전 버튼(#btnSavePreset)으로, 저장 성공은 selectedPresetId가 생겨 바뀐 #btnUpdatePreset으로 포커스를 돌린다
+  // 포커스는 렌더가 끝난 뒤(effect)에 옮긴다 — 새로 그려질 #btnUpdatePreset은 닫기 직후 DOM에 아직 없다
+  const presetFocusIdRef = useRef<string | null>(null);
+  const closePresetDialog = (focusId: 'btnSavePreset' | 'btnUpdatePreset' = 'btnSavePreset') => {
+    presetFocusIdRef.current = focusId;
     setPresetDialogSongId(null);
-    window.requestAnimationFrame(() => document.getElementById('btnSavePreset')?.focus());
   };
+  useEffect(() => {
+    if (presetDialogSongId != null || !presetFocusIdRef.current) return;
+    const id = presetFocusIdRef.current;
+    presetFocusIdRef.current = null;
+    document.getElementById(id)?.focus();
+  }, [presetDialogSongId, selectedPresetId]);
 
   /** 저장 성공이면 null, 실패면 모달에 보여 줄 문구. 같은 이름이면 기존 구간에 합친다(merge) */
   const submitPreset = async (name: string): Promise<string | null> => {
@@ -1231,7 +1240,7 @@ export function PracticePage(): React.ReactElement {
         return idx >= 0 ? [...prev.slice(0, idx), res.preset, ...prev.slice(idx + 1)] : [...prev, res.preset];
       });
       setSelectedPresetId(res.preset.id);
-      closePresetDialog();
+      closePresetDialog('btnUpdatePreset');
       return null;
     } catch (err: any) {
       if (token !== presetReqSeqRef.current) return null;
@@ -3893,7 +3902,7 @@ export function PracticePage(): React.ReactElement {
       {song && presetDialogSongId === song.id && pointA != null && pointB != null ? (
         <PresetNameDialog
           existingNames={presets.map((p) => p.name)}
-          onCancel={closePresetDialog}
+          onCancel={() => closePresetDialog()}
           onSubmit={submitPreset}
         />
       ) : null}

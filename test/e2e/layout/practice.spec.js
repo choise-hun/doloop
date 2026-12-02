@@ -229,6 +229,8 @@ test('T2: 프리셋 저장 및 병합 다이얼로그 호출', async ({ page }) 
   await page.locator('#presetDialogInput').press('Enter');
   await expect.poll(() => putPayload).not.toBeNull();
   await expect(modal).toHaveCount(0);
+  // 저장 성공 후에는 사라진 #btnSavePreset 대신 바뀐 #btnUpdatePreset으로 초점이 가야 한다(UX0-2 P2)
+  await expect(page.locator('#btnUpdatePreset')).toBeFocused();
   expect(dialogTypes).toEqual([]);
   expect(putPayload.name).toBe('인트로');
   expect(putPayload.merge).toBe(true);

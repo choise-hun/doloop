@@ -16,7 +16,7 @@ const DEFAULT_SCALE = [0, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56
 function browserCheck(o) {
   const fails = [];
   const warns = [];
-  const RULES = ['G1', 'G2', 'G3', 'G4', 'G5', 'G5a', 'G5b', 'G6', 'G7', 'G7a', 'G7b', 'G8', 'A1'];
+  const RULES = ['G1', 'G2', 'G3', 'G4', 'G5', 'G5a', 'G5b', 'G6', 'G7', 'G7a', 'G7b', 'G8', 'G9', 'G9a', 'G9b', 'A1'];
   const LINES = ['top', 'bottom', 'left', 'right', 'height', 'width', 'center-x', 'center-y'];
   const LINE_KO = {
     top: '윗선', bottom: '아랫선', left: '왼쪽선', right: '오른쪽선',
@@ -356,6 +356,42 @@ function browserCheck(o) {
       const uniq = [...new Set(gaps)];
       if (uniq.length > 1) g8.push(`G8 ${label(box)} ${dir} 간격 들쭉날쭉 (${uniq.join('·')}px)`);
     }
+  }
+
+  // --- G9a 대화상자 버튼 곡률 혼용 (UX0-1): 디자인 규칙 §2 "같은 그룹에 필과 사각 혼용 금지"의 검사화.
+  // 열린 대화상자 안 같은 부모의 '상자 있는' 버튼(테두리 또는 배경)끼리 곡률 종류(필 / Npx)가 다르면 실패.
+  // 상자 없는 글자·아이콘 버튼은 비교하지 않는다(정렬 규격 §5-2 G9)
+  const boxedBtn = (el) => {
+    const s = S(el);
+    if (['Top', 'Right', 'Bottom', 'Left'].some((side) => sideBorder(s, side))) return true;
+    const bg = parseColor(s.backgroundColor);
+    return Boolean(bg && bg[3] > 0);
+  };
+  const radiusKind = (el) => {
+    const rad = parseFloat(S(el).borderTopLeftRadius) || 0;
+    return rad >= R(el).height / 2 - 0.5 ? '필' : `${r1(rad)}px`;
+  };
+  for (const dlg of all.filter((el) => el.matches('dialog[open], [role="dialog"], [role="alertdialog"]'))) {
+    const byParent = new Map();
+    for (const b of dlg.querySelectorAll('button')) {
+      if (!shown.has(b) || !boxedBtn(b) || !b.parentElement || ignored(b, 'G9a')) continue;
+      const list = byParent.get(b.parentElement) || [];
+      list.push(b);
+      byParent.set(b.parentElement, list);
+    }
+    for (const [parent, btns] of byParent) {
+      const kinds = [...new Set(btns.map(radiusKind))];
+      if (kinds.length > 1) {
+        fails.push(`G9a ${label(dlg)} 안 ${label(parent)} 버튼 곡률 혼용 (${btns.map((b) => `${label(b)}=${radiusKind(b)}`).join(', ')})`);
+      }
+    }
+  }
+
+  // --- G9b 글자 없는 버튼 이름 (UX0-1): 아이콘 버튼은 aria-label 또는 title이 있어야 한다
+  for (const el of all) {
+    if (el.tagName !== 'BUTTON' || (el.textContent || '').trim() !== '' || ignored(el, 'G9b')) continue;
+    const named = ['aria-label', 'aria-labelledby', 'title'].some((a) => (el.getAttribute(a) || '').trim() !== '');
+    if (!named) fails.push(`G9b ${label(el)} 글자 없는 버튼에 aria-label·title 없음`);
   }
 
   // --- A1 배치 약속
