@@ -101,4 +101,13 @@
 ## 5. PR 및 CI · 리뷰 상태
 
 - **PR:** [#101](https://github.com/choise-hun/doloop/pull/101) (`step/WP-3a` → `main`)
-- CI 대기 및 리뷰 확인 후 갱신 예정.
+- **CI (`dc4bb8c` 기준, 5 pass · 1 skipped):**
+  - `Detect code changes`: **pass** (5s)
+  - `Test (Node 22)`: **pass** (57s) — Linux CI에서 `npm test` 전체 통과
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 31s)
+  - `Kotlin test (JDK 21)`: **skipped** (Kotlin 무변경)
+  - `Docker build & smoke test`: **pass** (1m 37s)
+  - `CI ok`: **pass** (3s)
+- **리뷰 (`chatgpt-codex-connector`, `011604d` PR opened 기준):** ✅ Completed (`has_any_findings: true`, 인라인 코멘트 1건).
+  - **P2 (`frontend/src/components/ops/OpsPanel.tsx:139-140`, [#4763499123](https://github.com/choise-hun/doloop/pull/101#discussion_r4763499123)):** "`saveTier` 응답이 돌아오기 전에 다른 사용자(B)를 검색해 `pickUser(B)`가 실행되면 `setTarget(updated); syncTier(updated);`가 B의 폼 상태 위에 A의 target을 덮어쓴다."
+  - **판단 (타당):** `OpsPanel.tsx:149`(`saveCredits`)는 `prev && prev.id === who.id`로 대상 변경을 방어하지만 `saveTier`(`:139-140`)에는 해당 가드가 없고 `search`(`:165`)도 `saving` 중 차단이 없다. 주니어 4단계에서 임의 제품 코드 수정을 하지 않고 **시니어 3-P**로 인계한다(로컬 `NA-4` 단언 실패 보고 포함).
