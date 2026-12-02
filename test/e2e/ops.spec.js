@@ -1,5 +1,6 @@
 // M2-4a·M2-4b 운영 섹션(owner 전용): 비 owner 미노출·/admin 요청 0건, owner인데 /admin 403이면 안내 한 줄, 크리에이터 검색·저장 요청 본문,
 // M2-4b 큐레이션·이달의 곡: 만들기 → 곡 저장 → 공개, 6곡째 막힘, PATCH 본문에 기존 en 보존, 삭제, 잘못된 구간
+// WP-3a(M2-4c): 티어 override·크레딧·공개 이름 초기화, 감사 기록 — 개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1·E2·E3·E5
 // 근거: 개발산출물/진행_운영화면.md §2·§3, 결과/M1-2a_티어쿼터관리API.md(PUT /admin/users/{id}/creator)
 'use strict';
 const { test, expect } = require('@playwright/test');
@@ -708,4 +709,176 @@ test('M2-4b 삭제: 확인 → DELETE 사유, 목록에서 빠진다. 확인 취
   expect(writes(server.calls)).toEqual([
     { method: 'DELETE', path: '/api/v1/admin/shared-folders/00000000-0000-4000-8000-000000000301', body: { reason: '이달의 곡 2026-12 삭제' } },
   ]);
+});
+
+// ---- WP-3a 운영 화면 후속 M2-4c (개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1·E2·E3·E5) ----
+
+/** 사용자 관리 쓰기 API 가짜 서버. 요청은 calls에 쌓는다 */
+function userServer() {
+  const state = { user: { ...TARGET } };
+  const calls = [];
+  const handler = (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const method = req.method();
+    if (url.pathname === '/api/v1/admin/users') return json(route, { users: [state.user] });
+    const body = req.postDataJSON();
+    calls.push({ method, path: url.pathname.replace(`/api/v1/admin/users/${TARGET.id}`, ''), body });
+    if (url.pathname.endsWith('/tier-override')) {
+      state.user = { ...state.user, tierOverride: body.tier, tierOverrideUntil: body.until, tier: body.tier || state.user.billingTier };
+      return json(route, state.user);
+    }
+    if (url.pathname.endsWith('/credits')) {
+      const credits = { ...state.user.credits };
+      credits[body.bucket] += body.delta;
+      state.user = { ...state.user, credits };
+      return json(route, { credits, ledgerId: 7 });
+    }
+    if (url.pathname.endsWith('/public-name')) return json(route, { userId: TARGET.id, publicName: null });
+    return json(route, {}, 400);
+  };
+  return { calls, route: [(url) => url.pathname.startsWith('/api/v1/admin/users'), handler] };
+}
+
+async function openUser(page, server, extraRoutes = []) {
+  await open(page, { ...STATES.user, me: { role: 'owner' }, routes: [server.route, ...extraRoutes] });
+  await page.locator('#hOps').click();
+  await page.locator('#opsEmail').fill(TARGET.email);
+  await page.locator('#opsSearch').click();
+  await expect(page.locator('#opsTierForm')).toBeVisible();
+}
+
+test('WP3-E1 티어 override: 저장 본문(KST 23:59:59 ISO)·해제 본문, 크리에이터 기본 사유는 비운다', async ({ page }) => {
+  const server = userServer();
+  await openUser(page, server);
+  await expect(page.locator('#opsTierUntil')).toBeDisabled(); // 해제 상태는 만료일 없음
+  await expect(page.locator('#opsUserCredits')).toHaveText('크레딧 구매 0 / 월 10');
+
+  await pickOption(page, 'opsTierSel', 'pro_plus');
+  await expect(page.locator('#opsReason')).toHaveValue(''); // '크리에이터 지정'이 남아 감사 기록에 쓰이지 않게
+  await expect(page.locator('#opsTierSave')).toBeDisabled();
+  await page.locator('#opsTierUntil').fill('2027-01-01');
+  await page.locator('#opsReason').fill(' 베타 보상 ');
+  await page.locator('#opsTierSave').click();
+  await expect(page.locator('#opsMsg')).toHaveText('✓ 티어 override를 저장했어요');
+  await expect(page.locator('#opsUserInfo')).toContainText('override');
+  await expect(page.locator('#opsUserInfo')).toContainText('~2027-01-01');
+  await expect(page.locator('#opsTierUntil')).toHaveValue('2027-01-01');
+
+  await pickOption(page, 'opsTierSel', 'none');
+  await expect(page.locator('#opsReason')).toHaveValue(' 베타 보상 '); // 직접 쓴 사유는 그대로(보낼 때만 trim)
+  await page.locator('#opsTierSave').click();
+  await expect(page.locator('#opsMsg')).toHaveText('✓ 티어 override를 해제했어요');
+  await expect(page.locator('#opsUserInfo')).not.toContainText('override');
+  expect(server.calls).toEqual([
+    { method: 'PUT', path: '/tier-override', body: { tier: 'pro_plus', until: '2027-01-01T14:59:59.000Z', reason: '베타 보상' } },
+    { method: 'PUT', path: '/tier-override', body: { tier: null, until: null, reason: '베타 보상' } },
+  ]);
+});
+
+test('WP3-E2 크레딧: delta 0·소수는 막고 음수는 차감으로 보낸다', async ({ page }) => {
+  const server = userServer();
+  await openUser(page, server);
+  await page.locator('#opsReason').fill('환불 정정');
+  await page.locator('#opsCreditDelta').fill('0');
+  await expect(page.locator('#opsCreditSave')).toBeDisabled();
+  await expect(page.locator('#opsCreditHint')).toHaveText('0이 아닌 정수만 넣을 수 있어요.');
+  await page.locator('#opsCreditDelta').fill('1.5');
+  await expect(page.locator('#opsCreditSave')).toBeDisabled();
+  await page.locator('#opsCreditDelta').fill('-3');
+  await expect(page.locator('#opsCreditHint')).toHaveCount(0);
+  await pickOption(page, 'opsCreditBucket', 'monthly');
+  await page.locator('#opsCreditSave').click();
+  await expect(page.locator('#opsMsg')).toHaveText('✓ 크레딧을 차감했어요');
+  await expect(page.locator('#opsUserCredits')).toHaveText('크레딧 구매 0 / 월 7');
+  await expect(page.locator('#opsCreditDelta')).toHaveValue('');
+
+  await page.locator('#opsCreditDelta').fill('5');
+  await pickOption(page, 'opsCreditBucket', 'purchased');
+  await page.locator('#opsCreditSave').click();
+  await expect(page.locator('#opsUserCredits')).toHaveText('크레딧 구매 5 / 월 7');
+  expect(server.calls).toEqual([
+    { method: 'POST', path: '/credits', body: { delta: -3, bucket: 'monthly', reason: '환불 정정' } },
+    { method: 'POST', path: '/credits', body: { delta: 5, bucket: 'purchased', reason: '환불 정정' } },
+  ]);
+});
+
+test('WP3-E3 공개 이름 초기화: 확인 취소면 요청 없음, 확인하면 DELETE 사유', async ({ page }) => {
+  const server = userServer();
+  await openUser(page, server);
+  await page.locator('#opsReason').fill('');
+  await expect(page.locator('#opsPublicNameReset')).toBeDisabled();
+  await page.locator('#opsReason').fill('부적절한 이름');
+  let asked = '';
+  page.once('dialog', (d) => {
+    asked = d.message();
+    return d.dismiss();
+  });
+  await page.locator('#opsPublicNameReset').click();
+  await expect.poll(() => asked).toContain('creator@example.com');
+  expect(asked).toContain('부적절한 이름');
+  expect(server.calls).toEqual([]);
+
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#opsPublicNameReset').click();
+  await expect(page.locator('#opsMsg')).toHaveText('✓ 공개 이름을 초기화했어요');
+  expect(server.calls).toEqual([{ method: 'DELETE', path: '/public-name', body: { reason: '부적절한 이름' } }]);
+});
+
+function auditDto(id, over = {}) {
+  return {
+    id,
+    actorId: '00000000-0000-4000-8000-000000000001',
+    action: 'tier_override',
+    targetUserId: TARGET.id,
+    targetId: null,
+    before: { tierOverride: null },
+    after: { tierOverride: 'pro' },
+    reason: '베타 보상 ' + id,
+    createdAt: '2026-12-02T01:31:00Z', // KST 12-02 10:31
+    ...over,
+  };
+}
+
+test('WP3-E5 감사 기록: 50행 → 더 보기(limit=200), 찾은 사용자만 필터, 펼치면 before/after', async ({ page }) => {
+  const audits = [];
+  await open(page, {
+    ...STATES.user,
+    me: { role: 'owner' },
+    routes: [
+      [(url) => url.pathname === '/api/v1/admin/users', (route) => json(route, { users: [TARGET] })],
+      [
+        (url) => url.pathname === '/api/v1/admin/audit',
+        (route) => {
+          const q = new URL(route.request().url()).searchParams;
+          audits.push(q.toString());
+          const n = Number(q.get('limit')) === 200 ? 60 : 50;
+          const rows = Array.from({ length: n }, (_, i) => auditDto(i + 1, i % 2 ? { targetUserId: null, targetId: '00000000-0000-4000-8000-000000000500', action: 'folder_hide' } : {}));
+          return json(route, { rows: q.get('targetUserId') ? rows.filter((r) => r.targetUserId === q.get('targetUserId')) : rows });
+        },
+      ],
+    ],
+  });
+  await page.locator('#hOps').click();
+  const rows = page.locator('.opsAuditRow');
+  await expect(rows).toHaveCount(50);
+  await expect(page.locator('#opsAuditOnlyUser')).toHaveCount(0); // 사용자를 찾기 전에는 필터 없음
+  const first = rows.first();
+  await expect(first.locator('summary')).toContainText('12-02 10:31');
+  await expect(first.locator('.opsAuditAction')).toHaveText('tier_override');
+  await expect(rows.nth(1).locator('.opsAuditTarget')).toHaveText('대상 00000000…');
+  await first.locator('summary').click();
+  await expect(first.locator('pre').first()).toContainText('"tierOverride": null');
+  await expect(first.locator('pre').nth(1)).toContainText('"tierOverride": "pro"');
+
+  await page.locator('#opsAuditMore').click();
+  await expect(rows).toHaveCount(60);
+  await expect(page.locator('#opsAuditMore')).toHaveCount(0);
+
+  await page.locator('#opsEmail').fill(TARGET.email);
+  await page.locator('#opsSearch').click();
+  await expect(first.locator('.opsAuditTarget')).toHaveText(TARGET.email); // 찾은 사용자는 이메일로
+  await page.locator('#opsAuditOnlyUser').check();
+  await expect(rows).toHaveCount(30);
+  expect(audits).toEqual(['limit=50', 'limit=200', `targetUserId=${TARGET.id}&limit=200`]);
 });

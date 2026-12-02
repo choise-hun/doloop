@@ -321,3 +321,69 @@
       'thumb note note';
   }
 }
+
+/* ---- M2-4c (WP-3) ---- */
+
+/* 사용자 관리: 칸 + 칸 + 저장 한 줄, 좁으면 줄바꿈 */
+.inlineForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.inlineForm > label {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.inlineForm > button {
+  flex: none;
+  max-width: 100%;
+}
+
+/* 감사 기록: 한 줄 요약 + 펼치면 before/after */
+.auditList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.auditItem {
+  border-top: 1px solid var(--line);
+}
+.auditSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  padding: 6px 0;
+  font-size: 13px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.auditTime {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.auditReason {
+  color: var(--muted);
+}
+.auditDiff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+.auditPre {
+  margin: 0;
+  padding: 6px;
+  max-height: 240px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface2);
+  border-radius: var(--radius-block);
+}

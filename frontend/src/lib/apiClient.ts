@@ -510,6 +510,35 @@ export interface AdminFolderPatch {
   reason: string;
 }
 
+export type AdminTier = 'free' | 'pro' | 'pro_plus';
+
+/** PUT /admin/users/{id}/tier-override — tier null = 해제, until null = 무기한(ISO-8601) */
+export interface AdminTierOverrideInput {
+  tier: AdminTier | null;
+  until: string | null;
+  reason: string;
+}
+
+/** POST /admin/users/{id}/credits — delta는 0이 아닌 정수(음수 = 차감) */
+export interface AdminCreditInput {
+  delta: number;
+  bucket: 'purchased' | 'monthly';
+  reason: string;
+}
+
+/** 서버 AdminAuditDto(AdminService.kt) 그대로 — before/after는 임의 JSON */
+export interface AdminAuditDto {
+  id: number;
+  actorId: string;
+  action: string;
+  targetUserId: string | null;
+  targetId: string | null;
+  before: unknown;
+  after: unknown;
+  reason: string;
+  createdAt: string;
+}
+
 export interface VerifiedChannelDto {
   id: string;
   channelId: string;
@@ -2135,6 +2164,41 @@ async function adminSetCreator(userId: string, input: AdminCreatorInput): Promis
   });
 }
 
+const adminUserPath = (userId: string, tail: string): string => '/api/v1/admin/users/' + encodeURIComponent(userId) + tail;
+
+async function adminSetTierOverride(userId: string, input: AdminTierOverrideInput): Promise<AdminUserDto> {
+  requireLogin();
+  return await getAuthRef().apiFetch(adminUserPath(userId, '/tier-override'), {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+async function adminAdjustCredits(userId: string, input: AdminCreditInput): Promise<{ credits: AdminUserDto['credits']; ledgerId: number }> {
+  requireLogin();
+  return await getAuthRef().apiFetch(adminUserPath(userId, '/credits'), {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+async function adminResetPublicName(userId: string, reason: string): Promise<{ userId: string; publicName: string | null }> {
+  requireLogin();
+  return await getAuthRef().apiFetch(adminUserPath(userId, '/public-name'), {
+    method: 'DELETE',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+async function adminListAudit(opts: { targetUserId?: string; limit?: number } = {}): Promise<AdminAuditDto[]> {
+  requireLogin();
+  const params = new URLSearchParams();
+  if (opts.targetUserId) params.set('targetUserId', opts.targetUserId);
+  params.set('limit', String(opts.limit ?? 50));
+  const r = await getAuthRef().apiFetch('/api/v1/admin/audit?' + params.toString());
+  return r && Array.isArray(r.rows) ? r.rows : [];
+}
+
 async function adminListFolders(kind?: AdminFolderKind): Promise<AdminFolderDetail[]> {
   requireLogin();
   const q = kind ? '?kind=' + encodeURIComponent(kind) : '';
@@ -2607,6 +2671,10 @@ export const apiClient = {
   admin: {
     findUsers: adminFindUsers,
     setCreator: adminSetCreator,
+    setTierOverride: adminSetTierOverride,
+    adjustCredits: adminAdjustCredits,
+    resetPublicName: adminResetPublicName,
+    listAudit: adminListAudit,
     listFolders: adminListFolders,
     createFolder: adminCreateFolder,
     updateFolder: adminUpdateFolder,

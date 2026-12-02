@@ -1,6 +1,6 @@
 # 웹 완성 3단계 — WP(크게 보기 · RECENT ▶ · M2-4c) + CV-4(담기 Top 5) 진행
 
-2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 시니어 핵심 구현 완료(`step/WP-2` push) → 다음은 WP-2 주니어 4단계.
+2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3는 구현 diff가 700줄을 넘어 WP-3a·WP-3b로 나눴다. WP-3a 시니어 구현 완료(`step/WP-3a` push) → 다음은 WP-3a 주니어 4단계.
 
 - **목표:** [웹 완성 계획 §3](../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
 - **근거 문서:** [WP 명세](명세/WP_구현명세.md) · [CV-4 명세](명세/CV-4_구현명세.md) · [시안](명세/WP_CV4_시안.html)
@@ -13,13 +13,14 @@
 |---|---|---|---|---|---|
 | 기획·명세·시안 | 시니어 | 계획 §3·코드 → 명세 2개·시안 | 사용자 결정 기록 | — | **완료** 2026-12-02 (브랜치 `docs/wp-cv4-spec`) |
 | **WP-1** 플레이어 크게 보기 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§2·§5, 시안 §1 → `결과/WP-1.md` | WP1-L1~L3·공통·로컬 확인·CI | medium | **완료** 2026-12-02 (PR #99 머지 `4418acc`) |
-| **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·R1·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | **시니어 3-P P2 수정 및 표적 회귀 완료. PR #100 검증·머지 조건은 아래 참조** 2026-12-02 (`step/WP-2`) |
-| **WP-3** 운영 화면 후속 M2-4c | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3.md` | WP3-E1~E6·공통·owner 로컬 확인·CI | high | 대기 (WP-2 머지 뒤) |
+| **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·R1·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | **완료** 2026-12-02 (PR #100 머지 `99a8834`) |
+| **WP-3a** 운영 후속: 사용자 관리 + 감사 기록 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3a.md` | WP3-E1·E2·E3·E5·공통·owner 로컬 확인·CI | high | **시니어 구현 완료** 2026-12-02 (`step/WP-3a` push) → 주니어 4단계 |
+| **WP-3b** 운영 후속: 신고 처리 + 곡 ▲▼ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3, `결과/WP-3a.md` → `결과/WP-3b.md` | WP3-E4·E6·공통·owner 로컬 확인·CI | high | **시니어 구현 완료** (`step/WP-3b` push, WP-3a 커밋 위) → WP-3a 머지 뒤 main을 merge하고 주니어 4단계 |
 | **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | 대기 (WP-3 머지 뒤) |
 | **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | 대기 (CV4-1 머지 뒤) |
 
-- 순서는 WP-1 → WP-2 → WP-3 → CV4-1 → CV4-2다. Step마다 직전 PR이 머지된 뒤 main을 최신화하고 `step/<ID>` 브랜치를 만든다(base main, 쌓지 않음).
-- WP-3 diff가 700줄을 넘으면 `WP-3a`(사용자 관리 + 감사 기록)와 `WP-3b`(신고 처리 + 곡 ▲▼)로 나눈다(WP 명세 §4.3).
+- 순서는 WP-1 → WP-2 → WP-3a → WP-3b → CV4-1 → CV4-2다(CV4-1은 WP-3b 머지 뒤). Step마다 직전 PR이 머지된 뒤 main을 최신화하고 `step/<ID>` 브랜치를 만든다(base main, 쌓지 않음).
+- WP-3 구현 diff가 약 814줄(테스트 제외)이어서 미리 정한 경계대로 `WP-3a`(사용자 관리 + 감사 기록)와 `WP-3b`(신고 처리 + 곡 ▲▼)로 나눴다(WP 명세 §4.3). WP는 4 Step(상한)이다.
 - [시니어 직접 구현] Step은 핵심 구현, 표적 테스트 1~2개, `npm test`, 수정 화면의 기존 layout E2E 확인, 커밋, 작업 브랜치 push까지 한다. 전체 회귀, PR 생성, CI 대기, 결과 파일은 주니어 4단계가 맡는다.
 
 ## 단계별 실행 명령
@@ -28,7 +29,7 @@
 |---|---|---|
 | WP-1 | `npx playwright test test/e2e/layout/practice.spec.js -g "WP1"` · `npm test` | `npm run build` · `npm test` · `npm run test:e2e` · `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/practice.spec.js` |
 | WP-2 | `npx playwright test test/e2e/home-recent-take.spec.js` · `npm test` | 위와 같음 + `layout/home.spec.js` |
-| WP-3 | `npx playwright test test/e2e/ops.spec.js -g "WP3"` · `npm test` | 위와 같음 + `layout/settings.spec.js` |
+| WP-3a·3b | `npx playwright test test/e2e/ops.spec.js -g "WP3"` · `npm test` | 위와 같음 + `layout/settings.spec.js` · `LAYOUT_SHOTS=1 ... layout/settings.spec.js` |
 | CV4-1 | `./gradlew test --tests "ulevelp.community.CommunityTopPicksTest"` | `./gradlew test` |
 | CV4-2 | `npx playwright test test/e2e/community.spec.js -g "CV4"` · `npm test` | 위와 같음 + `LAYOUT_SHOTS=1 ... layout/community.spec.js` · `full-e2e` 라벨 |
 
@@ -127,11 +128,66 @@
 - 로컬 확인은 `node server.js`를 띄운 Playwright에서 모의 계정·저장소로 수행했다. 실계정 Supabase·Drive 재생/OAuth와 로컬 전체 E2E·Kotlin 테스트는 이번 3-P에서 재실행하지 않았다. 검토 범위는 P2 관련 재생 코드와 회귀에 한정했다.
 - 게시된 최신 head의 CI/리뷰 상태는 [PR #100 Checks](https://github.com/choise-hun/doloop/pull/100/checks)와 [PR 타임라인](https://github.com/choise-hun/doloop/pull/100)에서 확인한다.
 
+## WP-3a·WP-3b 시니어 구현 (2026-12-02 Claude 시니어)
+
+- **선행:** `gh pr view 100` MERGED(2026-12-01T22:58Z). main `99a8834`에서 브랜치를 만들었다. 3000번 포트는 비어 있었다(Windows `netstat`).
+- **분할:** 처음에 7파일을 한 번에 구현했는데 구현 diff가 약 814줄(테스트 제외)이었다. 그래서 명세 §4.3의 경계대로 나눴다. `step/WP-3a`는 main 위 커밋 1개다. `step/WP-3b`는 `step/WP-3a` 커밋 위에 커밋 1개를 더했다. WP-3b PR은 WP-3a 머지 뒤 `git merge origin/main`으로 맞춘 다음 base main으로 연다(rebase 금지).
+- **WP-3a 변경 (5파일, 구현 약 370줄 + 테스트 173줄):**
+  - `apiClient.ts`: `admin.setTierOverride`·`adjustCredits`·`resetPublicName`·`listAudit`, 타입 `AdminTier`·`AdminTierOverrideInput`·`AdminCreditInput`·`AdminAuditDto`(서버 DTO 그대로)를 추가했다.
+  - `OpsPanel.tsx`: 제목을 ‘사용자 관리’로 바꿨다(`#opsCreator` id는 유지).
+    - 요약 줄: `tier (billing · override ~KST 날짜)`를 보이고, 크레딧은 `#opsUserCredits`에 보인다.
+    - 티어 override `#opsTierForm`: 선택은 `#opsTierSel`(AppSelect, `none`=해제)이고, 만료일 `#opsTierUntil`은 해제일 때 disabled다. 만료일은 KST 23:59:59를 ISO(UTC)로 보낸다.
+    - 크레딧 `#opsCreditForm`: 0이 아닌 정수만 받는다. 0이나 소수면 `#opsCreditHint`를 보이고 버튼을 막는다. 성공하면 크레딧을 갱신한다.
+    - `#opsPublicNameReset`: `confirm()`에 이메일과 사유를 보인 뒤 실행한다.
+    - 사유는 `#opsReason` 한 칸을 같이 쓰고, 시안대로 맨 아래에 둔다.
+  - **명세 보완 1건:** 크리에이터 기본 사유(‘크리에이터 지정’ 등)가 남은 상태에서 티어나 크레딧 입력을 바꾸면 사유를 비운다. 엉뚱한 사유가 감사 기록에 남지 않게 하려는 것이다.
+  - `OpsAudit.tsx`(신규):
+    - 펼친 동안 조회하고, 늦은 응답은 seq로 버린다.
+    - 한 행은 `MM-DD HH:mm`(KST) · action · 대상 · 사유다. 대상은 찾은 사용자면 이메일, 아니면 id 앞 8자다.
+    - `<details>`를 펼치면 before/after JSON을 보인다.
+    - `#opsAuditMore`는 50행 이상일 때만 보이고 limit 200으로 다시 조회한다.
+    - `#opsAuditOnlyUser`는 사용자를 찾았을 때만 보이고 `targetUserId`로 거른다.
+  - `Ops.module.css`: `.inlineForm`(칸+칸+버튼, 좁으면 줄바꿈)과 감사 목록 스타일을 추가했다. 토큰만 썼고, 버튼은 모두 `--radius-block`(크리에이터 [저장] 필은 기존 그대로 혼자 한 줄).
+  - `ops.spec.js`: WP3-E1(override 저장·해제 본문, 기본 사유 비움), E2(delta 0·소수 차단, 음수 차감, bucket), E3(confirm 취소면 요청 0건, 확인하면 DELETE 사유), E5(50→200, 사용자 필터, 펼침 JSON).
+- **WP-3b 변경 (`step/WP-3b`):**
+  - `apiClient.ts`: `admin.listReports`·`resolveReport`, `AdminReportDto`·`AdminReportStatus`, `AdminFolderPatch.hidden`·`hiddenReason`를 추가했다.
+  - `OpsReports.tsx`(신규):
+    - 탭: `#opsReportTab-{open|resolved|dismissed}`(`role=tab`). 대기 탭에 건수를 보인다.
+    - 행 `.opsReportRow`: 폴더 제목, 숨김 태그, `by 공개 이름 · MM-DD`, 사유 — 상세.
+    - 대기 행 버튼: `.opsReportHide`(숨김·해제), `.opsReportResolve`, `.opsReportDismiss`. 사유는 `#opsReportReason` 하나를 같이 쓴다.
+    - 성공 뒤에는 지금 탭만 다시 부르고 다른 탭 캐시는 버린다. 지금 탭까지 비우면 effect가 한 번 더 조회해 성공 문구가 사라지기 때문이다.
+    - 409는 ‘이미 처리한 신고예요’를 보이고 목록을 다시 부른다.
+  - `OpsFolders.tsx`: 곡 행 제목 칸 아래에 ▲▼(`aria-label` 위로/아래로)를 추가했다. 첫 행 ▲·끝 행 ▼는 disabled이고, 로컬 순서만 바꾼 뒤 기존 [곡 저장]으로 반영한다.
+    - 처음에는 grid의 별도 칸에 뒀다. 그러자 설정 운영 섹션 간격 검사(6·12·16)가 11/34/204px로 실패해서 제목 칸 안(간격 6)으로 옮겼다.
+  - `Ops.module.css`: 탭과 행 버튼은 `padding-inline: 12px`다(390에서 탭 3개가 한 줄). `.tagBad`(`--bad`)를 추가했다.
+  - `ops.spec.js`: WP3-E4(건수, 숨김 본문 `{hidden, hiddenReason, reason}`, 처리 뒤 재조회, 409 재조회, 처리됨 탭은 버튼·사유 칸 없음, 요청 순서), E6(처음·끝 disabled, 저장 전 요청 0건, PUT 순서).
+- **검증 (Windows, 실행함):**
+  - 처음 전체(3a+3b)로 실행했다.
+    - `npm run build` 성공.
+    - `ops.spec.js` 24 passed.
+    - `ops.spec.js`+`layout/settings.spec.js` 120 passed.
+  - 분할 뒤 WP-3a 단독:
+    - `npm run build` 성공.
+    - 같은 두 spec 118 passed.
+    - `npm test` 582 pass / 3 fail.
+  - WP-3b: 아래 3b 커밋에서 다시 실행한다.
+  - `npm test` 실패 3건(CH-2c-1-1, CH-2c-3-2, LA-1)은 `git stash -u`로 깨끗한 main에서도 똑같이 실패했다. Windows 줄바꿈 환경 문제로 보고 WP-3와 무관하다고 판단했다. Mac·CI에서 다시 확인해야 한다.
+  - 390·1280·1280 다크에서 사용자 관리, 신고, 감사, 곡 ▲▼ 패널 스크린샷을 눈으로 확인했다. 임시 spec은 지웠고 커밋하지 않았다.
+- **간헐 실패 주의:** `ops.spec.js`+`layout/settings.spec.js` 전체 실행 5회 가운데 2회는 서로 다른 layoutSuite 1건(`userOwnerChannels 390`, `userOwner 768`)이 실패했다. 해당 테스트만 반복(92회)하면 재현되지 않았고 원인은 확인하지 못했다. 주니어 전체 회귀에서 다시 나면 실패 메시지를 결과 파일에 남긴다.
+- **미실행 (주니어 4단계 인계):**
+  - `npm run test:e2e` 전체 회귀
+  - `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/settings.spec.js` 4폭+다크 Q1~Q9
+  - 실서버 owner 계정 로컬 확인(티어·크레딧·공개 이름·신고·감사 실제 응답)
+  - `./gradlew test`(서버 무변경)
+  - PR 생성·CI·리뷰
+  - `결과/WP-3a.md`·`결과/WP-3b.md`
+
 ## 겪은 문제
 
 - 계획 §0·상용 계획 §1에 LB-3 #95와 3NPS가 "대기"로 남아 있었다. 실제로는 둘 다 머지 완료였으므로 이번 문서 PR에서 바로잡았다.
 
 ## 다음 세션 시작 지시
 
-1. [PR #100](https://github.com/choise-hun/doloop/pull/100)의 최신 head CI 확인과 사용자 실계정 로컬 확인(Supabase·Drive 녹음 각 1회) 후 사용자가 머지한다.
-2. 실제 머지를 확인하고 작업 트리를 보존한 상태로 main을 fast-forward 동기화한 뒤 `step/WP-3`에서 WP-3를 구현한다(WP 명세 §1·§4·§5, 시안 §3). WP-2 P2 표적 검증은 완료 기록을 사용한다.
+1. 주니어 WP-3a 4단계: `step/WP-3a`에서 전체 회귀, `LAYOUT_SHOTS=1` settings, owner 로컬 확인, PR(base main), CI·리뷰, `결과/WP-3a.md`를 처리한다.
+2. WP-3a가 머지되면 `step/WP-3b`에 `git merge origin/main`을 한 뒤 주니어 WP-3b 4단계(같은 절차, `결과/WP-3b.md`)를 진행한다.
+3. WP-3b가 머지되면 main을 최신화하고 `step/CV4-1`에서 CV4-1을 구현한다.
