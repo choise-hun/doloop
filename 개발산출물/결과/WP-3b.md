@@ -99,4 +99,14 @@
 
 ## 5. PR 및 CI · 리뷰 상태
 
-- PR 생성 및 CI 대기 중(다음 커밋에서 PR 번호 및 최신 head CI·리뷰 결과를 갱신).
+- **PR:** [#102](https://github.com/choise-hun/doloop/pull/102) (`step/WP-3b` → `main`)
+- **CI (`9802df9` 기준, [run 46792329907](https://github.com/choise-hun/doloop/actions/runs/46792329907), 5 pass · 1 skipped):**
+  - `Detect code changes`: **pass** (4s)
+  - `Test (Node 22)`: **pass** (50s) — Linux CI에서 `npm test` 전체 통과
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 33s)
+  - `Kotlin test (JDK 21)`: **skipped** (Kotlin 무변경)
+  - `Docker build & smoke test`: **pass** (2m 14s, 1차 실행의 외부 Gradle Plugin Portal `kotlin-gradle-plugins-bom:2.2.21` 일시 오류로 실패 후 재실행 통과)
+  - `CI ok`: **pass** (4s)
+- **리뷰 (`chatgpt-codex-connector`, `9802df9` PR opened 기준):** ✅ Completed (`has_any_findings: true`, 인라인 코멘트 1건).
+  - **P2 (`frontend/src/components/ops/OpsReports.tsx:78`, [#4763769248](https://github.com/choise-hun/doloop/pull/102#discussion_r4763769248)):** "신고 처리(`act`) 응답 대기 중 사용자가 아직 불러오지 않은 다른 상태 탭(`처리됨`/`기각`)으로 전환하면, 새 탭의 `load`가 시작된 뒤 `act`의 후속 `load(tab)`이 기존 `tab`(`open`)을 클로저로 읽어 공용 `seq`를 증가시키므로 대상 탭의 응답이 폐기되고 `lists[destination]`이 `undefined`로 남아 `불러오는 중…`에 갇힌다(`409` 경로도 동일)."
+  - **판단 (타당):** `OpsReports.tsx:117-128` 탭 버튼에 `disabled={busy}`가 없고 `seq`가 탭별로 분리되어 있지 않아 재현 가능한 경합이다. 4단계 가드레일(제품 코드 임의 수정 금지)에 따라 주니어가 직접 수정하지 않고 **시니어 3-P 핀포인트 검증**으로 인계한다.
