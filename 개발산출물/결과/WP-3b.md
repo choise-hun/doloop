@@ -133,4 +133,12 @@
   - `npm run build` (`tsc --noEmit && vite build`): **통과** (`266 modules transformed`, 오류 0)
   - `npm test`: **58 suites, 585 tests, 582 pass, 3 fail** (`6.73s` — 기존 Windows 줄바꿈 3건 `CH-2c-1-1`, `CH-2c-3-2`, `LA-1` 외 실패 0)
   - `npx playwright test test/e2e/ops.spec.js test/e2e/layout/settings.spec.js`: **123 passed, 0 failed** (`1.9m`)
+- **PR #102 최신 코드 head CI (`9aa1469`, [run 46796501312](https://github.com/choise-hun/doloop/actions/runs/46796501312), 5 pass · 1 skipped):**
+  - `Detect code changes`: **pass** (4s)
+  - `Test (Node 22)`: **pass** (46s)
+  - `E2E XSS & CSP (Playwright, spa) (1)`: **pass** (1m 43s)
+  - `Kotlin test (JDK 21)`: **skipped** (Kotlin 무변경)
+  - `Docker build & smoke test`: **pass** (1m 58s)
+  - `CI ok`: **pass** (4s)
+- **리뷰 확인 (`9aa1469` push 후):** 신규 리뷰 없음(기존 `9802df9` PR opened 기준 `chatgpt-codex-connector` P2 1건 [#4763769248](https://github.com/choise-hun/doloop/pull/102#discussion_r4763769248)만 존재하며 3-P 수정으로 해소).
 - **미실행 범위 (3-P 후):** 전체 `npm run test:e2e`(1152건)는 PR #102 이전 커밋(`bf6d2c4`)에서 실행했고 이번 3-P 후에는 수정 영향 범위(`ops.spec.js`·`layout/settings.spec.js` 123건)와 PR CI로 대체. `./gradlew test`·실계정 owner 로컬 확인·PR 머지는 기존 §4와 동일.
