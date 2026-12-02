@@ -3,7 +3,7 @@
 // M2-4c(WP-3, 개발산출물/명세/WP_구현명세.md §4): 사용자 관리(티어 override·크레딧·공개 이름) + 신고 처리(OpsReports) + 감사 기록(OpsAudit).
 // 보일지는 /me role로 정하지만 권한 판정은 서버(/admin OwnerOnlyPlugin)다. 펼치기 전에는 /admin 요청을 보내지 않는다.
 // 문구는 한국어 고정(O2 — owner 혼자 쓴다). L1-2a 하드코딩 한글 검사에서 components/ops/는 예외
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { apiClient, AdminTier, AdminUserDto } from '../../lib/apiClient';
 import { AppSelect } from '../common/AppSelect';
 import { tierLabel } from '../../lib/jobError.mts';
@@ -67,6 +67,7 @@ export function OpsPanel(): React.ReactElement {
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [target, setTarget] = useState<AdminUserDto | null>(null);
+  const selectedUserIdRef = useRef<string | null>(null);
   const [isCreator, setIsCreator] = useState(false);
   const [badge, setBadge] = useState('');
   const [bio, setBio] = useState('');
@@ -94,6 +95,7 @@ export function OpsPanel(): React.ReactElement {
   };
 
   const pickUser = (u: AdminUserDto | null): void => {
+    selectedUserIdRef.current = u?.id ?? null;
     setTarget(u);
     setIsCreator(u ? u.isCreator : false);
     setBadge(u && u.creatorBadge ? u.creatorBadge : '');
@@ -137,8 +139,10 @@ export function OpsPanel(): React.ReactElement {
         until: tier && tierUntil ? kstEndOfDay(tierUntil) : null,
         reason: why,
       });
-      setTarget(updated);
-      syncTier(updated);
+      if (selectedUserIdRef.current === who.id) {
+        setTarget(updated);
+        syncTier(updated);
+      }
       return tier ? '✓ 티어 override를 저장했어요' : '✓ 티어 override를 해제했어요';
     }, '티어를 저장하지 못했어요.');
 

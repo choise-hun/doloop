@@ -776,6 +776,48 @@ test('WP3-E1 티어 override: 저장 본문(KST 23:59:59 ISO)·해제 본문, �
   ]);
 });
 
+test('WP3-E1 티어 저장 지연 응답이 새로 찾은 사용자의 대상과 티어를 덮지 않는다', async ({ page }) => {
+  const other = {
+    ...TARGET,
+    id: '00000000-0000-4000-8000-000000000003',
+    email: 'other@example.com',
+    tierOverride: 'free',
+    tierOverrideUntil: '2027-02-01T14:59:59.000Z',
+    creatorBio: '다른 사용자의 소개',
+  };
+  const tierPath = `/api/v1/admin/users/${TARGET.id}/tier-override`;
+  let releaseTier;
+  const pendingTier = new Promise((resolve) => { releaseTier = resolve; });
+  await openUser(page, userServer(), [
+    [(url) => url.pathname === '/api/v1/admin/users' && url.searchParams.get('email') === other.email,
+      (route) => json(route, { users: [other] })],
+    [(url) => url.pathname === tierPath, async (route) => {
+      await pendingTier;
+      return json(route, { ...TARGET, tier: 'pro_plus', tierOverride: 'pro_plus', tierOverrideUntil: '2027-01-01T14:59:59.000Z' });
+    }],
+  ]);
+  await pickOption(page, 'opsTierSel', 'pro_plus');
+  await page.locator('#opsTierUntil').fill('2027-01-01');
+  await page.locator('#opsReason').fill('베타 보상');
+
+  const tierRequest = page.waitForRequest((req) => req.method() === 'PUT' && new URL(req.url()).pathname === tierPath);
+  try {
+    await page.locator('#opsTierSave').click();
+    await tierRequest;
+    await page.locator('#opsEmail').fill(other.email);
+    await page.locator('#opsSearch').click();
+    await expect(page.locator('#opsUserInfo')).toContainText(other.email);
+  } finally {
+    releaseTier();
+  }
+
+  await expect(page.locator('#opsMsg')).toHaveText('✓ 티어 override를 저장했어요');
+  await expect(page.locator('#opsUserInfo')).toContainText(other.email);
+  await expect(page.locator('#opsTierSel')).toHaveText('free');
+  await expect(page.locator('#opsTierUntil')).toHaveValue('2027-02-01');
+  await expect(page.locator('#opsBio')).toHaveValue(other.creatorBio);
+});
+
 test('WP3-E2 크레딧: delta 0·소수는 막고 음수는 차감으로 보낸다', async ({ page }) => {
   const server = userServer();
   await openUser(page, server);
