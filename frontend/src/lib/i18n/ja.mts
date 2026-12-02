@@ -1507,9 +1507,10 @@ export const JA: Record<I18nKey, string> = {
   'notes.tagTab': "TAB",
   // UI-2 — プレイヤー プリセット・タイマー・セッション アコーディオン・テイク完了
   'practice.waitTimer': '0s',
-  'practice.presetSave': 'プリセット保存',
+  'practice.presetSave': '区間プリセットを保存',
   'practice.presetSaveAs': '別名で保存',
   'practice.presetDelete': '削除',
+  'practice.presetDeleteLabel': 'プリセットを削除',
   'practice.presetSelect': 'プリセット選択',
   'practice.presetPrompt': 'プリセット名を入力してください',
   'practice.presetMergeNote': '同じ名前のプリセットがあります。保存すると既存の区間に統合されます。',

@@ -29,6 +29,7 @@ import { TabPlayerView } from '../components/practice/TabPlayerView';
 import { TabUploadDialog } from '../components/practice/TabUploadDialog';
 import { SmartPasteModal } from '../components/practice/SmartPasteModal';
 import { DIALOG_FOCUSABLE, PlayerDialog } from '../components/practice/PlayerDialog';
+import { DialogCloseButton, IconButton } from '../components/common/IconButton';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
 import { getLang, t, type I18nKey } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
@@ -2866,7 +2867,16 @@ export function PracticePage(): React.ReactElement {
   };
 
   return (
-    <AppShell variant="player" activeNav="play">
+    <AppShell
+      variant="player"
+      activeNav="play"
+      footExtra={
+        // UX0-2 P7: 크게 보기는 아래 꼬리의 라이트|다크 오른쪽(보기 옵션끼리). 961px 이상에서만 보인다(CSS)
+        <button type="button" className={styles.ppWideBtn} id="playerWideBtn" aria-pressed={wide} onClick={toggleWide}>
+          {wide ? t('practice.wideOff') : t('practice.wideOn')}
+        </button>
+      }
+    >
       <div className={`pp-wrap ${styles.playerWrap}`}>
         <header className={`pp-head ${styles.ppHead}`}>
           <div className={`pp-title ${styles.ppTitle}`}>
@@ -2894,16 +2904,6 @@ export function PracticePage(): React.ReactElement {
             </span>
           </div>
           <div className={styles.ppHeadActions}>
-            <button
-              type="button"
-              className={`ghostBtn ${styles.ppWideBtn}`}
-              id="playerWideBtn"
-              aria-pressed={wide}
-              data-align-group="ppHeadBtns:top,bottom@961"
-              onClick={toggleWide}
-            >
-              {wide ? t('practice.wideOff') : t('practice.wideOn')}
-            </button>
             {song && (
               <div className={styles.ppCatWrap} ref={catWrapRef}>
                 <button
@@ -3491,46 +3491,28 @@ export function PracticePage(): React.ReactElement {
                 </button>
               </div>
                 <div className={styles.presetActionRow} id="presetSection">
+                  {/* UX0-2 P4·P6: 프리셋 행동은 아이콘 버튼. 선택 시 덮어쓰기(세이브)·삭제(휴지통) 2개, '다른 이름 저장'은 없앴다 */}
                   {selectedPresetId ? (
                     <>
-                      <button
-                        type="button"
+                      <IconButton
+                        icon="save"
+                        size={40}
                         id="btnUpdatePreset"
-                        className={`ghostBtn ${styles.presetBtn}`}
+                        label={t('practice.presetUpdate')}
                         disabled={pointA == null || pointB == null}
                         onClick={handleUpdatePreset}
-                      >
-                        {t('practice.presetUpdate')}
-                      </button>
-                      <button
-                        type="button"
-                        id="btnSavePreset"
-                        className={`ghostBtn ${styles.presetBtn}`}
-                        disabled={pointA == null || pointB == null}
-                        onClick={handleSavePreset}
-                      >
-                        {t('practice.presetSaveAs')}
-                      </button>
-                      <button
-                        type="button"
-                        id="btnDeletePreset"
-                        className={`ghostBtn ${styles.presetDeleteBtn}`}
-                        onClick={handleDeletePreset}
-                        aria-label={t('practice.presetDeleteConfirm')}
-                      >
-                        {t('practice.presetDelete')}
-                      </button>
+                      />
+                      <IconButton icon="delete" size={40} id="btnDeletePreset" label={t('practice.presetDeleteLabel')} onClick={handleDeletePreset} />
                     </>
                   ) : (
-                    <button
-                      type="button"
+                    <IconButton
+                      icon="save"
+                      size={40}
                       id="btnSavePreset"
-                      className={`ghostBtn ${styles.presetBtn}`}
+                      label={t('practice.presetSave')}
                       disabled={pointA == null || pointB == null}
                       onClick={handleSavePreset}
-                    >
-                      {t('practice.presetSave')}
-                    </button>
+                    />
                   )}
                 </div>
             </div>
@@ -4152,9 +4134,12 @@ function PresetNameDialog({
         noValidate
         onSubmit={(e) => void submit(e)}
       >
-        <h2 className={styles.modalTitle} id="presetDialogTitle">
-          {t('practice.presetSave')}
-        </h2>
+        <div className={styles.dlgHead}>
+          <h2 className={styles.modalTitle} id="presetDialogTitle">
+            {t('practice.presetSave')}
+          </h2>
+          <DialogCloseButton id="presetDialogClose" label={t('practice.ariaClose')} disabled={saving} onClick={cancel} />
+        </div>
         <label className={styles.presetDialogLabel} htmlFor="presetDialogInput">
           {t('practice.presetPrompt')}
         </label>
@@ -4176,9 +4161,6 @@ function PresetNameDialog({
           {err ? <span className={styles.presetDialogErr}>{err}</span> : isMerge ? t('practice.presetMergeNote') : ''}
         </p>
         <div className={styles.presetDialogActions}>
-          <button type="button" className="ghostBtn" id="presetDialogCancel" disabled={saving} onClick={cancel}>
-            {t('practice.presetCancel')}
-          </button>
           <button type="submit" className="pillBtn" id="presetDialogSave" disabled={saving || !trimmed}>
             {isMerge ? t('practice.presetMergeSave') : t('practice.presetSaveBtn')}
           </button>
@@ -4477,21 +4459,17 @@ function ConfirmDialog({
       title={title}
       busy={false}
       small
+      closeLabel={t('practice.ariaClose')}
       onCancel={onCancel}
       onSubmit={onConfirm}
       actions={
-        <>
-          <button type="button" className="ghostBtn" id="confirmDialogCancel" onClick={onCancel}>
-            {t('practice.dlgCancel')}
-          </button>
-          <button
-            type="submit"
-            className={danger ? styles.dangerBtn : 'pillBtn'}
-            id="confirmDialogOk"
-          >
-            {confirmLabel}
-          </button>
-        </>
+        <button
+          type="submit"
+          className={danger ? styles.dangerBtn : 'pillBtn'}
+          id="confirmDialogOk"
+        >
+          {confirmLabel}
+        </button>
       }
     >
       <p className={styles.modalDesc}>{message}</p>

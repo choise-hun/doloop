@@ -203,6 +203,17 @@ test('T2: 프리셋 저장 및 병합 다이얼로그 호출', async ({ page }) 
   await expect(modal).toBeVisible();
   await expect(page.locator('#presetDialogInput')).toBeFocused();
   await expect(page.locator('#presetDialogSave')).toBeDisabled(); // 빈 이름은 저장 불가
+  // UX0-2 P5: 푸터 취소 없음 · 우상단 X · 같은 그룹 필/사각 혼용 없음(G9a)
+  await expect(page.locator('#presetDialogCancel')).toHaveCount(0);
+  await expect(page.locator('#presetDialogClose')).toHaveAttribute('aria-label', '닫기');
+  const g9 = (await checkLayout(page)).fails.filter((f) => /^G9/.test(f));
+  expect(g9).toEqual([]);
+  // X로 닫으면 PUT 없이 닫히고 저장 버튼으로 초점이 돌아온다
+  await page.locator('#presetDialogClose').click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.locator('#btnSavePreset')).toBeFocused();
+  await page.locator('#btnSavePreset').click();
+  await expect(modal).toBeVisible();
 
   // Esc로 닫으면 PUT 없이 닫히고 저장 버튼으로 초점이 돌아온다
   await page.keyboard.press('Escape');
@@ -447,14 +458,18 @@ test('DS23-P2 영상 있음: 필 0개, 트랜스포트·보조 버튼 3px, 속�
   // 공용 .ghostBtn을 덮은 보조 버튼: 줄눈 테두리 + cream 배경(필·먹색 테두리 잔존 금지)
   const cat = await page.locator('#songCatBtn').evaluate(ds23Box);
   expect(cat.topColor).toBe(tk.seamHairline);
-  // 프리셋 텍스트 버튼은 배경·테두리 없음 유지(주의 3)
-  const presetBtns = page.locator('#ppCtl button[class*="presetBtn"], #ppCtl button[class*="presetDeleteBtn"]');
-  expect(await presetBtns.count()).toBeGreaterThan(0);
-  for (const b of await presetBtns.all()) {
-    const st = await b.evaluate(ds23Box);
-    expect(st.bg).toBe('rgba(0, 0, 0, 0)');
-    expect(st.border).toBe('none');
-  }
+  // UX0-2 P4: 프리셋 저장은 아이콘 버튼 — 배경·테두리 없음, 3px, 40px 정사각, 이름·툴팁 '구간 프리셋 저장'
+  const presetBtns = page.locator('#presetSection button');
+  expect(await presetBtns.count()).toBe(1);
+  const save = page.locator('#btnSavePreset');
+  const st = await save.evaluate(ds23Box);
+  expect(st.bg).toBe('rgba(0, 0, 0, 0)');
+  expect(st.border).toBe('none');
+  expect(st.radius).toBe('3px');
+  expect(await save.evaluate((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([40, 40]);
+  await expect(save).toHaveAttribute('aria-label', '구간 프리셋 저장');
+  await expect(save).toHaveAttribute('title', '구간 프리셋 저장');
+  await expect(save).toHaveText('');
   const rates = page.locator('#rates');
   expect(await rates.evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
   for (const b of await rates.locator('button').all()) {
@@ -569,12 +584,14 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
   await page.locator('#seekRow').waitFor();
   await page.locator('#presetSection').waitFor();
 
-  // 프리셋 선택 시 업데이트 버튼(#btnUpdatePreset)과 삭제 버튼(#btnDeletePreset) 노출
+  // UX0-2 P6: 프리셋 선택 시 덮어쓰기(세이브)·삭제(휴지통) 아이콘 2개만, '다른 이름 저장' 없음
   await pickOption(page, 'presetSelect', 'preset-1');
-  await expect(page.locator('#btnUpdatePreset')).toBeVisible();
-  await expect(page.locator('#btnDeletePreset')).toBeVisible();
-  await expect(page.locator('#btnDeletePreset')).toHaveText('삭제');
-  await expect(page.locator('#btnSavePreset')).toHaveText('다른 이름 저장');
+  await expect(page.locator('#presetSection button')).toHaveCount(2);
+  await expect(page.locator('#btnUpdatePreset')).toHaveAttribute('aria-label', '현재 구간으로 덮어쓰기');
+  await expect(page.locator('#btnDeletePreset')).toHaveAttribute('aria-label', '프리셋 삭제');
+  await expect(page.locator('#btnDeletePreset')).toHaveAttribute('title', '프리셋 삭제');
+  await expect(page.locator('#btnSavePreset')).toHaveCount(0);
+  await expect(page.locator('#presetSection')).not.toContainText('다른 이름 저장');
 
   // 360px 모바일 뷰포트에서 프리셋 액션 버튼 줄바꿈(flex-wrap) 및 가로 스크롤 없음 검증
   await page.setViewportSize({ width: 360, height: 740 });
@@ -584,6 +601,9 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
   // 덮어쓰기 클릭 시 확인 모달 검증 (UXP D6)
   await page.locator('#btnUpdatePreset').click();
   await expect(page.locator('#confirmDialog')).toBeVisible();
+  // UX0-2 P5: 덮어쓰기 확인도 대화상자 표준 — 푸터 취소 없음, 우상단 X
+  await expect(page.locator('#confirmDialogCancel')).toHaveCount(0);
+  await expect(page.locator('#confirmDialogClose')).toHaveAttribute('aria-label', '닫기');
   await page.locator('#confirmDialogOk').click();
   await expect.poll(() => putPayload).not.toBeNull();
   expect(putPayload.merge).toBe(false);
@@ -1931,15 +1951,19 @@ test('WP1-L1: 1280 크게 보기 — 영상 폭 = 본문 폭, 구간 설정·곡
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#songRecord').waitFor();
   const btn = page.locator('#playerWideBtn');
-  // D1: 헤더 버튼 순서 [크게 보기][분류][곡 목록], 높이·윗선 일치(ppHeadBtns)
-  const order = await page.evaluate(() =>
-    ['playerWideBtn', 'songCatBtn', 'libBtn'].map((id) => document.getElementById(id).getBoundingClientRect()));
-  expect(order[0].right).toBeLessThanOrEqual(order[1].left);
-  expect(order[1].right).toBeLessThanOrEqual(order[2].left);
-  for (const r of order) {
-    expect(Math.abs(r.top - order[0].top)).toBeLessThanOrEqual(1);
-    expect(Math.abs(r.bottom - order[0].bottom)).toBeLessThanOrEqual(1);
-  }
+  // UX0-2 P7: 크게 보기는 헤더가 아니라 아래 꼬리의 라이트|다크 바로 오른쪽, 같은 줄·같은 높이
+  const pos = await page.evaluate(() => {
+    const b = (el) => el.getBoundingClientRect();
+    const wideBtn = document.getElementById('playerWideBtn');
+    const group = document.getElementById('theme-dark').parentElement;
+    return { inFoot: wideBtn.closest('footer') !== null, inHead: wideBtn.closest('header') !== null, wide: b(wideBtn), group: b(group) };
+  });
+  expect(pos.inFoot).toBe(true);
+  expect(pos.inHead).toBe(false);
+  expect(pos.wide.left).toBeGreaterThanOrEqual(pos.group.right);
+  expect(pos.wide.left - pos.group.right).toBeLessThanOrEqual(12);
+  expect(Math.abs(pos.wide.top - pos.group.top)).toBeLessThanOrEqual(1);
+  expect(Math.abs(pos.wide.bottom - pos.group.bottom)).toBeLessThanOrEqual(1);
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   await expect(btn).toHaveText('⤢ 크게 보기');
 

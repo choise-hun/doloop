@@ -27,6 +27,8 @@ export interface AppShellProps {
   variant?: AppShellVariant;
   activeNav?: ActiveNavKey;
   showThemeToggle?: boolean;
+  /** UX0-2: 아래 꼬리의 라이트|다크 오른쪽에 붙일 화면 전용 보기 옵션(플레이어 '크게 보기') */
+  footExtra?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -34,6 +36,7 @@ export function AppShell({
   variant = 'default',
   activeNav = 'home',
   showThemeToggle = true,
+  footExtra,
   children,
 }: AppShellProps): React.ReactElement {
   const authState = useAuth();
@@ -242,6 +245,7 @@ export function AppShell({
               {t('theme.dark')}
             </button>
           </span>
+          {footExtra}
         </footer>
       )}
     </div>

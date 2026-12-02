@@ -1125,6 +1125,14 @@
   font-weight: 800;
 }
 
+/* UX0-2 대화상자 표준: 머리 = 제목 왼쪽 · 닫기 X 오른쪽 위 */
+.dlgHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .modalDesc {
   margin: 0;
   font-size: 14px;
@@ -1176,44 +1184,6 @@
   gap: 6px;
   align-items: center;
   width: 100%;
-}
-
-.presetBtn {
-  min-height: 44px;
-  height: 44px;
-  padding: 0;
-  font-size: 13px;
-  font-weight: 700;
-  border: 0;
-  border-radius: var(--radius-block);
-  background: transparent;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.presetBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.presetDeleteBtn {
-  min-height: 44px;
-  height: 44px;
-  padding: 0;
-  font-size: 13px;
-  border: 0;
-  border-radius: var(--radius-block);
-  background: transparent;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
 }
 
 .btnWaitTimer {
@@ -1411,15 +1381,6 @@
 .ppCtl :global(.ghostBtn):hover,
 .ppFolderPanel :global(.ghostBtn):hover {
   border-color: var(--ink);
-}
-
-/* 프리셋 텍스트 버튼은 위 규칙에 배경·테두리를 빼앗기지 않게 같은 명시도로 다시 지킨다(주의 3) */
-.ppCtl .presetBtn,
-.ppCtl .presetDeleteBtn,
-.ppCtl .presetBtn:hover,
-.ppCtl .presetDeleteBtn:hover {
-  background: transparent;
-  border: 0;
 }
 
 /* 서랍의 영상 열기는 대표 필이 아니라 사각(D6). 빈 상태 #urlForm 필은 그대로 */
@@ -1890,6 +1851,29 @@
   .ppWideBtn {
     display: none;
   }
+}
+
+/* UX0-2 P7: 꼬리의 라이트|다크 묶음 옆 보기 옵션. 같은 줄 높이(stretch)·같은 글자(12px)·직각 줄눈 */
+.ppWideBtn {
+  align-self: stretch;
+  margin-left: 8px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ppWideBtn:hover {
+  border-color: var(--ink);
+}
+
+.ppWideBtn[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 700;
 }
 @media (min-width: 961px) {
   .ppMain[data-wide='true'] {

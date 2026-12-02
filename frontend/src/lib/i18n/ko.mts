@@ -1528,6 +1528,7 @@ export const KO = {
   'practice.presetSave': '구간 프리셋 저장',
   'practice.presetSaveAs': '다른 이름 저장',
   'practice.presetDelete': '삭제',
+  'practice.presetDeleteLabel': '프리셋 삭제',
   'practice.presetSelect': '프리셋 선택',
   'practice.presetPrompt': '프리셋 이름을 입력하세요',
   'practice.presetMergeNote': '같은 이름의 프리셋이 있어요. 저장하면 기존 구간에 합쳐집니다.',
