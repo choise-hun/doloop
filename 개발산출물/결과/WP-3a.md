@@ -132,4 +132,6 @@
   - `npx playwright test test/e2e/ops.spec.js test/e2e/layout/settings.spec.js`: **119 passed, 0 failed** (2.2m, 신규 `WP3-E1` 경합 포함 `ops.spec.js` 23건 + `layout/settings.spec.js` 96건 전체 통과).
 - **미실행 범위 (3-P 수정 후):**
   - 전체 `npm run test:e2e` 재실행(이전 `d70492d`에서 1146 passed / 3 failed 확인 완료, 이번 3-P는 `OpsPanel.tsx` 국소 수정으로 지정 회귀만 실행), `LAYOUT_SHOTS=1` 재캡처(레이아웃·CSS 무변경), 실서버 owner 계정 수동 확인, `./gradlew test`(Kotlin 무변경).
-- **PR #101 갱신 및 최신 CI·리뷰:** 커밋·push 후 확인 예정.
+- **PR #101 갱신 및 최신 CI·리뷰 (`e1e15da`):**
+  - `e1e15da` push 후 CI([run 46790383753](https://github.com/choise-hun/doloop/actions/runs/46790383753)) **5 pass · 1 skipped** 통과 (`Detect code changes` 5s, `Test (Node 22)` 41s, `E2E XSS & CSP` 1m 44s, `Docker build & smoke test` 1m 55s, `CI ok` 5s, `Kotlin test (JDK 21)` skipped).
+  - 새 리뷰 코멘트 없음 확인(기존 `chatgpt-codex-connector` P2 [#4763499123](https://github.com/choise-hun/doloop/pull/101#discussion_r4763499123)는 `e1e15da`에서 해소).
