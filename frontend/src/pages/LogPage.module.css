@@ -133,10 +133,11 @@
   color: var(--ink);
 }
 
-/* 12주(84일) 잔디 달력 */
+/* UX0-2 T1: 최근 4주(28일) 잔디 달력 — 한 줄 = 한 주(7칸), 칸은 최대 48px로 왼쪽부터 */
 .calGrid {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 48px));
+  justify-content: start;
   gap: 4px;
 }
 

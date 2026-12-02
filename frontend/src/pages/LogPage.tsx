@@ -37,6 +37,9 @@ export function getLogTodayStr(): string {
   return `${y}-${m}-${day}`;
 }
 
+/** UX0-2 T1: TRAILS 화면 달력 칸 수(최근 4주). 서버 집계 범위(84일)와 커뮤니티 공개 범위(12주)는 그대로다 */
+const CAL_VIEW_DAYS = 28;
+
 export function build84Days(baseDateStr: string): string[] {
   const parts = baseDateStr.split('-').map(Number);
   const base = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
@@ -370,10 +373,10 @@ function OwnedLogPage(): React.ReactElement {
     [abT1, abT2]
   );
 
-  // 달력 84일 계산
+  // UX0-2 T1: 화면 달력은 최근 4주(28일). 서버는 84일(SessionService.DEFAULT_CALENDAR_DAYS)을 보내고 날짜 키로 찾기만 하므로 화면에서 자른다
   const today = getLogTodayStr();
-  const days84 = build84Days(today);
-  const calRangeText = days84.length >= 84 ? `${days84[0]} ~ ${days84[83]}` : '';
+  const calDays = build84Days(today).slice(-CAL_VIEW_DAYS);
+  const calRangeText = calDays.length === CAL_VIEW_DAYS ? `${calDays[0]} ~ ${calDays[CAL_VIEW_DAYS - 1]}` : '';
   const calendarMap = new Map<string, { totalSeconds: number; level: number }>();
   (sessionsData?.calendar || []).forEach((c) => {
     calendarMap.set(c.date, c);
@@ -435,9 +438,12 @@ function OwnedLogPage(): React.ReactElement {
           </nav>
         </header>
 
-        <p className={`msg${msg.kind ? ' ' + msg.kind : ''}`} id="logMsg" role="status">
-          {msg.text}
-        </p>
+        {/* UX0-2 T2: 비어 있어도 min-height 20px + 앞뒤 간격으로 탭 아래 빈 띠를 만들던 문구 줄 — 문구가 있을 때만 그린다 */}
+        {msg.text ? (
+          <p className={`msg${msg.kind ? ' ' + msg.kind : ''}`} id="logMsg" role="status">
+            {msg.text}
+          </p>
+        ) : null}
 
         <div className={`panel ${styles.panel}`} id="logGuest" hidden={!isGuest}>
           <p>{t('log.loginPrompt')}</p>
@@ -479,7 +485,7 @@ function OwnedLogPage(): React.ReactElement {
               </span>
             </div>
             <div className={`cal-grid ${styles.calGrid}`} id="calGrid" role="grid" aria-label={t('log.titleCalendar')}>
-              {days84.map((dateStr) => {
+              {calDays.map((dateStr) => {
                 const c = calendarMap.get(dateStr);
                 const lv = c && c.level ? c.level : 0;
                 const lvClass =

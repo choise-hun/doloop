@@ -1,0 +1,41 @@
+/* UX0-2 아이콘 버튼 — frontend-design.md §2 버튼 4단계 3번: 32/40px 정사각, --radius-block, 테두리 없음, hover 옅은 면, 토큰 색만 */
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.iconBtn svg {
+  display: block;
+}
+
+.size32 {
+  width: 32px;
+  height: 32px;
+}
+
+.size40 {
+  width: 40px;
+  height: 40px;
+}
+
+.iconBtn:hover:not(:disabled) {
+  background: var(--surface2);
+}
+
+.iconBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 대화상자 머리: 제목 줄 오른쪽 끝(머리 줄은 flex·세로 가운데) */
+.dialogClose {
+  margin-left: auto;
+}

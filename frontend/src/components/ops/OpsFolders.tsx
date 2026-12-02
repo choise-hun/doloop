@@ -22,12 +22,12 @@ import {
   OpsItemRow,
   parseManualLinks,
   rankCandidatesByPriority,
-  REASON_MAX,
   rowFromItem,
   sameI18n,
   TITLE_MAX,
 } from '../../lib/opsForm.mts';
 import s from '../../pages/SettingsPage.module.css';
+import { IconButton } from '../common/IconButton';
 import o from './Ops.module.css';
 import { useVerifiedChannels } from './OpsVerifiedChannels';
 
@@ -275,7 +275,6 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
   const [newKind, setNewKind] = useState<AdminFolderKind>('curated');
   const [newTitle, setNewTitle] = useState('');
   const [newMonth, setNewMonth] = useState(() => nextMonthKst(new Date()));
-  const [newReason, setNewReason] = useState<string | null>(null); // null = 기본 사유를 따른다
 
   // 편집 중인 폴더(고르는 순간 칸을 한 번에 채운다)
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -283,7 +282,6 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
   const [edTitle, setEdTitle] = useState('');
   const [edDesc, setEdDesc] = useState('');
   const [edSort, setEdSort] = useState('0');
-  const [edReason, setEdReason] = useState<string | null>(null);
   const [rows, setRows] = useState<OpsItemRow[]>([]);
   const [addText, setAddText] = useState('');
   const [manualLinks, setManualLinks] = useState('');
@@ -332,7 +330,6 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     setEdTitle(d ? (d.folder.titleI18n && d.folder.titleI18n.ko) || d.folder.title || '' : '');
     setEdDesc(d ? (d.folder.descriptionI18n && d.folder.descriptionI18n.ko) || '' : '');
     setEdSort(d ? String(d.folder.sortOrder ?? 0) : '0');
-    setEdReason(null);
     setRows(d ? d.items.map(rowFromItem) : []);
     setAddText('');
     setManualLinks('');
@@ -357,9 +354,10 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     month: newKind === 'monthly_pick' ? newMonth : null,
     titleI18n: { ko: newTitle.trim() },
   };
-  const newReasonShown = newReason ?? defaultReason('create', newTag);
+  // UX0-2 O1: 감사 사유(reason 1~200자)는 사용자가 정할 값이 아니라 작업 이름으로 자동으로 채운다(입력칸 없음, API 계약 그대로)
+  const newReason = defaultReason('create', newTag);
   const newMonthOk = newKind !== 'monthly_pick' || /^\d{4}-(0[1-9]|1[0-2])$/.test(newMonth);
-  const canCreate = !busy && !!newTitle.trim() && newMonthOk && !!newReasonShown.trim();
+  const canCreate = !busy && !!newTitle.trim() && newMonthOk && !!newReason.trim();
 
   const create = async (): Promise<void> => {
     if (!canCreate) return;
@@ -369,14 +367,13 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
       const input: Parameters<typeof apiClient.admin.createFolder>[0] = {
         kind: newKind,
         titleI18n: { ko: newTitle.trim() },
-        reason: newReasonShown.trim(),
+        reason: newReason.trim(),
       };
       if (newKind === 'monthly_pick') input.month = newMonth;
       const folder = await apiClient.admin.createFolder(input);
       putFolder(folder, []);
       pick({ folder, items: [] });
       setNewTitle('');
-      setNewReason(null);
       setMsg({ text: '✓ 만들었어요. 곡을 넣고 공개하세요.', kind: 'ok' });
     } catch (e: any) {
       fail(e, '만들지 못했어요.');
@@ -388,11 +385,9 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
   // ---- 편집 ----
   const reasonFor = (action: OpsAction): string => {
     if (!selected) return '';
-    if (edReason !== null) return edReason.trim();
     return defaultReason(action, selected.folder);
   };
-  const edReasonShown = selected ? (edReason ?? defaultReason('edit', selected.folder)) : '';
-  const canWrite = !busy && !!selected && !!edReasonShown.trim();
+  const canWrite = !busy && !!selected;
   const max = selected ? (ITEM_MAX[selected.folder.kind as AdminFolderKind] ?? ITEM_MAX.curated) : ITEM_MAX.curated;
   const atMax = rows.length >= max;
 
@@ -603,17 +598,22 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
                     {d.folder.month ? ' · ' + d.folder.month : ''} · {d.folder.itemCount}곡 · 순서 {d.folder.sortOrder}
                   </span>
                 </div>
-                <span className={`opsFolderState ${s.badge}${d.folder.isPublic && !d.folder.hidden ? ' ' + s.badgeOk : ''}`}>
-                  {folderState(d.folder)}
+                {/* UX0-2 O3: 상태 칩과 연필 아이콘 버튼을 같은 32px 높이·세로 가운데로(행 끝 묶음) */}
+                <span className={o.rowEnd}>
+                  <span
+                    className={`opsFolderState ${s.badge} ${o.stateChip}${d.folder.isPublic && !d.folder.hidden ? ' ' + s.badgeOk : ''}`}
+                    data-align-group={`opsRowEnd-${d.folder.id}: center-y, height`}
+                  >
+                    {folderState(d.folder)}
+                  </span>
+                  <IconButton
+                    icon="edit"
+                    className="opsFolderPick"
+                    label={`${folderTitle(d.folder)} 편집`}
+                    data-align-group={`opsRowEnd-${d.folder.id}: center-y, height`}
+                    onClick={() => pick(d)}
+                  />
                 </span>
-                <button
-                  type="button"
-                  className={`ghostBtn opsFolderPick ${o.smallBtn}`}
-                  aria-label={`${folderTitle(d.folder)} 편집`}
-                  onClick={() => pick(d)}
-                >
-                  편집
-                </button>
               </li>
             ))}
           </ul>
@@ -660,17 +660,6 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
               onChange={(e) => setNewTitle(e.target.value)}
             />
           </label>
-          <label className={s.field} data-align-group="opsForm: left">
-            <span className={s.lab}>사유 (감사 기록)</span>
-            <input
-              className="inpField"
-              id="opsNewReason"
-              autoComplete="off"
-              maxLength={REASON_MAX}
-              value={newReasonShown}
-              onChange={(e) => setNewReason(e.target.value)}
-            />
-          </label>
           <div className={s.row} data-align-group="opsBtns: height">
             <button className="ghostBtn" type="submit" id="opsNewCreate" disabled={!canCreate}>
               만들기
@@ -714,17 +703,6 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
               inputMode="numeric"
               value={edSort}
               onChange={(e) => setEdSort(e.target.value)}
-            />
-          </label>
-          <label className={s.field} data-align-group="opsForm: left">
-            <span className={s.lab}>사유 (감사 기록 — 그대로 두면 작업마다 이름을 채워요)</span>
-            <input
-              className="inpField"
-              id="opsEdReason"
-              autoComplete="off"
-              maxLength={REASON_MAX}
-              value={edReasonShown}
-              onChange={(e) => setEdReason(e.target.value)}
             />
           </label>
           <div className={s.row} data-align-group="opsBtns: height">

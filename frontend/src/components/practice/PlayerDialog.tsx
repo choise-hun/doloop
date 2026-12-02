@@ -1,6 +1,7 @@
 // SL-1 플레이어 대화창 틀(PracticePage에서 분리 — LB-2 SmartPasteModal과 공유)
 import React, { useEffect, useRef } from 'react';
 import styles from '../../pages/PracticePage.module.css';
+import { DialogCloseButton } from '../common/IconButton';
 
 export const DIALOG_FOCUSABLE = 'button:not(:disabled), input:not(:disabled), [tabindex="0"]:not(:disabled)';
 
@@ -29,6 +30,7 @@ export function PlayerDialog({
   children,
   actions,
   footAlignGroup,
+  closeLabel,
 }: {
   id: string;
   title: string;
@@ -40,6 +42,8 @@ export function PlayerDialog({
   actions: React.ReactNode;
   /** 푸터 배치 약속(예: LB-2 `smartPasteFoot:center-y`) */
   footAlignGroup?: string;
+  /** UX0-2 대화상자 표준: 주면 머리 오른쪽 위에 닫기 X를 두고, 푸터의 취소 버튼을 뺀다(접근 이름·툴팁) */
+  closeLabel?: string;
 }): React.ReactElement {
   const cardRef = useRef<HTMLFormElement>(null);
 
@@ -109,9 +113,18 @@ export function PlayerDialog({
           if (!busy) onSubmit();
         }}
       >
-        <h2 className={styles.modalTitle} id={`${id}Title`}>
-          {title}
-        </h2>
+        {closeLabel ? (
+          <div className={styles.dlgHead}>
+            <h2 className={styles.modalTitle} id={`${id}Title`}>
+              {title}
+            </h2>
+            <DialogCloseButton id={`${id}Close`} label={closeLabel} disabled={busy} onClick={cancel} />
+          </div>
+        ) : (
+          <h2 className={styles.modalTitle} id={`${id}Title`}>
+            {title}
+          </h2>
+        )}
         {children}
         <div className={styles.dlgFoot} data-align-group={footAlignGroup}>
           {actions}

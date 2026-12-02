@@ -100,6 +100,21 @@
   flex: none;
 }
 
+/* UX0-2 O3: 목록 행 오른쪽 끝 — 상태 칩과 연필 아이콘 버튼을 같은 32px 높이·세로 가운데로 */
+.rowEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.stateChip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  box-sizing: border-box;
+}
+
 .edHead {
   min-width: 0;
   overflow-wrap: anywhere;

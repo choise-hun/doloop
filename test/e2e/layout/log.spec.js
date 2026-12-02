@@ -107,6 +107,35 @@ test('DS23-L1 요약·달력 스파인 fill1, 탭 세그먼트, 달력 칸 3px, 
   expect(await lgPills(page, '.log-page')).toEqual([]);
 });
 
+// UX0-2 T1·T2: 화면 달력은 최근 4주(28칸, 한 줄 = 한 주), 탭과 첫 요약 카드 사이에 빈 문구 줄의 띠가 없다
+for (const width of [1280, 390]) {
+  test(`UX02-T1 ${width}px TRAILS 달력 28칸·범위 문구·탭↔첫 카드 간격 = 묶음 간격`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApp(page, STATES.userData);
+    await page.goto('/log.html', { waitUntil: 'load' });
+    await page.locator('#calGrid').waitFor();
+    const days = page.locator('#calGrid button');
+    await expect(days).toHaveCount(28);
+    const dates = await days.evaluateAll((els) => els.map((el) => el.getAttribute('data-date')));
+    await expect(page.locator('#calRange')).toHaveText(`${dates[0]} ~ ${dates[27]}`);
+    const span = (Date.parse(dates[27]) - Date.parse(dates[0])) / 86400000;
+    expect(span).toBe(27);
+    // 한 줄 = 한 주: 1번째·8번째 칸이 같은 왼쪽선, 7번째·8번째는 다른 줄
+    const r = await days.evaluateAll((els) => [0, 6, 7].map((i) => els[i].getBoundingClientRect()).map((b) => ({ left: b.left, top: b.top })));
+    expect(Math.abs(r[0].left - r[2].left)).toBeLessThanOrEqual(1);
+    expect(r[2].top).toBeGreaterThan(r[1].top);
+    await expect(page.locator('#logHeader')).toContainText('최근 4주');
+    await expect(page.locator('#logMsg')).toHaveCount(0);
+    const gap = await page.evaluate(() => {
+      const tabs = document.getElementById('logTabs').getBoundingClientRect();
+      const card = document.querySelector('#pane-log .summary-card').getBoundingClientRect();
+      const rowGap = parseFloat(getComputedStyle(document.getElementById('logHeader').parentElement).rowGap);
+      return { gap: card.top - tabs.bottom, rowGap };
+    });
+    expect(gap.gap, JSON.stringify(gap)).toBeLessThanOrEqual(gap.rowGap + 1);
+  });
+}
+
 test('DS23-L2 곡 필터 세그먼트·곡 상세 필 1개·공용 버튼/메모 3px (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.userData);
