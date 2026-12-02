@@ -533,19 +533,32 @@ test('M2-4b 폴더: 펼치면 목록(초안·공개 표시), 만들기 → 곡 �
   await expect(page.locator('#opsFoldersEmpty')).toBeVisible();
   expect(server.calls.map((c) => c.method + ' ' + c.path)).toEqual(['GET /api/v1/admin/shared-folders']);
 
-  // 이달의 곡 만들기: 달 기본값 = KST 다음 달, 사유 기본값
+  // 이달의 곡 만들기: 달 기본값 = KST 다음 달. 사유는 입력칸 없이 작업 이름으로 자동(UX0-2 O1, 아래 요청 본문에서 확인)
   await expect(page.getByRole('combobox', { name: '종류' })).toHaveCount(1);
   await pickOption(page, 'opsNewKind', 'monthly_pick');
   await expect(page.locator('#opsNewMonth')).toHaveValue(/^\d{4}-\d{2}$/);
   await page.locator('#opsNewMonth').fill('2026-12');
   await page.locator('#opsNewTitle').fill(' 12월의 곡 ');
-  await expect(page.locator('#opsNewReason')).toHaveValue('이달의 곡 2026-12 만들기');
+  await expect(page.locator('#opsNewReason')).toHaveCount(0);
   await page.locator('#opsNewCreate').click();
 
   await expect(page.locator('#opsEditor')).toBeVisible();
   await expect(page.locator('#opsEdTitle')).toHaveValue('12월의 곡');
   await expect(page.locator('.opsFolderRow')).toHaveCount(1);
   await expect(page.locator('.opsFolderRow .opsFolderState')).toHaveText('초안');
+  // UX0-2 O3: 편집은 연필 아이콘 버튼(이름·툴팁 '<제목> 편집'), 상태 칩과 같은 32px 높이·세로 가운데
+  const pickBtn = page.locator('.opsFolderRow .opsFolderPick');
+  await expect(pickBtn).toHaveAttribute('aria-label', '12월의 곡 편집');
+  await expect(pickBtn).toHaveAttribute('title', '12월의 곡 편집');
+  await expect(pickBtn).toHaveText('');
+  const rowEnd = await page.locator('.opsFolderRow').first().evaluate((row) => {
+    const c = row.querySelector('.opsFolderState').getBoundingClientRect();
+    const b = row.querySelector('.opsFolderPick').getBoundingClientRect();
+    return { chip: c.height, btn: [b.width, b.height], dy: Math.abs((c.top + c.bottom) / 2 - (b.top + b.bottom) / 2) };
+  });
+  expect(rowEnd.chip).toBe(32);
+  expect(rowEnd.btn).toEqual([32, 32]);
+  expect(rowEnd.dy).toBeLessThanOrEqual(0.5);
 
   // 곡 추가: 주소 붙여넣기 → ID, 틀린 주소는 안내
   await page.locator('#opsAddVideo').fill('https://example.com/not-youtube');
@@ -562,7 +575,7 @@ test('M2-4b 폴더: 펼치면 목록(초안·공개 표시), 만들기 → 곡 �
   await first.locator('.opsItemB').fill('48');
   await first.locator('.opsItemRate').fill('0.75');
   await first.locator('.opsItemNote').fill('인트로 리프');
-  await expect(page.locator('#opsEdReason')).toHaveValue('이달의 곡 2026-12 정보 수정');
+  await expect(page.locator('#opsEdReason')).toHaveCount(0);
   await page.locator('#opsItemsSave').click();
   await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
   await expect(first.locator('.opsItemTitle')).toContainText('YouTube 제목 abcdefghij1');
@@ -642,7 +655,6 @@ test('M2-4b 정보 수정: PATCH 본문에 기존 en 보존, 바뀐 칸만 보�
   await page.locator('.opsFolderRow .opsFolderPick').first().click();
   await expect(page.locator('#opsEdTitle')).toHaveValue('12월의 곡');
   await page.locator('#opsEdTitle').fill('12월 추천곡');
-  await page.locator('#opsEdReason').fill('제목 다듬기');
   await page.locator('#opsEdSave').click();
   await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 저장했어요');
   await expect(page.locator('.opsFolderRow').first()).toContainText('12월 추천곡');
@@ -650,17 +662,17 @@ test('M2-4b 정보 수정: PATCH 본문에 기존 en 보존, 바뀐 칸만 보�
     {
       method: 'PATCH',
       path: '/api/v1/admin/shared-folders/00000000-0000-4000-8000-000000000301',
-      body: { titleI18n: { ko: '12월 추천곡', en: 'Picks of December' }, reason: '제목 다듬기' },
+      body: { titleI18n: { ko: '12월 추천곡', en: 'Picks of December' }, reason: '이달의 곡 2026-12 정보 수정' },
     },
   ]);
   // 설명을 비우면 ko만 빠지고 en은 남는다
   await page.locator('#opsEdDesc').fill('');
   await page.locator('#opsEdSave').click();
   await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 저장했어요');
-  expect(writes(server.calls)[1].body).toEqual({ descriptionI18n: { en: 'Year-end mood' }, reason: '제목 다듬기' });
+  expect(writes(server.calls)[1].body).toEqual({ descriptionI18n: { en: 'Year-end mood' }, reason: '이달의 곡 2026-12 정보 수정' });
 });
 
-test('M2-4b 잘못된 구간·사유 빈칸은 저장하지 않는다', async ({ page }) => {
+test('M2-4b 잘못된 구간은 저장하지 않는다', async ({ page }) => {
   const server = folderServer([MONTHLY_FULL]);
   await openOps(page, server);
   await page.locator('.opsFolderRow .opsFolderPick').first().click();
@@ -669,8 +681,6 @@ test('M2-4b 잘못된 구간·사유 빈칸은 저장하지 않는다', async ({
   await first.locator('.opsItemB').fill('0:30');
   await page.locator('#opsItemsSave').click();
   await expect(page.locator('#opsFolderMsg')).toHaveText('1번 곡: 끝이 시작보다 뒤여야 해요.');
-  await page.locator('#opsEdReason').fill(' ');
-  for (const id of ['#opsItemsSave', '#opsEdSave', '#opsEdPublish', '#opsEdDelete']) await expect(page.locator(id)).toBeDisabled();
   expect(writes(server.calls)).toEqual([]);
 });
 
