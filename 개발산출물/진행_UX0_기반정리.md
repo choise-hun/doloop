@@ -12,7 +12,7 @@
 | Step | 내용 | 담당 | 입력 → 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | UX0-1 | 규칙·검사 개정 (문서 + 자동 검사) | 시니어 → 주니어 4단계 | 이 파일 §UX0-1 + 재검토 §3.3·§3.4·§4 → `결과/UX0-1.md` | 규칙 문서 개정, 신규 검사 실패 확인 → 기존 위반은 `known` 등록, `npm test` 통과(기존 실패 외 0), `shell.spec.js` 통과 | medium | **주니어 4단계 완료 · 머지 대기** (`step/UX0-1` `50590b5`, [PR #107](https://github.com/choise-hun/doloop/pull/107), `full-e2e` CI 통과) |
-| UX0-2 | `lucide-react` 아이콘 부품 + 명시 수정(PLAYER 프리셋 · 운영 목록 · TRAILS) | 시니어 → 주니어 4단계 | 이 파일 §UX0-2 + 재검토 §1.3·§1.5·§1.7 → `결과/UX0-2.md` | 아래 §UX0-2 완료 기준 전부, `practice`·`log`·운영 관련 spec 통과, 4폭 스크린샷 Q1~Q13 | high | **시니어 3-P 완료 · 주니어 4단계(전체 회귀·CI) 대기** (`step/UX0-2` [PR #108](https://github.com/choise-hun/doloop/pull/108), `full-e2e` CI 통과, Codex P2 1건 수정, main 병합, DR-10 통과 — `결과/UX0-2.md` §7) |
+| UX0-2 | `lucide-react` 아이콘 부품 + 명시 수정(PLAYER 프리셋 · 운영 목록 · TRAILS) | 시니어 → 주니어 4단계 | 이 파일 §UX0-2 + 재검토 §1.3·§1.5·§1.7 → `결과/UX0-2.md` | 아래 §UX0-2 완료 기준 전부, `practice`·`log`·운영 관련 spec 통과, 4폭 스크린샷 Q1~Q13 | high | **주니어 4단계 완료 · 머지 대기** (`step/UX0-2` `1bda514` + 문서 갱신, [PR #108](https://github.com/choise-hun/doloop/pull/108), `full-e2e` CI 통과, Codex P2 해소·신규 리뷰 없음 — `결과/UX0-2.md` §5~§7) |
 | UX0-T | TAB 존폐·PDF 변환 검토(결론 문서만, 코드 변경 없음) | 시니어 | 재검토 §6 D3 → `결과/UX0-T_TAB존폐검토.md` | 변환 경로 가능/불가 판정 근거, 폐기 시 삭제 범위·리소스 영향 | high | 대기(사용자 지시 시) |
 
 - UX0-1과 UX0-2는 **서로 의존하지 않는다.** 둘 다 최신 `main`에서 따로 브랜치를 만든다(PR 쌓기 금지). UX0-1의 신규 검사가 UX0-2에서 고치는 위반을 `known`으로 등록하므로, **나중에 머지되는 PR이 main을 반영하면서 해당 `known` 항목을 지운다.**
@@ -184,4 +184,4 @@ Git 처리: 결과 파일 커밋 → push → PR 생성 → gh pr checks --watch
 
 ## 다음 세션 시작 지시
 
-UX0-1([PR #107](https://github.com/choise-hun/doloop/pull/107), `full-e2e` CI 통과, 리뷰 0건)은 사용자 머지 대기. UX0-2([PR #108](https://github.com/choise-hun/doloop/pull/108), `full-e2e` CI 통과)는 Codex P2 1건(`PracticePage.tsx:1208-1235` `submitPreset` 성공 후 `#btnUpdatePreset` 포커스 복귀)이 타당하므로 **시니어 3-P**로 해결한 뒤, Q1~Q13 판정(`1280` TRAILS 달력 정렬, `#saveBtn` 존폐)과 `UX0-1` 머지 후 `DR-10` 재실행을 이어간다. `UX0-T`는 사용자 지시가 있을 때만 시작한다.
+UX0-1([PR #107](https://github.com/choise-hun/doloop/pull/107), `main` `100bb54` 머지 완료) 및 UX0-2([PR #108](https://github.com/choise-hun/doloop/pull/108), `1bda514` Codex P2 수정·`DR-10` 통과·전체 회귀·`full-e2e` CI 통과, 머지 대기)가 마무리되었다. PR #108 머지 후 `UX0-T`(TAB 존폐·PDF 변환 검토) 또는 다음 화면 시안(`UX1-1` 내비 통합 / `UX1-2` PLAYER `#saveBtn` 존폐 / `TRAILS` 달력 쏠림 보정)을 사용자 지시에 따라 진행한다.
