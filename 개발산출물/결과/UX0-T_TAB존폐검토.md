@@ -1,7 +1,7 @@
 # UX0-T 결과 — TAB 존폐·PDF 변환 경로 검토
 
 - 작성 2026-12-02 / win / Claude 시니어. **검토 문서만**(코드·테스트·빌드 변경·실행 없음)
-- 입력: [UIUX_전면재검토.md](../UIUX_전면재검토.md) §1 P1~P3·§6 D3, [진행_UX0_기반정리.md](../진행_UX0_기반정리.md) §UX0-T, [완료/진행_TB_악보플레이어.md](../완료/진행_TB_악보플레이어.md)(R1·R3·R4 관문)
+- 입력: [UIUX_전면재검토.md](../UIUX_전면재검토.md) §1 P1~P3·§6 D3, [완료/진행_UX0_기반정리.md](../완료/진행_UX0_기반정리.md) §UX0-T, [완료/진행_TB_악보플레이어.md](../완료/진행_TB_악보플레이어.md)(R1·R3·R4 관문)
 - 기준 main: `6ad00a1`(PR #108 머지 후)
 - 사용자 결정 D3(2026-12-02): **PDF를 재생과 연동할 방법이 어떤 식으로도 없으면 TAB 기능 전부 폐기.** 지금 쓰는 형식(alphaTab이 읽는 GP·MusicXML 등)으로 바꿀 수 있으면 그 방향 검토. 폐기 시 남겨 두기만 해도 자원을 쓰면 코드 삭제까지 고려
 
@@ -16,7 +16,7 @@
 | 남겨 두기만 해도 자원을 쓰나 | 씀. 정적 자원 6.2MB·전용 코드 약 2,650줄(테스트 포함)·`PracticePage` 분기 124곳·CI e2e | §1.3 |
 | **추천** | **안 A — TAB 폐기, PDF 악보는 NOTES PDF 보기로 대체.** 자동 변환 경로가 없고 운영에서 재생조차 안 되는 상태라 D3의 폐기 조건을 충족한다 | §3 |
 
-**사용자 결정 필요(§3):** 안 A(폐기) / 안 B(AI→alphaTex 스파이크 1회 후 재판정) / 안 C(TAB 유지 + 업로드 창 결함만 수정) 중 하나. 결정 전에는 코드를 건드리지 않는다.
+**사용자 결정(2026-12-02): 안 A — TAB 기능 폐기.** PDF 악보는 NOTES의 PDF 보기로 본다. 함께 요청: NOTES가 md·hwp 등 웬만한 문서 파일과 이미지 zip(안의 여러 이미지를 한도 내에서 한 번에)을 받게 한다. 실행은 [진행_TX_TAB폐기_NOTES형식.md](../진행_TX_TAB폐기_NOTES형식.md). 결정 과정은 §6.
 
 ## 1. 현재 TAB 자원 사용 (main `6ad00a1` 기준, 파일 읽기로 확인)
 
@@ -133,7 +133,16 @@
 - 운영 DB·버킷 사용량 조회 안 함(§4.1)
 - 웹 검색 결과는 대부분 벤더 페이지라 TAB 인식 정확도의 독립 검증 자료가 없다. 안 B를 고르면 실측으로 대체한다
 
-## 6. 출처
+## 6. 결정 과정 (2026-12-02 사용자 대화)
+
+1. 사용자 질문: 이전에 만든 "영상 → 프레임 캡처 → TAB" 도구(`tab_app.py`·`tab_capture.py`·`tab2pdf.py`, 저장소 밖 개인 도구)의 원리로 PDF를 변환할 수 없나
+   - 코드 확인 결과: 이 도구는 AI 음 인식이 아니라 OpenCV 규칙(화면 변화 감지 → 간격이 일정한 6줄 묶음 검출 → 자르기 → 이미지 PDF)이다. 결과 PDF에 음 데이터는 없다
+   - 6줄 검출은 음 단위 변환의 앞단(줄 번호 = y좌표)을 풀어 주지만, 프렛 숫자 인식과 **리듬**은 남는다 → 안 B의 정확도는 올라가도 구조 문제는 그대로
+2. 시니어가 제안한 안 D(유튜브 곡에 캡처한 TAB 조각 + 시각표 연동)는 **철회.** 남의 TAB 영상 화면(채보 저작물)을 복제해 서비스에 쌓는 셈이라 저작권·유튜브 약관 위험이 크다. 영상 캡처 도구는 서비스 기능으로 넣지 않는다
+3. 시니어가 제안한 안 E(GP 재생 유지 + 사운드폰트 교체 + PDF 보기 추가)는 사용자가 "과하게 복잡해진다"며 채택하지 않음
+4. **확정: 안 A.** 구매 악보 PDF는 NOTES에서 본다(비공개·본인 열람). NOTES 첨부 형식 확대와 이미지 zip 일괄 추가를 새 작업으로 등록
+
+## 7. 출처
 
 - Audiveris: [Issue #742 — six-line tablature](https://github.com/Audiveris/audiveris/issues/742), [Discussion #754 — Tabulature reading](https://github.com/Audiveris/audiveris/discussions/754), [Audiveris 5.1 Limitations](https://bacchushlg.gitbooks.io/audiveris-5-1/content/main/limitations.html), [Audiveris Handbook](https://www.scribd.com/document/868091441/Audiveris-Handbook)
 - [transcribe-music (GitHub)](https://github.com/NewGuy012/transcribe-music)
