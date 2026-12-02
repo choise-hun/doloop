@@ -192,7 +192,7 @@ test('AU2-L1 Japanese signup keeps mobile controls readable in dark theme', asyn
   await page.getByRole('tab', { name: 'アカウント作成' }).click();
   const panel = page.locator('[data-auth-panel="signup"]');
   await expect(panel.getByRole('heading', { name: 'アカウントをつくる' })).toBeVisible();
-  await expect(panel.getByText('つかえるきごう:')).toBeVisible();
+  await expect(panel.getByText('使える記号:')).toBeVisible();
   const form = await panel.locator('form').boundingBox();
   const submit = await panel.getByRole('button', { name: 'アカウントをつくる' }).boundingBox();
   expect(submit.x).toBe(form.x);
