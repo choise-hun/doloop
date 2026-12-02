@@ -111,3 +111,25 @@
 - **리뷰 (`chatgpt-codex-connector`, `011604d` PR opened 기준):** ✅ Completed (`has_any_findings: true`, 인라인 코멘트 1건).
   - **P2 (`frontend/src/components/ops/OpsPanel.tsx:139-140`, [#4763499123](https://github.com/choise-hun/doloop/pull/101#discussion_r4763499123)):** "`saveTier` 응답이 돌아오기 전에 다른 사용자(B)를 검색해 `pickUser(B)`가 실행되면 `setTarget(updated); syncTier(updated);`가 B의 폼 상태 위에 A의 target을 덮어쓴다."
   - **판단 (타당):** `OpsPanel.tsx:149`(`saveCredits`)는 `prev && prev.id === who.id`로 대상 변경을 방어하지만 `saveTier`(`:139-140`)에는 해당 가드가 없고 `search`(`:165`)도 `saving` 중 차단이 없다. 주니어 4단계에서 임의 제품 코드 수정을 하지 않고 **시니어 3-P**로 인계한다(로컬 `NA-4` 단언 실패 보고 포함).
+
+## 6. PR #101 시니어 3-P 핀포인트 검증
+
+- 착수 기준은 `step/WP-3a` / `3ca64ec`이다. [코드 CI](https://github.com/choise-hun/doloop/actions/runs/46787723495)는 `dc4bb8c`에서 성공했고, [문서 CI](https://github.com/choise-hun/doloop/actions/runs/46788246650)는 `3ca64ec`에서 성공했다. 문서 CI의 코드 검증 작업은 건너뛰었다.
+- **P2 반영.** `OpsPanel.tsx`의 `pickUser`에서 선택 ID를 갱신하고, `saveTier` 응답을 받을 때 저장 대상 ID와 일치하는 경우에만 대상과 티어·만료일을 함께 갱신한다. A의 PUT 응답을 보류한 동안 B를 검색한 뒤 응답을 풀어도 B의 요약·티어·만료일·소개가 유지되는지 검증한다. [리뷰 코멘트](https://github.com/choise-hun/doloop/pull/101#discussion_r4763499123)
+- **Red.** `npm run build` 후 `npx playwright test test/e2e/ops.spec.js -g 'WP3-E1.*지연' --workers=1`은 1건 실패했다. 응답을 풀기 전 B가 보였고, A의 저장 완료 뒤 B의 이메일 대신 `creator@example.com`이 표시됐다.
+- **Green.** 수정 후 `npm run build`가 성공했고 `npx playwright test test/e2e/ops.spec.js -g 'WP3-E1' --workers=1`에서 신규 경합과 기존 저장·해제 테스트가 모두 통과했다(2건). 두 실행 모두 Windows Chromium, `PLAYWRIGHT_BROWSERS_PATH=$env:LOCALAPPDATA/ms-playwright`를 사용했다.
+- **NA-4 별건 원인 판정.** `NoteDetailPage.tsx:91-97`에서 생성한 문자열을 전달하는 `writeText` 호출과 실제 `readText()` 결과를 임시 Playwright 사본에서 관찰했다. 전달값은 `"# 테스트 화성 노트\n"`, 읽은 값은 `"# 테스트 화성 노트\r\n"`으로 시작했다. CRLF를 LF로 바꾼 읽기값은 전달값 전체와 일치했고 타임스탬프 링크도 포함됐다. 기존 LF 고정 단언은 1건 실패했다. PR 기준 `99a8834`부터 `3ca64ec`까지 복사 구현·마크다운 생성·NA-4 파일의 diff는 비어 있다. 임시 테스트 사본은 삭제했다.
+- **미검증 및 인계.** 읽지 않은 PR 범위, 전체 회귀, 실계정 검증, 수정 후 원격 CI·리뷰는 미검증이다. 주니어 4단계가 지정 회귀와 커밋·push, 기존 PR 갱신, 새 head의 CI·리뷰 확인을 맡는다.
+
+## 7. 3-P 수정 후 주니어 4단계 지정 회귀 및 PR #101 갱신 (2026-12-02)
+
+- **시니어 3-P 수정 확인:**
+  - `frontend/src/components/ops/OpsPanel.tsx`: `selectedUserIdRef`로 현재 선택된 사용자 ID를 추적해 `saveTier` 응답 복귀 시 `selectedUserIdRef.current === who.id`인 경우에만 `setTarget`·`syncTier`를 호출하도록 방어.
+  - `test/e2e/ops.spec.js`: `WP3-E1 티어 저장 지연 응답이 새로 찾은 사용자의 대상과 티어를 덮지 않는다` 추가.
+- **지정 회귀 실행 결과 (Windows, 포트 3000 비점유 확인):**
+  - `npm run build` (`tsc --noEmit && vite build`): **통과** (265 modules transformed, 오류 0).
+  - `npm test`: **58 suites, 585 tests, 582 pass, 3 fail** (12.14s, 기존 Windows 줄바꿈 환경 3건 `CH-2c-1-1`, `CH-2c-3-2`, `LA-1`).
+  - `npx playwright test test/e2e/ops.spec.js test/e2e/layout/settings.spec.js`: **119 passed, 0 failed** (2.2m, 신규 `WP3-E1` 경합 포함 `ops.spec.js` 23건 + `layout/settings.spec.js` 96건 전체 통과).
+- **미실행 범위 (3-P 수정 후):**
+  - 전체 `npm run test:e2e` 재실행(이전 `d70492d`에서 1146 passed / 3 failed 확인 완료, 이번 3-P는 `OpsPanel.tsx` 국소 수정으로 지정 회귀만 실행), `LAYOUT_SHOTS=1` 재캡처(레이아웃·CSS 무변경), 실서버 owner 계정 수동 확인, `./gradlew test`(Kotlin 무변경).
+- **PR #101 갱신 및 최신 CI·리뷰:** 커밋·push 후 확인 예정.
