@@ -135,12 +135,31 @@ export function kstDate(iso: unknown): string {
   return `${y}-${m}-${d}`;
 }
 
+const TOP_PICK_SOURCES = new Set(['monthly_pick', 'curated', 'user_folder']);
+const TOP_PICKS_MAX = 5;
+
+/** CV-4 §2.4: topPicks 정규화 — 모양 틀린 항목 제거, rank 오름차순, 앞 5개 */
+function normalizeTopPicks(v: unknown): any[] {
+  if (!Array.isArray(v)) return [];
+  const posInt = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 1;
+  return v
+    .filter((x: any) =>
+      x && typeof x === 'object' &&
+      posInt(x.rank) && posInt(x.pickCount) &&
+      typeof x.sourceKind === 'string' && TOP_PICK_SOURCES.has(x.sourceKind) &&
+      typeof x.folderId === 'string' && x.folderId.length > 0 &&
+      x.item && typeof x.item === 'object' && typeof x.item.videoId === 'string')
+    .sort((a: any, b: any) => a.rank - b.rank)
+    .slice(0, TOP_PICKS_MAX);
+}
+
 /** D12 렌더 타임 정규화: 배열 아님 → [], monthlyPick 모양 틀림 → null */
 export function normalizeCurationHome(raw: unknown): {
   curated: any[];
   monthlyPick: { folder: any; items: any[] } | null;
   showcase: any[];
   following: any[];
+  topPicks: any[];
 } {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, any>) : {};
   const toArr = (v: unknown): any[] =>
@@ -164,6 +183,7 @@ export function normalizeCurationHome(raw: unknown): {
     monthlyPick,
     showcase: toArr(r.showcase),
     following: toArr(r.following),
+    topPicks: normalizeTopPicks(r.topPicks),
   };
 }
 

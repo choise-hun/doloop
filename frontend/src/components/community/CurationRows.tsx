@@ -50,6 +50,8 @@ export function CurationRows({
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   // CMR-3: community 변형 전용 상태(빠른 추가 대상, 해시로 연 상세, dev mock)
   const [quick, setQuick] = useState<QuickAddTarget | null>(null);
+  // CV-4 C4: 이달의 곡 선반 탭. 기본 monthly, 선택은 기억하지 않는다
+  const [shelfTab, setShelfTab] = useState<'monthly' | 'topPicks'>('monthly');
   const openedByHash = useRef(false);
   // D26: 프로덕션 빌드에서는 import.meta.env.DEV=false로 아래 mock 경로와 동적 import가 통째로 빠진다
   const mock = import.meta.env.DEV && variant === 'community'
@@ -64,6 +66,7 @@ export function CurationRows({
     setError(null);
     setActiveFolderId(null);
     setQuick(null);
+    setShelfTab('monthly');
     if (!uid) return;
     if (import.meta.env.DEV && mock) {               // CMR-3 D24: DEV ?mock=1만
       void import('../../lib/communityMock').then((m) => {
@@ -136,6 +139,7 @@ export function CurationRows({
   const monthlyItems = data?.monthlyPick?.items ?? [];
   const showcase = data?.showcase ?? [];
   const following = data?.following ?? [];
+  const topPicks = data?.topPicks ?? [];
 
   const hasHomeRows =
     curated.length > 0 ||
@@ -199,7 +203,7 @@ export function CurationRows({
         </p>
       ) : null}
 
-      {data && !error && !hasHomeRows && postsEmpty === true ? (
+      {data && !error && !hasHomeRows && topPicks.length === 0 && postsEmpty === true ? (
         <div id="communityAllEmpty" className={styles.emptyMsg}>
           <p>{t('community.allEmpty')}</p>
           {emptyExtra}
@@ -214,15 +218,44 @@ export function CurationRows({
         onOpenFolder={openCommunityFolder}
         onQuickAdd={setQuick}
       />
-      <FolderRow
-        rowKey="monthly"
-        title={t('discover.monthly')}
-        subtitle={t('discover.monthlySub')}
-        songItems={monthlyItems}
-        songFolderId={data?.monthlyPick?.folder.id}
-        onOpenFolder={openCommunityFolder}
-        onQuickAdd={setQuick}
-      />
+      {/* CV-4 §3.1: monthly·Top 5 둘 다 있으면 탭, 한쪽만 있으면 그 단일 선반(0곡이면 탭 숨김 C4) */}
+      {monthlyItems.length > 0 && topPicks.length > 0 ? (
+        <FolderRow
+          rowKey="monthly"
+          title={t('discover.monthly')}
+          subtitle={shelfTab === 'topPicks' ? t('discover.topPicksSub') : t('discover.monthlySub')}
+          tabs={[
+            { key: 'monthly', label: t('discover.monthly') },
+            { key: 'topPicks', label: t('discover.topPicks') },
+          ]}
+          activeTab={shelfTab}
+          onTabChange={(key) => setShelfTab(key === 'topPicks' ? 'topPicks' : 'monthly')}
+          {...(shelfTab === 'topPicks'
+            ? { rankedItems: topPicks }
+            : { songItems: monthlyItems, songFolderId: data?.monthlyPick?.folder.id })}
+          onOpenFolder={openCommunityFolder}
+          onQuickAdd={setQuick}
+        />
+      ) : monthlyItems.length > 0 ? (
+        <FolderRow
+          rowKey="monthly"
+          title={t('discover.monthly')}
+          subtitle={t('discover.monthlySub')}
+          songItems={monthlyItems}
+          songFolderId={data?.monthlyPick?.folder.id}
+          onOpenFolder={openCommunityFolder}
+          onQuickAdd={setQuick}
+        />
+      ) : (
+        <FolderRow
+          rowKey="monthly"
+          title={t('discover.topPicks')}
+          subtitle={t('discover.topPicksSub')}
+          rankedItems={topPicks}
+          onOpenFolder={openCommunityFolder}
+          onQuickAdd={setQuick}
+        />
+      )}
       {postsSlot}
       <FolderRow
         rowKey="showcase"

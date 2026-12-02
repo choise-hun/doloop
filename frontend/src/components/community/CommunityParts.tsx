@@ -1,6 +1,6 @@
 // frontend/src/components/community/CommunityParts.tsx
 import React, { useEffect, useRef, useState } from 'react';
-import type { PublicFolderDto, PublicFolderItemDto, PublicFolderSearchResponse, CommunitySongPickInput, PracticeLogDto } from '../../lib/apiClient';
+import type { PublicFolderDto, PublicFolderItemDto, PublicFolderSearchResponse, CommunitySongPickInput, PracticeLogDto, TopPickDto } from '../../lib/apiClient';
 import {
   coverIds,
   durationText,
@@ -159,15 +159,22 @@ export interface SongCardProps {
   item: PublicFolderItemDto;
   rowKey: string;
   folderId?: string;
+  /** CV-4: 빠른 추가 출처(기본 이달의 곡) */
+  sourceKind?: TopPickDto['sourceKind'];
+  /** CV-4: 있으면 표지 왼쪽 위 순위 숫자 + data-rank */
+  rank?: number;
+  /** CV-4: 있으면 구간 배지 대신 'N명 담음' */
+  pickCount?: number;
   onQuickAdd?: (target: QuickAddTarget) => void;
 }
 
-export function SongCard({ item, rowKey, folderId, onQuickAdd }: SongCardProps) {
+export function SongCard({ item, rowKey, folderId, sourceKind = 'monthly_pick', rank, pickCount, onQuickAdd }: SongCardProps) {
   const title = item.title || item.videoId;
   const sub = item.artist || '';
   const seg = segText(item.a, item.b, item.rate);
+  const ranked = typeof rank === 'number';
   const fire = () => {
-    if (folderId) onQuickAdd?.({ kind: 'song', item, sourceKind: 'monthly_pick', folderId });
+    if (folderId) onQuickAdd?.({ kind: 'song', item, sourceKind, folderId });
   };
   const press = useLongPress(fire);
 
@@ -177,10 +184,13 @@ export function SongCard({ item, rowKey, folderId, onQuickAdd }: SongCardProps) 
       href={itemPracticeHref(item)}
       data-video-id={item.videoId}
       data-align-group={`railCards-${rowKey}:top`}
+      {...(ranked ? { 'data-rank': rank } : null)}
       {...(onQuickAdd ? press : null)}
     >
+      {ranked ? <span className="srOnly">{`${t('discover.rankLabel', { rank })} `}</span> : null}
       <div className={styles.cardCoverWrap}>
         <img className={styles.coverImg} src={thumb(item.videoId)} alt="" loading="lazy" />
+        {ranked ? <span className={styles.rankNum} aria-hidden="true">{rank}</span> : null}
       </div>
       <div className={styles.cardTitleBand}>
         <span className={styles.cardTitleText}
@@ -200,13 +210,19 @@ export function SongCard({ item, rowKey, folderId, onQuickAdd }: SongCardProps) 
           {sub || '\u00A0'}
         </p>
         <div className={styles.cardFooter}>
-          <span className={styles.segBadge}
-            data-layout-ignore={
-              'G3: 구간 말줄임' // i18n-keep: G3 레이아웃 무시 속성(D5-3)
-            }
-          >
-            {seg}
-          </span>
+          {typeof pickCount === 'number' ? (
+            <span className={styles.pickCount} data-pick-count>
+              {t('discover.pickCount', { count: pickCount })}
+            </span>
+          ) : (
+            <span className={styles.segBadge}
+              data-layout-ignore={
+                'G3: 구간 말줄임' // i18n-keep: G3 레이아웃 무시 속성(D5-3)
+              }
+            >
+              {seg}
+            </span>
+          )}
         </div>
       </div>
     </a>
@@ -275,6 +291,12 @@ export interface FolderRowProps {
   footerAction?: React.ReactNode;
   /** CMR-3 D5: community 변형만 전달. 없으면 카드 DOM은 현행 그대로 */
   onQuickAdd?: (target: QuickAddTarget) => void;
+  /** CV-4: 순위 카드(Top 5). 항목마다 출처 폴더·순위·담은 수를 쓴다 */
+  rankedItems?: TopPickDto[];
+  /** CV-4 §3.1: 있으면 제목 h3 자리에 tablist. 없으면 DOM은 현행 그대로 */
+  tabs?: { key: string; label: string }[];
+  activeTab?: string;
+  onTabChange?: (key: string) => void;
 }
 
 export function FolderRow({
@@ -287,17 +309,29 @@ export function FolderRow({
   onOpenFolder,
   footerAction,
   onQuickAdd,
+  rankedItems,
+  tabs,
+  activeTab,
+  onTabChange,
 }: FolderRowProps) {
   const [expanded, setExpanded] = useState(false);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
+  const hasRanked = Array.isArray(rankedItems) && rankedItems.length > 0;
   const hasSongs = Array.isArray(songItems) && songItems.length > 0;
   const hasFolders = Array.isArray(folders) && folders.length > 0;
-  if (!hasSongs && !hasFolders) return null;
+  if (!hasRanked && !hasSongs && !hasFolders) return null;
 
   const visibleSongs = hasSongs ? songItems.slice(0, 20) : [];
   const visibleFolders = hasFolders ? folders.slice(0, 20) : [];
 
-  const cards = hasSongs
+  const cards = hasRanked
+    ? rankedItems.map((pick) => (
+        <SongCard key={`${pick.item.videoId}-${pick.rank}`} item={pick.item} rowKey={rowKey}
+          folderId={pick.folderId} sourceKind={pick.sourceKind} rank={pick.rank} pickCount={pick.pickCount}
+          onQuickAdd={onQuickAdd} />
+      ))
+    : hasSongs
     ? visibleSongs.map((item, idx) => (
         <SongCard key={`${item.videoId}-${idx}`} item={item} rowKey={rowKey} folderId={songFolderId} onQuickAdd={onQuickAdd} />
       ))
@@ -305,16 +339,65 @@ export function FolderRow({
         <FolderCard key={folder.id} folder={folder} rowKey={rowKey} onOpen={onOpenFolder} onQuickAdd={onQuickAdd} />
       ));
 
+  const tabbed = Array.isArray(tabs) && tabs.length > 1;
+  const panelId = `${rowKey}Panel`;
+  const current = tabbed ? (tabs.find((tab) => tab.key === activeTab) ?? tabs[0]) : null;
+  const railTitle = current ? current.label : title;
+
+  // CV-4 §3.1: ←/→ roving tabindex(선택과 포커스를 함께 옮긴다)
+  function onTabKey(e: React.KeyboardEvent<HTMLButtonElement>, idx: number) {
+    if (!tabbed || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    const next = tabs[(idx + step + tabs.length) % tabs.length];
+    onTabChange?.(next.key);
+    tabRefs.current[next.key]?.focus();
+  }
+
+  const body = expanded
+    ? <div className={styles.cardGrid}>{cards}</div>
+    : <RailScroller key={tabbed ? current!.key : undefined} title={railTitle}>{cards}</RailScroller>;
+
   return (
     <section className={styles.rowSection} data-row={rowKey}>
       <div className={styles.rowHead}>
-        <h3
-          className={styles.rowTitle}
-          data-align-group={`rowHead-${rowKey}:center-y`}
-          data-layout-ignore="G3: 줄 제목 말줄임" // i18n-keep: G3 레이아웃 무시 속성(D5-3)
-        >
-          {title}
-        </h3>
+        {tabbed ? (
+          <div
+            role="tablist"
+            className={styles.rowTabs}
+            aria-label={title}
+            data-align-group={`rowHead-${rowKey}:center-y`}
+          >
+            {tabs.map((tab, idx) => {
+              const selected = tab.key === current!.key;
+              return (
+                <button
+                  key={tab.key}
+                  ref={(el) => { tabRefs.current[tab.key] = el; }}
+                  type="button"
+                  role="tab"
+                  id={`${tab.key}Tab`}
+                  className={styles.rowTab}
+                  aria-selected={selected}
+                  aria-controls={panelId}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => onTabChange?.(tab.key)}
+                  onKeyDown={(e) => onTabKey(e, idx)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <h3
+            className={styles.rowTitle}
+            data-align-group={`rowHead-${rowKey}:center-y`}
+            data-layout-ignore="G3: 줄 제목 말줄임" // i18n-keep: G3 레이아웃 무시 속성(D5-3)
+          >
+            {title}
+          </h3>
+        )}
         <button
           type="button"
           className={styles.rowToggle}
@@ -326,7 +409,9 @@ export function FolderRow({
         </button>
       </div>
       {subtitle && <p className={styles.rowSubtitle}>{subtitle}</p>}
-      {expanded ? <div className={styles.cardGrid}>{cards}</div> : <RailScroller title={title}>{cards}</RailScroller>}
+      {tabbed ? (
+        <div role="tabpanel" id={panelId} aria-labelledby={`${current!.key}Tab`} className={styles.rowPanel}>{body}</div>
+      ) : body}
       {footerAction ? <div className={styles.rowFooter}>{footerAction}</div> : null}
     </section>
   );

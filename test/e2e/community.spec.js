@@ -2482,3 +2482,118 @@ test('CV3-E2 retries a failed search page without losing the previous cards', as
   await expect(results.locator('#communitySearchMore')).toHaveCount(0);
   expect(requested).toEqual([['Snow', null], ['Snow', 'page-2'], ['Snow', 'page-2']]);
 });
+
+// ── CV-4 '담기 Top 5' 탭 (명세 CV-4_구현명세.md §3·§4.2) ──
+const { TOP_PICKS_FIXTURE, CURATION_HOME_TOP_PICKS } = require('./support/community-fixtures');
+const CV4_ROW = '[data-row="monthly"]';
+
+test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·N명 담음·부제 교체, 레일 0·전체 보기 유지', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
+  const row = page.locator(CV4_ROW);
+  const monthlyTab = row.locator('#monthlyTab');
+  const topTab = row.locator('#topPicksTab');
+  await expect(row.getByRole('tablist')).toBeVisible();
+  await expect(monthlyTab).toHaveText('이달의 곡');
+  await expect(topTab).toHaveText('담기 Top 5');
+  await expect(monthlyTab).toHaveAttribute('aria-selected', 'true');
+  await expect(topTab).toHaveAttribute('aria-selected', 'false');
+  await expect(monthlyTab).toHaveAttribute('aria-controls', 'monthlyPanel');
+  await expect(row.locator('#monthlyPanel')).toHaveAttribute('role', 'tabpanel');
+  await expect(row.locator('h3')).toHaveCount(0);
+  await expect(row.locator('[data-video-id]')).toHaveCount(2);
+  await expect(row.locator('[data-rank]')).toHaveCount(0);
+
+  await topTab.click();
+  await expect(topTab).toHaveAttribute('aria-selected', 'true');
+  await expect(monthlyTab).toHaveAttribute('aria-selected', 'false');
+  await expect(row.locator('p').first()).toHaveText('최근 30일 동안 가장 많이 담긴 곡');
+  const cards = row.locator('a[data-rank]');
+  await expect(cards).toHaveCount(5);
+  expect(await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-rank')))).toEqual(['1', '2', '3', '4', '5']);
+  await expect(cards.first().locator('[data-pick-count]')).toHaveText('12명 담음');
+  await expect(row.getByRole('link', { name: /^1위 / })).toHaveCount(1);
+  await expect(cards.first()).toHaveAttribute('href', /v=topPick0001.*a=10.*b=42/);
+
+  // 레일을 옮긴 뒤 탭을 바꾸면 스크롤 0, 전체 보기(expanded)는 유지
+  await page.setViewportSize({ width: 390, height: 844 });
+  const rail = row.locator('[data-rail-scroll]');
+  await rail.evaluate((el) => { el.scrollLeft = 200; });
+  await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await monthlyTab.click();
+  await expect.poll(() => row.locator('[data-rail-scroll]').evaluate((el) => el.scrollLeft)).toBe(0);
+  const toggle = row.locator('button[aria-expanded]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await topTab.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(row.locator('a[data-rank]')).toHaveCount(5);
+});
+
+test('CV4-E2 0곡: topPicks [] 또는 필드 없음이면 탭 없음, 이달의 곡 단일 선반 그대로', async ({ page }) => {
+  for (const curation of [{ ...CURATION_HOME_FIXTURE, topPicks: [] }, CURATION_HOME_FIXTURE]) {
+    await openCommunityPro(page, curation);
+    const row = page.locator(CV4_ROW);
+    await expect(row.locator('h3')).toHaveText('이달의 곡');
+    await expect(row.locator('[role="tablist"]')).toHaveCount(0);
+    await expect(row.locator('[role="tabpanel"]')).toHaveCount(0);
+    await expect(row.locator('[data-video-id]')).toHaveCount(2);
+    await expect(row.locator('[data-rank]')).toHaveCount(0);
+  }
+});
+
+test('CV4-E3 monthly 없음 + Top 5만: 단일 제목 담기 Top 5, 탭 없음', async ({ page }) => {
+  await openCommunityPro(page, { ...CURATION_HOME_FIXTURE, monthlyPick: null, topPicks: TOP_PICKS_FIXTURE });
+  const row = page.locator(CV4_ROW);
+  await expect(row.locator('h3')).toHaveText('담기 Top 5');
+  await expect(row.locator('[role="tablist"]')).toHaveCount(0);
+  await expect(row.locator('a[data-rank]')).toHaveCount(5);
+});
+
+test('CV4-E4 빠른 추가: Top 5 카드 + → pick POST 본문 sourceKind·folderId가 항목 값', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
+  const posts = await captureSongPost(page, 201, { song: { id: 's-1', videoId: 'topPick0001' } });
+  await page.locator(`${CV4_ROW} #topPicksTab`).click();
+  const card = page.locator(`${CV4_ROW} a[data-rank="1"]`);
+  await card.hover();
+  await card.locator('xpath=..').locator('[data-quick-add]').click();
+  await page.locator('#quickAddSong').click();
+  await expect(page.locator('#quickAddStatus')).toHaveText('내 곡 리스트에 있어요');
+  expect(posts).toEqual([{
+    videoId: 'topPick0001', rate: 0.75, a: 10, b: 42,
+    sourceKind: 'curated', folderId: TOP_PICKS_FIXTURE[0].folderId,
+  }]);
+});
+
+test('CV4-E5 키보드: ←/→로 탭 전환, aria-selected·포커스·tabindex 이동', async ({ page }) => {
+  await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
+  const monthlyTab = page.locator('#monthlyTab');
+  const topTab = page.locator('#topPicksTab');
+  await expect(monthlyTab).toHaveAttribute('tabindex', '0');
+  await expect(topTab).toHaveAttribute('tabindex', '-1');
+  await monthlyTab.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(topTab).toHaveAttribute('aria-selected', 'true');
+  await expect(topTab).toBeFocused();
+  await expect(topTab).toHaveAttribute('tabindex', '0');
+  await expect(page.locator(`${CV4_ROW} a[data-rank]`)).toHaveCount(5);
+  await page.keyboard.press('ArrowRight');
+  await expect(monthlyTab).toHaveAttribute('aria-selected', 'true');
+  await expect(monthlyTab).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(topTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(monthlyTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator(`${CV4_ROW} [data-rank]`)).toHaveCount(0);
+});
+
+test('CV4-E6 홈 보존: #discover 이달의 곡 줄에는 탭·순위 카드 없음', async ({ page }) => {
+  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes({ curationHome: CURATION_HOME_TOP_PICKS }) });
+  await page.goto('/index.html', { waitUntil: 'load' });
+  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
+  await expect(page.locator('#discover')).toBeVisible();
+  await expect(page.locator('#discover [data-row="monthly"] h3')).toHaveText('이달의 곡');
+  await expect(page.locator('#discover [role="tablist"]')).toHaveCount(0);
+  await expect(page.locator('#discover [data-rank]')).toHaveCount(0);
+});

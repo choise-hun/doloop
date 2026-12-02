@@ -325,3 +325,53 @@ for (const [lang, label, heading, matchText] of [
     }
   });
 }
+
+// ── CV4-L1: 이달의 곡 선반 'Top 5' 탭 4폭+다크 G0~G8 (명세 CV-4 §4.2) ──
+const { CURATION_HOME_TOP_PICKS } = require('../support/community-fixtures');
+const COMMUNITY_TOP_PICKS = { ...COMMUNITY_PRO, routes: communityRoutes({ curationHome: CURATION_HOME_TOP_PICKS }) };
+
+layoutSuite({
+  name: 'community-top-picks',
+  path: '/community.html',
+  states: [{ name: 'communityTopPicks', mock: COMMUNITY_TOP_PICKS }],
+  ready: async (page) => {
+    const tab = page.locator('[data-row="monthly"] #topPicksTab');
+    await tab.waitFor();
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await page.locator('[data-row="monthly"] a[data-rank="5"]').waitFor({ state: 'attached' });
+  },
+  dark: 'communityTopPicks',
+});
+
+test('CV4-L1 Top 5 레일: 스크롤바 숨김·< > 방향별 표시·카드 윗선·탭 크기 = 줄 제목', async ({ page }) => {
+  const { mockApp } = require('../support/mock-app');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApp(page, COMMUNITY_TOP_PICKS);
+  await page.goto('/community.html');
+  const row = page.locator('[data-row="monthly"]');
+  await row.locator('#topPicksTab').click();
+  const rail = row.locator('[data-rail-scroll]');
+  const prev = row.locator('[data-rail-prev]');
+  const next = row.locator('[data-rail-next]');
+  await expect(rail).toHaveCSS('scrollbar-width', 'none');
+  await expect(prev).toBeHidden();
+  await expect(next).toBeVisible();
+  await next.click();
+  await expect(prev).toBeVisible();
+  await rail.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await expect(next).toBeHidden();
+  // 줄 수가 다른 제목(1위 긴 제목)이 있어도 카드 윗선은 한 줄
+  const tops = await row.locator('[data-align-group="railCards-monthly:top"]').evaluateAll(
+    (els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(tops).toHaveLength(5);
+  expect(new Set(tops).size).toBe(1);
+  // 탭 글자 크기는 줄 제목(.rowTitle 16px)과 같고, 선택 700 / 미선택 300
+  const fonts = await row.locator('[role="tab"]').evaluateAll((els) => els.map((el) => {
+    const s = getComputedStyle(el);
+    return [s.fontSize, s.fontWeight];
+  }));
+  expect(fonts).toEqual([['16px', '300'], ['16px', '700']]);
+  const curatedTitle = await page.locator('[data-row="curated"] h3').evaluate((el) => getComputedStyle(el).fontSize);
+  expect(curatedTitle).toBe('16px');
+});

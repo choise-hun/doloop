@@ -176,6 +176,22 @@ const CURATION_HOME_FIXTURE = {
   following: [FOLDER_FOLLOWING_1],
 };
 
+// CV-4: '담기 Top 5' 항목(rank 1~5). 출처는 monthly_pick·curated·user_folder를 섞는다
+const TOP_PICKS_FIXTURE = [
+  { rank: 1, pickCount: 12, sourceKind: 'curated', folderId: FOLDER_CURATED_1.id,
+    item: { videoId: 'topPick0001', position: 0, title: `Autumn Leaves · ${LONG_TITLE}`, artist: 'Bill Evans', a: 10, b: 42, rate: 0.75, noteI18n: {} } },
+  { rank: 2, pickCount: 9, sourceKind: 'monthly_pick', folderId: FOLDER_MONTHLY.id,
+    item: { ...MONTHLY_ITEMS[1] } },
+  { rank: 3, pickCount: 7, sourceKind: 'user_folder', folderId: FOLDER_SHOWCASE_1.id,
+    item: { videoId: 'topPick0003', position: 2, title: 'So What', artist: 'Miles Davis', a: null, b: null, rate: 1, noteI18n: {} } },
+  { rank: 4, pickCount: 5, sourceKind: 'curated', folderId: FOLDER_CURATED_2.id,
+    item: { videoId: 'topPick0004', position: 0, title: 'Misty', artist: 'Erroll Garner', a: 5, b: 30, rate: 1, noteI18n: {} } },
+  { rank: 5, pickCount: 4, sourceKind: 'user_folder', folderId: FOLDER_FOLLOWING_1.id,
+    item: { videoId: 'topPick0005', position: 1, title: 'Take Five', artist: 'Dave Brubeck Quartet', a: null, b: null, rate: 1, noteI18n: {} } },
+];
+
+const CURATION_HOME_TOP_PICKS = { ...CURATION_HOME_FIXTURE, topPicks: TOP_PICKS_FIXTURE };
+
 const FOLDER_DETAILS_FIXTURE = {
   [FOLDER_CURATED_1.id]: {
     folder: FOLDER_CURATED_1,
@@ -755,6 +771,8 @@ module.exports = {
   FOLDER_SHOWCASE_1,
   FOLDER_FOLLOWING_1,
   CURATION_HOME_FIXTURE,
+  TOP_PICKS_FIXTURE,
+  CURATION_HOME_TOP_PICKS,
   FOLDER_DETAILS_FIXTURE,
   PRACTICE_LOGS_FIXTURE,
   CATEGORIES_FIXTURE,

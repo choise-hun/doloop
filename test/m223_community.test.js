@@ -89,7 +89,7 @@ test('CM-U4 itemPracticeHref · segText: 구간·배속 링크와 표시 문자�
 });
 
 test('CM-U5 normalizeCurationHome: 비정상 응답 정규화', () => {
-  const empty = { curated: [], monthlyPick: null, showcase: [], following: [] };
+  const empty = { curated: [], monthlyPick: null, showcase: [], following: [], topPicks: [] };
   assert.deepEqual(C.normalizeCurationHome({}), empty);
   assert.deepEqual(C.normalizeCurationHome(null), empty);
   assert.deepEqual(C.normalizeCurationHome({ curated: 'x', monthlyPick: {} }), empty);
@@ -105,6 +105,34 @@ test('CM-U5 normalizeCurationHome: 비정상 응답 정규화', () => {
   assert.equal(valid.monthlyPick?.items.length, 1);
   assert.equal(valid.showcase.length, 1);
   assert.deepEqual(valid.following, []);
+  assert.deepEqual(valid.topPicks, []); // 옛 서버(필드 없음) → []
+});
+
+test('CV4-U1 normalizeCurationHome: topPicks 통과·비정상 제거·rank 정렬·5개 상한', () => {
+  const pick = (rank, extra = {}) => ({
+    rank, pickCount: 10 - rank, sourceKind: 'curated', folderId: `f${rank}`,
+    item: { videoId: `v${rank}` }, ...extra,
+  });
+  assert.deepEqual(C.normalizeCurationHome({ topPicks: 'x' }).topPicks, []);
+  assert.deepEqual(C.normalizeCurationHome({ topPicks: null }).topPicks, []);
+
+  const ok = C.normalizeCurationHome({ topPicks: [pick(1, { sourceKind: 'monthly_pick' }), pick(2, { sourceKind: 'user_folder' })] });
+  assert.deepEqual(ok.topPicks.map((p) => [p.rank, p.sourceKind, p.folderId, p.item.videoId]), [
+    [1, 'monthly_pick', 'f1', 'v1'],
+    [2, 'user_folder', 'f2', 'v2'],
+  ]);
+
+  const bad = C.normalizeCurationHome({
+    topPicks: [
+      null, 'x', pick(0), pick(1.5), pick(2, { pickCount: 0 }), pick(3, { pickCount: Infinity }),
+      pick(4, { sourceKind: 'episode' }), pick(5, { folderId: '' }), pick(6, { folderId: 7 }),
+      pick(7, { item: null }), pick(8, { item: { videoId: 9 } }), pick(9, { rank: '1' }),
+    ],
+  });
+  assert.deepEqual(bad.topPicks, []);
+
+  const sorted = C.normalizeCurationHome({ topPicks: [pick(6), pick(3), pick(1), pick(5), pick(2), pick(4)] });
+  assert.deepEqual(sorted.topPicks.map((p) => p.rank), [1, 2, 3, 4, 5]);
 });
 
 test('CM-U6 communityErrorKey: §5 에러 표 매핑', () => {

@@ -1,9 +1,11 @@
 # 웹 완성 3단계 — WP(크게 보기 · RECENT ▶ · M2-4c) + CV-4(담기 Top 5) 진행
 
-2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3는 구현 diff가 700줄을 넘어 WP-3a·WP-3b로 나눴다. WP-3a 완료(PR #101 머지), WP-3b 완료(PR #102 머지 `1a15efb`). CV4-1 시니어 구현 완료(`step/CV4-1` push) → 다음은 CV4-1 주니어 4단계.
+> **완료 2026-12-02** — 마지막 PR #104
 
-- **목표:** [웹 완성 계획 §3](../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
-- **근거 문서:** [WP 명세](명세/WP_구현명세.md) · [CV-4 명세](명세/CV-4_구현명세.md) · [시안](명세/WP_CV4_시안.html)
+2026-12-02 시니어 기획·명세 완료(PR #98 머지). WP-1 완료(PR #99 머지). WP-2 완료(PR #100 머지). WP-3a 완료(PR #101 머지), WP-3b 완료(PR #102 머지 `1a15efb`). CV4-1 완료(PR #103 머지 `59dffb6`). CV4-2 4단계 전체 회귀·4폭+다크 Q1~Q9·PR #104 완료.
+
+- **목표:** [웹 완성 계획 §3](../../계획/웹_완성_계획.md#3단계-wp-기능--cv-4-ui-코드-웹-마무리-기능--담기-top-5-구현)의 웹 마무리 기능 3건과 ‘담기 Top 5’ API·UI 코드를 구현한다. 운영 배포·`YOUTUBE_DATA_API_KEY`·스케줄러 등록은 4단계에서 한다.
+- **근거 문서:** [WP 명세](../명세/WP_구현명세.md) · [CV-4 명세](../명세/CV-4_구현명세.md) · [시안](../명세/WP_CV4_시안.html)
 - **선행 확인:** `gh pr view 97` MERGED(2026-12-01T16:45Z). `git fetch origin main` → `git switch main` → `git merge --ff-only origin/main`(`6a5d5f9`). 열린 PR 없음, 활성 진행 파일 없음.
 - **Step ID 접두어:** `WP-`, `CV4-`. 다른 진행 파일과 겹치지 않는다(`grep` 확인).
 
@@ -16,8 +18,8 @@
 | **WP-2** 홈 RECENT 녹음 ▶ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§3·§5, 시안 §2 → `결과/WP-2.md` | WP2-E1~E5·R1·L1·공통·로컬 확인(supabase·Drive 녹음)·CI | high | **완료** 2026-12-02 (PR #100 머지 `99a8834`) |
 | **WP-3a** 운영 후속: 사용자 관리 + 감사 기록 | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3 → `결과/WP-3a.md` | WP3-E1·E2·E3·E5·공통·owner 로컬 확인·CI | high | **완료** 2026-12-02 (PR #101 머지 `a8c5310`) |
 | **WP-3b** 운영 후속: 신고 처리 + 곡 ▲▼ | 시니어 구현 → 주니어 4단계 | WP 명세 §1·§4·§5, 시안 §3, `결과/WP-3a.md` → `결과/WP-3b.md` | WP3-E4·E6·공통·owner 로컬 확인·CI | high | **완료** 2026-12-02 (PR #102 머지 `1a15efb`) |
-| **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | **4단계 완료** 2026-12-02 (PR #103 `aee6bd7` CI 통과·리뷰 0건, 머지 대기) |
-| **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `결과/CV4-1.md` → `결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | 대기 (CV4-1 머지 뒤) |
+| **CV4-1** Top 5 집계 API | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§2·§4.1 → `결과/CV4-1.md` | CV4-T1~T9·`./gradlew test`·CI | high | **완료** 2026-12-02 (PR #103 머지 `59dffb6`) |
+| **CV4-2** Top 5 탭 UI | 시니어 구현 → 주니어 4단계 | CV-4 명세 §1·§3·§4.2, 시안 §4, `../결과/CV4-1.md` → `../결과/CV4-2.md` | CV4-U1·E1~E6·L1·공통·로컬 확인·CI | high | **완료** 2026-12-02 (PR #104) |
 
 - 순서는 WP-1 → WP-2 → WP-3a → WP-3b → CV4-1 → CV4-2다(CV4-1은 WP-3b 머지 뒤). Step마다 직전 PR이 머지된 뒤 main을 최신화하고 `step/<ID>` 브랜치를 만든다(base main, 쌓지 않음).
 - WP-3 구현 diff가 약 814줄(테스트 제외)이어서 미리 정한 경계대로 `WP-3a`(사용자 관리 + 감사 기록)와 `WP-3b`(신고 처리 + 곡 ▲▼)로 나눴다(WP 명세 §4.3). WP는 4 Step(상한)이다.
@@ -200,6 +202,27 @@
 - **알려진 한계:** 자격 폴더 `F`는 공개 user 폴더 id 전체를 메모리에 모아 `IN (...)`으로 넘긴다(유료 판정이 Kotlin의 `effectiveTier`라서). 지금 규모에서는 문제없고, 10분 캐시로 호출 빈도를 줄였다(명세 §6 미측정 항목).
 - **미실행 (주니어 4단계 인계):** `./gradlew test` 전체 회귀, PR 생성(base main)·CI 대기·리뷰 확인, `결과/CV4-1.md` 작성. CV4-2 UI는 범위 밖.
 
+## CV4-2 시니어 구현 (2026-12-02 Claude 시니어)
+
+- **선행:** `gh pr view 103` MERGED(`59dffb6`). `git fetch origin main` → `git switch main` → `git merge --ff-only origin/main` → `step/CV4-2` 생성. 작업 트리는 깨끗했다.
+- **변경 (12파일 — 핵심 4 + CSS, i18n 3, 테스트 4):**
+  - `apiClient.ts`: `TopPickDto` 추가, `CurationHomeDto.topPicks?`(옛 서버 대비 선택 필드).
+  - `community.mts`: `normalizeCurationHome` 반환에 `topPicks` 추가(§2.4 — 배열 아니면 `[]`, `rank`·`pickCount` 정수 ≥1, `sourceKind` 3종, `folderId` 비지 않은 문자열, `item.videoId` 문자열만 통과, `rank` 정렬 후 5개).
+  - `CommunityParts.tsx`: `SongCard`에 `sourceKind`(기본 `monthly_pick`)·`rank`(표지 왼쪽 위 `.rankNum` aria-hidden + `data-rank` + 접근성 이름 앞 `.srOnly` `N위`)·`pickCount`(구간 배지 대신 `[data-pick-count]` `N명 담음`). `FolderRow`에 `rankedItems`·`tabs`·`activeTab`·`onTabChange`. `tabs`가 2개 이상일 때만 `h3` 대신 `role="tablist"`(`#monthlyTab`·`#topPicksTab`, `aria-controls="monthlyPanel"`, roving tabindex ←/→) + `role="tabpanel"` `#monthlyPanel`로 감싼다. 탭 전환 시 `RailScroller`를 `key`로 다시 만들어 스크롤 0, `expanded`는 유지. prop이 없으면 DOM은 그대로(CMR3-*·AS-3 셀렉터 보존).
+  - `CurationRows.tsx`(community 변형만): §3.1 표 4가지 분기. `shelfTab` 기본 `monthly`, 데이터 재요청(계정 변경 등) 때 `monthly`로 되돌림(기억 안 함). Top 5가 있으면 `#communityAllEmpty`를 띄우지 않는다. 홈 변형은 손대지 않았다(C2).
+  - `Community.module.css`: `.rowTabs`·`.rowTab`(16px, 선택 700 + 2px 밑줄 / 미선택 `--muted` 300)·`.rowPanel`·`.rankNum`·`.pickCount`.
+  - i18n ko/en/ja: `discover.topPicks`·`topPicksSub`·`pickCount`·`rankLabel`(명세 §3.3 문구 그대로).
+  - 테스트: `m223_community.test.js` CM-U5 빈 결과에 `topPicks: []`, CV4-U1 신규. `community-fixtures.js` `TOP_PICKS_FIXTURE`(출처 3종 섞음)·`CURATION_HOME_TOP_PICKS`. `community.spec.js` CV4-E1~E6. `layout/community.spec.js` `community-top-picks` layoutSuite(4폭+다크) + CV4-L1(스크롤바 숨김·`<` `>` 방향별·카드 윗선 `railCards-monthly:top` 일치·탭 글자 크기 = 줄 제목).
+- **명세와 다른 점(기록):** `.rankNum` 글자색을 명세의 `--surface` 대신 `--page-paper`로 했다. `--surface`는 다크에서 `#20201e`라 표지 위 숫자가 보이지 않았다(390 다크 캡처로 확인). `--page-paper`는 두 테마 모두 `#FBFBF8`이라 라이트는 사실상 같고 다크만 고쳐진다. `text-shadow`는 명세대로 `--shadow-ambient`.
+- **검증 (실행함, win):**
+  - `npm run build`(tsc 포함) 통과.
+  - `npm test` → 586건 중 583 pass / 3 fail. 실패 3건(CH-2c-1-1·CH-2c-3-2·LA-1)은 변경을 stash한 main에서도 같은 Windows CRLF 기존 실패다. LA-1 목록에 새로 생긴 2줄(`CommunityParts.tsx`·`CurationRows.tsx` 주석)은 CRLF에서 `//.*$`가 ``을 못 넘는 탓이며, LF로 바꿔 같은 규칙을 돌리면 변경 파일 4개 모두 0건이다(CI는 LF).
+  - `npx playwright test test/e2e/community.spec.js -g "CV4"` → 6 passed.
+  - `npx playwright test test/e2e/layout/community.spec.js -g "top-picks|CV4-L1"` → 6 passed(4폭 + 다크 + CV4-L1).
+  - 화면 인접 회귀 `community.spec.js` + `layout/community.spec.js` + `layout/home.spec.js` → 213 passed / 2 failed. 실패 2건(CMR3-1·CV4-E2)은 둘 다 `page.goto` load 30초 타임아웃이었고, `--repeat-each=3`으로 다시 돌리면 6/6 통과했다(일시적 지연). `.rankNum` 색 수정 뒤 재빌드해 CV4·top-picks·CMR3-3·CMR3-9 14건 다시 통과.
+  - 로컬 확인: 위 mock 화면을 1280/390, 라이트/다크로 선반만 캡처해 탭·순위 숫자·`N명 담음`·`>` 방향 표시를 눈으로 확인했다(외부 썸네일은 mock에서 막혀 회색 표지).
+- **미실행 (주니어 4단계 인계):** `npm run test:e2e` 전체 회귀, `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/community.spec.js` 4폭+다크 Q1~Q9 검토, 실서버(Ktor+DB) 로컬 앱에서 실제 `topPicks` 응답으로 탭 확인, `./gradlew test`(서버 무변경), PR 생성(base main, `full-e2e` 라벨)·CI·리뷰, `결과/CV4-2.md`.
+
 ## 겪은 문제
 
 - 계획 §0·상용 계획 §1에 LB-3 #95와 3NPS가 "대기"로 남아 있었다. 실제로는 둘 다 머지 완료였으므로 이번 문서 PR에서 바로잡았다.
@@ -217,7 +240,16 @@
 - 신고 처리 중 탭 선택은 그대로 가능하며, 미조회 탭 GET은 처리와 대기 목록 재조회가 끝난 뒤 시작한다. 수정 전 200·409에서 2건 실패했고 수정 후 기존 신고 흐름 포함 3건이 통과했다. 명령과 단언은 [WP-3b 결과 §6](결과/WP-3b.md#6-pr-102-시니어-3-p-핀포인트-수정-2026-12-02)에 기록했다.
 - 주니어 4단계는 로컬 변경을 보존하고 시작 시 브랜치·HEAD·status·diff를 확인한다. 수정분 관련 회귀를 실행하고, 승인된 변경을 커밋·push해 기존 PR #102를 갱신한다. 새 head의 CI 종료와 신규 리뷰를 확인해 결과·진행 기록을 현행화한다. PR 머지는 사용자가 한다.
 
+## CV4-2 주니어 4단계 마무리 (2026-12-02 Gemini 주니어)
+
+- **선행:** `step/CV4-2` (`3679285`, `60675e9`) 확인. 제품·테스트 코드 무수정.
+- **검증 결과 ([결과/CV4-2.md](../결과/CV4-2.md)):**
+  - `npm run build` 통과 (`✓ 266 modules transformed.`, `7.03s`).
+  - `npm test` 586건 중 583 pass / 3 fail (기존 Windows CRLF 3건 `CH-2c-1-1`, `CH-2c-3-2`, `LA-1` 외 실패 0).
+  - `npm run test:e2e` 1164 passed / 2 failed (`FT home curation 768px` 30초 타임아웃은 `--last-failed`에서 통과, `NA-4` 1건은 기존 Windows CRLF 클립보드 별건).
+  - `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/community.spec.js` 68 passed / 1 failed (`FT community-card-audio playing 1280px` 타임아웃은 `--last-failed`에서 통과), `communityTopPicks` 4폭+다크 Q1~Q9 검토 완료.
+- **미실행:** 실서버(Ktor+DB) 로컬 앱 `topPicks` 탭 확인(`.env` 비로컬 및 운영 데이터 필요 → 웹 완성 4단계 운영 확인 이월), `./gradlew test`(서버 무변경).
+
 ## 다음 세션 시작 지시
 
-1. CV4-1 주니어 4단계: `step/CV4-1`에서 `./gradlew test` 전체 회귀 → PR(base main) 생성 → `gh pr checks --watch` → 리뷰 확인 → `결과/CV4-1.md`·이 진행 파일 갱신. 머지는 사용자가 한다.
-2. CV4-1 머지 후 `step/CV4-2`에서 `CV4-2`(Top 5 탭 UI)를 진행한다.
+1. PR 머지 후 [웹 완성 계획 §4](../../계획/웹_완성_계획.md) (운영 배포 · `YOUTUBE_DATA_API_KEY` · 스케줄러 등록 · 실서버 `topPicks` 및 실연동 스모크)로 넘어간다.
