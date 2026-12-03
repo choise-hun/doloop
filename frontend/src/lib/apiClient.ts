@@ -3,26 +3,10 @@ import { t, getLang } from './i18n.mts';
 import { resolveApiUrl } from './apiUrl';
 import { auth, ApiClientError, KeySummaryDto, MeProfile, ProfilePatchInput } from './auth';
 
-export type TabFormat = 'gp' | 'xml' | 'mxl';
-export const MAX_TAB_BYTES = 10 * 1024 * 1024;
-export const isTabFormat = (value: unknown): value is TabFormat =>
-  value === 'gp' || value === 'xml' || value === 'mxl';
+// TX-1: TAB 곡은 폐기됐다. 목록 요청에 include=tab을 보내지 않으므로 서버는 유튜브 곡만 준다
+type SongMedia = { mediaType: 'youtube'; videoId: string };
 
-type SongMedia =
-  | { mediaType: 'youtube'; videoId: string }
-  | { mediaType: 'tab'; videoId: null };
-
-type TabMetadata = { tabFileName: string; tabFormat: TabFormat; tabFileSize: number };
-export type TabSongDto = SongFields & Extract<SongMedia, { mediaType: 'tab' }> & TabMetadata;
-export type SongDto = (SongFields & Extract<SongMedia, { mediaType: 'youtube' }>) | TabSongDto;
-
-export interface TabFileDto {
-  url: string;
-  expiresIn: number;
-  fileName: string;
-  format: TabFormat;
-  sizeBytes: number;
-}
+export type SongDto = SongFields & SongMedia;
 
 interface SongFields {
   id: string;
@@ -951,7 +935,6 @@ function parseMedia<T extends Partial<{ mediaType: unknown; videoId: unknown }>>
   dto: T,
   allowLegacyEmptyVideo = false,
 ): T & SongMedia {
-  if (dto?.mediaType === 'tab' && dto.videoId === null) return { ...dto, mediaType: 'tab', videoId: null };
   if ((dto?.mediaType === undefined || dto.mediaType === 'youtube') &&
       typeof dto?.videoId === 'string' && dto.videoId.trim().length > 0) {
     return { ...dto, mediaType: 'youtube', videoId: dto.videoId };
@@ -963,53 +946,18 @@ function parseMedia<T extends Partial<{ mediaType: unknown; videoId: unknown }>>
 }
 
 function parseSong(dto: SongDto): SongDto {
-  const song = parseMedia(dto);
-  if (song.mediaType === 'tab' && (typeof song.tabFileName !== 'string' || !song.tabFileName ||
-      !isTabFormat(song.tabFormat) || !Number.isSafeInteger(song.tabFileSize) ||
-      song.tabFileSize < 1 || song.tabFileSize > MAX_TAB_BYTES)) {
-    throw new Error(t('practice.songsLoadFailed'));
-  }
-  return song;
+  return parseMedia(dto);
 }
 
-function songListPath(path: string, options?: { includeTab?: boolean }, status?: string): string {
+function songListPath(path: string, status?: string): string {
   const qs = new URLSearchParams();
   if (status) qs.set('status', status);
-  if (options?.includeTab) qs.set('include', 'tab');
   return qs.size ? path + '?' + qs.toString() : path;
 }
 
-async function uploadTab(file: File, title: string, artist: string, signal: AbortSignal): Promise<TabSongDto> {
+async function listSongs(status?: string): Promise<SongDto[]> {
   requireLogin();
-  const account = getAuthRef();
-  const checkSession = captureSession(account);
-  const body = new FormData();
-  body.set('file', file);
-  if (title.trim()) body.set('title', title.trim());
-  if (artist.trim()) body.set('artist', artist.trim());
-  const result = await account.apiFetch('/api/v1/songs/tab', { method: 'POST', body, signal });
-  checkSession();
-  signal.throwIfAborted();
-  const song = parseSong(result?.song);
-  if (song.mediaType !== 'tab') throw new Error(t('practice.songsLoadFailed'));
-  return song;
-}
-
-async function getTabFile(songId: string, signal: AbortSignal): Promise<TabFileDto> {
-  requireLogin();
-  const account = getAuthRef();
-  const checkSession = captureSession(account);
-  const result = await account.apiFetch('/api/v1/songs/' + encodeURIComponent(songId) + '/tab-file', {
-    signal, cache: 'no-store',
-  });
-  checkSession();
-  signal.throwIfAborted();
-  return result;
-}
-
-async function listSongs(status?: string, options?: { includeTab?: boolean }): Promise<SongDto[]> {
-  requireLogin();
-  const path = songListPath('/api/v1/songs', options, status);
+  const path = songListPath('/api/v1/songs', status);
   const r = await getAuthRef().apiFetch(path);
   // 응답 형태가 다르면 빈 목록으로 숨기지 않고 오류로 올린다(UXR-3: 성공 0곡과 구분)
   if (!r || !Array.isArray(r.songs)) throw new Error(t('practice.songsLoadFailed'));
@@ -1121,9 +1069,9 @@ async function removeCategory(categoryId: string): Promise<{ ok: boolean }> {
 }
 
 // SL-2 ⑥: 보이는 폴더의 곡 id를 새 순서대로 보낸다. 응답 = GET /songs와 같은 전체 목록·순서
-async function reorderSongs(ids: string[], options?: { includeTab?: boolean }): Promise<SongDto[]> {
+async function reorderSongs(ids: string[]): Promise<SongDto[]> {
   requireLogin();
-  const r = await getAuthRef().apiFetch(songListPath('/api/v1/songs/order', options), {
+  const r = await getAuthRef().apiFetch(songListPath('/api/v1/songs/order'), {
     method: 'PUT',
     body: JSON.stringify({ ids }),
   });
@@ -1132,9 +1080,9 @@ async function reorderSongs(ids: string[], options?: { includeTab?: boolean }): 
 }
 
 // UXP: 곡 제목 일괄 변경. 응답 = GET /songs와 같은 전체 목록
-async function batchUpdateSongTitles(items: Array<{ id: string; title: string }>, options?: { includeTab?: boolean }): Promise<SongDto[]> {
+async function batchUpdateSongTitles(items: Array<{ id: string; title: string }>): Promise<SongDto[]> {
   requireLogin();
-  const r = await getAuthRef().apiFetch(songListPath('/api/v1/songs/titles', options), {
+  const r = await getAuthRef().apiFetch(songListPath('/api/v1/songs/titles'), {
     method: 'PATCH',
     body: JSON.stringify({ items }),
   });
@@ -1318,14 +1266,13 @@ export function listLocalSongs(): LocalSongRecord[] {
   return items;
 }
 
-async function listSessions(params?: { from?: string; to?: string; today?: string; includeTab?: boolean }): Promise<SessionListResponse> {
+async function listSessions(params?: { from?: string; to?: string; today?: string }): Promise<SessionListResponse> {
   requireLogin();
   const p = params || {};
   const qs = new URLSearchParams();
   if (p.from) qs.set('from', p.from);
   if (p.to) qs.set('to', p.to);
   if (p.today) qs.set('today', p.today);
-  if (p.includeTab) qs.set('include', 'tab');
   const queryString = qs.toString();
   const path = '/api/v1/sessions' + (queryString ? '?' + queryString : '');
   const r = await getAuthRef().apiFetch(path);
@@ -1954,7 +1901,7 @@ async function deleteNoteDoc(docId: string): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-/** RE:DO 저장공간 업로드(multipart 파트 `file`, TB-2 uploadTab과 같은 방식 — 진행률 없음) */
+/** RE:DO 저장공간 업로드(multipart 파트 `file` — 진행률 없음) */
 async function uploadNoteFile(docId: string, file: File, signal: AbortSignal): Promise<NoteFileDto> {
   requireLogin();
   const account = getAuthRef();
@@ -2577,8 +2524,6 @@ export const apiClient = {
     list: listSongs,
     byVideo,
     create: createSong,
-    uploadTab,
-    getTabFile,
     get: getSong,
     update: updateSong,
     reorder: reorderSongs,

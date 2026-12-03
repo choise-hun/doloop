@@ -79,7 +79,7 @@ test('NT2A-U3 오류 코드 7종 → §4.3 문구(ko), 업그레이드·Drive �
   assert.equal(W.describeUploadError(null).text, storage);
 });
 
-test('NT2A-U3 i18n: notes.ws.*·notes.upload.* 키가 ko·en·ja에 모두 있고 tab.quota는 합산 문구', () => {
+test('NT2A-U3 i18n: notes.ws.*·notes.upload.* 키가 ko·en·ja에 모두 있다', () => {
   const keys = Object.keys(DICTS.ko).filter((k) => k.startsWith('notes.ws.') || k.startsWith('notes.upload.'));
   assert.ok(keys.length > 50);
   for (const lang of ['en', 'ja']) {
@@ -87,9 +87,6 @@ test('NT2A-U3 i18n: notes.ws.*·notes.upload.* 키가 ko·en·ja에 모두 있�
     assert.deepEqual(missing, [], lang);
   }
   for (const k of Object.values(W.FILE_ISSUE_KEY)) assert.ok(DICTS.ko[k], k);
-  assert.match(DICTS.ko['tab.quota'], /파일 저장 한도/);
-  assert.match(DICTS.en['tab.quota'], /file storage limit/);
-  assert.match(DICTS.ja['tab.quota'], /ファイル保存上限/);
 });
 
 test('NT2A 그리드 합치기·노트북 주소·순서 이동·크기 표기', () => {

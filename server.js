@@ -271,7 +271,7 @@ function serveStatic(req, res, pathname) {
   if (rel === '/' || rel === '') rel = '/index.html';
   let root = PUBLIC_DIR;
   if (SPA_PAGES.has(rel)) { root = DIST_DIR; rel = '/index.html'; }
-  else if (rel.startsWith('/assets/') || rel.startsWith('/at/') || rel.startsWith('/pdf/')) root = DIST_DIR;
+  else if (rel.startsWith('/assets/') || rel.startsWith('/pdf/')) root = DIST_DIR;
   const file = path.normalize(path.join(root, rel));
   if (!file.startsWith(root + path.sep)) return send(res, 403, 'Forbidden', 'text/plain; charset=utf-8');
   fs.stat(file, (err, st) => {

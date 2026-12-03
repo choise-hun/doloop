@@ -184,10 +184,6 @@ export function youtubeIdFrom(text: string): string | null {
   return m ? m[1] : null;
 }
 
-export function isTabTarget(text: string): boolean {
-  return UUID_RE.test(text);
-}
-
 /** `m:ss` 또는 `h:mm:ss` → 초. 하위 단위는 00..59, 범위 밖이면 null */
 export function parseClock(text: string): number | null {
   const s = text.trim();
@@ -209,13 +205,11 @@ export function formatClock(sec: number): string {
 }
 
 /**
- * PLAYER 이동 주소(P8). YouTube 0초는 `t=0`을 명시해 기기에 남은 이전 재생 위치(pos)로 점프하지 않게 한다
+ * PLAYER 이동 주소(P8, YouTube만 — TX-1 TAB 폐기). 0초는 `t=0`을 명시해 기기에 남은 이전 재생 위치(pos)로 점프하지 않게 한다
  */
-export function timestampPracticeHref(source: 'youtube' | 'tab', target: string, sec: number): string {
+export function timestampPracticeHref(videoId: string, sec: number): string {
   const t = Math.max(0, Math.floor(sec));
-  return source === 'tab'
-    ? 'practice.html?song=' + encodeURIComponent(target) + '&t=' + t
-    : 'practice.html?v=' + encodeURIComponent(target) + '&t=' + t;
+  return 'practice.html?v=' + encodeURIComponent(videoId) + '&t=' + t;
 }
 
 /**

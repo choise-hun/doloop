@@ -10,7 +10,7 @@ import Text from '@tiptap/extension-text';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
-import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto, type SongDto } from '../../lib/apiClient';
+import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import {
   BLOCK_TYPES,
@@ -24,7 +24,6 @@ import {
   fretsToNotes,
   IMAGE_MIMES,
   invalidBlockIndex,
-  isTabTarget,
   newBlock,
   notesToFrets,
   parseClock,
@@ -843,19 +842,6 @@ function useExternalSync(block: BlockItemV1, reset: () => void) {
   return emitted;
 }
 
-let tabSongs: Promise<SongDto[]> | null = null;
-let tabSongsUid: string | null = null;
-function loadTabSongs(): Promise<SongDto[]> {
-  const uid = auth.getUser()?.id ?? null;
-  if (!tabSongs || tabSongsUid !== uid) {
-    tabSongsUid = uid;
-    // 옛 앱 보호 때문에 TAB 곡은 include=tab으로만 온다(P8)
-    tabSongs = apiClient.songs.list(undefined, { includeTab: true }).then((songs) => songs.filter((song) => song.mediaType === 'tab'));
-    tabSongs.catch(() => { tabSongs = null; });
-  }
-  return tabSongs;
-}
-
 function TimestampBody({ block, readonly, autoFocus, showErrors, onChange, onInvalid, onComposing }: FieldProps & {
   block: Extract<BlockItemV1, { type: 'timestamp' }>;
   showErrors: boolean;
@@ -866,22 +852,15 @@ function TimestampBody({ block, readonly, autoFocus, showErrors, onChange, onInv
   const [time, setTime] = useState(block.target ? formatClock(block.sec) : '0:00');
   const [label, setLabel] = useState(block.label ?? '');
   const [touched, setTouched] = useState(false);
-  const [songs, setSongs] = useState<SongDto[] | null>(null);
   const emitted = useExternalSync(block, () => {
     setSource(block.source);
     setTarget(block.target);
     setTime(formatClock(block.sec));
     setLabel(block.label ?? '');
   });
-  useEffect(() => {
-    if (source !== 'tab') return;
-    let active = true;
-    void loadTabSongs().then((list) => { if (active) setSongs(list); }).catch(() => { if (active) setSongs([]); });
-    return () => { active = false; };
-  }, [source]);
-
   const candidate = (): BlockItemV1 | null => {
-    const id = source === 'youtube' ? youtubeIdFrom(target) : isTabTarget(target) ? target : null;
+    // TX-1: TAB 곡은 폐기됐다. 예전에 저장한 TAB 블록은 지우지 않고 그대로 둔다(새로 고를 수는 없다)
+    const id = source === 'youtube' ? youtubeIdFrom(target) : target === block.target ? target : null;
     const sec = parseClock(time);
     if (!id || sec === null) return null;
     const next: BlockItemV1 = label.trim()
@@ -901,30 +880,20 @@ function TimestampBody({ block, readonly, autoFocus, showErrors, onChange, onInv
   useEffect(() => () => onInvalid(false), []);
 
   const showError = !valid && (touched || showErrors);
-  const missingSong = source === 'tab' && songs !== null && target && !songs.some((song) => song.id === target);
   return <div className={styles.music} {...compose(onComposing)}>
     <div className={styles.fields}>
       <label>{t('notes.block.tsSource')}
         <select value={source} disabled={readonly} autoFocus={autoFocus} data-field="source"
           onChange={(event) => { setSource(event.target.value as 'youtube' | 'tab'); setTarget(''); setTouched(true); }}>
           <option value="youtube">{t('notes.block.tsSourceYoutube')}</option>
-          <option value="tab">{t('notes.block.tsSourceTab')}</option>
+          {source === 'tab' && <option value="tab">{t('notes.block.tsSourceTab')}</option>}
         </select>
       </label>
       {source === 'youtube'
         ? <label>{t('notes.block.tsYoutubeInput')}
           <input value={target} readOnly={readonly} data-field="target" inputMode="url"
             onChange={(event) => { setTarget(event.target.value); setTouched(true); }} /></label>
-        : <label>{t('notes.block.tsTabSelect')}
-          {songs === null ? <span className={styles.hint}>{t('notes.block.tsTabLoading')}</span>
-            : songs.length === 0 && !target ? <span className={styles.hint}>{t('notes.block.tsTabEmpty')}</span>
-              : <select value={target} disabled={readonly} data-field="target"
-                onChange={(event) => { setTarget(event.target.value); setTouched(true); }}>
-                <option value="">—</option>
-                {missingSong && <option value={target}>{t('notes.block.tsTabMissing', { id: target })}</option>}
-                {songs.map((song) => <option key={song.id} value={song.id}>{song.title}</option>)}
-              </select>}
-        </label>}
+        : <span className={styles.hint} data-field="target">{t('notes.block.tsTabMissing', { id: target })}</span>}
       <label>{t('notes.block.tsTimeInput')}
         <input value={time} readOnly={readonly} data-field="time" inputMode="numeric" className={styles.short}
           onChange={(event) => { setTime(event.target.value); setTouched(true); }} /></label>
@@ -935,8 +904,8 @@ function TimestampBody({ block, readonly, autoFocus, showErrors, onChange, onInv
     {valid && valid.type === 'timestamp' && <div className={styles.musicRow}>
       <span className={styles.badge}>{source === 'tab' ? 'TAB' : 'YouTube'} · {formatClock(valid.sec)}</span>
       {valid.label && <span>{valid.label}</span>}
-      <SafeLink className={styles.ghost} data-player-link href={timestampPracticeHref(valid.source, valid.target, valid.sec)}>
-        {t('notes.block.tsOpenPlayer')}</SafeLink>
+      {valid.source === 'youtube' && <SafeLink className={styles.ghost} data-player-link href={timestampPracticeHref(valid.target, valid.sec)}>
+        {t('notes.block.tsOpenPlayer')}</SafeLink>}
     </div>}
   </div>;
 }

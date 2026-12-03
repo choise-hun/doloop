@@ -93,9 +93,8 @@ test('NT3-B5 UTF-8 바이트: 한글 3·이모지 4바이트로 1MB 경계를 �
 
 test('NT3-B6 PLAYER 주소: YouTube 0초는 t=0 명시, TAB은 song=', async () => {
   const { timestampPracticeHref } = await body;
-  assert.equal(timestampPracticeHref('youtube', 'jNQXAC9IVRw', 0), 'practice.html?v=jNQXAC9IVRw&t=0');
-  assert.equal(timestampPracticeHref('youtube', 'jNQXAC9IVRw', 42), 'practice.html?v=jNQXAC9IVRw&t=42');
-  assert.equal(timestampPracticeHref('tab', UUID, 75), 'practice.html?song=' + UUID + '&t=75');
+  assert.equal(timestampPracticeHref('jNQXAC9IVRw', 0), 'practice.html?v=jNQXAC9IVRw&t=0');
+  assert.equal(timestampPracticeHref('jNQXAC9IVRw', 42), 'practice.html?v=jNQXAC9IVRw&t=42');
 });
 
 test('NT3-B7 시각·프렛·YouTube 입력 해석', async () => {

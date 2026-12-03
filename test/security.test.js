@@ -15,8 +15,8 @@ const ROOT = path.join(__dirname, '..');
 const SPA_CSP = [
   "default-src 'self'",
   "script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js https://www.youtube.com/iframe_api https://www.youtube.com/s/player/ https://accounts.google.com/gsi/client",
-  "style-src 'self' https://fonts.googleapis.com 'sha256-RU4sU0AaS8IBGZx8XrGt/pa9A5SLA3dQszGeqT5L3Kw=' 'sha256-88QphsXJQwxKP9xXR175ZSMzpaq6Swzj9u3QQ+G2Wig=' 'sha256-EIR5s3Qp1PxPxW4Koopu9nVN+I2chNMT0ImH3VG/s+c=' 'sha256-ago6aunBhfAMrD80tguQXUt95n6srkO3pzX2dUHs0gs='",
-  "font-src 'self' https://fonts.gstatic.com",
+  "style-src 'self' https://fonts.googleapis.com 'sha256-RU4sU0AaS8IBGZx8XrGt/pa9A5SLA3dQszGeqT5L3Kw=' 'sha256-88QphsXJQwxKP9xXR175ZSMzpaq6Swzj9u3QQ+G2Wig='",
+  "font-src https://fonts.gstatic.com",
   "img-src 'self' data: https://i.ytimg.com",
   "media-src 'self' blob: https://vefrfhafmiiivpgjhqiu.supabase.co",
   "connect-src 'self' https://vefrfhafmiiivpgjhqiu.supabase.co https://www.googleapis.com",
@@ -24,12 +24,11 @@ const SPA_CSP = [
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",
+  // pdf.js 워커(/pdf/) 때문에 'self'. TX-1에서 alphaTab 해시·font-src 'self'는 회수
   "worker-src 'self'",
 ].join('; ');
 
 const EMBED_CSP = SPA_CSP
-  .replace(" 'sha256-EIR5s3Qp1PxPxW4Koopu9nVN+I2chNMT0ImH3VG/s+c=' 'sha256-ago6aunBhfAMrD80tguQXUt95n6srkO3pzX2dUHs0gs='", '')
-  .replace("font-src 'self' ", 'font-src ')
   .replace("worker-src 'self'", "worker-src 'none'");
 
 // SRI를 걸 수 없는 외부 주소(제공자가 내용을 고정하지 않음). CSP에서 경로로만 허용한다 (docs/03 2.2)

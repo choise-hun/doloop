@@ -5,7 +5,6 @@ import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterP
 import { communityEnabled } from './lib/features';
 import { getLang, onLangChange } from './lib/i18n.mts';
 import { auth } from './lib/auth';
-import { clearOtherTabAccounts } from './lib/tabFiles';
 import { clearOtherNoteAccounts } from './lib/noteFiles';
 import { HomePage } from './pages/HomePage';
 import { ChordsPage } from './pages/ChordsPage';
@@ -60,8 +59,18 @@ const router = createBrowserRouter([
   { path: '*', element: null },
 ]);
 
+// TX-1: TAB 악보 폐기 — 예전 버전이 기기에 남긴 악보 캐시(IndexedDB)를 지운다. 없으면 아무 일도 없다
+function dropTabFileCache(): void {
+  try {
+    globalThis.indexedDB?.deleteDatabase('ulp-tab-files');
+  } catch {
+    // IndexedDB 사용 불가(사생활 모드 등)
+  }
+}
+
 export function App(): React.ReactElement {
   useEffect(() => {
+    dropTabFileCache();
     let stopped = false;
     let unsubscribe: (() => void) | undefined;
     let previous: string | null | undefined;
@@ -71,7 +80,6 @@ export function App(): React.ReactElement {
         const uid = user?.id ?? null;
         if (previous === uid) return;
         previous = uid;
-        void clearOtherTabAccounts(uid);
         void clearOtherNoteAccounts(uid);
       });
     };
