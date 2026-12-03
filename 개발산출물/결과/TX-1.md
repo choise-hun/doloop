@@ -47,4 +47,7 @@
 ## 5. 미실행·남은 확인 범위
 
 - **미실행:** Capacitor 앱 번들(`npm run build:app`), 실서버/운영 배포 확인(TX-1 머지 후 별도), 백엔드 TAB API/DB 정리(`TX-2` 범위).
-- **PR · CI · 리뷰 상태:** PR 생성 및 CI 대기 중(생성 후 갱신 예정).
+- **PR · CI · 리뷰 상태:**
+  - **PR:** [#110](https://github.com/choise-hun/doloop/pull/110) (`step/TX-1` → `main`, `full-e2e` 라벨)
+  - **CI (`7425d67`):** [run 47006240185](https://github.com/choise-hun/doloop/actions/runs/47006240185) 전체 통과 (`Detect code changes`, `Test (Node 22)`, `E2E XSS & CSP (Playwright, spa)` 16/16 샤드, `Kotlin test (JDK 21)`, `Docker build & smoke test`, `CI ok`)
+  - **리뷰:** 인라인 리뷰 코멘트 0건 (`chatgpt-codex-connector`는 사용량 한도 초과로 자동 리뷰 미수행)
