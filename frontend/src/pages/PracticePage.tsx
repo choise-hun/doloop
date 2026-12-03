@@ -6,7 +6,7 @@ import { SafeLink } from '../components/common/SafeLink';
 import { AppSelect } from '../components/common/AppSelect';
 import { SongRecordPanel } from '../components/songRecord/SongRecordPanel';
 import { auth, useAuth } from '../lib/auth';
-import { apiClient, CategoryDto, SongDto, SongPresetDto, TakeDto, TabSongDto, type PinnedFolderDto, type PublicFolderItemDto } from '../lib/apiClient';
+import { apiClient, CategoryDto, SongDto, SongPresetDto, TakeDto, type PinnedFolderDto, type PublicFolderItemDto } from '../lib/apiClient';
 import { takeOpenCategory } from '../lib/categories';
 import { i18nPick, playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
@@ -23,15 +23,11 @@ import { json, videoIdFrom } from '../lib/security';
 import { shouldUseRemotePlayer } from '../lib/ytBridge';
 import { createYouTubeEngine, type YouTubePlayer } from '../lib/youtubeEngine';
 import type { PracticePlayerEngine } from '../lib/playerEngine';
-import { TabEngine, TabPlaybackError, type TabViewState } from '../lib/tabEngine';
-import { evictTab, fetchTabBytes, rememberTab } from '../lib/tabFiles';
-import { TabPlayerView } from '../components/practice/TabPlayerView';
-import { TabUploadDialog } from '../components/practice/TabUploadDialog';
 import { SmartPasteModal } from '../components/practice/SmartPasteModal';
 import { DIALOG_FOCUSABLE, PlayerDialog } from '../components/practice/PlayerDialog';
 import { DialogCloseButton, IconButton } from '../components/common/IconButton';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
-import { getLang, t, type I18nKey } from '../lib/i18n.mts';
+import { getLang, t } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
 import { blockNativeNavigation, useNativeNavigationBlock } from '../lib/nativeNavigation';
 
@@ -89,13 +85,12 @@ export function parseFiniteNum(v: string | null): number | null {
 
 export function buildPlayerResumeSearch(s: {
   videoId?: string | null;
-  songId?: string;
   pos?: number | null;
   a?: number | null;
   b?: number | null;
   rate?: number | null;
 }): string {
-  const q = new URLSearchParams(s.songId ? { song: s.songId } : { v: s.videoId || '' });
+  const q = new URLSearchParams({ v: s.videoId || '' });
   const t = s.pos != null ? s.pos : s.a;
   if (t) q.set('t', String(Math.floor(t)));
   if (s.a != null) q.set('a', String(s.a));
@@ -136,8 +131,6 @@ const ALL_FOLDER = '__all';
 const PINNED_FOLDER_PREFIX = '__pinned:';
 
 type ResumeParams = { a: number | null; b: number | null; rate: number; t: number | null };
-const INCLUDE_TAB = { includeTab: true };
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type ListStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -166,21 +159,12 @@ export function PracticePage(): React.ReactElement {
 
   // 플레이어 상태
   const [videoId, setVideoId] = useState<string | null>(null);
-  const [tabId, setTabId] = useState<string | null>(null);
-  const [tabView, setTabView] = useState<TabViewState | null>(null);
-  const [tabStatus, setTabStatus] = useState<{ key: I18nKey; retry: boolean } | null>(null);
-  const [uploadTrigger, setUploadTrigger] = useState<HTMLElement | null>(null);
-  const tabHost = useRef<HTMLDivElement>(null);
-  const tabScroll = useRef<HTMLDivElement>(null);
-  const tabEngine = useRef<TabEngine | null>(null);
-  const tabRequest = useRef<AbortController | null>(null);
-  const tabRestore = useRef<ResumeParams | null>(null);
   const youtubeMount = useRef<HTMLDivElement>(null);
   const youtubeEpoch = useRef(0);
   const disposeYoutube = () => {
     ++youtubeEpoch.current;
     pendingLoadRef.current = null;
-    if (playerRef.current && playerRef.current !== tabEngine.current) {
+    if (playerRef.current) {
       const player = playerRef.current;
       playerRef.current = null;
       void player.destroy();
@@ -188,13 +172,6 @@ export function PracticePage(): React.ReactElement {
       mount.id = 'player';
       youtubeMount.current?.replaceChildren(mount);
     }
-  };
-  const disposeTab = () => {
-    tabRequest.current?.abort();
-    const engine = tabEngine.current;
-    tabEngine.current = null;
-    if (playerRef.current === engine) playerRef.current = null;
-    if (engine) void engine.destroy().catch(() => setTabStatus({ key: 'tab.reload', retry: false }));
   };
   const [song, setSong] = useState<SongDto | null>(null);
   const [wide, setWide] = useState<boolean>(readPlayerWide);
@@ -379,7 +356,6 @@ export function PracticePage(): React.ReactElement {
 
   const stRef = useRef({
     videoId: null as string | null,
-    tabId: null as string | null,
     song: null as SongDto | null,
     ready: false,
     playing: false,
@@ -395,7 +371,6 @@ export function PracticePage(): React.ReactElement {
   });
   stRef.current = {
     videoId,
-    tabId,
     song,
     ready,
     playing,
@@ -486,11 +461,9 @@ export function PracticePage(): React.ReactElement {
   }>) => {
     const cur = stRef.current;
     const vid = override?.videoId !== undefined ? override.videoId : cur.videoId;
-    const tab = cur.tabId;
-    if (!vid && !tab) return;
+    if (!vid) return;
     const snap = {
       videoId: vid,
-      songId: tab ?? undefined,
       pos: override?.pos !== undefined ? override.pos : cur.ready ? computeCurrentPos() : startAtRef.current,
       a: override?.a !== undefined ? override.a : cur.a,
       b: override?.b !== undefined ? override.b : cur.b,
@@ -548,7 +521,7 @@ export function PracticePage(): React.ReactElement {
 
   const saveProgressNow = async (reason: 'auto' | 'manual', opts?: { keepalive?: boolean; preserveUrl?: boolean }) => {
     const cur = stRef.current;
-    if (!cur.videoId && (!cur.tabId || !cur.song)) return;
+    if (!cur.videoId) return;
     if (!opts?.preserveUrl) persistLocalSnapshot();
     if (!apiClient.isLoggedIn()) {
       if (reason === 'manual') {
@@ -589,7 +562,7 @@ export function PracticePage(): React.ReactElement {
         opts
       );
       if (!r.keep && (auth.getUser()?.id ?? null) === saveUid &&
-          (cur.song?.id === stRef.current.song?.id && cur.videoId === stRef.current.videoId && cur.tabId === stRef.current.tabId)) {
+          (cur.song?.id === stRef.current.song?.id && cur.videoId === stRef.current.videoId)) {
         unsavedSecRef.current = Math.max(0, unsavedSecRef.current - addSec);
         unsavedLoopsRef.current = Math.max(0, unsavedLoopsRef.current - addLoops);
       }
@@ -745,7 +718,7 @@ export function PracticePage(): React.ReactElement {
       }
     }
     const epoch = ++youtubeEpoch.current;
-    const current = () => epoch === youtubeEpoch.current && !stRef.current.tabId;
+    const current = () => epoch === youtubeEpoch.current;
     const events = {
       onReady() {
         if (!current()) return;
@@ -809,11 +782,11 @@ export function PracticePage(): React.ReactElement {
     }
   };
 
-  const moveToMediaUrl = (id: string, isTab: boolean, history: boolean) => {
+  const moveToMediaUrl = (id: string, history: boolean) => {
     if (!history) return;
     const search = new URLSearchParams(window.location.search);
-    if (isTab ? search.get('song') === id && !search.has('v') : search.get('v') === id && !search.has('song')) return;
-    const url = buildPlayerResumeSearch(isTab ? { songId: id } : { videoId: id });
+    if (search.get('v') === id && !search.has('song')) return;
+    const url = buildPlayerResumeSearch({ videoId: id });
     window.history.pushState(window.history.state, '', url);
   };
 
@@ -842,9 +815,7 @@ export function PracticePage(): React.ReactElement {
       setRecPopOpen(false);
       setTakeLimitModalOpen(false);
     }
-    tabRequest.current?.abort();
-    tabEngine.current?.deactivate();
-    if (playerRef.current !== tabEngine.current) playerRef.current?.pause();
+    playerRef.current?.pause();
     clearLoopCountdown();
     recRequestRef.current++;
     stopRecordingNow();
@@ -860,11 +831,10 @@ export function PracticePage(): React.ReactElement {
     } finally {
       setSwitchingSong(false);
     }
-    if (playerRef.current === tabEngine.current) playerRef.current = null;
     const canCue = keepYoutube && Boolean(playerRef.current?.cueVideoById) && stRef.current.ready;
     if (!keepYoutube) disposeYoutube();
     const next = {
-      ...stRef.current, videoId: null, tabId: null, song: null, ready: canCue, playing: false,
+      ...stRef.current, videoId: null, song: null, ready: canCue, playing: false,
       a: null, b: null, loopOn: false, duration: 0, loops: 0, dirty: false,
     };
     stRef.current = next;
@@ -881,8 +851,6 @@ export function PracticePage(): React.ReactElement {
     unsavedSecRef.current = 0;
     unsavedLoopsRef.current = 0;
     setSyncMsg({ text: '', err: false });
-    setTabView(null);
-    setTabStatus(null);
     return op;
   };
 
@@ -911,10 +879,8 @@ export function PracticePage(): React.ReactElement {
     const op = await startSelection(true, opts?.history === false);
     if (op == null || op !== songReqSeqRef.current) return;
     const current = selectionGuard();
-    moveToMediaUrl(id, false, opts?.history !== false);
+    moveToMediaUrl(id, opts?.history !== false);
     stRef.current.videoId = id;
-    stRef.current.tabId = null;
-    setTabId(null);
     setVideoId(id);
     const local = json.get<unknown>(`ulp:v:${id}`, null);
     let resolved = opts?.song ?? null;
@@ -935,152 +901,19 @@ export function PracticePage(): React.ReactElement {
     persistLocalSnapshot({ videoId: id, pos: restored.start, a: restored.a, b: restored.b, rate: restored.rate });
   };
 
-  const openSavedSong = async (id: string, params: ResumeParams | null, history: boolean, known?: SongDto) => {
-    if (known?.mediaType === 'youtube') {
-      await openSongById(known.videoId, { song: known, params, history });
-      return;
-    }
-    const op = await startSelection(false, !history);
-    if (op == null || op !== songReqSeqRef.current) return;
-    const run = new AbortController();
-    tabRequest.current = run;
-    const sameSelection = selectionGuard();
-    const current = () => !run.signal.aborted && sameSelection();
-    moveToMediaUrl(id, true, history);
-    tabRestore.current = params;
-    stRef.current.tabId = id;
-    stRef.current.videoId = null;
-    setTabId(id);
-    setVideoId(null);
-    setTabStatus({ key: 'tab.loading', retry: false });
-    let loaded: TabSongDto | undefined;
-    const uid = auth.getUser()?.id;
-    const showError = (key: I18nKey, retry = false) => {
-      if (!current()) return;
-      tabEngine.current?.deactivate();
-      playerRef.current = null;
-      stRef.current.ready = false;
-      stRef.current.playing = false;
-      setReady(false);
-      setPlaying(false);
-      setTabView(null);
-      setTabStatus({ key, retry });
-    };
-    try {
-      if (!UUID.test(id)) return showError('tab.missing');
-      if (!uid) return showError('tab.login');
-      const found = known ?? (await apiClient.songs.get(id, run.signal)).song;
-      if (!current()) return;
-      if (found.mediaType === 'youtube') {
-        await openSongById(found.videoId, { song: found, params, history: false });
-        return;
-      }
-      loaded = found;
-      stRef.current.song = found;
-      setSong(found);
-      const bytes = await fetchTabBytes(uid, found, run.signal);
-      if (!current()) return;
-      if (!tabHost.current || !tabScroll.current) return;
-      const engine = tabEngine.current ?? await TabEngine.open(tabHost.current, tabScroll.current, run.signal);
-      if (!current()) {
-        if (engine !== tabEngine.current) void engine.destroy().catch(() => undefined);
-        return;
-      }
-      tabEngine.current = engine;
-      const view = await engine.load(bytes, run.signal);
-      if (!current()) return;
-      const total = engine.getDuration();
-      const restored = restoreMedia(found, params, undefined, total);
-      engine.activate({
-        playing: (value) => {
-          if (!current()) return;
-          stRef.current.playing = value;
-          setPlaying(value);
-          if (!value) scheduleAutoSave(1500);
-        },
-        position: (sec) => { if (current() && !seekingRef.current) setCurrentTime(sec); },
-        ended: () => {
-          if (!current()) return;
-          if (stRef.current.loopOn && stRef.current.a != null && stRef.current.b === total &&
-              Date.now() > seekGuardUntilRef.current) {
-            startCountdownAndPlay(stRef.current.a);
-            stRef.current.loops++;
-            unsavedLoopsRef.current++;
-            setLoops(stRef.current.loops);
-          }
-        },
-        range: (a, b) => {
-          if (!current() || a < 0 || b <= a || b > total) return;
-          stRef.current.a = a;
-          stRef.current.b = b;
-          stRef.current.loopOn = true;
-          stRef.current.loops = 0;
-          setLoops(0);
-          setPointA(a);
-          setPointB(b);
-          setLoopOn(true);
-          markDirty({ a, b });
-        },
-        error: () => showError('tab.reload'),
-      });
-      playerRef.current = engine;
-      stRef.current.ready = true;
-      stRef.current.duration = total;
-      setReady(true);
-      setDuration(total);
-      setTabView(view);
-      setTabStatus(null);
-      updateRateAvailability();
-      applyPlayerRate(restored.rate);
-      engine.seekTo(restored.start);
-      persistLocalSnapshot({ pos: restored.start });
-      void rememberTab(uid, found, bytes, run.signal);
-    } catch (cause) {
-      if (!current()) return;
-      const status = (cause as { status?: number })?.status;
-      if (cause instanceof TabPlaybackError) {
-        if (cause.kind === 'parse' && loaded && uid) void evictTab(uid, loaded.id);
-        const key = cause.kind === 'parse' ? 'tab.parse' : cause.kind === 'audio' ? 'tab.audio' : 'tab.reload';
-        showError(key, cause.kind === 'parse');
-      } else if (status === 401 || status === 404) {
-        showError(status === 401 ? 'tab.login' : 'tab.missing');
-      } else {
-        showError('tab.download', true);
-      }
-    }
-  };
-
-  const changeTabTrack = (index: number, staff: boolean) => {
-    const controller = tabRequest.current;
-    if (!controller || !tabEngine.current) return;
-    void tabEngine.current.displayTrack(index, staff, controller.signal)
-      .then((view) => { if (!controller.signal.aborted) setTabView(view); })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        tabEngine.current?.deactivate();
-        setReady(false);
-        setPlaying(false);
-        setTabView(null);
-        setTabStatus({ key: 'tab.reload', retry: false });
-      });
-  };
-
   const restoreFromUrl = async () => {
     const q = new URLSearchParams(window.location.search);
     const params = ['a', 'b', 'r', 't'].some((name) => q.has(name)) ? {
       a: parseFiniteNum(q.get('a')), b: parseFiniteNum(q.get('b')),
       rate: parseFiniteNum(q.get('r')) || 1, t: parseFiniteNum(q.get('t')),
     } : null;
-    if (q.has('song')) await openSavedSong(q.get('song') || '', params, false);
-    else {
-      const id = videoIdFrom(q.get('v') || '');
-      if (id) await openSongById(id, { params, history: false });
-      else if (stRef.current.tabId !== null || stRef.current.videoId) {
-        const op = await startSelection(false, true);
-        if (op == null || op !== songReqSeqRef.current) return;
-        setVideoId(null);
-        setTabId(null);
-      }
+    // TX-1: 옛 TAB 곡 주소(?song=)는 더 열지 않는다. v가 없으면 빈 플레이어로 둔다
+    const id = videoIdFrom(q.get('v') || '');
+    if (id) await openSongById(id, { params, history: false });
+    else if (stRef.current.videoId) {
+      const op = await startSelection(false, true);
+      if (op == null || op !== songReqSeqRef.current) return;
+      setVideoId(null);
     }
   };
 
@@ -1512,7 +1345,7 @@ export function PracticePage(): React.ReactElement {
   };
 
   const startRecordingNow = async () => {
-    if (mrRef.current || (!stRef.current.videoId && (!stRef.current.tabId || !stRef.current.ready))) return;
+    if (mrRef.current || !stRef.current.videoId) return;
     const selection = selectionGuard();
     if (
       typeof navigator === 'undefined' ||
@@ -1721,7 +1554,7 @@ export function PracticePage(): React.ReactElement {
     try {
       // LB-3: 참조 폴더 실패는 내 목록과 격리한다(참조만 빈 목록)
       const [list, cats, pinned] = await Promise.all([
-        apiClient.songs.list(undefined, INCLUDE_TAB),
+        apiClient.songs.list(),
         apiClient.categories.list(),
         apiClient.pinnedFolders.list().catch((): PinnedFolderDto[] => []),
       ]);
@@ -1852,7 +1685,7 @@ export function PracticePage(): React.ReactElement {
   /** 곡 삭제(기록 화면과 같은 확인 문구). 취소 = '', 실패 = 문구, 성공·계정 변경 = null */
   const deleteSong = async (s: SongDto): Promise<string | null> => {
     const myUid = auth.getUser()?.id ?? null;
-    const impact = s.mediaType === 'tab' ? null : await apiClient.community.shareImpactOrNull({ songId: s.id });
+    const impact = await apiClient.community.shareImpactOrNull({ songId: s.id });
     if (!sameUid(myUid)) return null;
     const ok = await confirmModal({
       title: t('practice.confirmDeleteTitle'),
@@ -1867,23 +1700,8 @@ export function PracticePage(): React.ReactElement {
       return (e && e.message) || t('practice.songDeleteFailed');
     }
     if (!sameUid(myUid)) return null;
-    if (myUid && s.mediaType === 'tab') void evictTab(myUid, s.id);
     setSongsList((prev) => (prev ? prev.filter((x) => x.id !== s.id) : prev));
     if (stRef.current.song && stRef.current.song.id === s.id) {
-      if (s.mediaType === 'tab') {
-        ++songReqSeqRef.current;
-        tabRequest.current?.abort();
-        tabEngine.current?.deactivate();
-        playerRef.current = null;
-        clearLoopCountdown();
-        stopRecordingNow();
-        stRef.current.ready = false;
-        stRef.current.playing = false;
-        setReady(false);
-        setPlaying(false);
-        setTabView(null);
-        setTabStatus({ key: 'tab.missing', retry: false });
-      }
       // YouTube 영상은 계정 곡을 삭제해도 재생할 수 있다.
       stRef.current.song = null;
       setSong(null);
@@ -1979,7 +1797,7 @@ export function PracticePage(): React.ReactElement {
           }
         };
         s.onerror = () => {
-          if (stRef.current.tabId !== null || !stRef.current.videoId) return;
+          if (!stRef.current.videoId) return;
           setSyncMsg((previous) => previous.text ? previous : { text: t('practice.ytLoadFailed'), err: true });
         };
         document.head.appendChild(s);
@@ -1989,7 +1807,6 @@ export function PracticePage(): React.ReactElement {
     let mounted = true;
     const onPopState = () => {
       if (window.location.pathname !== '/practice.html') return;
-      setUploadTrigger(null);
       void restoreFromUrl();
     };
     window.addEventListener('popstate', onPopState);
@@ -2066,10 +1883,6 @@ export function PracticePage(): React.ReactElement {
     const onPageHide = () => {
       void saveProgressNow('auto', { keepalive: true });
       clearLoopCountdown();
-      disposeTab();
-    };
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted && stRef.current.tabId !== null) void restoreFromUrl();
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (mrRef.current || uploadingRef.current || (takeRef.current && !takeRef.current.done)) {
@@ -2111,7 +1924,6 @@ export function PracticePage(): React.ReactElement {
 
     document.addEventListener('visibilitychange', onVisChange);
     window.addEventListener('pagehide', onPageHide);
-    window.addEventListener('pageshow', onPageShow);
     window.addEventListener('beforeunload', onBeforeUnload);
     document.addEventListener('keydown', onKeyDown);
 
@@ -2123,14 +1935,12 @@ export function PracticePage(): React.ReactElement {
       window.removeEventListener('popstate', onPopState);
       clearLoopCountdown();
       recMetaRef.current = null;
-      disposeTab();
       disposeYoutube();
       window.clearInterval(loopInterval);
       window.clearInterval(autoSaveInterval);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       document.removeEventListener('visibilitychange', onVisChange);
       window.removeEventListener('pagehide', onPageHide);
-      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('beforeunload', onBeforeUnload);
       document.removeEventListener('keydown', onKeyDown);
       recRequestRef.current++;
@@ -2159,9 +1969,6 @@ export function PracticePage(): React.ReactElement {
     setOrderDraft(null);
     setOrderSaving(false);
     setOrderErr('');
-    const previousTab = stRef.current.tabId;
-    const params = tabRestore.current;
-    disposeTab();
     clearLoopCountdown();
     recRequestRef.current++;
     recMetaRef.current = null;
@@ -2172,7 +1979,6 @@ export function PracticePage(): React.ReactElement {
     setTakeState(null);
     setRecMsg({ text: '', err: false });
     setTakeLimitModalOpen(false);
-    setUploadTrigger(null);
     ++selectionIntent.current;
     stRef.current.song = null;
     unsavedSecRef.current = 0;
@@ -2181,15 +1987,6 @@ export function PracticePage(): React.ReactElement {
     setSong(null);
     setSongsList(null);
     setSongsErr('');
-    if (previousTab !== null) {
-      stRef.current.ready = false;
-      stRef.current.playing = false;
-      setReady(false);
-      setPlaying(false);
-      setTabView(null);
-      if (activeUid) void openSavedSong(previousTab, params, false);
-      else setTabStatus({ key: 'tab.login', retry: false });
-    }
     if (activeUid && stRef.current.videoId) {
       const vid = stRef.current.videoId;
       const mySeq = ++songReqSeqRef.current;
@@ -2278,10 +2075,6 @@ export function PracticePage(): React.ReactElement {
   // 진행 바 SVG 좌표 계산 (0 ~ 1000 천분율)
   const fillPermille = duration > 0 ? Math.max(0, Math.min(1000, Math.round((currentTime / duration) * 1000))) : 0;
   const hasLoopRange = ready && pointA != null && pointB != null && pointA >= 0 && pointB > pointA && pointB <= duration;
-  useEffect(() => {
-    if (tabId === null || !ready) return;
-    tabEngine.current?.setLoopRange(hasLoopRange ? { a: pointA!, b: pointB! } : null);
-  }, [tabId, ready, hasLoopRange, pointA, pointB, tabView?.selected, tabView?.staff]);
   const loopXPermille = hasLoopRange ? Math.max(0, Math.min(1000, Math.round((pointA! / duration) * 1000))) : 0;
   const loopWPermille = hasLoopRange
     ? Math.max(0, Math.min(1000 - loopXPermille, Math.round(((pointB! - pointA!) / duration) * 1000)))
@@ -2516,10 +2309,10 @@ export function PracticePage(): React.ReactElement {
 
   // 참조 곡 한 줄: 내 보관함에 있으면 내 곡으로, 없으면 읽기 전용(songs 미등록)으로 바로 재생(D2-A)
   const renderRefItem = (it: PublicFolderItemDto, idx: number) => {
-    const matched = allSongs.find((x) => x.mediaType === 'youtube' && x.videoId === it.videoId) || null;
+    const matched = allSongs.find((x) => x.videoId === it.videoId) || null;
     const isCurrent = matched
       ? song?.id === matched.id
-      : song == null && tabId == null && videoId === it.videoId
+      : song == null && videoId === it.videoId
         && pointA === it.a && pointB === it.b && rate === normalizePlaybackRate(it.rate);
     const parts: string[] = [];
     if (it.artist) parts.push(it.artist);
@@ -2583,7 +2376,7 @@ export function PracticePage(): React.ReactElement {
     const myOrder = ++orderSeqRef.current;
     setOrderSaving(true);
     try {
-      const list = await apiClient.songs.reorder(ids, INCLUDE_TAB);
+      const list = await apiClient.songs.reorder(ids);
       if (mySeq !== songsListReqSeqRef.current || (auth.getUser()?.id ?? null) !== myUid) return;
       setSongsList(list);
     } catch (e: any) {
@@ -2691,14 +2484,7 @@ export function PracticePage(): React.ReactElement {
     if (handle && document.activeElement !== handle) handle.focus();
   });
 
-  const switchToSong = (picked: SongDto) => openSavedSong(picked.id, null, true, picked);
-
-  const handleUploadedTab = (uploaded: TabSongDto) => {
-    ++songsListReqSeqRef.current;
-    setSongsList((list) => [uploaded, ...(list ?? []).filter((entry) => entry.id !== uploaded.id)]);
-    void loadSongList({ silent: true });
-    void switchToSong(uploaded);
-  };
+  const switchToSong = (picked: SongDto) => openSongById(picked.videoId, { song: picked, params: null, history: true });
 
   const commitInlineTitle = async (s: SongDto, rawVal: string) => {
     if (inlineSavingRef.current) return;
@@ -2721,7 +2507,7 @@ export function PracticePage(): React.ReactElement {
     if (s.a != null && s.b != null) parts.push(`${formatPlayerTime(s.a)}–${formatPlayerTime(s.b)}`);
     if (s.rate) parts.push(`${s.rate}×`);
     if (s.lastDate) parts.push(s.lastDate.slice(5).replace('-', '/'));
-    const isCurrent = song ? s.id === song.id : s.mediaType === 'tab' ? s.id === tabId : s.videoId === videoId;
+    const isCurrent = song ? s.id === song.id : s.videoId === videoId;
     const withHandle = inline && showDragHandles;
     const isCardEditing = (inline && editingList) || (!inline && drawerEditing);
     const cardKey = `${itemFolderId}:${s.id}`;
@@ -2800,7 +2586,7 @@ export function PracticePage(): React.ReactElement {
                 void switchToSong(s);
               }}
             >
-              <span className={`t ${styles.ppSongTitle}`}>{s.mediaType === 'tab' && <small className={styles.tabTag}>TAB</small>}{s.title}</span>
+              <span className={`t ${styles.ppSongTitle}`}>{s.title}</span>
               <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>
               {catNames.length > 0 && (
                 <span className={styles.songCatBadges} data-song-cats={catNames.length}>
@@ -2890,7 +2676,6 @@ export function PracticePage(): React.ReactElement {
         <header className={`pp-head ${styles.ppHead}`}>
           <div className={`pp-title ${styles.ppTitle}`}>
             <b id="songTitle">{displayTitle}</b>
-            {song?.mediaType === 'tab' && <small className={styles.tabFileName}>TAB · {song.tabFileName}</small>}
             <span className={styles.ppSyncRow}>
               {song && (
                 <button
@@ -3018,27 +2803,20 @@ export function PracticePage(): React.ReactElement {
           </div>
         </header>
 
-        {!videoId && tabId === null && (
-          <form className={`pp-url ${styles.tabAdd}`} id="urlForm" data-testid="tab-add"
+        {!videoId && (
+          <form className={`pp-url ${styles.urlAdd}`} id="urlForm"
             onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
             <input type="text" id="urlInput" className={styles.ppUrlInput} placeholder="https://youtu.be/…"
-              data-align-group="tab-add:top,bottom,height@601"
+              data-align-group="url-add:top,bottom,height"
               inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}
               onChange={(event) => setUrlInput1(event.target.value)}
               onPaste={handleUrlPaste(() => setUrlInput1(''))} />
-            <button className="pillBtn" type="submit" data-align-group="tab-add:top,bottom,height@601">{t('practice.btnOpen')}</button>
-            <button className={`ghostBtn ${styles.tabAddButton}`} type="button" data-align-group="tab-add:top,bottom,height@601"
-              onClick={(event) => setUploadTrigger(event.currentTarget)}>{t('tab.upload')}</button>
+            <button className="pillBtn" type="submit" data-align-group="url-add:top,bottom,height">{t('practice.btnOpen')}</button>
           </form>
         )}
-        <div className={`pp-main ${styles.ppMain}`} data-tab={tabId !== null} data-wide={wide}>
-          <TabPlayerView visible={tabId !== null} view={tabView} status={tabStatus} host={tabHost} scroll={tabScroll}
-            retry={() => { if (tabId !== null) void openSavedSong(tabId, tabRestore.current, false); }}
-            onTrack={changeTabTrack}
-            onMix={(index, update) => { if (tabEngine.current && stRef.current.ready) setTabView(tabEngine.current.updateTrack(index, update)); }}
-            onMetronome={() => { if (tabEngine.current && stRef.current.ready) setTabView(tabEngine.current.toggleMetronome()); }} />
+        <div className={`pp-main ${styles.ppMain}`} data-wide={wide}>
           <section className={`pp-stage ${styles.ppStage}`} data-align-group="sr-left:left">
-            <div className={`pp-video ${styles.ppVideo}`} id="videoBox" data-align-group={wide ? undefined : 'practice-top:top@961'} hidden={tabId !== null}>
+            <div className={`pp-video ${styles.ppVideo}`} id="videoBox" data-align-group={wide ? undefined : 'practice-top:top@961'}>
               <div className={styles.playerMount} ref={youtubeMount}>
                 <div id="player" />
               </div>
@@ -3253,7 +3031,6 @@ export function PracticePage(): React.ReactElement {
                 id="playBtn"
                 data-align-group="transport:top,bottom,height"
                 aria-label={playing ? t('practice.ariaPause') : t('practice.ariaPlay')}
-                disabled={tabId !== null && !ready}
                 onClick={handleTogglePlay}
               >
                 {playing ? '❚❚' : '▶'}
@@ -3696,7 +3473,7 @@ export function PracticePage(): React.ReactElement {
           </div>
         </div>
 
-        {(videoId || song?.mediaType === 'tab') && (
+        {videoId && (
           <section id="songRecord" className={styles.songRecord} aria-label={t('practice.ariaSongRecord')}>
             <SongRecordPanel
               songId={song?.id ?? null}
@@ -3709,9 +3486,6 @@ export function PracticePage(): React.ReactElement {
       </div>
 
       {/* 우측 곡 목록 서랍 */}
-      {uploadTrigger && <TabUploadDialog uid={activeUid} trigger={uploadTrigger}
-        onClose={() => setUploadTrigger(null)} onUpload={handleUploadedTab}
-        onUncertain={() => loadSongList({ silent: true })} />}
       <aside className={`pp-lib ${styles.ppLib}`} id="lib" hidden={!libOpen} data-editing={drawerEditing || undefined}>
         <div className={`pp-lib-head ${styles.ppLibHead}`}>
           <b>{t('practice.titleSongDrawer')}</b>
@@ -3770,9 +3544,6 @@ export function PracticePage(): React.ReactElement {
           />
           <button className="pillBtn" type="submit">
             {t('practice.btnOpen')}
-          </button>
-          <button className="pillBtn" type="button" onClick={(event) => setUploadTrigger(event.currentTarget)}>
-            {t('tab.upload')}
           </button>
         </form>
         {apiClient.isLoggedIn() && songsList && songsList.length > 0 && (
@@ -3974,7 +3745,7 @@ export function PracticePage(): React.ReactElement {
           onApply={async (items) => {
             const myUid = auth.getUser()?.id ?? null;
             try {
-              const updated = await apiClient.songs.batchUpdateTitles(items, INCLUDE_TAB);
+              const updated = await apiClient.songs.batchUpdateTitles(items);
               if (!sameUid(myUid)) return null;
               setSongsList(updated);
               if (stRef.current.song) {

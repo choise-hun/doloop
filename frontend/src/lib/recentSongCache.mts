@@ -6,7 +6,7 @@
 export const RECENT_SONG_KEY = 'ulp:recentSong';
 const AUTH_KEY = 'ulp:auth';
 
-type RecentMedia = { videoId: string; mediaType?: 'youtube' } | { videoId: null; mediaType: 'tab'; songId: string };
+type RecentMedia = { videoId: string; mediaType?: 'youtube' };
 export type RecentSongCache = RecentMedia & {
   title: string;
   a: number | null;
@@ -49,10 +49,9 @@ export function readRecentSongCache(
     if (!parsed || parsed.uid !== uid) return null;
     const s = parsed.song;
     if (!s || typeof s.title !== 'string') return null;
+    // TX-1: 예전에 저장된 TAB 곡 캐시(mediaType 'tab')는 버린다
     let media: RecentMedia;
-    if (s.mediaType === 'tab' && typeof s.songId === 'string' && s.songId) {
-      media = { mediaType: 'tab', songId: s.songId, videoId: null };
-    } else if ((s.mediaType === undefined || s.mediaType === 'youtube') && typeof s.videoId === 'string' && s.videoId) {
+    if ((s.mediaType === undefined || s.mediaType === 'youtube') && typeof s.videoId === 'string' && s.videoId) {
       media = { videoId: s.videoId };
     } else return null;
     return {

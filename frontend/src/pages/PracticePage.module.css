@@ -1584,26 +1584,14 @@
   color: var(--muted);
 }
 
-.tabAdd {
+.urlAdd {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   margin-bottom: 16px;
 }
-.tabAdd > * { height: 48px; }
-.tabTag { margin-inline-end: 8px; border: 1px solid currentColor; border-radius: var(--radius-block); padding: 1px 4px; }
-.tabFileName { overflow-wrap: anywhere; }
+.urlAdd > * { height: 48px; }
 .ppMain { position: relative; }
-@media (min-width: 961px) {
-  .ppMain[data-tab='true'] { grid-template-rows: auto auto 1fr; }
-  .ppMain[data-tab='true'] > .ppStage { grid-row: 2; }
-  .ppMain[data-tab='true'] > .ppActions { grid-row: 3; }
-  .ppMain[data-tab='true'] > .ppSide { grid-row: 2 / span 2; }
-}
-@media (max-width: 600px) {
-  .tabAdd { grid-template-columns: minmax(0, 1fr) auto; }
-  .tabAddButton { grid-column: 1; justify-self: start; }
-}
 
 /* LB-2 Smart Paste 일괄 추가 모달 (시안 LB_시안.html §1: 가로 최대 520px, 미리보기 목록 세로 최대 148px, 본문 14px·칩 12px) */
 .smartPasteChips {

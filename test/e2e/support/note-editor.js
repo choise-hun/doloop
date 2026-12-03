@@ -15,11 +15,8 @@ const PRO_ME = {
   usage: { songs: 0, categories: 0, takeBytes: 0, takeSongs: 0, fileBytes: 0 },
 };
 const FREE_ME = { ...DEFAULT_ME, limits: { ...DEFAULT_ME.limits, noteFiles: false, noteFolders: 0, noteDocs: 30, fileBytes: 20971520 } };
-const TAB_SONG = {
-  id: '00000000-0000-4000-8000-000000007001', title: 'Autumn Leaves Solo', artist: 'Tester', status: '연습 중', statusCode: 'practicing',
-  mediaType: 'tab', videoId: null, tabFileName: 'solo.gp', tabFormat: 'gp', tabFileSize: 1000,
-  pos: 0, a: null, b: null, rate: 1, lastDate: null, memo: '', totalSeconds: 0, resumeUrl: '',
-};
+// TX-1: TAB 곡은 폐기됐다. 예전에 저장된 노트의 TAB 타임스탬프 블록이 가리키던 곡 id
+const TAB_SONG_ID = '00000000-0000-4000-8000-000000007001';
 
 const fileId = (n) => '00000000-0000-4000-8000-0000000060f' + n;
 function imageFile(n, name = `photo-${n}.png`) {
@@ -70,8 +67,7 @@ function editorMock(db, options = {}) {
     [(url) => url.pathname === '/api/v1/note-folders', (route) => json(route, { folders: db.folders ?? [] })],
     [(url) => url.pathname === '/api/v1/songs', (route) => {
       calls.push(['GET', '/api/v1/songs' + new URL(route.request().url()).search, null]);
-      const tab = new URL(route.request().url()).searchParams.get('include') === 'tab';
-      return json(route, { songs: tab ? db.songs ?? [] : (db.songs ?? []).filter((song) => song.mediaType !== 'tab') });
+      return json(route, { songs: db.songs ?? [] });
     }],
     [(url) => url.pathname === '/api/v1/note-docs', (route) => {
       const request = route.request();
@@ -153,4 +149,4 @@ async function mockEditor(page, db, options = {}) {
   return db;
 }
 
-module.exports = { docId, path, storage, png, PRO_ME, FREE_ME, TAB_SONG, fileId, imageFile, fullBody, blockDoc, editorMock, mockEditor };
+module.exports = { docId, path, storage, png, PRO_ME, FREE_ME, TAB_SONG_ID, fileId, imageFile, fullBody, blockDoc, editorMock, mockEditor };

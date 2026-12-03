@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const { DEFAULT_ME } = require('./support/mock-app');
 const {
-  FREE_ME, TAB_SONG, blockDoc, docId, fileId, fullBody, imageFile, mockEditor, path, png,
+  FREE_ME, TAB_SONG_ID, blockDoc, docId, fileId, fullBody, imageFile, mockEditor, path, png,
 } = require('./support/note-editor');
 
 const paragraphBody = (text) => ({ version: 1, blocks: [{ type: 'paragraph', text }] });
@@ -503,8 +503,8 @@ test.describe('E5 이미지 첨부·정리 정책', () => {
 });
 
 test.describe('E6 음악 블록·미저장 이탈 보호', () => {
-  test('E6 YouTube 0:00·0:42 / TAB 1:15 이동 주소 · 잘못된 입력은 저장 차단', async ({ page }) => {
-    const db = { doc: blockDoc({ rev: 1, body: paragraphBody('') }), songs: [TAB_SONG] };
+  test('E6 YouTube 0:00·0:42 이동 주소 · 잘못된 입력은 저장 차단 · 새 블록에 TAB 선택지 없음', async ({ page }) => {
+    const db = { doc: blockDoc({ rev: 1, body: paragraphBody('') }) };
     await mockEditor(page, db);
     await page.goto(path);
     await page.locator('#blockInsertTools [data-insert="timestamp"]').click();
@@ -519,14 +519,7 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     await ts.locator('[data-field="time"]').fill('0:42');
     await expect(ts.locator('[data-player-link]')).toHaveAttribute('href', 'practice.html?v=jNQXAC9IVRw&t=42');
 
-    await page.locator('#blockInsertTools [data-insert="timestamp"]').click();
-    const tab = ts.nth(1);
-    await tab.locator('[data-field="source"]').selectOption('tab');
-    await expect(tab.locator('select[data-field="target"] option')).toHaveCount(2);
-    expect(db.calls.some(([, p]) => p === '/api/v1/songs?include=tab')).toBe(true);
-    await tab.locator('select[data-field="target"]').selectOption(TAB_SONG.id);
-    await tab.locator('[data-field="time"]').fill('1:15');
-    await expect(tab.locator('[data-player-link]')).toHaveAttribute('href', `practice.html?song=${TAB_SONG.id}&t=75`);
+    await expect(ts.locator('[data-field="source"] option')).toHaveText(['YouTube 영상']);
 
     await page.locator('#blockInsertTools [data-insert="chord"]').click();
     const chord = page.locator('#blockEditorContent [data-block-type="chord"]');
@@ -540,11 +533,26 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     await expect(status(page)).toHaveText('저장됨 · rev 2');
     expect(db.doc.body.blocks.slice(1)).toEqual([
       { type: 'timestamp', source: 'youtube', target: 'jNQXAC9IVRw', sec: 42 },
-      { type: 'timestamp', source: 'tab', target: TAB_SONG.id, sec: 75 },
       { type: 'chord', label: 'G7', notes: [{ s: 0, f: 3 }, { s: 5, f: 1 }] },
     ]);
     await ts.first().locator('[data-player-link]').click();
     await expect(page).toHaveURL(/\/practice\.html\?v=jNQXAC9IVRw&t=42$/);
+  });
+
+  test('TX-1 예전 TAB 타임스탬프 블록은 지우지 않고 PLAYER 링크 없이 보이며 저장해도 그대로 남는다', async ({ page }) => {
+    const tabBlock = { type: 'timestamp', source: 'tab', target: TAB_SONG_ID, sec: 75 };
+    const db = { doc: blockDoc({ rev: 1, body: { version: 1, blocks: [{ type: 'paragraph', text: '메모' }, tabBlock] } }) };
+    await mockEditor(page, db);
+    await page.goto(path);
+    const ts = page.locator('#blockEditorContent [data-block-type="timestamp"]');
+    await expect(ts.locator('[data-field="target"]')).toContainText(TAB_SONG_ID);
+    await expect(ts.locator('[data-player-link]')).toHaveCount(0);
+    await expect(ts.getByRole('alert')).toHaveCount(0);
+    await typeAtEnd(page, 0, ' 수정');
+    await page.locator('#blockSaveBtn').click();
+    await expect(status(page)).toHaveText('저장됨 · rev 2');
+    expect(db.doc.body.blocks[1]).toEqual(tabBlock);
+    expect(db.calls.some(([, p]) => String(p).includes('include=tab'))).toBe(false);
   });
 
   test('E6 미저장 상태에서 ← 노트북·PLAYER 이동은 확인을 묻고 취소하면 초안 유지 · 스와이프 잠금', async ({ page }) => {

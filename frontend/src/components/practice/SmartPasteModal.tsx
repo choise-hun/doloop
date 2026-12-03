@@ -49,7 +49,7 @@ export function SmartPasteModal({ raw, uid, me, songs, categories, onClose, onIm
     []
   );
 
-  const inLibrary = new Set((songs || []).filter((s) => s.mediaType === 'youtube').map((s) => s.videoId));
+  const inLibrary = new Set((songs || []).map((s) => s.videoId));
   const usedSongs = songs ? songs.length : me?.usage?.songs ?? 0;
   const songsLeft = remaining(me?.limits?.songs, usedSongs);
   const catsLeft = remaining(me?.limits?.categories, categories.length);
