@@ -19,7 +19,7 @@
 
 | Step | 내용 | 담당 | 입력 → 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
-| TX-1 | TAB 프런트·정적 자원·의존성 제거 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-1 → `결과/TX-1.md` | `@coderline/alphatab` 제거, `dist/at` 없음, TAB 진입점 0, 기존 TAB 곡은 목록에서 안 보임, `npm test`·관련 e2e 통과 | high | 대기 |
+| TX-1 | TAB 프런트·정적 자원·의존성 제거 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-1 → `결과/TX-1.md` | `@coderline/alphatab` 제거, `dist/at` 없음, TAB 진입점 0, 기존 TAB 곡은 목록에서 안 보임, `npm test`·관련 e2e 통과 | high | 시니어 구현 완료(`step/TX-1` push) → 주니어 4단계 대기 |
 | TX-2 | TAB 서버·DB·저장소 정리 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-2·§4.3 + T1 결정 → `결과/TX-2.md` | `POST /songs/tab`·`GET /songs/{id}/tab-file` 제거, 새 마이그레이션으로 TAB 행·칸·CHECK 정리, 버킷 `tabs/` 비움, `./gradlew test` 통과 | high | 대기(T1 결정·운영 조회 후) |
 | NF-1 | NOTES 첨부 형식 확대(서버 + 업로드 창 + 보기 분기) | 시니어 → 주니어 4단계 | 이 파일 §NF + N1 → `결과/NF-1.md` | 아래 형식 표 전부 업로드·다운로드, md·txt 앱 안 보기, 잘못된 내용(확장자 위장)은 거부, 화면 spec 통과 | high | 대기 |
 | NF-2 | 이미지 zip 일괄 추가 | 시니어 → 주니어 4단계 | 이 파일 §NF-2 + N2 → `결과/NF-2.md` | zip 안 이미지가 각각 첨부됨, 한도 초과·이미지 아님·손상 zip 안내, zip 폭탄 방어 테스트 | medium | 대기(NF-1 머지 후) |
@@ -34,6 +34,29 @@
 - `frontend/index.html` CSP 중 alphaTab 때문에 들어간 항목은 TB-2 명세 CSP diff로 대조한 뒤 회수(UX0-T §4.2)
 - `상용_서비스_계획.md` §TB의 "출시 전 관문"(R1·R3·R4·버킷 10MB)은 TX-1 PR에서 "폐기로 소멸"로 고친다
 - TX-2 착수 전 운영 조회(사용자에게 방법 확인): `SELECT count(*), count(DISTINCT user_id), sum(tab_file_size) FROM songs WHERE media_type='tab'`
+
+### TX-1 시니어 구현 기록 (2026-12-03 / win / Claude 시니어)
+
+- 브랜치 `step/TX-1`(PR #109 머지 `ed642f3` 위). 커밋 2개: ① 진입점·PLAYER 분기·업로드 창 제거 ② 정적 자원·의존성·라이선스·TAB e2e·CSP 회수 + 이 기록
+- **diff 크기:** main 대비 41파일 +137/−2,722. 1,500줄 상한을 넘어 착수 전 사용자에게 물음 → "한 PR로 진행" 선택(2026-12-03). 파일째 삭제 약 2,070줄, 손으로 고친 부분 약 650줄
+- 착수 전 확인
+  - CSP(TB-2 명세 §6 diff 대조): alphaTab 전용은 `style-src` 해시 2개(`EIR5…`, `ago6…`)와 `font-src 'self'` → **회수**. `worker-src 'self'`는 pdf.js 워커(`/pdf/pdf.worker.min.mjs`, `lib/pdfDoc.ts`)가 쓰므로 **유지**. pdf.js는 `disableFontFace: true`라 `font-src 'self'`가 필요 없고, 프런트에 `@font-face`·자체 글꼴 없음. `test/security.test.js` SPA/EMBED 정책을 같이 고침(`public/player-embed.html`은 원래 해시·`'self'` 없음이라 그대로)
+  - 서버: `include=tab` 없으면 곡 목록(`SongService.kt:229`)·정렬/제목 일괄 응답·세션 목록(`SessionService.kt:125`)에서 TAB 곡이 빠짐 → 프런트가 `includeTab`을 안 보내는 것만으로 기존 TAB 곡이 목록에서 사라짐. `GET /songs/{id}`로 TAB 곡을 받으면 `parseMedia`가 "곡 목록을 불러오지 못했습니다" 오류로 처리
+- 빈칸 결정(근거: 기존 상태 재사용, 새 문구 없음)
+  - 옛 TAB 주소 `practice.html?song=<id>`: 더 열지 않고 빈 플레이어(기본 시작 상태)로 둔다. `?v=`만 처리
+  - 노트 타임스탬프 블록 `source:'tab'`: **저장 형식(스키마)은 그대로**(`blockNoteBody` 검증·서버 무변경). 새 블록은 YouTube만 고를 수 있고, 예전 TAB 블록은 지우지 않고 기존 문구 `notes.block.tsTabMissing`("보관함에 없는 악보 ({id})")로 보여 주며 PLAYER 링크만 숨김. `timestampPracticeHref(videoId, sec)`로 시그니처 단순화
+  - 기기 캐시: 예전 버전이 남긴 IndexedDB `ulp-tab-files`(최대 20MiB)는 `App.tsx`가 시작 때 `deleteDatabase`. 최근 곡 캐시의 `mediaType:'tab'` 항목은 무시
+  - PLAYER URL 폼: TAB 버튼만 빼고 2열 격자(`.urlAdd`), 정렬 그룹 `url-add`. 600px 이하 3열 보정 규칙 삭제
+  - `notes.ws.quotaHint` "TAB 악보 포함 · Drive는 제외" → "Drive는 제외"(en·ja 동일)
+- 삭제: `tabEngine.ts`·`tabFiles.ts`·`TabPlayerView.tsx`·`TabUploadDialog.tsx`·`TabPlayer.module.css`, `frontend/vendor/alphaTabWorklet.ts`, `frontend/licenses/alphaTab-*`(3개), `vite.config.ts` `tabAssets()`, `server.js` `/at/`, `Dockerfile` `dist/at` 복사, `@coderline/alphatab`(package.json·lock), i18n `tab.*` 32키 + `notes.block.tsTab{Select,Empty,Loading}` ×3언어, `tab-player.spec.js`·`support/tab-fixtures.js`·`support/tab-memory.js`
+- 남긴 것(범위 밖): 서버 `Main.kt` `.mjs` MIME(pdf 워커도 사용), 서버 TAB API·DB·`TierService` 한도(TX-2), `practice.tabSongsList` 키(TAB과 무관한 "곡 목록" 버튼 문구, 이름만 옛것)
+- 표적 검증(win)
+  - `npx tsc --noEmit -p .` 통과. `--noUnusedLocals` 경고는 main과 같은 기존 5건뿐
+  - `npm test`: 587 중 584 통과, 실패 3건은 기존 Windows CRLF 건(chords-db 변환·CH-2c-3-2·LA-1). LA-1은 LF로 바꿔 같은 검사를 돌려 잔존 0 확인
+  - `npm run build` 통과(7.22s), `dist/`에 `assets`·`pdf`·`index.html`만, **`dist/at` 없음**, `dist` 7,068,188 B
+  - `npx playwright test test/e2e/layout/practice.spec.js test/e2e/note-editor.spec.js` **113 passed**(3.6m). note-editor E6을 YouTube 전용으로 바꾸고 "TX-1 예전 TAB 타임스탬프 블록 보존" 테스트 추가
+- **주니어 4단계에 넘길 것:** 전체 `npm run test:e2e` 회귀, `LAYOUT_SHOTS=1` practice·home·log 4개 폭 스크린샷(URL 폼 2열 확인), 도커 로컬에서 `/at/alphaTab.mjs` 404·PLAYER/HOME/LOG/노트 동작 확인, PR(base main) 생성·CI·리뷰 처리, `결과/TX-1.md` 작성
+- 미실행: 전체 e2e, 도커 실행, 운영 확인, Capacitor 앱 번들(`npm run build:app`)
 
 ## NF — NOTES 첨부 형식 확대
 
@@ -67,3 +90,5 @@
 ## 다음 세션 시작 지시
 
 이 파일과 [결과/UX0-T_TAB존폐검토.md](결과/UX0-T_TAB존폐검토.md)를 읽고, 사용자가 지정한 Step(TX-1 또는 NF-1 시안)부터 시작한다. NF-1은 HTML 시안을 먼저 만든다. TX-2는 T1 결정 전 착수 금지.
+
+- **TX-1 다음:** 주니어 4단계 — `step/TX-1`을 받아 위 "TX-1 시니어 구현 기록"의 "주니어 4단계에 넘길 것"을 수행(전체 회귀·스크린샷·PR·CI·`결과/TX-1.md`)
