@@ -131,14 +131,6 @@ class NoteFileApiTest {
         }
     }
 
-    private fun seedTab(userId: UUID, size: Long) = transaction(db) {
-        val id = UUID.randomUUID()
-        SongsTable.insert {
-            it[SongsTable.id] = id; it[SongsTable.userId] = userId; it[title] = "t"; it[mediaType] = SongsTable.MEDIA_TAB
-            it[tabStorageKey] = "tabs/$userId/$id.gp"; it[tabFileName] = "t.gp"; it[tabFileSize] = size; it[tabFormat] = "gp"
-        }
-    }
-
     // ---------------------------------------------------------------- U
 
     @Test
@@ -201,39 +193,26 @@ class NoteFileApiTest {
     }
 
     @Test
-    fun `NT1-U3 파일 총량은 TAB과 합산 - 양쪽 방향 413, 무료 TAB 동작은 그대로`() = testApplication {
+    fun `NT1-U3 파일 총량은 노트 첨부 합계 - 413, 사용량·한도 응답, owner 무제한`() = testApplication {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (uid, token) = client.newUser("pro")
         val docId = client.doc(token)
-        seedTab(uid, 400 * MB)
-        seedSize(uid, UUID.fromString(docId), 100 * MB - 4)
+        seedSize(uid, UUID.fromString(docId), 500 * MB - 4)
         val e = assertStandardError(client.upload(token, docId, "a.pdf", PDF).bodyAsText(), 413, "FILE_QUOTA_EXCEEDED")
         val d = e["detail"]!!.jsonObject
         assertEquals(500 * MB, d["limitBytes"]!!.jsonPrimitive.long)
         assertEquals(500 * MB - 4, d["usedBytes"]!!.jsonPrimitive.long)
         assertEquals(1024 * MB, d["nextLimit"]!!.jsonPrimitive.long)
 
-        // 반대 방향: 노트 첨부가 차 있으면 TAB 업로드가 기존 코드로 막힌다(usedBytes = 합산)
-        val gp = requireNotNull(javaClass.getResourceAsStream("/tab/A.gp")).readBytes()
-        val (u2, t2) = client.newUser("pro")
-        seedSize(u2, UUID.fromString(client.doc(t2)), 500 * MB - 10)
-        val te = assertStandardError(client.post("/api/v1/songs/tab") {
-            header(HttpHeaders.Authorization, "Bearer $t2")
-            setBody(MultiPartFormDataContent(formData {
-                append("file", gp, Headers.build { append(HttpHeaders.ContentDisposition, "filename=\"A.gp\"") })
-            }))
-        }.bodyAsText(), 413, "TAB_QUOTA_EXCEEDED")
-        assertEquals(500 * MB - 10, te["detail"]!!.jsonObject["usedBytes"]!!.jsonPrimitive.long)
-
-        // /me 사용량: tabBytes는 TAB만, fileBytes는 합산
+        // /me 사용량: tab* 칸은 TX-2에서 없어졌다
         val me = client.get("/api/v1/me") { header(HttpHeaders.Authorization, "Bearer $token") }.bodyAsText()
         val usage = Json.parseToJsonElement(me).jsonObject["usage"]!!.jsonObject
-        assertEquals(400 * MB, usage["tabBytes"]!!.jsonPrimitive.long)
-        assertEquals(100 * MB - 4, usage["noteFileBytes"]!!.jsonPrimitive.long)
+        assertTrue(usage.keys.none { it.startsWith("tab") } && !me.contains("\"tabBytes\"") && !me.contains("\"tabSongs\""), me)
+        assertEquals(500 * MB - 4, usage["noteFileBytes"]!!.jsonPrimitive.long)
         assertEquals(500 * MB - 4, usage["fileBytes"]!!.jsonPrimitive.long)
         assertEquals(1, usage["noteDocs"]!!.jsonPrimitive.int)
         val limits = Json.parseToJsonElement(me).jsonObject["limits"]!!.jsonObject
-        assertEquals(500 * MB, limits["fileBytes"]!!.jsonPrimitive.long); assertEquals(500 * MB, limits["tabBytes"]!!.jsonPrimitive.long)
+        assertEquals(500 * MB, limits["fileBytes"]!!.jsonPrimitive.long)
 
         // owner는 총량 제한 없음
         val (owner, ownerToken) = client.newUser()
@@ -365,20 +344,18 @@ class NoteFileApiTest {
     }
 
     @Test
-    fun `NT1-X2 계정 삭제 - 녹음·TAB·노트 첨부 키가 모두 휴지통에 들어간다`() = testApplication {
+    fun `NT1-X2 계정 삭제 - 녹음·노트 첨부 키가 모두 휴지통에 들어간다`() = testApplication {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (uid, token) = client.newUser("pro")
         val docId = client.doc(token)
         val f = client.upload(token, docId, "a.pdf", PDF).json(HttpStatusCode.Created)["file"]!!.jsonObject.str("id")
         client.drive(token, docId, """{"storage":"drive","storageKey":"1AbC_d-EfGh","fileName":"c.pdf","mime":"application/pdf","sizeBytes":5}""")
             .json(HttpStatusCode.Created)
-        seedTab(uid, 10)
         client.delete("/api/v1/me") {
             header(HttpHeaders.Authorization, "Bearer $token"); contentType(ContentType.Application.Json); setBody("""{"confirmText":"삭제합니다"}""")
         }
         val trash = trashKeys()
         assertTrue("notes/$uid/$docId/$f.pdf" in trash, trash.toString())
-        assertTrue(trash.any { it.startsWith("tabs/$uid/") }, trash.toString())
         assertTrue(trash.none { it.contains("1AbC") })
         assertTrue(transaction(db) { NoteFilesTable.selectAll().where { NoteFilesTable.userId eq uid }.empty() })
     }

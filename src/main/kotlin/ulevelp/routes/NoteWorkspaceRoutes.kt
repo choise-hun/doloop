@@ -200,7 +200,7 @@ fun Route.registerNoteWorkspaceRoutes(
                 }
                 val storageKey = body.requireString("storageKey", 200)
                 if (!TakeService.DRIVE_FILE_ID_REGEX.matches(storageKey)) throw InvalidInputException("storageKey 형식이 올바르지 않습니다.")
-                val fileName = TabFileValidator.sanitizeFileName(body.requireString("fileName", 1000))
+                val fileName = NoteFileValidator.sanitizeFileName(body.requireString("fileName", 1000))
                 val type = NoteFileType.byMime(body.requireString("mime", 100)) ?: throw NoteFileValidator.invalid("mime은 PDF·PNG·JPEG·WebP만 받습니다.")
                 if (NoteFileType.byFileName(fileName) != type) throw NoteFileValidator.invalid("파일 이름 확장자가 mime과 맞지 않습니다.")
                 val sizeElem = body["sizeBytes"] as? JsonPrimitive
@@ -271,7 +271,7 @@ fun Route.registerNoteWorkspaceRoutes(
     }
 }
 
-/** multipart 업로드(TB-1 `POST /songs/tab`과 같은 순서, backend-kotlin §6) */
+/** multipart 업로드(backend-kotlin §6) */
 private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, docId: UUID, fileService: NoteFileService): NoteFileDto {
     if (!fileService.isStorageConfigured) {
         throw ApiException(HttpStatusCode.ServiceUnavailable, "STORAGE_UNAVAILABLE", "파일 저장소가 설정되어 있지 않습니다.")
@@ -306,7 +306,7 @@ private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, d
     val bytes = fileBytes ?: throw InvalidInputException("file 파트가 필요합니다.")
     if (bytes.size > NoteFileValidator.MAX_FILE_BYTES) throw tooLarge
     if (bytes.isEmpty()) throw InvalidInputException("파일이 비어 있습니다.")
-    val cleanName = TabFileValidator.sanitizeFileName(fileName)
+    val cleanName = NoteFileValidator.sanitizeFileName(fileName)
     val type = NoteFileValidator.detect(cleanName, bytes)
     return fileService.upload(userId, docId, cleanName, type, bytes)
 }

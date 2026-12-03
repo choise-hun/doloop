@@ -31,17 +31,13 @@ data class TierLimits(
     val communityWrite: Boolean,
     /** 30일 주기 월 지급 크레딧(Q4, `결과/M1-3a_크레딧수치.md` §5, 주기는 M1-3d) */
     val monthlyCredits: Int = 0,
-    /** TB-1 T1: TAB 곡 수. null = 제한 없음(곡 한도 안) */
-    val tabSongs: Int? = null,
-    /** TB-1 T2: TAB 파일 총량(bytes). null = 제한 없음. NT-1부터는 [fileBytes]와 같은 값(옛 클라이언트 표시용) */
-    val tabBytes: Long? = null,
     /** NT-1 N2·N3: 노트북 수. 0 = 만들 수 없음(무료), null = 제한 없음 */
     val noteFolders: Int? = null,
     /** NT-1 N4: 자료·블록 노트 수(AI 노트 제외). null = 제한 없음 */
     val noteDocs: Int? = null,
     /** NT-1: 자료 노트·첨부 업로드 가능 여부 */
     val noteFiles: Boolean = true,
-    /** NT-1 N5: 파일 총량 = TAB 파일 + 노트 첨부(Supabase). null = 제한 없음 */
+    /** NT-1 N5: 파일 총량 = 노트 첨부(Supabase). null = 제한 없음 */
     val fileBytes: Long? = null,
     /** LB-1 D3-1a: 커뮤니티 폴더 참조(핀) 수. categories 쿼터와 별개. null = 제한 없음 */
     val pinnedFolders: Int? = 10
@@ -54,17 +50,14 @@ data class TierLimits(
 
         private val BY_TIER = mapOf(
             FREE to TierLimits(100, 5, 5_242_880L, 2, 120, drive = false, ai = false, communityWrite = false,
-                tabSongs = 5, tabBytes = 20_971_520L,
                 noteFolders = 0, noteDocs = 30, noteFiles = false, fileBytes = 20_971_520L, pinnedFolders = 10),
             PRO to TierLimits(1000, 15, 104_857_600L, null, null, drive = true, ai = true, communityWrite = true, monthlyCredits = 170,
-                tabSongs = null, tabBytes = 524_288_000L,
                 noteFolders = 15, noteDocs = 1000, noteFiles = true, fileBytes = 524_288_000L, pinnedFolders = 50),
             PRO_PLUS to TierLimits(2000, 30, 209_715_200L, null, null, drive = true, ai = true, communityWrite = true, monthlyCredits = 350,
-                tabSongs = null, tabBytes = 1_073_741_824L,
                 noteFolders = 30, noteDocs = 2000, noteFiles = true, fileBytes = 1_073_741_824L, pinnedFolders = 50)
         )
 
-        /** 관리자(role == "owner")용 한도: 크레딧만 기존 티어 정책 유지, 곡·분류·녹음·Drive·AI·커뮤니티·TAB·노트(NT-1) 제약 전면 해제 */
+        /** 관리자(role == "owner")용 한도: 크레딧만 기존 티어 정책 유지, 곡·분류·녹음·Drive·AI·커뮤니티·노트(NT-1) 제약 전면 해제 */
         fun ownerLimits(tier: String): TierLimits = TierLimits(
             songs = null,
             categories = null,
@@ -105,8 +98,6 @@ data class TierLimitsDto(
     val drive: Boolean,
     val ai: Boolean,
     val communityWrite: Boolean,
-    val tabSongs: Int? = null,
-    val tabBytes: Long? = null,
     val noteFolders: Int? = null,
     val noteDocs: Int? = null,
     val noteFiles: Boolean = true,
@@ -120,8 +111,6 @@ data class TierUsageDto(
     val categories: Long,
     val takeBytes: Long,
     val takeSongs: Long,
-    val tabSongs: Long = 0,
-    val tabBytes: Long = 0,
     val noteFolders: Long = 0,
     val noteDocs: Long = 0,
     val noteFileBytes: Long = 0,
@@ -133,7 +122,7 @@ data class TierUsageDto(
 data class CreditsDto(val monthly: Int, val purchased: Int)
 
 fun TierLimits.toDto() = TierLimitsDto(
-    songs, categories, takeBytes, takeSongs, takeDurationSec, drive, ai, communityWrite, tabSongs, tabBytes,
+    songs, categories, takeBytes, takeSongs, takeDurationSec, drive, ai, communityWrite,
     noteFolders, noteDocs, noteFiles, fileBytes, pinnedFolders
 )
 
@@ -184,18 +173,6 @@ fun Transaction.tierContext(userId: UUID, lock: Boolean = false): TierContext {
 fun Transaction.songCount(userId: UUID): Long =
     SongsTable.selectAll().where { SongsTable.userId eq userId }.count()
 
-/** TB-1: TAB 곡 수 */
-fun Transaction.tabSongCount(userId: UUID): Long =
-    SongsTable.selectAll().where { (SongsTable.userId eq userId) and (SongsTable.mediaType eq SongsTable.MEDIA_TAB) }.count()
-
-/** TB-1: TAB 파일 총량(bytes) */
-fun Transaction.tabBytesUsed(userId: UUID): Long {
-    val sumExpr = SongsTable.tabFileSize.sum()
-    return SongsTable.select(sumExpr)
-        .where { (SongsTable.userId eq userId) and (SongsTable.mediaType eq SongsTable.MEDIA_TAB) }
-        .singleOrNull()?.get(sumExpr) ?: 0L
-}
-
 /** NT-1: 노트북 수 */
 fun Transaction.noteFolderCount(userId: UUID): Long =
     NoteFoldersTable.selectAll().where { NoteFoldersTable.userId eq userId }.count()
@@ -212,8 +189,8 @@ fun Transaction.noteFileBytesUsed(userId: UUID): Long {
         .singleOrNull()?.get(sumExpr) ?: 0L
 }
 
-/** NT-1 N5: 파일 총량 = TAB 파일 + 노트 첨부(Supabase) */
-fun Transaction.fileBytesUsed(userId: UUID): Long = tabBytesUsed(userId) + noteFileBytesUsed(userId)
+/** NT-1 N5: 파일 총량 = 노트 첨부(Supabase) */
+fun Transaction.fileBytesUsed(userId: UUID): Long = noteFileBytesUsed(userId)
 
 /** LB-1: 커뮤니티 폴더 참조(핀) 수(원본이 지워진 참조 행도 센다 — 해제해야 칸이 빈다) */
 fun Transaction.pinnedFolderCount(userId: UUID): Long =
@@ -309,43 +286,6 @@ fun Transaction.requirePinnedFolderSlot(ctx: TierContext) {
                 put("tier", ctx.tier)
                 put("nextTier", TierLimits.nextTier(ctx.tier))
                 put("nextLimit", nextLimitOf(ctx.tier) { it.pinnedFolders })
-            }
-        )
-    }
-}
-
-/** TB-1 T1: TAB 곡을 하나 더 넣을 수 있는지. 넘으면 403 `TAB_LIMIT_EXCEEDED` */
-fun Transaction.requireTabSlots(ctx: TierContext) {
-    val limit = ctx.limits.tabSongs ?: return
-    val used = tabSongCount(ctx.userId)
-    if (used + 1 > limit) {
-        throw ApiException(
-            HttpStatusCode.Forbidden,
-            "TAB_LIMIT_EXCEEDED",
-            "TAB 악보 곡은 ${limit}곡까지 등록할 수 있습니다.",
-            detail = limitDetail(used, limit, ctx.tier, nextLimitOf(ctx.tier) { it.tabSongs })
-        )
-    }
-}
-
-/**
- * TB-1 T2: TAB 파일 [adding]바이트를 더 넣을 수 있는지. 넘으면 413 `TAB_QUOTA_EXCEEDED`.
- * NT-1 N5부터 총량은 노트 첨부와 합산한 파일 풀이다(코드·상태·detail 모양은 그대로)
- */
-fun Transaction.requireTabBytes(ctx: TierContext, adding: Long) {
-    val limit = ctx.limits.fileBytes ?: return
-    val used = fileBytesUsed(ctx.userId)
-    if (used + adding > limit) {
-        throw ApiException(
-            HttpStatusCode.PayloadTooLarge,
-            "TAB_QUOTA_EXCEEDED",
-            "TAB 악보 저장 한도(${limit / 1_048_576}MB)를 넘습니다. 쓰지 않는 TAB 곡을 지운 뒤 다시 올려 주세요.",
-            detail = buildJsonObject {
-                put("limitBytes", limit)
-                put("usedBytes", used)
-                put("tier", ctx.tier)
-                put("nextTier", TierLimits.nextTier(ctx.tier))
-                put("nextLimit", nextLimitOf(ctx.tier) { it.tabBytes })
             }
         )
     }

@@ -342,19 +342,13 @@ class ProfileService(private val db: Database?) {
                 .where { (TakesTable.userId eq userId) and (TakesTable.storage eq "supabase") }
                 .map { it[TakesTable.storageKey] }
 
-            // TB-1: TAB 파일도 CASCADE로 지워지지 않으므로 같은 트랜잭션에서 휴지통에 넣는다
-            val tabStorageKeys = SongsTable
-                .select(SongsTable.tabStorageKey)
-                .where { (SongsTable.userId eq userId) and SongsTable.tabStorageKey.isNotNull() }
-                .mapNotNull { it[SongsTable.tabStorageKey] }
-
             // NT-1: 노트 첨부(Supabase)도 CASCADE로 행만 지워지므로 같은 트랜잭션에서 휴지통에 넣는다
             val noteFileKeys = NoteFilesTable
                 .select(NoteFilesTable.storageKey)
                 .where { (NoteFilesTable.userId eq userId) and (NoteFilesTable.storage eq "supabase") }
                 .map { it[NoteFilesTable.storageKey] }
 
-            for (key in supabaseStorageKeys + tabStorageKeys + noteFileKeys) {
+            for (key in supabaseStorageKeys + noteFileKeys) {
                 StorageTrashTable.insert {
                     it[storageKey] = key
                 }
@@ -475,8 +469,6 @@ class ProfileService(private val db: Database?) {
                 categories = categoryCount(userId),
                 takeBytes = usedBytes,
                 takeSongs = serverTakeSongIds(userId).size.toLong(),
-                tabSongs = tabSongCount(userId),
-                tabBytes = tabBytesUsed(userId),
                 noteFolders = noteFolderCount(userId),
                 noteDocs = noteDocCount(userId),
                 noteFileBytes = noteFileBytesUsed(userId),

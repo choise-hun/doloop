@@ -117,7 +117,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(3, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1) + V19(CV-4)
+            assertEquals(4, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1) + V19(CV-4) + V20(TX-2)
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -136,9 +136,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V19__community_pick_logs_created_idx migrations apply cleanly and create all 37 tables`() {
-        assertEquals("19", targetSchemaVersion, "Flyway target schema version should be 19")
-        assertTrue(migrationsExecutedCount >= 19, "V1__init.sql ~ V19__community_pick_logs_created_idx.sql migrations must have executed")
+    fun `Flyway V1__init to V20__drop_tab_songs migrations apply cleanly and create all 37 tables`() {
+        assertEquals("20", targetSchemaVersion, "Flyway target schema version should be 20")
+        assertTrue(migrationsExecutedCount >= 20, "V1__init.sql ~ V20__drop_tab_songs.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -904,6 +904,23 @@ class DatabaseMigrationAndIntegrityTest {
             assertEquals("23505", sqlState(
                 "INSERT INTO songs (user_id, title, media_type, tab_storage_key, tab_file_name, tab_file_size, tab_format) " +
                     "VALUES ('$user', 'Tab3', 'tab', 'tabs/x/3.gp', 'c.gp', 10, 'gp')"))
+
+            // M4(TX-2, V20): TAB 행은 지워지고 유튜브 곡은 남으며, tab_* 칸·media_type이 사라지고 video_id는 다시 NOT NULL
+            val v20 = Flyway.configure().dataSource(dataSource).schemas(schema)
+                .locations("classpath:db/migration").target("20").load().migrate()
+            assertTrue(v20.migrationsExecuted >= 1)
+            dataSource.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.execute("SET search_path TO $schema")
+                    st.executeQuery("SELECT count(*) FROM songs").use { rs -> assertTrue(rs.next()); assertEquals(1, rs.getInt(1)) }
+                    st.executeQuery("SELECT count(*) FROM information_schema.columns WHERE table_schema = '$schema' AND table_name = 'songs' " +
+                        "AND column_name IN ('media_type','tab_storage_key','tab_file_name','tab_file_size','tab_format')").use { rs ->
+                        assertTrue(rs.next()); assertEquals(0, rs.getInt(1))
+                    }
+                }
+            }
+            assertEquals("23502", sqlState("INSERT INTO songs (user_id, title, video_id) VALUES ('$user', 'NoVideo', NULL)"))
+            assertEquals("23505", sqlState("INSERT INTO songs (user_id, title, video_id) VALUES ('$user', 'Dup', 'aaaaaaaaaaa')"))
         } finally {
             dataSource.connection.use { conn ->
                 conn.createStatement().use { st ->

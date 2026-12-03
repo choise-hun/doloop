@@ -37,7 +37,6 @@ data class SongDto(
     val artist: String,
     val status: String,
     val statusCode: String,
-    /** 유튜브 곡만 값이 있다. TAB 곡은 null(TB-1 명세 §8) */
     val videoId: String?,
     val pos: Double?,
     val a: Double?,
@@ -50,12 +49,8 @@ data class SongDto(
     val resumeUrl: String,
     val durationSec: Int = 0,
     val createdAt: String = "",
-    /** "youtube" | "tab" (V15) */
-    val mediaType: String = SongsTable.MEDIA_YOUTUBE,
-    val tabFileName: String? = null,
-    /** "gp" | "xml" | "mxl" */
-    val tabFormat: String? = null,
-    val tabFileSize: Long? = null
+    /** 항상 "youtube". TAB 폐기(TX-2) 뒤에도 옛 클라이언트 호환을 위해 필드만 남긴다 */
+    val mediaType: String = SongsTable.MEDIA_YOUTUBE
 )
 
 @Serializable
@@ -216,19 +211,15 @@ class SongService(
         return rowToDto(row, totalSec, categoryIds)
     }
 
-    /** [includeTab]=false면 유튜브 곡만(옛 클라이언트 보호, TB-1 명세 T4) */
-    suspend fun list(userId: UUID, statusCode: String?, includeTab: Boolean = false): List<SongDto> {
+    suspend fun list(userId: UUID, statusCode: String?): List<SongDto> {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            loadList(userId, statusCode, includeTab)
+            loadList(userId, statusCode)
         }
     }
 
-    private fun Transaction.loadList(userId: UUID, statusCode: String?, includeTab: Boolean): List<SongDto> {
+    private fun Transaction.loadList(userId: UUID, statusCode: String?): List<SongDto> {
         val query = SongsTable.selectAll().where { SongsTable.userId eq userId }
-        if (!includeTab) {
-            query.andWhere { SongsTable.mediaType eq SongsTable.MEDIA_YOUTUBE }
-        }
         if (statusCode != null) {
             query.andWhere { SongsTable.status eq statusCode }
         }
@@ -254,9 +245,8 @@ class SongService(
      * SL-2 곡 순서 저장(명세 §5.2). [ids] = 화면에 보이는 폴더의 곡을 새 순서대로(중복 없음은 라우트가 검사).
      * 전체 순서에서 [ids] 곡들이 차지한 자리에 [ids] 순서대로 다시 넣고 나머지는 제자리, 전체를 0..n-1로 다시 매긴다.
      * 하나라도 내 곡이 아니면(없음·다른 사용자) 404, DB 무변경. 반환 = `GET /songs`와 같은 전체 목록
-     * 자리 계산은 TAB 곡까지 포함한 전체 순서 위에서 한다. 유튜브 곡만 보낸 옛 클라이언트도 TAB 곡 자리를 바꾸지 않는다
      */
-    suspend fun reorder(userId: UUID, ids: List<UUID>, includeTab: Boolean = false): List<SongDto> {
+    suspend fun reorder(userId: UUID, ids: List<UUID>): List<SongDto> {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
             tierContext(userId, lock = true) // 곡 생성·삭제·다른 순서 저장과 직렬화(새 곡 트리거의 MIN 계산 경합 방지)
@@ -280,7 +270,7 @@ class SongService(
             }
             SharedFolderSync.resyncCategories(this, userId, null) // 공개본 순서도 sort_order를 따른다(E1)
 
-            loadList(userId, null, includeTab)
+            loadList(userId, null)
         }
     }
 
@@ -288,7 +278,7 @@ class SongService(
      * 곡 제목 일괄 변경(UXP): 단일 트랜잭션에서 소유권 검증 후 바뀐 곡만 UPDATE.
      * 하나라도 내 곡이 아니면 404, DB 무변경. 반환 = `GET /songs`와 같은 전체 목록
      */
-    suspend fun batchUpdateTitles(userId: UUID, items: List<Pair<UUID, String>>, includeTab: Boolean = false): List<SongDto> {
+    suspend fun batchUpdateTitles(userId: UUID, items: List<Pair<UUID, String>>): List<SongDto> {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
             tierContext(userId, lock = true)
@@ -313,7 +303,7 @@ class SongService(
             if (changed) {
                 SharedFolderSync.resyncCategories(this, userId, null)
             }
-            loadList(userId, null, includeTab)
+            loadList(userId, null)
         }
     }
 
@@ -483,13 +473,8 @@ class SongService(
                 .where { (TakesTable.userId eq userId) and (TakesTable.songId eq songId) and (TakesTable.storage eq "supabase") }
                 .map { it[TakesTable.storageKey] }
 
-            // TB-1: TAB 곡이면 그 파일 키도 같은 트랜잭션에서 휴지통에 넣는다(라우트가 커밋 뒤 purge)
-            val tabStorageKey = SongsTable.select(SongsTable.tabStorageKey)
-                .where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
-                .single()[SongsTable.tabStorageKey]
-
             val trashIds = mutableListOf<Long>()
-            for (storageKey in supabaseStorageKeys + listOfNotNull(tabStorageKey)) {
+            for (storageKey in supabaseStorageKeys) {
                 val trashId = StorageTrashTable.insert {
                     it[StorageTrashTable.storageKey] = storageKey
                 } get StorageTrashTable.id
@@ -934,10 +919,7 @@ class SongService(
             resumeUrl = resumeUrl(publicAppUrl, videoId, row[SongsTable.id], pos, a, b, rate),
             durationSec = row[SongsTable.durationSec],
             createdAt = formatTimestamp(row[SongsTable.createdAt]),
-            mediaType = row[SongsTable.mediaType],
-            tabFileName = row[SongsTable.tabFileName],
-            tabFormat = row[SongsTable.tabFormat],
-            tabFileSize = row[SongsTable.tabFileSize]
+            mediaType = SongsTable.MEDIA_YOUTUBE
         )
     }
 
@@ -989,7 +971,7 @@ class SongService(
             }
         }
 
-        /** 유튜브 곡은 `?v=<videoId>`(기존 그대로), TAB 곡(videoId null)은 `?song=<songId>`. 뒤의 t·a·b·r은 같다 */
+        /** 유튜브 곡은 `?v=<videoId>`. videoId가 없으면(레거시) `?song=<songId>`. 뒤의 t·a·b·r은 같다 */
         fun resumeUrl(
             publicAppUrl: String,
             videoId: String?,
