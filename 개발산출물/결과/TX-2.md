@@ -45,4 +45,6 @@
   2. Supabase Storage `takes` 버킷에 업로드 보상 실패로 남은 `tabs/` 접두어 고아 객체가 있는지 확인하고, 있으면 스토리지 콘솔/API로 삭제(SQL 직접 삭제 금지).
 - **미실행:** 프런트엔드 E2E 전체(`TX-1` PR #110 머지 기준이며 `TX-2`는 백엔드·DB 전용 변경), 운영 Cloud Run 배포.
 - **PR · CI · 리뷰 상태:**
-  - PR 생성 및 CI·리뷰 확인 후 갱신 예정.
+  - **PR:** [#112](https://github.com/choise-hun/doloop/pull/112) (`step/TX-2` → `main`)
+  - **CI (`e61d937`):** [run 47016225242](https://github.com/choise-hun/doloop/actions/runs/47016225242) 전체 통과 (`Detect code changes`, `Test (Node 22)`, `E2E XSS & CSP (Playwright, spa)`, `Kotlin test (JDK 21)`, `Docker build & smoke test`, `CI ok`)
+  - **리뷰:** 인라인 리뷰 코멘트 0건 (`chatgpt-codex-connector`는 사용량 한도 초과로 자동 리뷰 미수행)
