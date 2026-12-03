@@ -26,3 +26,6 @@ dist-app/
 /CLAUDE.md
 /GEMINI.md
 /.team_docs/
+
+# 하네스 검증 궤적(로컬 학습 데이터, 커밋 금지)
+.harness_traces/
