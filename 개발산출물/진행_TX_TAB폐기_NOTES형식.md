@@ -11,7 +11,7 @@
 
 | ID | 질문 | 시니어 추천 | 상태 |
 | --- | --- | --- | --- |
-| T1 | 기존 TAB 곡 데이터 처리 | 운영 DB 조회 결과가 0건이거나 본인 테스트 데이터뿐이면 **즉시 삭제**, 실사용자 데이터가 있으면 30일 원본 다운로드 후 삭제 | 조회 전 |
+| T1 | 기존 TAB 곡 데이터 처리 | 운영 DB 조회 결과가 0건이거나 본인 테스트 데이터뿐이면 **즉시 삭제**, 실사용자 데이터가 있으면 30일 원본 다운로드 후 삭제 | **확정 2026-12-03: 운영 조회 count 0·sum NULL(0건) → 즉시 삭제**(사용자 보고) |
 | N1 | hwp·docx·xlsx 등은 앱 안에서 미리 볼지 | **첨부·다운로드만**(기기 앱으로 열기). 브라우저에 hwp·오피스 표시 기능이 없어 서버 변환(LibreOffice 등)이 필요하고, 그건 다시 복잡해진다. 앱 안 보기는 PDF·이미지·md·txt만 | 추천안으로 진행, 사용자가 바꾸면 따름 |
 | N2 | zip 한도 | zip 하나에서 이미지 최대 = 노트당 남은 칸(노트당 20개 `MAX_FILES_PER_DOC`), 이미지당 20MB(기존), zip 자체 100MB, 이미지 아닌 항목·폴더 속 숨김 파일은 건너뛰고 몇 개를 건너뛰었는지 알림 | 추천안으로 진행 |
 
@@ -19,8 +19,8 @@
 
 | Step | 내용 | 담당 | 입력 → 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
-| TX-1 | TAB 프런트·정적 자원·의존성 제거 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-1 → `결과/TX-1.md` | `@coderline/alphatab` 제거, `dist/at` 없음, TAB 진입점 0, 기존 TAB 곡은 목록에서 안 보임, `npm test`·관련 e2e 통과 | high | 완료(PR #110 머지 대기, CI [run 47006240185](https://github.com/choise-hun/doloop/actions/runs/47006240185) 통과) |
-| TX-2 | TAB 서버·DB·저장소 정리 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-2·§4.3 + T1 결정 → `결과/TX-2.md` | `POST /songs/tab`·`GET /songs/{id}/tab-file` 제거, 새 마이그레이션으로 TAB 행·칸·CHECK 정리, 버킷 `tabs/` 비움, `./gradlew test` 통과 | high | 대기(T1 결정·운영 조회 후) |
+| TX-1 | TAB 프런트·정적 자원·의존성 제거 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-1 → `결과/TX-1.md` | `@coderline/alphatab` 제거, `dist/at` 없음, TAB 진입점 0, 기존 TAB 곡은 목록에서 안 보임, `npm test`·관련 e2e 통과 | high | 완료(PR #110 머지됨, `beb1388`) |
+| TX-2 | TAB 서버·DB·저장소 정리 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-2·§4.3 + T1 결정 → `결과/TX-2.md` | `POST /songs/tab`·`GET /songs/{id}/tab-file` 제거, 새 마이그레이션으로 TAB 행·칸·CHECK 정리, 버킷 `tabs/` 비움, `./gradlew test` 통과 | high | 완료(PR #112 머지 대기, CI [run 47016225242](https://github.com/choise-hun/doloop/actions/runs/47016225242) 통과). 버킷 `tabs/` 고아 확인은 운영 작업으로 사용자에게 남김 |
 | NF-1 | NOTES 첨부 형식 확대(서버 + 업로드 창 + 보기 분기) | 시니어 → 주니어 4단계 | 이 파일 §NF + N1 → `결과/NF-1.md` | 아래 형식 표 전부 업로드·다운로드, md·txt 앱 안 보기, 잘못된 내용(확장자 위장)은 거부, 화면 spec 통과 | high | 대기 |
 | NF-2 | 이미지 zip 일괄 추가 | 시니어 → 주니어 4단계 | 이 파일 §NF-2 + N2 → `결과/NF-2.md` | zip 안 이미지가 각각 첨부됨, 한도 초과·이미지 아님·손상 zip 안내, zip 폭탄 방어 테스트 | medium | 대기(NF-1 머지 후) |
 
@@ -58,6 +58,21 @@
 - **주니어 4단계에 넘길 것:** 전체 `npm run test:e2e` 회귀, `LAYOUT_SHOTS=1` practice·home·log 4개 폭 스크린샷(URL 폼 2열 확인), 도커 로컬에서 `/at/alphaTab.mjs` 404·PLAYER/HOME/LOG/노트 동작 확인, PR(base main) 생성·CI·리뷰 처리, `결과/TX-1.md` 작성
 - 미실행: 전체 e2e, 도커 실행, 운영 확인, Capacitor 앱 번들(`npm run build:app`)
 
+### TX-2 시니어 구현 기록 (2026-12-03 / win / Claude 시니어)
+
+- 브랜치 `step/TX-2`(main `beb1388` = PR #110 머지 위). T1: 운영 조회 0건 → 즉시 삭제(사용자 확인)
+- **계약 변경(승인 범위 = 사용자 폐기 요청에서 직접 따라옴)**
+  - 제거: `POST /songs/tab`(+ `TAB_TOO_LARGE`·`TAB_FORMAT_INVALID`·`TAB_LIMIT_EXCEEDED`·`TAB_QUOTA_EXCEEDED`), `GET /songs/{id}/tab-file` → 이제 라우트가 없으므로 404/405
+  - `GET /songs`·`/sessions`·`PUT /songs/order`·`PATCH /songs/titles`의 `?include=`는 **무시**(예전엔 `tab` 외 400). 이미 설치된 옛 앱이 `include=tab`을 보내도 200·같은 결과
+  - 응답: `SongDto`의 `tabFileName`·`tabFormat`·`tabFileSize` 제거. **`mediaType`은 항상 `"youtube"`로 남김**(옛 앱 호환). `GET /me` `limits`·`usage`의 `tabSongs`·`tabBytes` 제거(프런트 미사용 확인, `fileBytes`는 그대로)
+  - DB V20: TAB 행 삭제 → `songs_media_shape_check`·`songs_tab_storage_key_uq` 삭제 → `video_id NOT NULL` 복구 → `media_type`·`tab_*` 5칸 삭제. 형식 CHECK와 `songs_user_video_uq`는 유지
+- 코드: `TabSongService`·`TabFileValidator`·`TierService`의 `requireTabSlots`/`requireTabBytes`/`tabSongCount`/`tabBytesUsed`, `SongService`·`SessionService`의 `includeTab` 분기, 곡 삭제·계정 삭제의 `tab_storage_key` 휴지통 적재, 내보내기·공개본·`SongsTable` 필터 삭제. `sanitizeFileName`·`MAX_FILE_NAME`은 노트 첨부가 써서 `NoteFileValidator`로 옮김. 내보내기 `읽어주세요.txt`의 "TAB 악보 곡…" 줄 삭제. `fileBytesUsed` = 노트 첨부 합계
+- 테스트: `TabSongApiTest`·`TabFileValidatorTest`·`test/resources/tab/*`·`TestTab` 삭제, TAB 전제 테스트(TB1-C2·C3·C4·C5·C6, NT1-U3 TAB 방향) 삭제·정리. 추가: `TX2-C1`(응답 모양·`include` 무시), 마이그레이션 M4(V15 상태에서 TAB 행을 넣고 V20 적용 → 삭제·칸 제거·NOT NULL·유니크 유지), `NoteFileValidatorTest`
+- 검증(win): `./gradlew test` **전체 BUILD SUCCESSFUL**(464개, 도커 Postgres 컨테이너). 첫 실행에서 `SongApiTest` 키 개수 기대값 오기(17→18) 1건 → 수정 후 재실행 통과
+- **주니어 4단계에 넘길 것:** PR(base main) 생성·CI·리뷰 처리, `결과/TX-2.md`, 도커 로컬 앱으로 곡 목록·세션·내보내기·계정 삭제·노트 첨부 업로드 확인, 마이그레이션이 로컬 Postgres의 기존 데이터에 적용되는지 확인
+- **운영 작업(코드 밖, 사용자 확인 필요):** ① V20은 배포 시 Flyway가 적용(앱 시작 때). ② 버킷 `takes`의 `tabs/` 객체 정리: 행이 0건이라 정상 경로로 올라간 객체는 없지만, 업로드 보상 실패로 남은 고아가 있는지 스토리지에서 `tabs/` 접두어 목록을 확인하고 있으면 삭제. SQL로 직접 지우지 않는다
+- 남긴 것(범위 밖): 프런트 문구 `notes.upload.err.quota`의 "다른 첨부·TAB 악보를 지우면"(ko)·`notes.block.tsSourceTab`·그 문구를 단언하는 `test/nt2a_note_upload.test.js`, 클라이언트가 곡 삭제 때 보는 `Main.kt` `.mjs` MIME(pdf 워커용이라 유지)
+
 ## NF — NOTES 첨부 형식 확대
 
 현재(main `6ad00a1`): `NoteFileValidator.kt` `NoteFileType` = PDF·PNG·JPEG·WEBP 4종, 20MB, 노트당 20개. DB `note_files.mime` CHECK 4종(`V16__note_workspace.sql:43`). 프런트 `NOTE_FILE_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp'`(`noteWorkspace.mts:11`). 보기 `DocViewer.tsx:174`는 PDF·이미지만.
@@ -91,4 +106,4 @@
 
 이 파일과 [결과/UX0-T_TAB존폐검토.md](결과/UX0-T_TAB존폐검토.md)를 읽고, 사용자가 지정한 Step(TX-1 또는 NF-1 시안)부터 시작한다. NF-1은 HTML 시안을 먼저 만든다. TX-2는 T1 결정 전 착수 금지.
 
-- **TX-1 다음:** PR 머지 대기. 머지 후 TX-2(T1 운영 DB 조회 및 결정 선행) 또는 NF-1(HTML 시안 먼저) 진행.
+- **TX-2 다음:** 주니어 4단계(PR·CI·`결과/TX-2.md`·로컬 도커 확인). TX 끝나면 NF-1(HTML 시안 먼저).

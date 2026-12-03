@@ -197,9 +197,8 @@ class ExportImportService(
     suspend fun loadExportData(userId: UUID): ExportBundleData {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            // TB-1 T5: 1차 내보내기는 유튜브 곡과 그 세션·녹음만 담는다(TAB 파일은 ZIP에 들어가지 않아 되살릴 수 없다)
             val songs = SongsTable.selectAll()
-                .where { (SongsTable.userId eq userId) and (SongsTable.mediaType eq SongsTable.MEDIA_YOUTUBE) }
+                .where { SongsTable.userId eq userId }
                 .orderBy(SongsTable.lastDate to SortOrder.DESC_NULLS_LAST, SongsTable.updatedAt to SortOrder.DESC)
                 .toList()
 
@@ -245,8 +244,6 @@ class ExportImportService(
                        - 노션의 '학습 영상 노트' 데이터베이스에 병합하거나 마크다운으로 열람할 수 있습니다.
                     4. 녹음/*
                        - 연습 기록별 녹음 파일입니다.
-
-                    TAB 악보 곡과 그 연습 기록은 이 파일에 포함되지 않습니다.
 
                     RE:DO 설정 화면(settings.html)의 '가져오기 미리보기'를 통해 언제든지 다시 복원할 수 있습니다.
                 """.trimIndent()

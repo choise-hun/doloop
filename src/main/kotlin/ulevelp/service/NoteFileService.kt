@@ -41,7 +41,7 @@ data class NoteFileUrlResponse(
 )
 
 /**
- * NT-1 노트 첨부(명세 §5.3·§7). 업로드는 TB-1 `TabSongService.create`와 같은 3단계:
+ * NT-1 노트 첨부(명세 §5.3·§7). 업로드는 3단계(backend-kotlin §6):
  * 트랜잭션 A 사전 검사 → 트랜잭션 밖 업로드 → 트랜잭션 B(프로필 잠금 재검사 + INSERT), 실패하면 보상 정리.
  * 새 경로라 outbox(폐기 기능) 호출은 넣지 않는다
  */

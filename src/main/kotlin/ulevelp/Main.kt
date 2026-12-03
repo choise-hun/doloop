@@ -76,7 +76,6 @@ import ulevelp.service.PracticeService
 import ulevelp.service.ProfileService
 import ulevelp.service.SongService
 import ulevelp.service.StorageTrashService
-import ulevelp.service.TabSongService
 import ulevelp.service.TakeService
 import ulevelp.service.SessionService
 import ulevelp.service.VideoMetaClient
@@ -218,7 +217,6 @@ fun Application.module(
     val practiceLogService = PracticeLogService(db, communityService)
     val pinnedFolderService = PinnedFolderService(db, communityService)
     val storageTrashService = StorageTrashService(db, storageClient)
-    val tabSongService = TabSongService(db, storageClient, songService)
     val noteFolderService = ulevelp.service.NoteFolderService(db)
     val noteDocService = ulevelp.service.NoteDocService(db)
     val noteFileService = ulevelp.service.NoteFileService(db, storageClient)
@@ -372,7 +370,7 @@ fun Application.module(
         route("/api/v1") {
             registerShareLifecycleRoutes(jwtVerifier, profileService, shareAttachmentService)
             registerMeRoutes(jwtVerifier, profileService)
-            registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService, tabSongService)
+            registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService)
             registerCategoryRoutes(jwtVerifier, profileService, categoryService, communityService)
             registerCommunityRoutes(jwtVerifier, profileService, communityService, practiceLogService, episodeLogService)
             registerCurationRoutes(jwtVerifier, profileService, communityService)

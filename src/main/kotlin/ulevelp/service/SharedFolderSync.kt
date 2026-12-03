@@ -55,9 +55,7 @@ object SharedFolderSync {
             .select(SongsTable.id, SongsTable.videoId, SongsTable.a, SongsTable.b, SongsTable.rate, SongsTable.sortOrder, SongsTable.createdAt)
             .where {
                 (SongCategoriesTable.categoryId eq categoryId) and (SongCategoriesTable.userId eq userId) and
-                    (SongsTable.userId eq userId) and
-                    // TB-1(D3): TAB 곡은 개인 보관함 전용이라 공개본에 넣지 않는다(유튜브 곡만 video_id가 있다)
-                    (SongsTable.mediaType eq SongsTable.MEDIA_YOUTUBE)
+                    (SongsTable.userId eq userId)
             }
             .toList()
             .sortedWith(SongService.LIST_ORDER)
