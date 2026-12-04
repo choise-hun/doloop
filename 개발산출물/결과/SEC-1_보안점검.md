@@ -44,3 +44,6 @@
 ## 배포 시 주의
 - V21은 앱 기동 시 Flyway가 운영 DB에 적용한다. 권한 회수 부분은 운영 DB에서 사전 실행(롤백)으로 오류 없음을 확인했다
 - 운영에 `SUPABASE_URL`이 빠지면 이제 서버가 뜨지 않는다(의도)
+
+## PR·CI
+- [PR #113](https://github.com/choise-hun/doloop/pull/113) `step/SEC-1` → `main`, CI [run 47253837197](https://github.com/choise-hun/doloop/actions/runs/47253837197) 6개 검사 전부 통과(Kotlin test·Docker smoke·E2E XSS·Node test). 리뷰·코멘트 0건
