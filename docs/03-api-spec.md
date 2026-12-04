@@ -30,7 +30,8 @@
 
 - `source`: `"server"` (우리 백엔드 검증/제한) | `"notion"` (노션 API 오류 중계) | `"gemini"` (Gemini API 오류 중계)
 - 주요 에러 코드(`code`):
-  - `UNAUTHORIZED` (`401`): 토큰 누락·만료
+  - `UNAUTHORIZED` (`401`): 토큰 누락·만료, 탈퇴한 계정의 남은 토큰
+  - `AUTH_UNAVAILABLE` (`503`): 서버에 인증 설정(`SUPABASE_URL`)이 없음(로그인 실패와 구분). 운영(Cloud Run)에서는 이 상태로 서버가 뜨지 않는다
   - `INVALID_INPUT` (`400`): 파라미터 형식 오류 (예: `invalid_notion_token`, `invalid_notion_db_id`, `invalid_gemini_key`)
   - `NOT_FOUND` (`404`): 없는 리소스, **다른 사용자의 리소스**(곡·세션·녹음 공통, 403을 쓰지 않음), 경로 id가 UUID 형식이 아님
   - `TAKE_TOO_LARGE` (`413`): 녹음 파일 1개가 50MB 초과

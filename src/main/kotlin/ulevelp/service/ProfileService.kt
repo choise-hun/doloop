@@ -18,7 +18,6 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class KeySummaryDto(
@@ -64,8 +63,6 @@ data class MeResponseDto(
 
 class ProfileService(private val db: Database?) {
 
-    private val deletedUserIds: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
-
     companion object {
         const val CONFIRM_DELETE_TEXT = "삭제합니다"
         private val VALID_STORAGE_PROVIDERS = setOf("supabase", "drive")
@@ -103,10 +100,6 @@ class ProfileService(private val db: Database?) {
      */
     suspend fun ensureUserAndProfile(user: AuthenticatedUser, initialLocale: String? = null) {
         val firstLocale = initialLocale?.takeIf { it in Locales.SUPPORTED }
-        if (user.id in deletedUserIds) {
-            throw UnauthorizedException("탈퇴 처리된 계정입니다.")
-        }
-
         val database = requireDb()
         DatabaseFactory.dbQuery(database) {
             val existingEmail = (UsersTable innerJoin ProfilesTable)
@@ -122,6 +115,14 @@ class ProfileService(private val db: Database?) {
                     }
                 }
                 return@dbQuery
+            }
+
+            // SEC-1: 탈퇴 기록은 DB에 둔다(재시작·여러 인스턴스에서도 같은 판정). 행이 없을 때만 조회한다
+            val deleted = DeletedUsersTable.select(DeletedUsersTable.userId)
+                .where { DeletedUsersTable.userId eq user.id }
+                .any()
+            if (deleted) {
+                throw UnauthorizedException("탈퇴 처리된 계정입니다.")
             }
 
             UsersTable.insertIgnore {
@@ -363,10 +364,9 @@ class ProfileService(private val db: Database?) {
             }
             IntegrationsTable.deleteWhere { IntegrationsTable.userId eq userId }
             UsersTable.deleteWhere { UsersTable.id eq userId }
+            // TODO(Supabase Auth Admin): Supabase Auth 사용자 삭제 연동 전까지 잔여 토큰을 통한 프로필 재생성을 차단(SEC-1: DB 기록)
+            DeletedUsersTable.insertIgnore { it[DeletedUsersTable.userId] = userId }
         }
-
-        // TODO(Supabase Auth Admin): 운영 환경에서 Supabase Auth 사용자 삭제 연동 전까지 잔여 토큰을 통한 프로필 재생성을 차단
-        deletedUserIds.add(userId)
     }
 
     /**

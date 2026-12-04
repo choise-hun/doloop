@@ -40,6 +40,7 @@ class DatabaseMigrationAndIntegrityTest {
 
         val EXPECTED_TABLES = listOf(
             "users",
+            "deleted_users",
             "profiles",
             "songs",
             "sessions",
@@ -117,7 +118,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(4, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1) + V19(CV-4) + V20(TX-2)
+            assertEquals(5, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1) + V19(CV-4) + V20(TX-2) + V21(SEC-1)
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -136,9 +137,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V20__drop_tab_songs migrations apply cleanly and create all 37 tables`() {
-        assertEquals("20", targetSchemaVersion, "Flyway target schema version should be 20")
-        assertTrue(migrationsExecutedCount >= 20, "V1__init.sql ~ V20__drop_tab_songs.sql migrations must have executed")
+    fun `Flyway V1__init to V21__security_hardening migrations apply cleanly and create all 38 tables`() {
+        assertEquals("21", targetSchemaVersion, "Flyway target schema version should be 21")
+        assertTrue(migrationsExecutedCount >= 21, "V1__init.sql ~ V21__security_hardening.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -162,7 +163,16 @@ class DatabaseMigrationAndIntegrityTest {
         }
 
         println("[Flyway] Created tables (${actualTables.size}): ${actualTables.joinToString(", ")}")
-        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 37 domain tables must exist in PostgreSQL")
+        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 38 domain tables must exist in PostgreSQL")
+
+        // SEC-1(V21): 도메인 표는 모두 RLS가 켜져 있어야 한다(Supabase Data API 차단)
+        val noRls = mutableListOf<String>()
+        dataSource.connection.use { conn ->
+            conn.prepareStatement(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relrowsecurity AND relname <> 'flyway_schema_history'"
+            ).use { ps -> ps.executeQuery().use { rs -> while (rs.next()) noRls.add(rs.getString(1)) } }
+        }
+        assertEquals(emptyList<String>(), noRls, "RLS must be enabled on every domain table")
 
         // Verify Exposed table definitions query cleanly against migrated schema
         transaction(db) {

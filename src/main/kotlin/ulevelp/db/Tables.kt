@@ -25,6 +25,16 @@ object UsersTable : Table("users") {
 }
 
 /**
+ * 탈퇴한 사용자 기록 (SEC-1, V21). 남은 JWT로 users 행이 다시 생기지 않게 판정한다
+ */
+object DeletedUsersTable : Table("deleted_users") {
+    val userId = uuid("user_id")
+    val deletedAt = timestampWithTimeZone("deleted_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(userId)
+}
+
+/**
  * 2. profiles (사용자 프로필 및 쿼터)
  */
 object ProfilesTable : Table("profiles") {
@@ -482,6 +492,7 @@ val ALL_TABLES: List<Table> = listOf(
     SharedPracticeCardsTable, SharedPracticeCardReportsTable, SharedPracticeCardLikesTable,
     CommunityShareConsentsTable, SharedCardAttachmentsTable, SharedAttachmentCopyLogTable,
     UsersTable,
+    DeletedUsersTable,
     ProfilesTable,
     SongsTable,
     SessionsTable,

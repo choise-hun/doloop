@@ -47,7 +47,7 @@ class ForwardedHeadersTest {
         val appender = ListAppender<ILoggingEvent>().apply { start() }
         root.addAppender(appender)
         try {
-            // 인증이 필요한 라우트: 거부 뒤에도 라우트가 돌면 401을 던지고, 이미 보낸 응답에 헤더를 붙이다 ERROR가 난다
+            // 인증이 필요한 라우트: 거부 뒤에도 라우트가 돌면 인증 오류를 던지고, 이미 보낸 응답에 헤더를 붙이다 ERROR가 난다
             val get = client.get("/api/v1/me") { header(HttpHeaders.Origin, "https://evil.example.com") }
             assertEquals(HttpStatusCode.Forbidden, get.status, "GET 거부")
             val post = client.post("/api/v1/songs") { header(HttpHeaders.Origin, "https://evil.example.com") }

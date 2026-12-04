@@ -6,6 +6,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.sql.Database
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import ulevelp.api.NotFoundException
+import ulevelp.api.UnauthorizedException
 import ulevelp.db.*
 import ulevelp.module
 import ulevelp.security.CryptoService
@@ -771,6 +773,15 @@ class AuthAndProfileApiTest {
         }
         assertEquals(HttpStatusCode.Unauthorized, afterDeleteRes.status)
         assertStandardError(afterDeleteRes.bodyAsText(), 401, "UNAUTHORIZED")
+
+        // 4-1. SEC-1: 탈퇴 기록은 DB에 있어 서버 재시작(새 ProfileService)에도 users 행이 다시 생기지 않는다
+        assertFailsWith<UnauthorizedException> {
+            runBlocking { ProfileService(db).ensureUserAndProfile(AuthenticatedUser(userA, "a@example.com", "A")) }
+        }
+        transaction(db) {
+            assertEquals(1L, DeletedUsersTable.selectAll().where { DeletedUsersTable.userId eq userA }.count())
+            assertEquals(0L, UsersTable.selectAll().where { UsersTable.id eq userA }.count())
+        }
 
         // 5. 계정 삭제 후 사용자 A의 모든 하위 테이블이 0행이고, supabase 녹음 파일 키만 storage_trash에 적재되었으며, 사용자 B는 유지됨을 검증
         transaction(db) {
