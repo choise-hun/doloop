@@ -407,6 +407,12 @@ ALTER TABLE analysis_jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'note' CHECK (ki
 
 ```
 
+### 2.3 보안 보강 (`V21__security_hardening.sql`, SEC-1)
+- `deleted_users(user_id UUID PK, deleted_at TIMESTAMPTZ)`: 탈퇴(`DELETE /api/v1/me`) 트랜잭션에서 기록한다. 인증 때 `users` 행이 없으면 이 표를 보고 `401`로 막는다(서버 재시작·여러 인스턴스에서도 같은 판정). 사용자 ID 외 개인정보는 없다.
+- `public`의 모든 표에 RLS를 켜고 정책은 두지 않는다. Supabase Data API(`anon`·`authenticated`)는 행에 닿지 못하고, 앱 서버는 소유자 역할이라 영향이 없다. 새 표도 마이그레이션에서 `ENABLE ROW LEVEL SECURITY`를 함께 쓴다.
+- Supabase 역할이 있는 DB에서만 `anon`·`authenticated`의 표·시퀀스·함수 권한과 기본 권한을 회수한다(로컬 Postgres에선 건너뜀).
+- 트리거 함수 `set_updated_at`·`songs_default_sort_order`의 `search_path`를 고정한다.
+
 ---
 
 ## 3. 핵심 트랜잭션 및 동시성 처리 패턴 (Kotlin + SQL)

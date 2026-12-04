@@ -1,6 +1,7 @@
 package ulevelp
 
 import io.ktor.client.request.*
+import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
 import io.ktor.server.routing.*
@@ -35,8 +36,12 @@ class MobileOriginCorsTest {
             assertEquals(origin, health.headers[HttpHeaders.AccessControlAllowOrigin])
             assertTrue(health.headers[HttpHeaders.AccessControlExposeHeaders].orEmpty().lowercase().contains("content-disposition"))
             val me = client.get("/api/v1/me") { header(HttpHeaders.Origin, origin) }
-            assertEquals(HttpStatusCode.Unauthorized, me.status)
+            // SEC-1: 인증 설정이 없으면 로그인 실패(401)가 아니라 503 AUTH_UNAVAILABLE
+            assertEquals(HttpStatusCode.ServiceUnavailable, me.status)
+            assertTrue(me.bodyAsText().contains("\"AUTH_UNAVAILABLE\""))
             assertEquals(origin, me.headers[HttpHeaders.AccessControlAllowOrigin])
+            // SEC-1: Bearer 헤더만 쓰므로 자격 증명(쿠키) 허용 헤더를 보내지 않는다
+            assertEquals(null, me.headers[HttpHeaders.AccessControlAllowCredentials])
             val missing = client.get("/api/v1/no-such-route") { header(HttpHeaders.Origin, origin) }
             assertEquals(HttpStatusCode.NotFound, missing.status)
             assertEquals(origin, missing.headers[HttpHeaders.AccessControlAllowOrigin])

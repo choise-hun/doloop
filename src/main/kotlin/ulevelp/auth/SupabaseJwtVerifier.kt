@@ -80,7 +80,8 @@ class StaticJwksProvider(keys: List<JwkKey>) : JwksProvider {
 class HttpJwksProvider(
     private val jwksUri: URI,
     private val clock: Clock = Clock.systemUTC(),
-    private val cacheTtl: Duration = Duration.ofHours(1),
+    // SEC-1: 폐기한 서명 키가 오래 통과하지 않게 10분만 둔다(Supabase 권고: 20분 이하)
+    private val cacheTtl: Duration = Duration.ofMinutes(10),
     private val minRefreshInterval: Duration = Duration.ofSeconds(10),
     private val httpClient: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(5))

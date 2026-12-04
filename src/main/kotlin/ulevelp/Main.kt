@@ -190,6 +190,8 @@ fun Application.module(
     val jwtVerifier: SupabaseJwtVerifier? = if (authConfig != null) {
         SupabaseJwtVerifier(authConfig)
     } else {
+        // SEC-1: Cloud Run(K_SERVICE가 자동으로 설정됨)에서는 인증 없이 뜨지 않는다
+        check(System.getenv("K_SERVICE").isNullOrBlank()) { "인증 설정(SUPABASE_URL)이 없어 운영 서버를 시작하지 않습니다." }
         environment.log.warn("인증 설정(SUPABASE_URL)이 없어 JWT 검증기가 비활성화됩니다.")
         null
     }
@@ -284,7 +286,8 @@ fun Application.module(
         allowHeader(HttpHeaders.Accept)
         allowHeader(HttpHeaders.AcceptLanguage)
         exposeHeader(HttpHeaders.ContentDisposition)
-        allowCredentials = true
+        // SEC-1: 인증은 Authorization Bearer 헤더만 쓴다(쿠키 없음)
+        allowCredentials = false
 
         // M1A-3: 앱 로컬 출처는 사용자 승인 예외이며 전체 문자열이 일치해야 한다.
         val mobileOrigins = allowedOrigins.filter { it == "capacitor://localhost" || it == "https://localhost" }.toSet()

@@ -13,12 +13,12 @@ repositories {
     mavenCentral()
 }
 
-val ktorVersion = "3.5.2"
+val ktorVersion = "3.6.2"
 val logbackVersion = "1.5.38"
-val exposedVersion = "0.56.0"
-val flywayVersion = "10.20.1"
-val hikariVersion = "6.2.1"
-val postgresDriverVersion = "42.7.7"
+val exposedVersion = "0.61.0"
+val flywayVersion = "10.22.0"
+val hikariVersion = "6.3.3"
+val postgresDriverVersion = "42.7.15"
 
 dependencies {
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")

@@ -4,6 +4,7 @@ import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.util.*
+import ulevelp.api.ApiException
 import ulevelp.api.UnauthorizedException
 import ulevelp.service.Locales
 import ulevelp.service.ProfileService
@@ -30,8 +31,9 @@ val SupabaseAuthPlugin = createRouteScopedPlugin(
             return@onCall
         }
 
+        // SEC-1: 설정 오류를 로그인 실패(401)와 구분한다. 운영(Cloud Run)에서는 기동 단계에서 막힌다(Main)
         val activeVerifier = verifier
-            ?: throw UnauthorizedException("서버 인증 설정(SUPABASE_URL)이 구성되어 있지 않습니다.")
+            ?: throw ApiException(HttpStatusCode.ServiceUnavailable, "AUTH_UNAVAILABLE", "서버 인증 설정이 구성되어 있지 않습니다.")
 
         val authHeader = call.request.headers[HttpHeaders.Authorization]
         val user = activeVerifier.verifyBearerHeader(authHeader)
