@@ -46,4 +46,4 @@
 - 운영에 `SUPABASE_URL`이 빠지면 이제 서버가 뜨지 않는다(의도)
 
 ## PR·CI
-- [PR #113](https://github.com/choise-hun/doloop/pull/113) `step/SEC-1` → `main`, CI [run 47253837197](https://github.com/choise-hun/doloop/actions/runs/47253837197) 6개 검사 전부 통과(Kotlin test·Docker smoke·E2E XSS·Node test). 리뷰·코멘트 0건
+- [PR #113](https://github.com/choise-hun/doloop/pull/113) `step/SEC-1` → `main`, CI [run 47253837197](https://github.com/choise-hun/doloop/actions/runs/47253837197) 6개 검사 전부 통과(Kotlin test·Docker smoke·E2E XSS·Node test). Codex 코드 리뷰 완료·지적 없음(`f45cb46`), 인라인 코멘트 0건
