@@ -20,12 +20,12 @@
 | Step | 내용 | 담당 | 입력 → 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | TX-1 | TAB 프런트·정적 자원·의존성 제거 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-1 → `결과/TX-1.md` | `@coderline/alphatab` 제거, `dist/at` 없음, TAB 진입점 0, 기존 TAB 곡은 목록에서 안 보임, `npm test`·관련 e2e 통과 | high | 완료(PR #110 머지됨, `beb1388`) |
-| TX-2 | TAB 서버·DB·저장소 정리 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-2·§4.3 + T1 결정 → `결과/TX-2.md` | `POST /songs/tab`·`GET /songs/{id}/tab-file` 제거, 새 마이그레이션으로 TAB 행·칸·CHECK 정리, 버킷 `tabs/` 비움, `./gradlew test` 통과 | high | 완료(PR #112 머지 대기, CI [run 47016225242](https://github.com/choise-hun/doloop/actions/runs/47016225242) 통과). 버킷 `tabs/` 고아 확인은 운영 작업으로 사용자에게 남김 |
+| TX-2 | TAB 서버·DB·저장소 정리 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-2·§4.3 + T1 결정 → `결과/TX-2.md` | `POST /songs/tab`·`GET /songs/{id}/tab-file` 제거, 새 마이그레이션으로 TAB 행·칸·CHECK 정리, 버킷 `tabs/` 비움, `./gradlew test` 통과 | high | 완료(PR #112 main 머지 `ce8fc6b`, CI [run 47016225242](https://github.com/choise-hun/doloop/actions/runs/47016225242) 통과). 버킷 `tabs/` 고아 확인은 운영 작업으로 사용자에게 남김 |
 | NF-1 | NOTES 첨부 형식 확대(서버 + 업로드 창 + 보기 분기) | 시니어 → 주니어 4단계 | 이 파일 §NF + N1 → `결과/NF-1.md` | 아래 형식 표 전부 업로드·다운로드, md·txt 앱 안 보기, 잘못된 내용(확장자 위장)은 거부, 화면 spec 통과 | high | 대기 |
 | NF-2 | 이미지 zip 일괄 추가 | 시니어 → 주니어 4단계 | 이 파일 §NF-2 + N2 → `결과/NF-2.md` | zip 안 이미지가 각각 첨부됨, 한도 초과·이미지 아님·손상 zip 안내, zip 폭탄 방어 테스트 | medium | 대기(NF-1 머지 후) |
 
 - 순서: TX-1 → TX-2, NF-1 → NF-2. TX와 NF는 서로 의존하지 않으므로 병행 가능(각각 최신 main에서 브랜치, PR 쌓기 금지)
-- 화면 변경(NF-1 업로드 창 문구·파일 카드, NF-2 zip 진행 안내)은 CLAUDE.md에 따라 **HTML 시안 → 사용자 확정 → 구현**. 시안은 NF-1 착수 세션 첫 작업
+- 화면 변경(NF-1 업로드 창 문구·파일 카드, NF-2 zip 진행 안내)은 `.team_docs/rules/ui-preview.md`에 따라 **HTML 시안 → drawyourhtml 검토 → 사용자 확정 → 구현**. NF-1 착수 시 MCP 연결과 대상 프로젝트부터 확인한다
 
 ## TX — TAB 폐기
 
@@ -104,6 +104,24 @@
 
 ## 다음 세션 시작 지시
 
-이 파일과 [결과/UX0-T_TAB존폐검토.md](결과/UX0-T_TAB존폐검토.md)를 읽고, 사용자가 지정한 Step(TX-1 또는 NF-1 시안)부터 시작한다. NF-1은 HTML 시안을 먼저 만든다. TX-2는 T1 결정 전 착수 금지.
+TX-2(PR #112, `ce8fc6b`)와 SEC-1(PR #113, `99d4996`)은 main에 머지됐다. 다음 단계는 NF-1 명세 및 계약 작성이다. 시안 검토 규칙과 NF-1 착수 지시를 적용하고 원격에 게시하는 범위는 2026-12-05 사용자 요청으로 승인됐다.
 
-- **TX-2 다음:** 주니어 4단계(PR·CI·`결과/TX-2.md`·로컬 도커 확인). TX 끝나면 NF-1(HTML 시안 먼저).
+```text
+# 시니어 (Claude 또는 GPT 시니어) - NF-1 명세 및 계약 작성
+AGENTS.md, 개발산출물/인수인계_메모.md, 개발산출물/진행_TX_TAB폐기_NOTES형식.md,
+.team_docs/rules/ui-preview.md를 읽고 NF-1 명세 및 계약 작성을 진행한다.
+- 이번 세션 범위: git status와 main의 origin/main 일치를 확인하고 기존 변경을 보존한다.
+  §NF-1과 N1을 기준으로 NoteFileValidator.kt, V16__note_workspace.sql, noteWorkspace.mts,
+  DocViewer.tsx, NoteCard.tsx, Drive 경로를 file:line으로 대조한다.
+  업로드 허용 형식 안내, 카드 확장자, md/txt 앱 내 보기, 오피스·한글 다운로드 분기의
+  HTML 시안과 선택지를 작성해 drawyourhtml에서 검토받는다. MIME·detail.allowed·DB CHECK,
+  다운로드 보안 헤더·원시 HTML 차단, 검증 조건과 테스트 표를 세부 명세에 적는다.
+- MCP 연결: 현재 세션에서 list_projects를 호출한다. 미등록·인증 실패면 drawyourhtml 앱의
+  MCP AI 설정에서 현재 클라이언트용 셋업 프롬프트를 복사해 붙여넣도록 안내하고,
+  제공된 설정 안내로 연결을 진행한다. list_projects가 성공해도 대상이 보이지 않으면
+  프로젝트의 클라우드 저장·접근 권한과 최초 HTML 가져오기를 안내한다.
+  연결과 대상 확인 전에는 초안을 준비하되 시안 검토를 대기로 기록한다.
+- 금지 범위: 사용자 시안·명세 확정 전 제품 소스·테스트 코드 구현 및 빌드·테스트 실행 금지.
+- 완료 조건: HTML 시안·구현 명세·진행 파일을 작성하고 drawyourhtml에 시안을 열어 확인한 뒤
+  후보·상태·검토 항목과 함께 사용자 시안·계약 검토를 요청한다.
+```
