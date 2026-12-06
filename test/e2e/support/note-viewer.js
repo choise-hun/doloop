@@ -59,6 +59,7 @@ function viewerMock(doc = fixture(), options = {}) {
           doc.files = doc.files.filter((entry) => entry.id !== id);
           return json(route, { ok: true });
         }
+        if (operation === 'download' && options.save) return options.save(route, file);
         if (operation === 'url') {
           options.urls?.push(id);
           return json(route, { ...file, url: storage + '/test-note-file/' + id, expiresIn: 300 });
@@ -74,7 +75,7 @@ function viewerMock(doc = fixture(), options = {}) {
         return route.fulfill({
           contentType: file.mime,
           headers: { 'Access-Control-Allow-Origin': '*' },
-          body: file.mime === 'application/pdf' ? pdf : png,
+          body: options.body?.(file) ?? (file.mime === 'application/pdf' ? pdf : png),
         });
       }],
     ],

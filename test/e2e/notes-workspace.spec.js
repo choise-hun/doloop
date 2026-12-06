@@ -346,3 +346,79 @@ test('NT2A-R2 ★ 느린 첫 목록 조회 중 끝난 업로드를 옛 스냅샷
   await expect(cards(page).first()).toContainText('늦은 경합');
   await expect(cards(page)).toHaveCount(6); // 자료 3 + 방금 올린 1 + AI 노트 2
 });
+
+for (const [scenario, ambiguous, oldWebView] of [
+  ['confirmed rejection cleans up only that object', false, false],
+  ['ambiguous registration preserves the object', true, false],
+  ['deflated marker validation without Compression Streams', false, true],
+]) {
+  test(`NF1-V3 Drive preflight and ${scenario}`, async ({ page }) => {
+    const db = fixture();
+    const calls = [];
+    const googleCalls = [];
+    const ref = 'nf1-drive-file';
+    // HWPX with a raw-deflated mimetype and a stored Contents/content.hpf.
+    const zip = Buffer.from('UEsDBBQAAAAIAAAAIQCC8EFHFQAAABMAAAAIAAAAbWltZXR5cGVLLCjIyUxOLMnMz9PPKC/QrsosAABQSwMEFAAAAAAAAAAhAJ7g9LwKAAAACgAAABQAAABDb250ZW50cy9jb250ZW50LmhwZjxjb250ZW50Lz5QSwECFAMUAAAACAAAACEAgvBBRxUAAAATAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAAAAAAACEAnuD0vAoAAAAKAAAAFAAAAAAAAAAAAAAAgAE7AAAAQ29udGVudHMvY29udGVudC5ocGZQSwUGAAAAAAIAAgB4AAAAdwAAAAAA', 'base64');
+    const good = oldWebView
+      ? { name: 'good.hwpx', mimeType: 'application/hwp+zip', buffer: zip }
+      : { name: 'good.txt', mimeType: 'text/plain', buffer: Buffer.from('valid UTF-8') };
+    const bad = [{ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from([0x41, 0x00]) }];
+    if (oldWebView) {
+      await page.addInitScript(() => { window.DecompressionStream = undefined; });
+      const central = zip.readUInt32LE(zip.length - 6);
+      for (const [name, localOffset, centralOffset] of [
+        ['overflow.hwpx', 22, 24], ['truncated.hwpx', 18, 20], ['bad-crc.hwpx', 14, 16],
+      ]) {
+        const buffer = Buffer.from(zip);
+        buffer.writeUInt32LE(zip.readUInt32LE(localOffset) - 1, localOffset);
+        buffer.writeUInt32LE(zip.readUInt32LE(central + centralOffset) - 1, central + centralOffset);
+        bad.push({ name, mimeType: good.mimeType, buffer });
+      }
+    }
+    await page.addInitScript(() => {
+      const google = { accounts: { oauth2: { initTokenClient: ({ callback }) => ({
+        requestAccessToken: () => queueMicrotask(() => callback({ access_token: 'nf1-oauth', expires_in: 3600 })),
+      }) } } };
+      Object.defineProperty(window, 'google', { get: () => google, set() {} });
+    });
+    await page.route('https://accounts.google.com/gsi/client', (route) => route.abort());
+    await page.route('**/config.js', (route) => route.fulfill({
+      contentType: 'application/javascript',
+      body: "window.ULEVELP_CONFIG={supabaseUrl:'https://vefrfhafmiiivpgjhqiu.supabase.co',supabaseAnonKey:'local',googleClientId:'local-drive'};",
+    }));
+    await page.route((url) => url.origin === 'https://www.googleapis.com', async (route) => {
+      const req = route.request();
+      googleCalls.push([req.method(), new URL(req.url()).pathname]);
+      expect(req.headers().authorization).toBe('Bearer nf1-oauth');
+      if (req.method() === 'GET') return json(route, { files: [{ id: 'folder-id' }] });
+      if (req.method() === 'DELETE') return route.fulfill({ status: 204 });
+      expect(req.postData()).toContain('Content-Type: ' + good.mimeType);
+      expect(req.postData()).toContain(good.name);
+      return json(route, { id: ref });
+    });
+    const registrations = [];
+    const routeRegistration = [(url) => /^\/api\/v1\/note-docs\/[^/]+\/files$/.test(url.pathname), (route) => {
+      registrations.push(route.request().postDataJSON());
+      return ambiguous ? route.abort('failed') : json(route, { code: 'NOTE_FILE_COUNT_EXCEEDED' }, 403);
+    }];
+    await open(page, { me: { ...PRO_ME, storageProvider: 'drive', limits: { ...PRO_LIMITS, drive: true } },
+      db, calls, extraRoutes: [routeRegistration] });
+    await page.locator('#noteUploadBtn').click();
+    await page.setInputFiles('#noteUploadInput', [...bad, { ...good, mimeType: 'application/octet-stream' }]);
+    await page.locator('#noteUploadSubmit').click();
+    await expect(page.locator('#noteUploadError')).toBeVisible();
+    for (const { name } of bad) {
+      await expect(page.locator('#noteUploadFiles li', { hasText: name })).toContainText('파일 내용이 확장자와 맞는지 확인하세요.');
+    }
+    expect(registrations).toEqual([{ storage: 'drive', storageKey: ref, fileName: good.name, mime: good.mimeType, sizeBytes: good.buffer.length }]);
+    expect(googleCalls.filter(([method]) => method === 'POST')).toEqual([['POST', '/upload/drive/v3/files']]);
+    if (ambiguous) {
+      await expect(page.locator('#noteUploadError')).toContainText('등록 결과를 확인하지 못했습니다');
+      await expect(page.locator('#noteUploadSubmit')).toBeDisabled();
+      expect(googleCalls.some(([method]) => method === 'DELETE')).toBe(false);
+      expect(calls.some(([method]) => method === 'DELETE')).toBe(false);
+    } else {
+      await expect.poll(() => googleCalls.filter(([method]) => method === 'DELETE')).toEqual([['DELETE', '/drive/v3/files/' + ref]]);
+    }
+  });
+}

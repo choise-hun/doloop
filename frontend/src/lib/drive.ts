@@ -74,6 +74,10 @@ function createDriveModule() {
     return String(cfg.googleClientId || '').trim();
   }
 
+  function hasCachedToken(): boolean {
+    return Boolean(inMemoryToken && getCurrentUid() === activeUid && Date.now() < tokenExpiresAt - 60_000);
+  }
+
   async function requestToken(opts?: { force?: boolean; clientId?: string; prompt?: string }): Promise<string> {
     const options = opts || {};
     const curUid = getCurrentUid();
@@ -81,7 +85,7 @@ function createDriveModule() {
       clearToken();
     }
     activeUid = curUid;
-    if (inMemoryToken && tokenExpiresAt && Date.now() < tokenExpiresAt - 60000 && !options.force) {
+    if (inMemoryToken && hasCachedToken() && !options.force) {
       return inMemoryToken;
     }
 
@@ -147,10 +151,15 @@ function createDriveModule() {
     return settled;
   }
 
-  async function deleteFile(fileId: string): Promise<void> {
+  const requireLive = (live?: () => boolean) => {
+    if (live && !live()) throw new DOMException('Obsolete Drive operation', 'AbortError');
+  };
+
+  async function deleteFile(fileId: string, live?: () => boolean): Promise<void> {
     if (!fileId) return;
     try {
       const token = await requestToken();
+      requireLive(live);
       await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId), {
         method: 'DELETE',
         headers: {
@@ -163,8 +172,9 @@ function createDriveModule() {
   }
 
   /** NT-2a: [name] 폴더를 찾거나 만든다. 기본값은 녹음 폴더(옛 이름 조회 포함) */
-  async function ensureFolder(preferredId?: string | null, name: string = DRIVE_FOLDER_NAME): Promise<string> {
+  async function ensureFolder(preferredId?: string | null, name: string = DRIVE_FOLDER_NAME, live?: () => boolean): Promise<string> {
     const token = await requestToken();
+    requireLive(live);
 
     if (preferredId) {
       try {
@@ -186,6 +196,7 @@ function createDriveModule() {
     }
 
     async function findFolderByName(authToken: string, name: string): Promise<string | null> {
+      requireLive(live);
       const query = encodeURIComponent(
         "name = '" + name + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
       );
@@ -213,6 +224,7 @@ function createDriveModule() {
       return existingId;
     }
 
+    requireLive(live);
     const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id', {
       method: 'POST',
       headers: {
@@ -233,9 +245,10 @@ function createDriveModule() {
     return created.id;
   }
 
-  async function uploadBlob(blob: Blob, name?: string, mime?: string, folderId?: string | null): Promise<string> {
+  async function uploadBlob(blob: Blob, name?: string, mime?: string, folderId?: string | null, live?: () => boolean): Promise<string> {
     if (!blob) throw new Error(t('drive.noFileToUpload'));
     const token = await requestToken();
+    requireLive(live);
     const contentType = mime || 'audio/mp4';
     const fileName = name || 'take-' + Date.now() + '.m4a';
     const size = blob.size;
@@ -308,6 +321,7 @@ function createDriveModule() {
       throw new Error(t('drive.invalidUploadUrl'));
     }
 
+    requireLive(live);
     const uploadRes = await fetch(locationUrl, {
       method: 'PUT',
       headers: {
@@ -352,23 +366,46 @@ function createDriveModule() {
     }
   }
 
-  async function fetchMediaBlob(fileId: string, signal?: AbortSignal): Promise<Blob> {
+  async function fetchDriveFile(fileId: string, query: string, signal?: AbortSignal, redirect: RequestRedirect = 'error'): Promise<Response> {
     if (!fileId) throw new Error(t('drive.fileIdReq'));
+    const generation = auth.getSessionGeneration();
     const token = await requestToken();
-    if (signal?.aborted) throw new DOMException('Obsolete Drive download', 'AbortError');
+    signal?.throwIfAborted();
+    requireLive(() => generation === auth.getSessionGeneration());
     const res = await fetch(
-      'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media',
-      {
-        signal,
-        headers: {
-          Authorization: 'Bearer ' + token,
-        },
-      }
+      'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?' + query,
+      { signal, redirect, headers: { Authorization: 'Bearer ' + token } },
     );
     if (!res.ok) {
+      await res.body?.cancel();
       throw Object.assign(new Error(t('drive.loadFileFailed', { status: res.status })), { status: res.status });
     }
-    return await res.blob();
+    return res;
+  }
+
+  async function fetchMediaResponse(fileId: string, signal?: AbortSignal): Promise<Response> {
+    return fetchDriveFile(fileId, 'alt=media', signal);
+  }
+
+  async function fetchMediaBlob(fileId: string, signal?: AbortSignal): Promise<Blob> {
+    return (await fetchDriveFile(fileId, 'alt=media', signal, 'follow')).blob();
+  }
+
+  async function getDownloadUrl(fileId: string, signal: AbortSignal): Promise<URL> {
+    const response = await fetchDriveFile(fileId, 'fields=trashed,capabilities(canDownload),webContentLink', signal);
+    const file = await response.json();
+    if (file.trashed) throw Object.assign(new Error('Drive file is in trash'), { status: 404 });
+    if (file.capabilities?.canDownload !== true || typeof file.webContentLink !== 'string') {
+      throw new Error(t('notes.viewer.saveFileFailed'));
+    }
+    const url = new URL(file.webContentLink);
+    const trusted = (url.origin === 'https://drive.google.com' && url.pathname === '/uc') ||
+      (url.origin === 'https://drive.usercontent.google.com' && url.pathname === '/download');
+    if (!trusted || url.username || url.password || url.searchParams.getAll('id').length !== 1 ||
+        url.searchParams.get('id') !== fileId || [...url.searchParams.keys()].some((key) => /token/i.test(key))) {
+      throw new Error(t('notes.viewer.saveFileFailed'));
+    }
+    return url;
   }
 
   async function fetchMediaObjectUrl(fileId: string): Promise<string> {
@@ -458,11 +495,14 @@ function createDriveModule() {
 
   return {
     requestToken,
+    hasCachedToken,
     ensureFolder,
     deleteFile,
     uploadBlob,
     uploadTake,
     fetchMediaBlob,
+    fetchMediaResponse,
+    getDownloadUrl,
     fetchMediaObjectUrl,
     enableDriveStorage,
     disableDriveStorage,

@@ -195,15 +195,34 @@ class NoteFileService(
         }
     }
 
-    /** 본인 파일 주소. supabase는 서명 주소, drive는 파일 ID(클라이언트가 Drive 토큰으로 받는다) */
-    suspend fun fileUrl(userId: UUID, fileId: UUID): NoteFileUrlResponse {
-        val database = requireDb()
-        val row = DatabaseFactory.dbQuery(database) {
+    private suspend fun ownedFile(userId: UUID, fileId: UUID): ResultRow =
+        DatabaseFactory.dbQuery(requireDb()) {
             NoteFilesTable.selectAll()
                 .where { (NoteFilesTable.id eq fileId) and (NoteFilesTable.userId eq userId) }
                 .singleOrNull()
         } ?: throw NotFoundException("파일을 찾을 수 없습니다.")
 
+    internal data class Download(val fileName: String, val bytes: ByteArray)
+
+    internal suspend fun download(userId: UUID, fileId: UUID): Download {
+        val row = ownedFile(userId, fileId)
+        if (row[NoteFilesTable.storage] != STORAGE_SUPABASE) throw NotFoundException("파일을 찾을 수 없습니다.")
+        val client = requireStorage()
+        val size = row[NoteFilesTable.sizeBytes]
+        val bytes = try {
+            if (size !in 1..NoteFileValidator.MAX_FILE_BYTES) throw StorageException("Invalid stored note file size")
+            client.download(row[NoteFilesTable.storageKey], size.toInt()).also {
+                if (it.size.toLong() != size) throw StorageException("Stored note file size changed")
+            }
+        } catch (e: StorageException) {
+            throw ApiException(HttpStatusCode.BadGateway, "STORAGE_ERROR", "파일을 읽지 못했습니다.")
+        }
+        return Download(row[NoteFilesTable.fileName], bytes)
+    }
+
+    /** 본인 파일 주소. supabase는 서명 주소, drive는 파일 ID(클라이언트가 Drive 토큰으로 받는다) */
+    suspend fun fileUrl(userId: UUID, fileId: UUID): NoteFileUrlResponse {
+        val row = ownedFile(userId, fileId)
         val storage = row[NoteFilesTable.storage]
         if (storage == STORAGE_DRIVE) {
             return NoteFileUrlResponse(

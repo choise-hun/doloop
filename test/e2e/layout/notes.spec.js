@@ -179,3 +179,33 @@ test('T5: NotesPage .noteCard 시안 구조 및 액션 텍스트 링크 검증',
   expect(((await links.first().textContent()) || '').split('▶').length - 1).toBe(1);
   await expect(links.last()).toContainText('상세');
 });
+
+for (const width of [390, 768, 1150, 1280]) {
+  test(`NF1-V6 B upload dialog ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 800 });
+    if (width === 390) await page.emulateMedia({ colorScheme: 'dark' });
+    await mockApp(page, WS.mock);
+    await page.goto('/notes.html');
+    const trigger = page.locator('#noteUploadBtn');
+    await trigger.click();
+    const dialog = page.locator('#noteUploadDialog');
+    const summary = dialog.getByText('지원 형식 보기');
+    await expect(dialog.locator('details')).not.toHaveAttribute('open', '');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByText(/PDF, PNG, JPG/)).toBeVisible();
+    const controls = await dialog.locator('#noteUploadCancel, #noteUploadSubmit').evaluateAll((buttons) => buttons.map((button) => {
+      const style = getComputedStyle(button);
+      const { y, height } = button.getBoundingClientRect();
+      return { radius: style.borderTopLeftRadius, font: style.fontSize, y, height };
+    }));
+    expect(controls).toHaveLength(2);
+    expect(controls[0]).toEqual(controls[1]);
+    expect(controls[0]).toMatchObject({ radius: '3px', font: '15px' });
+    expect(controls[0].height).toBeGreaterThanOrEqual(44);
+    expect(await dialog.evaluate((el) => el.scrollWidth)).toBe(await dialog.evaluate((el) => el.clientWidth));
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('nf1-upload.png') });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  });
+}

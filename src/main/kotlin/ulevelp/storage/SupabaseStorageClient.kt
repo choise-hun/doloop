@@ -15,6 +15,8 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.HttpTimeoutException
+import java.nio.ByteBuffer
+import java.util.concurrent.Flow
 import java.time.Duration
 
 class SupabaseStorageClient(
@@ -88,7 +90,9 @@ class SupabaseStorageClient(
         executeRequest("delete", request)
     }
 
-    override suspend fun download(key: String): ByteArray {
+    override suspend fun download(key: String): ByteArray = download(key, Int.MAX_VALUE)
+
+    override suspend fun download(key: String, maxBytes: Int): ByteArray {
         val targetUrl = "$supabaseUrl/storage/v1/object/$bucket/$key"
         val request = HttpRequest.newBuilder()
             .uri(URI.create(targetUrl))
@@ -100,7 +104,10 @@ class SupabaseStorageClient(
 
         return withContext(Dispatchers.IO) {
             try {
-                val response = httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray()).await()
+                val response = httpClient.sendAsync(request) { info ->
+                    if (info.statusCode() in 200..299) limitedBody(maxBytes)
+                    else HttpResponse.BodySubscribers.replacing(ByteArray(0))
+                }.await()
                 val statusCode = response.statusCode()
                 if (statusCode in 200..299) {
                     response.body() ?: byteArrayOf()
@@ -146,6 +153,29 @@ class SupabaseStorageClient(
                 throw StorageException("Supabase Storage $action 네트워크 오류", e)
             } catch (e: Exception) {
                 throw StorageException("Supabase Storage $action 예기치 않은 오류", e)
+            }
+        }
+    }
+
+    private fun limitedBody(limit: Int): HttpResponse.BodySubscriber<ByteArray> {
+        val delegate = HttpResponse.BodySubscribers.ofByteArray()
+        return object : HttpResponse.BodySubscriber<ByteArray> by delegate {
+            private lateinit var subscription: Flow.Subscription
+            private var received = 0L
+
+            override fun onSubscribe(subscription: Flow.Subscription) {
+                this.subscription = subscription
+                delegate.onSubscribe(subscription)
+            }
+
+            override fun onNext(chunks: List<ByteBuffer>) {
+                received += chunks.sumOf { it.remaining().toLong() }
+                if (received > limit) {
+                    subscription.cancel()
+                    delegate.onError(StorageException("Storage object exceeds its size limit"))
+                } else {
+                    delegate.onNext(chunks)
+                }
             }
         }
     }

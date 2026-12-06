@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RE:DO NOTES · NF-1 첨부 형식 검토</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #eceef0;
+    --surface: #f1f4f7;
+    --paper: #fbfbf8;
+    --cream: #eeeee9;
+    --ink: #1d1d1f;
+    --muted: #61656c;
+    --line: #c7ccd3;
+    --fill: #c9cfee;
+    --danger: #b3261e;
+    --radius: 3px;
+    font: 14px/1.55 system-ui, -apple-system, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #17191c;
+      --surface: #212428;
+      --paper: #262a2f;
+      --cream: #2b3036;
+      --ink: #f1f4f7;
+      --muted: #bac1ca;
+      --line: #525861;
+      --fill: #393e60;
+      --danger: #f5a49d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  header { border-bottom: 1px solid var(--line); background: var(--surface); }
+  .shell { width: min(1120px, calc(100% - 32px)); margin-inline: auto; }
+  header .shell { min-height: 56px; display: flex; align-items: center; gap: 16px; }
+  header span { font-weight: 700; }
+  main { display: grid; gap: 28px; padding-block: 24px 40px; }
+  h1, h2, h3, p, figure, dl, dd { margin: 0; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 18px; }
+  h3 { font-size: 16px; }
+  nav { display: flex; flex-wrap: wrap; column-gap: 16px; }
+  nav a { min-height: 44px; display: inline-flex; align-items: center; }
+  a { color: inherit; text-underline-offset: 3px; }
+  .section { display: grid; gap: 12px; }
+  .examples { display: grid; gap: 12px; align-items: start; }
+  @media (min-width: 960px) {
+    .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  figure { min-width: 0; display: grid; gap: 8px; }
+  .dialog, .viewer, .note-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  .dialog { display: grid; gap: 14px; width: min(100%, 520px); padding: 18px; }
+  .drop { display: grid; justify-items: center; gap: 6px; padding: 18px; text-align: center; background: var(--cream); border: 1px dashed var(--ink); border-radius: var(--radius); }
+  .meta, figcaption { color: var(--muted); }
+  .assist { display: grid; gap: 4px; }
+  .assist dt { font-weight: 700; }
+  .assist dd, .viewer p, .viewer pre { overflow-wrap: anywhere; }
+  .field { display: grid; gap: 6px; font-weight: 700; }
+  .field input, button, .action { min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); padding: 6px 12px; color: inherit; font: inherit; }
+  .action { display: inline-flex; width: fit-content; align-items: center; text-decoration: none; font-weight: 700; }
+  button { cursor: pointer; }
+  .primary { background: var(--fill); border-color: var(--ink); font-weight: 700; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .actions button { min-height: 44px; padding-inline: 18px; border-radius: var(--radius); font-size: 15px; white-space: nowrap; }
+  fieldset { min-width: 0; margin: 0; padding: 6px 12px; border: 1px solid var(--line); }
+  fieldset label { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+  details { width: 100%; }
+  summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+  .note-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 8px; }
+  .note-card { min-width: 0; display: grid; gap: 4px; padding: 10px 12px; border-inline-start: 3px solid var(--muted); text-decoration: none; }
+  .note-card b, .file-row strong { overflow-wrap: anywhere; }
+  .format { font: 600 13px/1.55 ui-monospace, monospace; }
+  .viewer { padding: 14px; display: grid; gap: 12px; }
+  .viewer-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .file-list { display: grid; gap: 4px; }
+  .file-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .file-name { min-width: 0; width: 100%; overflow-wrap: anywhere; }
+  .file-name[aria-current] { background: var(--fill); }
+  .file-tools { display: flex; gap: 4px; }
+  .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; background: transparent; border: 0; }
+  .icon-btn:hover { background: var(--cream); }
+  .icon-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .icon-btn svg { width: 20px; height: 20px; }
+  .stage { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 16px; background: var(--paper); border: 1px solid var(--line); }
+  .stage pre { white-space: pre-wrap; margin: 0; font: 13px/1.65 ui-monospace, monospace; }
+  .error { color: var(--danger); }
+  .examples > *, .field > * { min-width: 0; }
+  @media (max-width: 420px) {
+    .dialog { padding: 16px; }
+    .drop { padding-inline: 12px; }
+  }
+</style>
+</head>
+<body>
+<header><div class="shell"><span>RE:DO</span><strong>NOTES</strong></div></header>
+<main class="shell">
+  <div>
+    <h1>NF-1 첨부 형식 검토</h1>
+    <nav aria-label="시안 상태">
+      <a href="#upload">업로드 B</a>
+      <a href="#cards">파일 카드</a>
+      <a href="#view">보기·다운로드</a>
+      <a href="#status">오류·제한</a>
+    </nav>
+  </div>
+
+  <section class="section" id="upload">
+    <h2>업로드 창</h2>
+    <figure id="upload-b">
+      <div class="dialog">
+        <h3>자료 올리기</h3>
+        <div class="drop">
+          <strong>파일을 끌어 놓거나 고르기</strong>
+          <p class="meta">PDF·이미지·텍스트·한글·오피스 문서</p>
+          <p class="meta">RE:DO 파일당 20MB 이하 · 노트당 최대 20개</p>
+          <button type="button">파일 고르기</button>
+        </div>
+        <details>
+          <summary>지원 형식 보기</summary>
+          <dl class="assist">
+            <dt>앱에서 보기</dt>
+            <dd>PDF, PNG, JPG, JPEG, WebP, GIF, MD, TXT, CSV</dd>
+            <dt>다운로드해서 열기</dt>
+            <dd>HWP, HWPX, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF</dd>
+          </dl>
+        </details>
+        <label class="field">제목 <input type="text" value="연습 자료"></label>
+        <label class="field">노트북 <input type="text" value="기본 노트북" readonly></label>
+        <fieldset><legend>저장 위치</legend>
+          <label><input type="radio" name="storage-b" checked> RE:DO 저장공간</label>
+          <label><input type="radio" name="storage-b"> 내 Google Drive</label>
+        </fieldset>
+        <div class="actions"><button type="button">닫기</button><button type="button" class="primary">올리기</button></div>
+      </div>
+      <figcaption>B · 파일 형식 목록은 펼쳐서 확인합니다. 닫기와 올리기는 같은 3px 곡률과 높이를 사용합니다.</figcaption>
+    </figure>
+    <p class="meta">크기 변경 대상은 안내 줄 수에 따른 세로 높이입니다. 제품 대화상자 너비 상한 520px과 기존 글자 크기를 적용합니다.</p>
+  </section>
+
+  <section class="section" id="cards">
+    <h2>NOTES 파일 카드</h2>
+    <div class="note-cards">
+      <a class="note-card" href="#markdown"><span class="format">MD</span><b>연습 메모</b><span class="meta">파일 1개</span></a>
+      <a class="note-card" href="#text"><span class="format">TXT</span><b>템포 기록</b><span class="meta">파일 2개</span></a>
+      <a class="note-card" href="#download"><span class="format">HWPX</span><b>수업 자료</b><span class="meta">파일 1개</span></a>
+    </div>
+  </section>
+
+  <section class="section" id="view">
+    <h2>파일 보기</h2>
+    <div class="examples">
+      <figure id="markdown">
+        <div class="viewer">
+          <div class="viewer-row"><h3>연습 메모</h3><button type="button">파일 추가</button></div>
+          <div class="file-row">
+            <strong>연습 메모.md</strong>
+            <div class="file-tools">
+              <button class="icon-btn" type="button" aria-label="연습 메모.md 저장" title="연습 메모.md 저장">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+              </button>
+              <button class="icon-btn" type="button" aria-label="연습 메모.md 제거" title="연습 메모.md 제거">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="stage">
+            <h3>오늘 연습</h3><p>느린 템포로 시작합니다.</p>
+            <ul><li>80 BPM에서 코드 전환 5회</li><li>어려운 부분을 표시하고 한 번 더 연주</li></ul>
+          </div>
+        </div>
+        <figcaption>Markdown · 제목과 목록을 서식으로 표시합니다.</figcaption>
+      </figure>
+      <figure id="text">
+        <div class="viewer">
+          <div class="viewer-row"><h3>템포 기록</h3><button type="button">파일 추가</button></div>
+          <div class="file-list" aria-label="첨부 파일">
+            <div class="file-row">
+              <a class="action file-name" href="#text" aria-current="true">템포.txt</a>
+              <div class="file-tools">
+                <button class="icon-btn" type="button" aria-label="템포.txt 저장" title="템포.txt 저장">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+                </button>
+                <button class="icon-btn" type="button" aria-label="템포.txt 제거" title="템포.txt 제거">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="file-row">
+              <a class="action file-name" href="#csv">템포.csv</a>
+              <div class="file-tools">
+                <button class="icon-btn" type="button" aria-label="템포.csv 저장" title="템포.csv 저장">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+                </button>
+                <button class="icon-btn" type="button" aria-label="템포.csv 제거" title="템포.csv 제거">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="stage"><pre>01 코드를 잡고 한 박 쉬기
+02 일정하게 80 BPM
+03 다음 연습 85 BPM</pre></div>
+        </div>
+        <figcaption>TXT · 줄바꿈과 공백을 표시합니다.</figcaption>
+      </figure>
+      <figure id="csv">
+        <div class="viewer">
+          <div class="viewer-row"><h3>템포 기록</h3><button type="button">파일 추가</button></div>
+          <div class="file-list" aria-label="첨부 파일">
+            <div class="file-row">
+              <a class="action file-name" href="#text">템포.txt</a>
+              <div class="file-tools">
+                <button class="icon-btn" type="button" aria-label="템포.txt 저장" title="템포.txt 저장">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+                </button>
+                <button class="icon-btn" type="button" aria-label="템포.txt 제거" title="템포.txt 제거">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="file-row">
+              <a class="action file-name" href="#csv" aria-current="true">템포.csv</a>
+              <div class="file-tools">
+                <button class="icon-btn" type="button" aria-label="템포.csv 저장" title="템포.csv 저장">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+                </button>
+                <button class="icon-btn" type="button" aria-label="템포.csv 제거" title="템포.csv 제거">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="stage"><pre>곡,템포,반복
+연습곡 A,80,5
+연습곡 B,85,3</pre></div>
+        </div>
+        <figcaption>CSV · 원문을 텍스트로 표시합니다.</figcaption>
+      </figure>
+      <figure id="download">
+        <div class="viewer">
+          <div class="viewer-row"><h3>수업 자료</h3><button type="button">파일 추가</button></div>
+          <div class="file-row">
+            <strong>수업 자료.hwpx</strong>
+            <div class="file-tools">
+              <button class="icon-btn" type="button" aria-label="수업 자료.hwpx 저장" title="수업 자료.hwpx 저장">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+              </button>
+              <button class="icon-btn" type="button" aria-label="수업 자료.hwpx 제거" title="수업 자료.hwpx 제거">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="stage">
+            <p class="meta">HWPX · 1.4 MB</p>
+            <p>파일을 다운로드해 기기의 앱에서 열 수 있습니다.</p>
+          </div>
+        </div>
+        <figcaption>한글·오피스 문서 · 파일명 옆의 저장 아이콘으로 원본을 받습니다.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="status">
+    <h2>오류·제한</h2>
+    <div class="examples">
+      <figure>
+        <div class="stage"><p class="error">파일 내용이 확장자와 맞는지 확인하세요.</p><span>수업 자료.docx</span><button class="action" type="button">빼기</button></div>
+        <figcaption>업로드 · 형식 오류를 해당 파일에 표시합니다.</figcaption>
+      </figure>
+      <figure>
+        <div class="viewer">
+          <div class="file-row">
+            <strong>합주 기록.csv</strong>
+            <div class="file-tools">
+              <button class="icon-btn" type="button" aria-label="합주 기록.csv 저장" title="합주 기록.csv 저장">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+              </button>
+              <button class="icon-btn" type="button" aria-label="합주 기록.csv 제거" title="합주 기록.csv 제거">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+              </button>
+            </div>
+          </div>
+          <p>이 파일은 1MB를 초과해 미리 볼 수 없습니다.</p>
+        </div>
+        <figcaption>텍스트 보기 한도 초과 · 원본 다운로드를 제공합니다.</figcaption>
+      </figure>
+      <figure>
+        <div class="viewer">
+          <div class="file-row">
+            <strong>수업 자료.hwpx</strong>
+            <div class="file-tools">
+              <button class="icon-btn" type="button" aria-label="수업 자료.hwpx 저장" title="수업 자료.hwpx 저장">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8A2 2 0 0 1 21 8.8V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+              </button>
+              <button class="icon-btn" type="button" aria-label="수업 자료.hwpx 제거" title="수업 자료.hwpx 제거">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 11v6m4-6v6"/></svg>
+              </button>
+            </div>
+          </div>
+          <p class="error" role="alert">파일을 저장하지 못했습니다.</p>
+        </div>
+        <figcaption>저장 실패 · 같은 파일의 저장 아이콘으로 다시 시도합니다.</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>

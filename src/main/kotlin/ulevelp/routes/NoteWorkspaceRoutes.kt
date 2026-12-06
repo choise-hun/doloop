@@ -2,11 +2,14 @@ package ulevelp.routes
 
 import io.ktor.http.*
 import io.ktor.http.content.*
+import io.ktor.http.cio.CIOMultipartDataBase
 import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.InternalAPI
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.*
@@ -201,7 +204,7 @@ fun Route.registerNoteWorkspaceRoutes(
                 val storageKey = body.requireString("storageKey", 200)
                 if (!TakeService.DRIVE_FILE_ID_REGEX.matches(storageKey)) throw InvalidInputException("storageKey 형식이 올바르지 않습니다.")
                 val fileName = NoteFileValidator.sanitizeFileName(body.requireString("fileName", 1000))
-                val type = NoteFileType.byMime(body.requireString("mime", 100)) ?: throw NoteFileValidator.invalid("mime은 PDF·PNG·JPEG·WebP만 받습니다.")
+                val type = NoteFileType.byMime(body.requireString("mime", 100)) ?: throw NoteFileValidator.invalid("지원하는 파일 형식을 확인하세요.")
                 if (NoteFileType.byFileName(fileName) != type) throw NoteFileValidator.invalid("파일 이름 확장자가 mime과 맞지 않습니다.")
                 val sizeElem = body["sizeBytes"] as? JsonPrimitive
                 val size = sizeElem?.takeIf { !it.isString }?.longOrNull ?: throw InvalidInputException("sizeBytes 형식이 올바르지 않습니다.")
@@ -226,6 +229,23 @@ fun Route.registerNoteWorkspaceRoutes(
             val fileId = parsePathUuid(call.parameters["fileId"])
             call.noStore()
             call.respond(HttpStatusCode.OK, fileService.fileUrl(user.id, fileId))
+        }
+
+        get("/{fileId}/download") {
+            val user = call.requireAuthUser()
+            val fileId = parsePathUuid(call.parameters["fileId"])
+            call.noStore()
+            val file = fileService.download(user.id, fileId)
+            call.response.headers.append(
+                HttpHeaders.ContentDisposition,
+                ContentDisposition.Attachment
+                    .withParameter(ContentDisposition.Parameters.FileName, file.fileName.map {
+                        if (it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in " ._-") it else '_'
+                    }.joinToString(""))
+                    .withParameter(ContentDisposition.Parameters.FileNameAsterisk, file.fileName)
+                    .toString()
+            )
+            call.respondBytes(file.bytes, ContentType.Application.OctetStream)
         }
 
         delete("/{fileId}") {
@@ -272,6 +292,7 @@ fun Route.registerNoteWorkspaceRoutes(
 }
 
 /** multipart 업로드(backend-kotlin §6) */
+@OptIn(InternalAPI::class)
 private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, docId: UUID, fileService: NoteFileService): NoteFileDto {
     if (!fileService.isStorageConfigured) {
         throw ApiException(HttpStatusCode.ServiceUnavailable, "STORAGE_UNAVAILABLE", "파일 저장소가 설정되어 있지 않습니다.")
@@ -283,13 +304,23 @@ private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, d
     var fileName: String? = null
     var fileBytes: ByteArray? = null
     try {
-        val multipart = call.receiveMultipart(formFieldLimit = NoteFileValidator.MAX_REQUEST_BYTES)
+        val multipart = if (contentLength != null) {
+            call.receiveMultipart(formFieldLimit = NoteFileValidator.MAX_REQUEST_BYTES)
+        } else {
+            // Ktor's formFieldLimit applies to each part. Bound the whole body when HTTP omits its length.
+            val limit = NoteFileValidator.MAX_REQUEST_BYTES
+            val body = call.receiveChannel().readBuffer(limit + 1).readByteArray()
+            if (body.size > limit) throw tooLarge
+            CIOMultipartDataBase(
+                call.coroutineContext, ByteReadChannel(body), call.request.contentType().toString(), body.size.toLong(), limit
+            )
+        }
         multipart.forEachPart { part ->
             try {
                 if (part.name == "file") {
                     val item = part as? PartData.FileItem ?: throw InvalidInputException("file 파트가 필요합니다.")
                     fileName = item.originalFileName
-                    fileBytes = item.provider().readRemaining(NoteFileValidator.MAX_FILE_BYTES + 1).readByteArray()
+                    fileBytes = item.provider().readBuffer(NoteFileValidator.MAX_FILE_BYTES + 1).readByteArray()
                 }
             } finally {
                 part.dispose()

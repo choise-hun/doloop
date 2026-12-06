@@ -118,12 +118,51 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(5, DatabaseFactory.migrate(source).migrationsExecuted) // V17 + V18(LB-1) + V19(CV-4) + V20(TX-2) + V21(SEC-1)
+            assertEquals(6, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V22
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
                 assertEquals("Existing video", video[VideoTitlesTable.title])
                 assertEquals(old.toInstant(), video[VideoTitlesTable.checkedAt].toInstant())
+            }
+        }
+    }
+
+    @Test
+    fun `NF1-V2 V22 keeps V21 attachment rows and expands only the MIME constraint`() {
+        DatabaseFactory.createDataSource(isolatedMigrationTestConfig()).use { source ->
+            Flyway.configure().dataSource(source).target("21").load().migrate()
+            val uid = UUID.randomUUID()
+            val doc = UUID.randomUUID()
+            val existing = UUID.randomUUID()
+            source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.execute("INSERT INTO users (id, email) VALUES ('$uid', 'nf1-fixture@example.test')")
+                    st.execute("INSERT INTO note_docs (id, user_id, kind, title) VALUES ('$doc', '$uid', 'document', 'Old PDF')")
+                    st.execute("""INSERT INTO note_files (id, user_id, doc_id, storage, storage_key, file_name, mime, size_bytes)
+                        VALUES ('$existing', '$uid', '$doc', 'supabase', 'notes/old.pdf', 'old.pdf', 'application/pdf', 15)""")
+                }
+                conn.commit()
+            }
+            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
+                        assertTrue(rs.next())
+                        assertEquals("application/pdf", rs.getString("mime"))
+                        assertEquals("notes/old.pdf", rs.getString("storage_key"))
+                        assertEquals(uid, rs.getObject("user_id", UUID::class.java))
+                    }
+                    st.executeQuery("SELECT relrowsecurity FROM pg_class WHERE oid = 'note_files'::regclass").use { rs ->
+                        assertTrue(rs.next() && rs.getBoolean(1))
+                    }
+                    st.execute("UPDATE note_files SET mime = 'text/markdown' WHERE id = '$existing'")
+                    val error = assertFailsWith<java.sql.SQLException> {
+                        st.execute("UPDATE note_files SET mime = 'image/svg+xml' WHERE id = '$existing'")
+                    }
+                    assertEquals("23514", error.sqlState)
+                }
+                conn.rollback()
             }
         }
     }
@@ -137,9 +176,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V21__security_hardening migrations apply cleanly and create all 38 tables`() {
-        assertEquals("21", targetSchemaVersion, "Flyway target schema version should be 21")
-        assertTrue(migrationsExecutedCount >= 21, "V1__init.sql ~ V21__security_hardening.sql migrations must have executed")
+    fun `Flyway V1__init to V22__note_file_formats migrations apply cleanly and create all 38 tables`() {
+        assertEquals("22", targetSchemaVersion, "Flyway target schema version should be 22")
+        assertTrue(migrationsExecutedCount >= 22, "V1__init.sql ~ V22__note_file_formats.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()

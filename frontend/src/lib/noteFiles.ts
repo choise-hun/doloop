@@ -1,6 +1,8 @@
 import { apiClient, type NoteFileDto } from './apiClient';
 import { auth } from './auth';
 import { drive } from './drive';
+import { decodeNoteText, matchesNotePreview } from './noteDocumentValidation';
+import { cleanNoteFileName, NOTE_TEXT_MAX_BYTES, noteFileView } from './noteWorkspace.mts';
 
 interface CachedFile {
   uid: string;
@@ -145,54 +147,134 @@ function rememberFile(uid: string, file: NoteFileDto, bytes: ArrayBuffer, live: 
   }, signal);
 }
 
-export async function fetchNoteFileBytes(uid: string, file: NoteFileDto, signal: AbortSignal): Promise<ArrayBuffer> {
+function checkNoteSession(uid: string, signal: AbortSignal) {
   const generation = auth.getSessionGeneration();
   const live = () => !signal.aborted && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
   const check = () => {
     if (!live()) throw new DOMException('Obsolete note file selection', 'AbortError');
   };
+  return { live, check };
+}
+
+async function resolveNoteFile(file: NoteFileDto, signal: AbortSignal, check: () => void) {
+  const meta = await apiClient.noteWorkspace.getNoteFileUrl(file.id, signal);
   check();
+  if (meta.storage !== file.storage || meta.mime !== file.mime || meta.sizeBytes !== file.sizeBytes) {
+    throw new NoteFileError('download');
+  }
+  return meta;
+}
+
+function storageUrl(raw: string | null | undefined) {
+  if (!raw || !window.ULEVELP_CONFIG?.supabaseUrl) throw new NoteFileError('download');
+  const url = new URL(raw);
+  const origin = new URL(window.ULEVELP_CONFIG.supabaseUrl).origin;
+  if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password) {
+    throw new NoteFileError('download');
+  }
+  return url;
+}
+
+async function readFileResponse(response: Response, expected: number, signal: AbortSignal): Promise<ArrayBuffer> {
+  const declared = response.headers.get('Content-Length');
+  if (!response.body || (declared !== null && Number(declared) > expected)) {
+    await response.body?.cancel();
+    throw new NoteFileError('download');
+  }
+  const output = new Uint8Array(expected);
+  const reader = response.body.getReader();
+  let used = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) break;
+      if (used + value.length > expected) throw new NoteFileError('download');
+      output.set(value, used);
+      used += value.length;
+    }
+  } finally {
+    await reader.cancel();
+  }
+  if (used !== expected) throw new NoteFileError('download');
+  return output.buffer;
+}
+
+async function fetchStorageFile(file: NoteFileDto, signal: AbortSignal, check: () => void) {
+  for (let attempt = 0; ; attempt++) {
+    const meta = await resolveNoteFile(file, signal, check);
+    const url = storageUrl(meta.url);
+    const response = await fetch(url, {
+      credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
+    });
+    if (response.ok) return readFileResponse(response, file.sizeBytes, signal);
+    await response.body?.cancel();
+    check();
+    if (attempt === 0 && (response.status === 401 || response.status === 403)) continue;
+    throw new NoteFileError(response.status === 404 ? 'missing' : 'download');
+  }
+}
+
+async function driveFile<T>(read: () => Promise<T>, check: () => void) {
+  try {
+    return await read();
+  } catch (error) {
+    check();
+    if ((error as { status?: number }).status === 404) throw new NoteFileError('missing');
+    if (error instanceof NoteFileError) throw error;
+    throw new NoteFileError('drive');
+  }
+}
+
+export async function getNoteDownload(uid: string, file: NoteFileDto, signal: AbortSignal): Promise<URL | { blob: Blob; name: string }> {
+  const { check } = checkNoteSession(uid, signal);
+  check();
+  if (file.storage === 'drive') {
+    const meta = await resolveNoteFile(file, signal, check);
+    if (!meta.storageKey) throw new NoteFileError('download');
+    const url = await driveFile(() => drive.getDownloadUrl(meta.storageKey!, signal), check);
+    check();
+    return url;
+  }
+  const name = cleanNoteFileName(file.fileName);
+  const response = await apiClient.noteWorkspace.downloadNoteFile(file.id, signal);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new NoteFileError(response.status === 404 ? 'missing' : 'download');
+  }
+  const bytes = await readFileResponse(response, file.sizeBytes, signal);
+  check();
+  return { blob: new Blob([bytes], { type: 'application/octet-stream' }), name };
+}
+
+export async function fetchNoteFileBytes(uid: string, file: NoteFileDto, signal: AbortSignal): Promise<ArrayBuffer> {
+  const { live, check } = checkNoteSession(uid, signal);
+  check();
+  const view = noteFileView(file.mime);
+  if (view === 'download' || (view === 'text' && file.sizeBytes > NOTE_TEXT_MAX_BYTES)) {
+    throw new NoteFileError('download');
+  }
   const hit = await readFile(uid, file, live, signal);
   check();
   if (hit) return hit;
   let bytes: ArrayBuffer;
   try {
-    for (let attempt = 0; ; attempt += 1) {
-      const meta = await apiClient.noteWorkspace.getNoteFileUrl(file.id, signal);
-      check();
-      if (meta.storage !== file.storage || meta.mime !== file.mime || meta.sizeBytes !== file.sizeBytes) {
-        throw new NoteFileError('download');
-      }
-      if (meta.storage === 'drive' && meta.storageKey) {
-        try {
-          const blob = await drive.fetchMediaBlob(meta.storageKey, signal);
-          check();
-          bytes = await blob.arrayBuffer();
-        } catch (error) {
-          check();
-          if ((error as { status?: number }).status === 404) throw new NoteFileError('missing');
-          throw new NoteFileError('drive');
-        }
-        break;
-      }
-      if (meta.storage !== 'supabase' || !meta.url) throw new NoteFileError('download');
-      const url = new URL(meta.url);
-      const origin = new URL(window.ULEVELP_CONFIG?.supabaseUrl || '').origin;
-      if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password) {
-        throw new NoteFileError('download');
-      }
-      const response = await fetch(url, {
-        credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        check();
-        if (attempt === 0 && (response.status === 401 || response.status === 403)) continue;
-        throw new NoteFileError(response.status === 404 ? 'missing' : 'download');
-      }
-      bytes = await response.arrayBuffer();
-      if (bytes.byteLength !== file.sizeBytes) throw new NoteFileError('download');
-      break;
+    if (file.storage === 'drive') {
+      const meta = await resolveNoteFile(file, signal, check);
+      const key = meta.storageKey;
+      if (!key) throw new NoteFileError('download');
+      bytes = await driveFile(async () => {
+        const response = await drive.fetchMediaResponse(key, signal);
+        return readFileResponse(response, file.sizeBytes, signal);
+      }, check);
+    } else {
+      bytes = await fetchStorageFile(file, signal, check);
+    }
+    check();
+    // Validate before cache writes. Drive references contain user-reported metadata.
+    if (view === 'text') decodeNoteText(bytes);
+    else if (!matchesNotePreview(file.mime, new Uint8Array(bytes))) {
+      throw new Error('File signature mismatch');
     }
   } catch (error) {
     check();
@@ -202,7 +284,6 @@ export async function fetchNoteFileBytes(uid: string, file: NoteFileDto, signal:
     }
     throw error;
   }
-  check();
   await rememberFile(uid, file, bytes, live, signal);
   check();
   return bytes;
