@@ -1,16 +1,22 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { apiClient, type NoteDocDetailDto, type NoteFolderDto } from '../../lib/apiClient';
+import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, useAuth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import { PEN_COLORS, type PenColor } from '../../lib/annotations.mts';
 import { t } from '../../lib/i18n.mts';
-import { evictNoteDoc, evictNoteFile, fetchNoteFileBytes, NoteFileError } from '../../lib/noteFiles';
-import { NOTE_FILES_PER_DOC, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts';
+import { evictNoteDoc, evictNoteFile, fetchNoteFileBytes, getNoteDownload, NoteFileError } from '../../lib/noteFiles';
+import { drive } from '../../lib/drive';
+import { decodeNoteText } from '../../lib/noteDocumentValidation';
+import { formatBytes, noteFileLabel, noteFileView, NOTE_FILES_PER_DOC, NOTE_TEXT_MAX_BYTES, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts';
 import { openImage, openPdf, type DocumentSurface } from '../../lib/pdfDoc';
+import { IconButton } from '../common/IconButton';
 import { SafeLink } from '../common/SafeLink';
 import { AppShell } from '../layout/AppShell';
 import { AnnotationLayer, type DocTool } from './AnnotationLayer';
 import { DocCanvas } from './DocCanvas';
+import { NoteTextPreview } from './NoteTextPreview';
 import { NoteUploadDialog } from './NoteUploadDialog';
 import { useDocAnnotations } from './useDocAnnotations';
 import styles from './DocViewer.module.css';
@@ -111,7 +117,9 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   const navigate = useNavigate();
   const [doc, setDoc] = useState<NoteDocDetailDto | undefined>(initialDoc);
   const [selection, setSelection] = useState<string>();
-  const [loaded, setLoaded] = useState<{ id: string; source: DocumentSurface }>();
+  const [loaded, setLoaded] = useState<{ id: string; source?: DocumentSurface; text?: string }>();
+  const [saves, setSaves] = useState<Record<string, 'busy' | 'failed' | 'drive' | 'missing'>>({});
+  const [saveLinks, setSaveLinks] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [errors, setErrors] = useState<Record<string, LoadError>>({});
   const [action, setAction] = useState<'rename' | 'move'>();
@@ -130,6 +138,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   const stage = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLElement>(null);
   const fileRequest = useRef<{ id: string; controller: AbortController }>();
+  const downloads = useRef(new Map<string, AbortController>());
   const penDown = useRef(false);
   const zoomTimer = useRef<number>();
   const zoomRef = useRef({ zoom, previewZoom });
@@ -141,12 +150,17 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   const back = '/notes.html?folder=' + encodeURIComponent(doc?.folderId ?? 'none');
   const file = doc?.files.find((item) => item.id === selection) ?? doc?.files[0];
   const fileId = file?.id;
+  const selectedFile = useRef(fileId);
+  selectedFile.current = fileId;
   const fileError = fileId ? errors[fileId] : undefined;
-  const source = loaded?.id === fileId && !fileError ? loaded?.source : undefined;
+  const currentFile = loaded?.id === fileId && !fileError ? loaded : undefined;
+  const source = currentFile?.source;
+  const view = file ? noteFileView(file.mime) : undefined;
+  const textTooLarge = view === 'text' && (file?.sizeBytes ?? 0) > NOTE_TEXT_MAX_BYTES;
   const rawPage = Number(params.get('page'));
   const requestedPage = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const page = source ? Math.min(source.pages, requestedPage) : requestedPage;
-  const annotation = useDocAnnotations(uid, fileId, page, (id) => {
+  const annotation = useDocAnnotations(uid, view === 'canvas' ? fileId : undefined, page, (id) => {
     if (fileRequest.current?.id === id) fileRequest.current.controller.abort();
     void evictNoteFile(uid, id);
     setErrors((current) => ({ ...current, [id]: 'missing' }));
@@ -161,7 +175,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   }, [foldersFailed]);
 
   useEffect(() => {
-    if (!file) return;
+    if (!file || view === 'download' || textTooLarge) return;
     const controller = new AbortController();
     const { signal } = controller;
     fileRequest.current = { id: file.id, controller };
@@ -171,6 +185,10 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
     void fetchNoteFileBytes(uid, file, signal).then(async (bytes) => {
       if (!current()) return;
       parsing = true;
+      if (view === 'text') {
+        setLoaded({ id: file.id, text: decodeNoteText(bytes) });
+        return;
+      }
       opened = file.mime === 'application/pdf' ? await openPdf(bytes, signal) : await openImage(bytes, file.mime, signal);
       if (!current()) {
         opened.close();
@@ -181,7 +199,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
     }).catch((error: Error) => {
       if (!current()) return;
       if (parsing) void evictNoteFile(uid, file.id);
-      const kind = error instanceof NoteFileError ? error.kind : parsing && file.mime === 'application/pdf' ? 'pdf' : 'download';
+      const kind = error instanceof NoteFileError ? error.kind : file.mime === 'application/pdf' ? 'pdf' : 'download';
       setErrors((previousErrors) => ({ ...previousErrors, [file.id]: kind }));
     });
     return () => {
@@ -189,7 +207,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       opened?.close();
       if (fileRequest.current?.controller === controller) fileRequest.current = undefined;
     };
-  }, [fileId, file?.mime, file?.sizeBytes, loadAttempt, generation]);
+  }, [fileId, file?.mime, file?.sizeBytes, file?.storage, view, textTooLarge, loadAttempt, generation]);
 
   useEffect(() => {
     const element = stage.current;
@@ -271,12 +289,85 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   }, [source, page, params]);
   useEffect(() => { penDown.current = false; }, [fileId, page]);
 
+  const abortDownloads = () => {
+    for (const controller of downloads.current.values()) controller.abort();
+    downloads.current.clear();
+  };
+  useEffect(() => abortDownloads, [fileId]);
+
+  const saveFile = async (item: NoteFileDto) => {
+    if (!live() || downloads.current.has(item.id)) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    downloads.current.set(item.id, controller);
+    setSaveLinks(({ [item.id]: previousLink, ...previous }) => previous);
+    setSaves((previous) => ({ ...previous, [item.id]: 'busy' }));
+    const native = Capacitor.isNativePlatform();
+    // Start Google authorization while this click still has user activation.
+    const hasDriveToken = item.storage === 'drive' && drive.hasCachedToken();
+    const authorize = item.storage === 'drive' ? drive.requestToken() : undefined;
+    const popup = hasDriveToken && !native ? window.open('about:blank', '_blank') : null;
+    if (popup) popup.opener = null;
+    const closePopup = () => popup?.close();
+    signal.addEventListener('abort', closePopup, { once: true });
+    let opened = false;
+    try {
+      if (authorize) {
+        try {
+          await authorize;
+        } catch {
+          throw new NoteFileError('drive');
+        }
+        if (signal.aborted || !live()) return;
+      }
+      const result = await getNoteDownload(uid, item, signal);
+      if (signal.aborted || !live()) return;
+      if (result instanceof URL) {
+        if (popup && !popup.closed) {
+          const link = popup.document.createElement('a');
+          link.href = result.href;
+          link.referrerPolicy = 'no-referrer';
+          popup.document.body.append(link);
+          link.click();
+        } else if (native) {
+          await Browser.open({ url: result.href });
+        } else {
+          setSaveLinks((previous) => ({ ...previous, [item.id]: result.href }));
+        }
+        opened = Boolean(popup && !popup.closed);
+      } else {
+        const url = URL.createObjectURL(result.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = result.name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+      if (live() && !signal.aborted) setSaves(({ [item.id]: done, ...previous }) => previous);
+    } catch (error) {
+      if (!signal.aborted && live()) {
+        const kind = error instanceof NoteFileError ? error.kind : (error as { status?: number }).status === 404 ? 'missing' : 'failed';
+        setSaves((previous) => ({ ...previous, [item.id]: kind === 'drive' || kind === 'missing' ? kind : 'failed' }));
+      }
+    } finally {
+      if (!opened) closePopup();
+      signal.removeEventListener('abort', closePopup);
+      if (downloads.current.get(item.id) === controller) downloads.current.delete(item.id);
+    }
+  };
+
   const selectFile = (id: string) => {
     if (id === fileId) return;
     fileRequest.current?.controller.abort();
+    abortDownloads();
+    setSaves({});
+    setSaveLinks({});
     annotation.flushPage();
     finishZoom(fitZoom);
     setLoaded(undefined);
+    selectedFile.current = id;
     setSelection(id);
     if (stage.current) stage.current.scrollTo(0, 0);
     changePage(1);
@@ -304,7 +395,14 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
     if (!doc || !window.confirm(t('notes.viewer.deleteFileConfirm', { name }))) return;
     void perform(async () => {
       await api.deleteNoteFile(id);
-      if (fileRequest.current?.id === id) fileRequest.current.controller.abort();
+      downloads.current.get(id)?.abort();
+      const selected = selectedFile.current === id;
+      if (selected) {
+        fileRequest.current?.controller.abort();
+        abortDownloads();
+        setSaves({});
+        setSaveLinks({});
+      }
       annotation.discard(id);
       await evictNoteFile(uid, id);
       if (!live()) return;
@@ -313,7 +411,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
         const files = current.files.filter((item) => item.id !== id);
         return { ...current, files, fileCount: files.length };
       });
-      if (fileRequest.current?.id === id) {
+      if (selected) {
         setLoaded(undefined);
         setSelection(undefined);
         changePage(1);
@@ -324,6 +422,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
     if (!doc || !window.confirm(t('notes.ws.deleteDocConfirm', { title: doc.title }))) return;
     void perform(async () => {
       await api.deleteNoteDoc(docId);
+      abortDownloads();
       fileRequest.current?.controller.abort();
       await evictNoteDoc(uid, doc.files.map((item) => item.id));
       if (live()) navigate(back, { replace: true });
@@ -377,11 +476,9 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
             closeMenu(event); setField(doc.folderId ?? ''); setAction('move');
           }}>{t('notes.ws.moveTo')}</button>
           <button type="button" disabled={busy} onClick={(event) => { closeMenu(event); deleteDoc(); }}>{t('notes.ws.delete')}</button>
-          <button type="button" disabled={busy || Boolean(file && !source && !fileError)} onClick={(event) => {
+          <button type="button" disabled={busy || Boolean(file && view !== 'download' && !textTooLarge && !currentFile && !fileError)} onClick={(event) => {
             closeMenu(event); clearFiles();
           }}>{t('notes.viewer.clearCopy')}</button>
-          {doc.files.length === 1 && file && <button type="button" disabled={busy}
-            onClick={(event) => { closeMenu(event); deleteFile(file.id, file.fileName); }}>{t('notes.viewer.deleteFile')}</button>}
         </div>
       </details>
     </header>
@@ -396,23 +493,29 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       <button type="button" onClick={() => setAction(undefined)}>{t('notes.ws.cancel')}</button>
     </form>}
     {notice && <p role="status">{t(message[notice])}</p>}
-    {doc.files.length > 1 && <div className={styles.files} aria-label={t('notes.viewer.files')}>
+    {doc.files.length > 0 && <div className={styles.files} aria-label={t('notes.viewer.files')}>
       {doc.files.map((item, index) => <div className={styles.file} key={item.id}>
-        <button type="button" className={styles.fileName} aria-pressed={fileId === item.id} onClick={() => selectFile(item.id)}>
-          {index + 1} · {item.fileName}{counts[item.id] && item.mime === 'application/pdf'
-            ? ' (' + t('notes.viewer.pageCount', { n: counts[item.id] }) + ')' : ''}
-        </button>
-        <details className={styles.menu}>
-          <summary aria-label={t('notes.viewer.fileActions', { name: item.fileName })}>⋯</summary>
-          <div className={styles.menuItems}>
-            <button type="button" disabled={busy} onClick={(event) => {
-              closeMenu(event); deleteFile(item.id, item.fileName);
-            }}>{t('notes.viewer.deleteFile')}</button>
-          </div>
-        </details>
+        <div className={styles.fileRow}>
+          <button type="button" className={styles.fileName} data-align-group={`noteFileRow${index}:center-y`} aria-pressed={fileId === item.id} onClick={() => selectFile(item.id)}>
+            {doc.files.length > 1 && `${index + 1} · `}{item.fileName}{counts[item.id] && item.mime === 'application/pdf'
+              ? ' (' + t('notes.viewer.pageCount', { n: counts[item.id] }) + ')' : ''}
+          </button>
+          <IconButton icon="save" className={styles.fileIcon} data-align-group={`noteFileRow${index}:center-y`} label={t('notes.viewer.saveFileNamed', { name: item.fileName })}
+            disabled={saves[item.id] === 'busy' || busy} onClick={() => void saveFile(item)} />
+          <IconButton icon="delete" className={styles.fileIcon} data-align-group={`noteFileRow${index}:center-y`} label={t('notes.viewer.removeFileNamed', { name: item.fileName })}
+            disabled={busy} onClick={() => deleteFile(item.id, item.fileName)} />
+        </div>
+        {saveLinks[item.id] && <SafeLink external href={saveLinks[item.id]} className={styles.button}>
+          {t('notes.viewer.saveFileNamed', { name: item.fileName })}
+        </SafeLink>}
+        {saves[item.id] && saves[item.id] !== 'busy' && <div role="alert" className={styles.fileError}>
+          {t('notes.viewer.saveFileFailed')}
+          {saves[item.id] === 'drive' && <> {t('notes.viewer.drive')} <SafeLink href="settings.html#account">{t('notes.viewer.reconnect')}</SafeLink></>}
+          {saves[item.id] === 'missing' && <> {t('notes.viewer.missing')}</>}
+        </div>}
       </div>)}
     </div>}
-    <div id="docTools" role="toolbar" aria-label={t('notes.viewer.tools')} className={styles.tools}>
+    {(view === 'canvas' || !file) && <div id="docTools" role="toolbar" aria-label={t('notes.viewer.tools')} className={styles.tools}>
       <div className={styles.controlGroup} data-align-group="docTools:center-y@601">
         {(Object.keys(toolLabel) as DocTool[]).map((mode) => <button key={mode} type="button" data-tool={mode} aria-pressed={tool === mode}
           disabled={!ready} onClick={() => { penDown.current = false; setTool(mode); }}>{t(toolLabel[mode])}</button>)}
@@ -433,12 +536,12 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       <label className={styles.finger}>
         <input type="checkbox" checked={finger} onChange={(event) => setFinger(event.target.checked)} /> {t('notes.viewer.finger')}
       </label>
-    </div>
-    {annotation.notice && <div role="status" className={styles.actions}>
+    </div>}
+    {view === 'canvas' && annotation.notice && <div role="status" className={styles.actions}>
       {t(message[annotation.notice])}
       <button type="button" onClick={annotation.dismiss}>{t('notes.viewer.ok')}</button>
     </div>}
-    <div className={styles.stageFrame}><div id="docStage" className={styles.stage} ref={stage}>
+    <div className={styles.stageFrame}><div id="docStage" className={`${styles.stage} ${file && view !== 'canvas' ? styles.plainStage : ''}`} ref={stage}>
       {source && <div className={styles.stageInner}>
         <DocCanvas key={fileId} source={source} page={page} width={width * zoom / 100} scale={previewZoom / zoom}
           onError={() => {
@@ -450,7 +553,12 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
             penDown={penDown} enabled={annotation.ready} data={annotation.data} edit={annotation.edit} />}
         </DocCanvas>
       </div>}
-      {!source && <div className={styles.state} role={fileError ? 'alert' : 'status'}>
+      {currentFile?.text !== undefined && file && <NoteTextPreview text={currentFile.text} mime={file.mime} />}
+      {file && (view === 'download' || textTooLarge) && <div className={styles.downloadInfo}>
+        <b>{noteFileLabel(file.mime)} · {formatBytes(file.sizeBytes)}</b>
+        <p>{t(textTooLarge ? 'notes.viewer.textTooLarge' : 'notes.viewer.openDownload')}</p>
+      </div>}
+      {!source && currentFile?.text === undefined && view !== 'download' && !textTooLarge && <div className={styles.state} role={fileError ? 'alert' : 'status'}>
         {fileError ? t(message[fileError]) : t(file ? 'notes.viewer.loading' : 'notes.viewer.empty')}
         {fileError === 'drive' && <SafeLink className={styles.button} href="settings.html#account">{t('notes.viewer.reconnect')}</SafeLink>}
         {fileError === 'missing' && <SafeLink className={styles.button} href={back}>{t('nav.notes')}</SafeLink>}

@@ -48,9 +48,32 @@
 }
 .bar > a { max-width: 27%; overflow-wrap: anywhere; }
 .bar > button { flex: none; }
-.files { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.file { display: flex; min-width: 0; max-width: 100%; }
-.fileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files { display: grid; gap: 2px; min-width: 0; }
+.file { min-width: 0; max-width: 100%; }
+.fileRow { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--line); }
+.fileRow .fileName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+.fileRow .fileName[aria-pressed="true"] { font-weight: 700; }
+.viewer .fileRow .fileIcon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.viewer .fileRow .fileIcon:hover:not(:disabled) { background: var(--surface2); }
+.fileError { padding: 4px 8px; color: var(--bad); font-size: 13px; }
+.noteText, .downloadInfo { margin: 0; padding: 16px; min-width: 0; overflow-wrap: anywhere; }
+.noteText { white-space: pre-wrap; color: var(--ink); }
+.noteText pre { white-space: pre-wrap; }
+.downloadInfo p { margin: 8px 0 0; }
 
 .menu { position: relative; flex: none; }
 .menu > summary { min-width: 44px; cursor: pointer; list-style: none; }
@@ -112,6 +135,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.stage.plainStage { height: auto; max-height: 64vh; }
 .stageInner { display: flex; width: max-content; min-width: 100%; justify-content: center; padding: 16px; }
 .paper {
   position: relative;

@@ -567,3 +567,16 @@
   color: var(--ink);
   font-weight: 700;
 }
+
+.formatDetails { overflow-wrap: anywhere; font-size: 14px; }
+.formatDetails summary { cursor: pointer; }
+.formatDetails dl { margin: 8px 0 0; }
+.formatDetails dt { font-weight: 700; }
+.formatDetails dd { margin: 0 0 8px; color: var(--muted); }
+
+.uploadActs button { border-radius: var(--radius-block); }
+.uploadActs .uploadSubmit {
+  background: var(--accent);
+  color: var(--page-paper);
+  font-weight: 700;
+}

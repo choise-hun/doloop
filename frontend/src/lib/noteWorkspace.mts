@@ -8,7 +8,6 @@ export const NOTE_DRIVE_MAX_BYTES = 2_147_483_648; // Drive 참조 자기 신고
 export const NOTE_FILES_PER_DOC = 20;
 export const NOTE_TITLE_MAX = 300;
 export const NOTE_FOLDER_NAME_MAX = 60;
-export const NOTE_FILE_ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp';
 /** NT-3: 블록 노트 이미지 첨부(PDF 제외) */
 export const NOTE_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp';
 
@@ -19,19 +18,65 @@ export function foldKey(color: string | null | undefined): NoteFolderColor | 'no
   return (NOTE_FOLDER_COLORS as ReadonlyArray<string>).includes(color || '') ? (color as NoteFolderColor) : 'none';
 }
 
-const MIME_BY_EXT: Record<string, string> = {
-  pdf: 'application/pdf',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-};
+const MIME_BY_EXT = new Map([
+  ['pdf', 'application/pdf'],
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['md', 'text/markdown'],
+  ['txt', 'text/plain'],
+  ['csv', 'text/csv'],
+  ['hwp', 'application/x-hwp'],
+  ['hwpx', 'application/hwp+zip'],
+  ['doc', 'application/msword'],
+  ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['xls', 'application/vnd.ms-excel'],
+  ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['ppt', 'application/vnd.ms-powerpoint'],
+  ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  ['odt', 'application/vnd.oasis.opendocument.text'],
+  ['ods', 'application/vnd.oasis.opendocument.spreadsheet'],
+  ['odp', 'application/vnd.oasis.opendocument.presentation'],
+  ['rtf', 'application/rtf'],
+]);
+export const NOTE_FILE_ACCEPT = Array.from(MIME_BY_EXT.keys(), (ext) => '.' + ext).join(',');
+export const NOTE_TEXT_MAX_BYTES = 1_048_576;
+const IMAGE_EXTENSIONS = new Set(NOTE_IMAGE_ACCEPT.split(','));
+const EXT_BY_MIME = new Map(Array.from(MIME_BY_EXT, ([ext, mime]) => [mime, ext.toUpperCase()]));
+EXT_BY_MIME.set('image/jpeg', 'JPG');
 
-/** 파일 이름 확장자 → 허용 mime. 허용 밖이면 null */
-export function noteFileMime(name: string): string | null {
+export function noteFileLabel(mime: string): string {
+  return EXT_BY_MIME.get(mime) ?? t('notes.viewer.genericFile');
+}
+
+export function noteFileView(mime: string): 'canvas' | 'text' | 'download' {
+  switch (mime) {
+    case 'application/pdf': case 'image/png': case 'image/jpeg': case 'image/webp': case 'image/gif':
+      return 'canvas';
+    case 'text/markdown': case 'text/plain': case 'text/csv':
+      return 'text';
+    default:
+      return 'download';
+  }
+}
+
+export function cleanNoteFileName(raw: string): string {
+  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').normalize('NFC').trim();
+  const points = Array.from(name);
+  if (points.length <= 200) return name;
   const dot = name.lastIndexOf('.');
-  if (dot < 1) return null;
-  return MIME_BY_EXT[name.slice(dot + 1).toLowerCase()] ?? null;
+  const extension = dot > 0 ? name.slice(dot) : '';
+  const length = Array.from(extension).length;
+  if (length >= 200) return points.slice(0, 200).join('');
+  return points.slice(0, 200 - length).join('').trimEnd() + extension;
+}
+
+export function noteFileMime(name: string): string | null {
+  const clean = cleanNoteFileName(name);
+  const dot = clean.lastIndexOf('.');
+  return dot < 0 ? null : MIME_BY_EXT.get(clean.slice(dot + 1).toLowerCase()) ?? null;
 }
 
 /** 확장자 뺀 이름(제목 기본값). 300자로 자른다 */
@@ -58,7 +103,7 @@ export interface UploadCheck {
 
 /**
  * 클라이언트 사전 검사(§4.3-4). remainingBytes: RE:DO 남은 용량, null = 제한 없음.
- * file.type이 비어 있는 기기(일부 WebView)는 확장자로만 본다
+ * 파일명으로 후보 형식을 정하고 업로드 시 바이트를 검증한다.
  */
 export function checkUploadFiles(
   files: ReadonlyArray<PickedFile>,
@@ -69,8 +114,8 @@ export function checkUploadFiles(
   let left = remainingBytes;
   const issues = files.map((f): NoteFileIssue => {
     const mime = noteFileMime(f.name);
-    if (!mime || (f.type && f.type !== mime)) return 'type';
-    if (options?.imageOnly && mime === 'application/pdf') return 'type';
+    const clean = cleanNoteFileName(f.name);
+    if (!mime || (options?.imageOnly && !IMAGE_EXTENSIONS.has(clean.slice(clean.lastIndexOf('.')).toLowerCase()))) return 'type';
     if (!(f.size > 0)) return 'empty';
     if (storage === 'drive') return f.size > NOTE_DRIVE_MAX_BYTES ? 'driveBig' : '';
     if (f.size > NOTE_FILE_MAX_BYTES) return 'big';

@@ -5,7 +5,7 @@ import { SafeLink } from '../common/SafeLink';
 import type { NoteDocSummaryDto, NoteFolderDto, NoteSummaryDto } from '../../lib/apiClient';
 import { thumb } from '../../lib/security';
 import { t } from '../../lib/i18n.mts';
-import { foldKey, NOTE_TITLE_MAX, type FolderPick } from '../../lib/noteWorkspace.mts';
+import { foldKey, noteFileLabel, NOTE_TITLE_MAX, type FolderPick } from '../../lib/noteWorkspace.mts';
 import styles from './notes.module.css';
 
 export type NoteCardItem =
@@ -53,7 +53,7 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
     }
   };
 
-  const fmt = !isAi && item.doc.firstFile ? (item.doc.firstFile.mime === 'application/pdf' ? 'PDF' : 'IMG') : '';
+  const fmt = !isAi && item.doc.firstFile ? noteFileLabel(item.doc.firstFile.mime) : '';
   const kindLabel = isAi ? t('notes.ws.kindAi') : item.doc.kind === 'block' ? t('notes.ws.kindBlock') : t('notes.ws.kindDoc');
 
   return (
@@ -65,7 +65,7 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
       data-align-group="noteCards:top,bottom"
     >
       <div className={styles.thumb} aria-hidden="true">
-        {isAi && item.note.videoId ? <img src={thumb(item.note.videoId)} alt="" loading="lazy" /> : <span>{fmt || '—'}</span>}
+        {isAi && item.note.videoId ? <img src={thumb(item.note.videoId)} alt="" loading="lazy" /> : ((fmt || isAi) && <span>{fmt || '—'}</span>)}
       </div>
       <div className={styles.body}>
         <div className={styles.head}>

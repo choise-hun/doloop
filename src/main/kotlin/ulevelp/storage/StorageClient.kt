@@ -11,5 +11,8 @@ interface StorageClient {
     suspend fun delete(key: String)
     /** 오브젝트 바이트 배열을 내려받는다. 없거나 실패하면 StorageException */
     suspend fun download(key: String): ByteArray
+
+    suspend fun download(key: String, maxBytes: Int): ByteArray =
+        download(key).also { if (it.size > maxBytes) throw StorageException("Storage object exceeds its size limit") }
 }
 

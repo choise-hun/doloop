@@ -346,3 +346,58 @@ test('NT2A-R2 ★ 느린 첫 목록 조회 중 끝난 업로드를 옛 스냅샷
   await expect(cards(page).first()).toContainText('늦은 경합');
   await expect(cards(page)).toHaveCount(6); // 자료 3 + 방금 올린 1 + AI 노트 2
 });
+
+for (const ambiguous of [false, true]) {
+  test(`NF1-V3 Drive preflight and ${ambiguous ? 'ambiguous registration preserves the object' : 'confirmed rejection cleans up only that object'}`, async ({ page }) => {
+    const db = fixture();
+    const calls = [];
+    const googleCalls = [];
+    const ref = 'nf1-drive-file';
+    await page.addInitScript(() => {
+      const google = { accounts: { oauth2: { initTokenClient: ({ callback }) => ({
+        requestAccessToken: () => queueMicrotask(() => callback({ access_token: 'nf1-oauth', expires_in: 3600 })),
+      }) } } };
+      Object.defineProperty(window, 'google', { get: () => google, set() {} });
+    });
+    await page.route('https://accounts.google.com/gsi/client', (route) => route.abort());
+    await page.route('**/config.js', (route) => route.fulfill({
+      contentType: 'application/javascript',
+      body: "window.ULEVELP_CONFIG={supabaseUrl:'https://vefrfhafmiiivpgjhqiu.supabase.co',supabaseAnonKey:'local',googleClientId:'local-drive'};",
+    }));
+    await page.route((url) => url.origin === 'https://www.googleapis.com', async (route) => {
+      const req = route.request();
+      googleCalls.push([req.method(), new URL(req.url()).pathname]);
+      expect(req.headers().authorization).toBe('Bearer nf1-oauth');
+      if (req.method() === 'GET') return json(route, { files: [{ id: 'folder-id' }] });
+      if (req.method() === 'DELETE') return route.fulfill({ status: 204 });
+      expect(req.postData()).toContain('Content-Type: text/plain');
+      expect(req.postData()).toContain('good.txt');
+      return json(route, { id: ref });
+    });
+    const registrations = [];
+    const routeRegistration = [(url) => /^\/api\/v1\/note-docs\/[^/]+\/files$/.test(url.pathname), (route) => {
+      registrations.push(route.request().postDataJSON());
+      return ambiguous ? route.abort('failed') : json(route, { code: 'NOTE_FILE_COUNT_EXCEEDED' }, 403);
+    }];
+    await open(page, { me: { ...PRO_ME, storageProvider: 'drive', limits: { ...PRO_LIMITS, drive: true } },
+      db, calls, extraRoutes: [routeRegistration] });
+    await page.locator('#noteUploadBtn').click();
+    await page.setInputFiles('#noteUploadInput', [
+      { name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from([0x41, 0x00]) },
+      { name: 'good.txt', mimeType: 'application/octet-stream', buffer: Buffer.from('valid UTF-8') },
+    ]);
+    await page.locator('#noteUploadSubmit').click();
+    await expect(page.locator('#noteUploadError')).toBeVisible();
+    await expect(page.locator('#noteUploadFiles li', { hasText: 'bad.txt' })).toContainText('파일 내용이 확장자와 맞는지 확인하세요.');
+    expect(registrations).toEqual([{ storage: 'drive', storageKey: ref, fileName: 'good.txt', mime: 'text/plain', sizeBytes: 11 }]);
+    expect(googleCalls.filter(([method]) => method === 'POST')).toEqual([['POST', '/upload/drive/v3/files']]);
+    if (ambiguous) {
+      await expect(page.locator('#noteUploadError')).toContainText('등록 결과를 확인하지 못했습니다');
+      await expect(page.locator('#noteUploadSubmit')).toBeDisabled();
+      expect(googleCalls.some(([method]) => method === 'DELETE')).toBe(false);
+      expect(calls.some(([method]) => method === 'DELETE')).toBe(false);
+    } else {
+      await expect.poll(() => googleCalls.filter(([method]) => method === 'DELETE')).toEqual([['DELETE', '/drive/v3/files/' + ref]]);
+    }
+  });
+}

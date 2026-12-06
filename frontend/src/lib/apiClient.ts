@@ -1936,6 +1936,20 @@ async function getNoteFileUrl(fileId: string, signal?: AbortSignal): Promise<Not
   return await getAuthRef().apiFetch('/api/v1/note-files/' + enc(fileId) + '/url', { signal, cache: 'no-store' });
 }
 
+async function downloadNoteFile(fileId: string, signal: AbortSignal): Promise<Response> {
+  requireLogin();
+  const account = getAuthRef();
+  const checkSession = captureSession(account);
+  const token = await account.getAccessToken();
+  checkSession();
+  signal.throwIfAborted();
+  if (!token) throw new Error(t('notes.errLoginRequired'));
+  return fetch(resolveApiUrl('/api/v1/note-files/' + enc(fileId) + '/download'), {
+    headers: { Authorization: 'Bearer ' + token, 'Accept-Language': getLang() },
+    cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
+  });
+}
+
 async function deleteNoteFile(fileId: string): Promise<{ ok: boolean }> {
   requireLogin();
   await getAuthRef().apiFetch('/api/v1/note-files/' + enc(fileId), { method: 'DELETE' });
@@ -2646,6 +2660,7 @@ export const apiClient = {
     uploadNoteFile,
     registerDriveNoteFile,
     getNoteFileUrl,
+    downloadNoteFile,
     deleteNoteFile,
     setNoteFolder,
     listNoteAnnotations,

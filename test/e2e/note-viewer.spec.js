@@ -301,9 +301,8 @@ test('NT2B-C1 ★ second open uses cache, file deletion and A→B evict A entrie
   await expect(currentCanvas(page, 1)).toBeVisible();
   expect(urls).toEqual([pdf.id, png.id]);
   expect(downloads).toEqual([pdf.id, png.id]);
-  await page.getByLabel('photo.png 파일 메뉴').click();
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: '파일 삭제', exact: true }).click();
+  await page.getByRole('button', { name: 'photo.png 제거', exact: true }).click();
   await expect.poll(() => cacheKeys(page)).toEqual([[a, pdf.id]]);
   await page.evaluate(() => window.__supabaseAuthListener('SIGNED_IN', {
     access_token: 'fake-b', user: { id: '00000000-0000-4000-8000-000000000002', email: 'b@example.com' },
@@ -361,4 +360,197 @@ test('NT2B-C2 obsolete file response cannot change the canvas or populate the ca
   }
   expect(await cacheKeys(page)).toEqual([[DEFAULT_ME.id, doc.files[1].id]]);
   expect(await pixel(currentCanvas(page, 1))).toEqual([255, 255, 255, 255]);
+});
+
+test('NF1-V4 text and download-only branches, row actions target the named file', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  const contents = [
+    Buffer.from('# 오늘 연습\n\n- **리듬**\n- `80 BPM`\n\n<img src="https://example.test/raw">\n![외부](https://example.test/image)\n'),
+    Buffer.from('  하나\n   둘  \n'),
+    Buffer.from('템포,계산\n80,=1+2\n'),
+    Buffer.from('{\\rtf1 practice}'),
+    Buffer.alloc(1_048_577, 65),
+  ];
+  const definitions = [
+    ['연습 메모.md', 'text/markdown'],
+    ['템포 기록.txt', 'text/plain'],
+    ['연습.csv', 'text/csv'],
+    ['수업자료'.repeat(24) + '.rtf', 'application/rtf'],
+    ['큰 기록.txt', 'text/plain'],
+  ];
+  const doc = fixture();
+  const urls = [];
+  const downloads = [];
+  const saves = [];
+  const files = definitions.map(([fileName, mime], sortOrder) => ({
+    ...doc.files[0], id: doc.files[0].id.slice(0, -3) + (120 + sortOrder), fileName, mime,
+    sizeBytes: contents[sortOrder].length, sortOrder,
+  }));
+  doc.files = files.slice();
+  doc.fileCount = files.length;
+  let failed = false;
+  await mockViewer(page, {
+    doc, urls, downloads, body: (item) => contents[item.sortOrder],
+    annotations: () => { throw new Error('Unexpected annotation request'); },
+    save: async (route, item) => {
+      saves.push(item.id);
+      if (!failed) {
+        failed = true;
+        return route.fulfill({ status: 502, json: { code: 'STORAGE_ERROR' } });
+      }
+      return route.fulfill({
+        contentType: 'application/octet-stream',
+        headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment' },
+        body: contents[item.sortOrder],
+      });
+    },
+  });
+  const external = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://example.test/')) external.push(request.url());
+  });
+  await page.goto(path);
+  const stage = page.locator('#docStage');
+  await expect(stage.getByRole('heading', { name: '오늘 연습' })).toBeVisible();
+  await expect(stage.locator('li strong')).toHaveText('리듬');
+  await expect(stage.locator('li code')).toHaveText('80 BPM');
+  await expect(stage).toContainText('<img src=');
+  await expect(stage.locator('a,img,canvas')).toHaveCount(0);
+  await expect(page.locator('#docTools,#docPager')).toHaveCount(0);
+
+  await file(page, '템포 기록.txt').click();
+  await expect.poll(() => stage.locator('pre').textContent()).toBe(contents[1].toString());
+  await file(page, '연습.csv').click();
+  await expect.poll(() => stage.locator('pre').textContent()).toBe(contents[2].toString());
+  await file(page, '큰 기록.txt').click();
+  await expect(stage).toContainText('1 MiB');
+  await file(page, files[3].fileName).click();
+  await expect(stage).toContainText('기기의 앱에서 열 수 있습니다');
+  expect(urls).toEqual(files.slice(0, 3).map((item) => item.id));
+  expect(downloads).toEqual(urls);
+  expect(external).toEqual([]);
+
+  const nonSelected = files[1];
+  const save = page.getByRole('button', { name: nonSelected.fileName + ' 저장', exact: true });
+  const remove = page.getByRole('button', { name: nonSelected.fileName + ' 제거', exact: true });
+  for (const button of [save, remove]) {
+    const bounds = await button.boundingBox();
+    expect(bounds.width).toBeGreaterThanOrEqual(44);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    expect(await button.getAttribute('title')).toBe(await button.getAttribute('aria-label'));
+  }
+  await save.click();
+  await expect(page.getByRole('alert')).toHaveText('파일을 저장하지 못했습니다.');
+  const downloaded = page.waitForEvent('download');
+  await save.click();
+  const result = await downloaded;
+  expect(result.suggestedFilename()).toBe(nonSelected.fileName);
+  expect(require('node:fs').readFileSync(await result.path())).toEqual(contents[1]);
+  expect(saves).toEqual([nonSelected.id, nonSelected.id]);
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(remove).toBeVisible();
+  await expect(stage).toContainText('기기의 앱에서 열 수 있습니다');
+  expect(await page.locator('#docViewer').evaluate((el) => el.scrollWidth)).toBe(await page.locator('#docViewer').evaluate((el) => el.clientWidth));
+  if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('nf1-view-390.png'), fullPage: true });
+});
+
+test('NF1-V4 late download is discarded on selection change; GIF has one annotation page', async ({ page }) => {
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  const doc = fixture();
+  doc.files[1] = { ...doc.files[1], fileName: '움직임.gif', mime: 'image/gif', sizeBytes: gif.length };
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  await mockViewer(page, {
+    doc, body: (item) => item.mime === 'image/gif' ? gif : undefined,
+    save: async (route) => {
+      await hold;
+      await route.fulfill({ contentType: 'application/octet-stream', body: gif });
+    },
+  });
+  const saved = [];
+  page.on('download', (download) => saved.push(download.suggestedFilename()));
+  await page.goto(path);
+  await expect(currentCanvas(page, 1)).toBeVisible();
+  const request = page.waitForRequest((req) => req.url().endsWith('/download'));
+  await page.getByRole('button', { name: '움직임.gif 저장', exact: true }).click();
+  await request;
+  const settled = page.waitForEvent('requestfailed', (req) => req.url().endsWith('/download'));
+  await file(page, '움직임.gif').click();
+  release();
+  await expect(page.locator('#docPager')).toContainText('/ 1');
+  await expect(page.locator('#docAnnotationLayer')).toBeVisible();
+  await expect(page.getByRole('button', { name: '움직임.gif 저장', exact: true })).toBeEnabled();
+  await settled;
+  expect(saved).toEqual([]);
+});
+
+test('NF1-V5 Drive save checks download permission and only opens a verified Google link', async ({ page }) => {
+  const doc = fixture();
+  const key = 'drive-test-key';
+  const file = { ...doc.files[0], fileName: 'Drive 문서.rtf', mime: 'application/rtf', storage: 'drive', storageKey: key };
+  doc.files = [file];
+  doc.fileCount = 1;
+  await page.addInitScript(() => {
+    const google = { accounts: { oauth2: { initTokenClient: ({ callback }) => ({
+      requestAccessToken: () => queueMicrotask(() => callback({ access_token: 'nf1-oauth', expires_in: 3600 })),
+    }) } } };
+    Object.defineProperty(window, 'google', { get: () => google, set() {} });
+    window.open = () => null; // Popup policy requires an explicit link.
+  });
+  await page.route('https://accounts.google.com/gsi/client', (route) => route.abort());
+  await page.route('**/config.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: "window.ULEVELP_CONFIG={supabaseUrl:'https://vefrfhafmiiivpgjhqiu.supabase.co',supabaseAnonKey:'local',googleClientId:'local-drive'};",
+  }));
+  const responses = [
+    { capabilities: { canDownload: false } },
+    { capabilities: { canDownload: true }, webContentLink: 'https://example.test/uc?id=' + key },
+    { capabilities: { canDownload: true }, webContentLink: 'https://drive.google.com/uc?id=' + key + '&export=download' },
+  ];
+  let calls = 0;
+  await page.route((url) => url.origin === 'https://www.googleapis.com', (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    expect(url.pathname).toBe('/drive/v3/files/' + key);
+    expect(url.searchParams.get('fields')).toBe('trashed,capabilities(canDownload),webContentLink');
+    expect(req.headers().authorization).toBe('Bearer nf1-oauth');
+    return route.fulfill({ json: responses[calls++], headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  const urls = [];
+  await mockViewer(page, { doc, urls });
+  await page.goto(path);
+  await expect(page.locator('#docStage')).toContainText('기기의 앱에서 열 수 있습니다');
+  expect(calls).toBe(0);
+  expect(urls).toEqual([]);
+  const name = file.fileName + ' 저장';
+  const button = page.getByRole('button', { name, exact: true });
+  const link = page.getByRole('link', { name, exact: true });
+  for (let i = 0; i < 2; i++) {
+    await button.click();
+    await expect(page.getByRole('alert')).toContainText('파일을 저장하지 못했습니다');
+    await expect(link).toHaveCount(0);
+  }
+  await button.click();
+  await expect(link).toHaveAttribute('href', responses[2].webContentLink);
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(calls).toBe(3);
+});
+
+test('NF1-V4 text response is bounded at 1 MiB even when metadata allows preview', async ({ page }) => {
+  const doc = fixture();
+  const size = 1_048_576;
+  doc.files = [{ ...doc.files[0], fileName: '텍스트 한도.txt', mime: 'text/plain', sizeBytes: size }];
+  doc.fileCount = 1;
+  const original = Buffer.alloc(size, ' ');
+  original.set(Buffer.from('preview-ok'));
+  let attempts = 0;
+  await mockViewer(page, { doc, body: () => ++attempts === 1 ? Buffer.concat([original, Buffer.from('x')]) : original });
+  await page.goto(path);
+  await expect(page.locator('#docStage [role="alert"]')).toBeVisible();
+  await expect(page.locator('#docStage pre')).toHaveCount(0);
+  await page.locator('#docStage button').click();
+  await expect(page.locator('#docStage pre')).toContainText('preview-ok');
+  expect(await page.locator('#docStage pre').evaluate((el) => el.textContent.length)).toBe(size);
+  expect(attempts).toBe(2);
 });

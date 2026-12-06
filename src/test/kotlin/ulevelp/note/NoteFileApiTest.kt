@@ -6,6 +6,9 @@ import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.http.content.OutgoingContent
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
 import io.ktor.server.testing.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import ulevelp.db.*
+import ulevelp.service.NoteFileType
 import ulevelp.service.NoteFileValidator
 import ulevelp.storage.StorageException
 import ulevelp.support.*
@@ -164,6 +168,62 @@ class NoteFileApiTest {
     }
 
     @Test
+    fun `NF1-V2 every approved MIME registers, signs and downloads while other users stay isolated`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (_, token) = client.newUser("pro")
+        val (_, other) = client.newUser("pro")
+        val redoDoc = client.doc(token)
+        val driveDoc = client.doc(token)
+        for (type in NoteFileType.entries) {
+            val bytes = NoteFileValidatorTest.sample(type)
+            val name = "한글 공백.${type.ext.uppercase()}"
+            val saved = client.upload(token, redoDoc, name, bytes).json(HttpStatusCode.Created)["file"]!!.jsonObject
+            assertEquals(type.mime, saved.str("mime"))
+            val urlPath = "/api/v1/note-files/${saved.str("id")}/url"
+            val downloadPath = "/api/v1/note-files/${saved.str("id")}/download"
+            val signed = client.get(urlPath) { bearerAuth(token) }.json(HttpStatusCode.OK)
+            assertEquals(type.mime, signed.str("mime"))
+            assertEquals(300, signed["expiresIn"]!!.jsonPrimitive.int)
+            assertTrue(signed["storageKey"] == null || signed["storageKey"] is JsonNull)
+            val response = client.get(downloadPath) { bearerAuth(token) }
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            assertEquals("application/octet-stream", response.headers[HttpHeaders.ContentType])
+            assertEquals("nosniff", response.headers["X-Content-Type-Options"])
+            val disposition = ContentDisposition.parse(response.headers[HttpHeaders.ContentDisposition]!!)
+            assertEquals("attachment", disposition.disposition)
+            assertTrue(disposition.parameter(ContentDisposition.Parameters.FileNameAsterisk)!!.contains("%ED%95%9C%EA%B8%80%20"))
+            assertContentEquals(bytes, response.readRawBytes())
+            assertStandardError(client.get(downloadPath) { bearerAuth(other) }.bodyAsText(), 404, "NOT_FOUND")
+
+            val driveBody = """{"storage":"drive","storageKey":"1AbC_d-EfGh","fileName":"$name","mime":"${type.mime}","sizeBytes":${bytes.size}}"""
+            val driveFile = client.drive(token, driveDoc, driveBody).json(HttpStatusCode.Created)["file"]!!.jsonObject
+            val driveUrl = client.get("/api/v1/note-files/${driveFile.str("id")}/url") {
+                bearerAuth(token)
+            }.json(HttpStatusCode.OK)
+            assertEquals("1AbC_d-EfGh", driveUrl.str("storageKey"))
+            assertEquals(type.mime, driveUrl.str("mime"))
+            assertTrue(driveUrl["url"] == null || driveUrl["url"] is JsonNull)
+            assertStandardError(client.get("/api/v1/note-files/${driveFile.str("id")}/download") {
+                bearerAuth(token)
+            }.bodyAsText(), 404, "NOT_FOUND")
+            if (type == NoteFileType.PDF) {
+                assertStandardError(client.drive(other, driveDoc, driveBody).bodyAsText(), 404, "NOT_FOUND")
+                assertStandardError(client.delete("/api/v1/note-files/${saved.str("id")}") {
+                    bearerAuth(other)
+                }.bodyAsText(), 404, "NOT_FOUND")
+                assertStandardError(client.get(urlPath) { bearerAuth(other) }.bodyAsText(), 404, "NOT_FOUND")
+            }
+        }
+        val invalid = client.upload(token, redoDoc, "fake.gif", PDF)
+        val error = assertStandardError(invalid.bodyAsText(), 400, "INVALID_NOTE_FILE")
+        assertEquals(
+            "pdf,png,jpg,jpeg,webp,gif,md,txt,csv,hwp,hwpx,doc,docx,xls,xlsx,ppt,pptx,odt,ods,odp,rtf",
+            error["detail"]!!.jsonObject.str("allowed"),
+        )
+    }
+
+    @Test
     fun `NT1-U2 형식·크기·개수 거부는 업로드와 행이 0`() = testApplication {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (uid, token) = client.newUser("pro")
@@ -190,6 +250,35 @@ class NoteFileApiTest {
         val freeBlock = client.doc(freeToken, "block")
         val e = assertStandardError(client.upload(freeToken, freeBlock, "a.pdf", PDF).bodyAsText(), 403, "TIER_UPGRADE_REQUIRED")
         assertEquals("note_files", e["detail"]!!.jsonObject.str("feature"))
+    }
+
+    @Test
+    fun `NF1-V3 multipart without declared length enforces the whole request size`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (_, token) = client.newUser("pro")
+        val docId = client.doc(token)
+        val boundary = "nf1-limit-boundary"
+        suspend fun send(paddingParts: Int) = client.post("/api/v1/note-docs/$docId/files") {
+            bearerAuth(token)
+            setBody(object : OutgoingContent.WriteChannelContent() {
+                override val contentType = ContentType.MultiPart.FormData.withParameter("boundary", boundary)
+
+                override suspend fun writeTo(channel: ByteWriteChannel) {
+                    val pad = ByteArray(12 * MB.toInt()) { 32 }
+                    repeat(paddingParts) {
+                        channel.writeFully("--$boundary\r\nContent-Disposition: form-data; name=\"padding\"\r\n\r\n".encodeToByteArray())
+                        channel.writeFully(pad)
+                        channel.writeFully("\r\n".encodeToByteArray())
+                    }
+                    channel.writeFully("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"notes.pdf\"\r\n\r\n".encodeToByteArray())
+                    channel.writeFully(PDF)
+                    channel.writeFully("\r\n--$boundary--\r\n".encodeToByteArray())
+                }
+            })
+        }
+        assertStandardError(send(2).bodyAsText(), 413, "NOTE_FILE_TOO_LARGE")
+        assertTrue(fake.objects.isEmpty())
+        send(0).json(HttpStatusCode.Created)
     }
 
     @Test

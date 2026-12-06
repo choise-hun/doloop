@@ -30,8 +30,8 @@ test('NT2A-U2 사전 검사: .svg·0바이트·21MB(RE:DO)·21번째 파일 거�
   assert.equal(c.ok, false);
   assert.equal(c.needsDrive, true);
 
-  // 확장자는 pdf인데 브라우저가 알려 준 형식이 다르면 거부, 형식이 비면 확장자로만 본다
-  assert.deepEqual(W.checkUploadFiles([f('fake.pdf', 10, 'image/png'), f('noext', 10)], 'supabase', null).issues, ['type', 'type']);
+  // 브라우저 MIME 값은 힌트이며 지원 범위는 확장자로 분류한다
+  assert.deepEqual(W.checkUploadFiles([f('fake.pdf', 10, 'image/png'), f('noext', 10)], 'supabase', null).issues, ['', 'type']);
 
   c = W.checkUploadFiles([f('z.pdf', 21 * MB)], 'drive', null);
   assert.deepEqual(c.issues, ['']);
@@ -72,7 +72,7 @@ test('NT2A-U3 오류 코드 7종 → §4.3 문구(ko), 업그레이드·Drive �
   assert.equal(r.text, '파일 저장 한도(500MB)를 넘습니다. 지금 312MB 사용 중 · 이 파일 210MB. Drive에 저장하거나 다른 첨부·TAB 악보를 지우면 올릴 수 있습니다.');
   assert.equal(r.suggestDrive, true);
 
-  assert.equal(W.describeUploadError(err('INVALID_NOTE_FILE', { allowed: 'pdf,png,jpg,jpeg,webp' })).text, 'PDF·PNG·JPEG·WebP 파일만 올릴 수 있습니다.');
+  assert.equal(W.describeUploadError(err('INVALID_NOTE_FILE', { allowed: 'pdf,png,jpg,jpeg,webp' })).text, '파일 내용이 확장자와 맞는지 확인하세요.');
   const storage = '지금 파일을 저장할 수 없습니다. 잠시 뒤 다시 시도하세요.';
   assert.equal(W.describeUploadError(err('STORAGE_UNAVAILABLE', null, 503)).text, storage);
   assert.equal(W.describeUploadError(err('STORAGE_ERROR', null, 502)).text, storage);
