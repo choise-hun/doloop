@@ -455,6 +455,44 @@ test('NF1-V4 text and download-only branches, row actions target the named file'
   if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('nf1-view-390.png'), fullPage: true });
 });
 
+test('NF-1 native save hands off the original bytes and surfaces write failure', async ({ page }) => {
+  const body = Buffer.from([0, 127, 128, 255]);
+  const doc = fixture();
+  const item = { ...doc.files[0], fileName: '원본 문서.hwp', mime: 'application/x-hwp', sizeBytes: body.length };
+  doc.files[0] = item;
+  await page.addInitScript(() => {
+    window.noteExports = [];
+    window.Capacitor = {
+      PluginHeaders: [{ name: 'NoteFileExport', methods: [{ name: 'save', rtype: 'promise' }] }],
+      async nativePromise(plugin, method, options) {
+        window.noteExports.push({ plugin, method, options });
+        if (window.noteExports.length === 1) throw new Error('Unable to write document');
+      },
+    };
+  });
+  await mockViewer(page, {
+    doc, save: (route) => route.fulfill({ contentType: 'application/octet-stream', body }),
+  });
+  const browserDownloads = [];
+  page.on('download', (download) => browserDownloads.push(download.suggestedFilename()));
+  await page.goto(path);
+  const save = page.getByRole('button', { name: item.fileName + ' 저장', exact: true });
+  await expect(save).toBeVisible();
+  await page.evaluate(() => { window.androidBridge = {}; });
+  await save.click();
+  const exports = () => page.evaluate(() => window.noteExports);
+  const expected = { plugin: 'NoteFileExport', method: 'save', options: {
+    name: item.fileName, mime: item.mime, base64: body.toString('base64'),
+  } };
+  await expect.poll(exports, { timeout: 3000 }).toEqual([expected]);
+  await expect(page.getByRole('alert')).toHaveText('파일을 저장하지 못했습니다.');
+  await save.click();
+  await expect.poll(exports).toEqual([expected, expected]);
+  await expect(save).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(browserDownloads).toEqual([]);
+});
+
 test('NF1-V4 late download is discarded on selection change; GIF has one annotation page', async ({ page }) => {
   const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
   const doc = fixture();

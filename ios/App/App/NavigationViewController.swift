@@ -7,6 +7,7 @@ final class NavigationViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        bridge?.registerPluginInstance(NoteFileExportPlugin())
         guard let webView = webView else { return }
         safety = SwipeNavigationSafety(webView: webView)
     }
@@ -107,6 +108,63 @@ final class SwipeNavigationSafety: NSObject, WKScriptMessageHandler, UIGestureRe
             }
             // Validate against the current JS document, not the sender's old snapshot.
             self.setBlocked(blocked)
+        }
+    }
+}
+
+@objc(NoteFileExportPlugin)
+final class NoteFileExportPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "NoteFileExportPlugin"
+    let jsName = "NoteFileExport"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func save(_ call: CAPPluginCall) {
+        guard let rawName = call.getString("name"),
+              let base64 = call.getString("base64"),
+              let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else {
+            call.reject("Invalid file data")
+            return
+        }
+        let cleaned = rawName
+            .replacingOccurrences(of: "\0", with: " ")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "\\", with: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (cleaned.isEmpty || cleaned == "." || cleaned == "..") ? "document" : cleaned
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("note-export-\(UUID().uuidString)", isDirectory: true)
+        let fileURL = dir.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: fileURL, options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            call.reject("Unable to write document", nil, error)
+            return
+        }
+
+        DispatchQueue.main.async {
+            guard let presenter = self.bridge?.viewController else {
+                try? FileManager.default.removeItem(at: dir)
+                call.reject("Unable to present exporter")
+                return
+            }
+            let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+            if let popover = activity.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+                popover.permittedArrowDirections = []
+            }
+            activity.completionWithItemsHandler = { _, _, _, error in
+                try? FileManager.default.removeItem(at: dir)
+                if let error = error {
+                    call.reject("Unable to write document", nil, error)
+                } else {
+                    call.resolve()
+                }
+            }
+            presenter.present(activity, animated: true)
         }
     }
 }

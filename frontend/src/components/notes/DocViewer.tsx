@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
@@ -22,6 +22,18 @@ import { useDocAnnotations } from './useDocAnnotations';
 import styles from './DocViewer.module.css';
 
 const api = apiClient.noteWorkspace;
+interface NoteFileExportPlugin {
+  save(options: { name: string; mime: string; base64: string }): Promise<void>;
+}
+const NoteFileExport = registerPlugin<NoteFileExportPlugin>('NoteFileExport');
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunks: string[] = [];
+  for (let at = 0; at < bytes.length; at += 0x8000) {
+    chunks.push(String.fromCharCode(...bytes.subarray(at, at + 0x8000)));
+  }
+  return btoa(chunks.join(''));
+}
 const toolLabel = {
   view: 'notes.viewer.view', pen: 'notes.viewer.pen', hl: 'notes.viewer.hl',
   erase: 'notes.viewer.erase', pin: 'notes.viewer.pin',
@@ -335,6 +347,10 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
           setSaveLinks((previous) => ({ ...previous, [item.id]: result.href }));
         }
         opened = Boolean(popup && !popup.closed);
+      } else if (native) {
+        const bytes = new Uint8Array(await result.blob.arrayBuffer());
+        if (signal.aborted || !live()) return;
+        await NoteFileExport.save({ name: result.name, mime: item.mime, base64: bytesToBase64(bytes) });
       } else {
         const url = URL.createObjectURL(result.blob);
         const link = document.createElement('a');

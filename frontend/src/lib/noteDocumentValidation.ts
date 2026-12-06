@@ -61,13 +61,13 @@ function crc32(bytes: Uint8Array) {
   return ~crc;
 }
 
-async function zipMarker(packed: Uint8Array<ArrayBuffer>, method: number, size: number, crc: number, signal: AbortSignal) {
-  let bytes = packed;
-  if (method === 8) {
+async function inflateRawBounded(packed: Uint8Array<ArrayBuffer>, size: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (typeof DecompressionStream === 'function') {
     const reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
     const cancel = () => { void reader.cancel().catch(() => undefined); };
     signal.addEventListener('abort', cancel, { once: true });
-    bytes = new Uint8Array(size);
+    const bytes = new Uint8Array(size);
     try {
       let at = 0;
       for (;;) {
@@ -79,11 +79,29 @@ async function zipMarker(packed: Uint8Array<ArrayBuffer>, method: number, size: 
         at += value.length;
       }
       requireFormat(at === size);
+      return bytes;
     } finally {
       cancel();
       signal.removeEventListener('abort', cancel);
     }
   }
+  const { Inflate } = await import('pako');
+  signal.throwIfAborted();
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  const inflater = new Inflate({ raw: true, chunkSize: Math.min(size + 1, 16 * 1024) });
+  inflater.onData = (chunk: Uint8Array) => {
+    requireFormat(at + chunk.length <= size);
+    bytes.set(chunk, at);
+    at += chunk.length;
+  };
+  inflater.push(packed, true);
+  requireFormat(inflater.err === 0 && inflater.ended && at === size);
+  return bytes;
+}
+
+async function zipMarker(packed: Uint8Array<ArrayBuffer>, method: number, size: number, crc: number, signal: AbortSignal) {
+  const bytes = method === 8 ? await inflateRawBounded(packed, size, signal) : packed;
   requireFormat(bytes.length === size && crc32(bytes) === crc);
   return bytes;
 }
