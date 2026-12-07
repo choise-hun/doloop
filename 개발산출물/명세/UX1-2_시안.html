@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RE:DO 악기 연습실 시안</title>
+<style>
+  :root { color-scheme: light; --bg:#f1f4f7; --paper:#fff; --ink:#20201e; --muted:#52575d; --stroke:#bfc6cd; --accent:#b83d00; --tint:#fff1e9; --radius:3px; }
+  * { box-sizing:border-box; }
+  body { margin:0; color:var(--ink); background:var(--bg); font:15px/1.5 system-ui,sans-serif; }
+  a { color:inherit; }
+  button,select,input { color:inherit; font:inherit; }
+  button,a,select,input { touch-action:manipulation; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .review { margin:auto; max-width:960px; padding:16px; }
+  .review h1 { font-size:21px; margin:0 0 8px; }
+  .review nav { display:flex; gap:0 16px; flex-wrap:wrap; }
+  .review nav a { display:flex; align-items:center; min-height:44px; }
+  .screen { margin:20px 0 30px; border:1px solid var(--stroke); background:var(--paper); border-radius:var(--radius); scroll-margin:12px; }
+  .shell { display:flex; align-items:center; flex-wrap:wrap; gap:4px 18px; padding:0 16px; min-height:52px; border-bottom:1px solid var(--stroke); }
+  .brand { font-size:20px; font-weight:850; }
+  .nav { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:center; font-size:12px; font-weight:700; }
+  .nav strong { padding:12px 0 9px; border-bottom:2px solid var(--accent); }
+  .shell .global { margin-left:auto; font-size:12px; }
+  .body { padding:clamp(12px,4vw,32px); }
+  .page-head,.run-head,.actions,.dialog-head { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+  .page-head h2,.dialog-head h3 { margin:0 auto 0 0; }
+  h2 { font-size:clamp(20px,4vw,26px); line-height:1.25; }
+  h3 { margin:0; font-size:18px; }
+  p { margin:6px 0 16px; color:var(--muted); }
+  .icon { display:inline-grid; place-items:center; min-height:44px; min-width:44px; border:0; background:transparent; text-decoration:none; font-size:22px; }
+  .icon:hover,.icon:focus-visible { background:var(--bg); }
+  .choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(12px,2.5vw,24px); margin-top:16px; }
+  .choice { display:grid; place-items:center; min-width:0; min-height:clamp(216px,25vw,280px); border:1px solid var(--stroke); border-radius:var(--radius); background:var(--bg); color:var(--ink); text-decoration:none; }
+  .choice:hover { border-color:var(--ink); background:var(--paper); }
+  .choice:focus-visible { outline-offset:2px; }
+  .choice-copy { display:grid; justify-items:center; gap:8px; padding:clamp(16px,3vw,28px); text-align:center; }
+  .choice-title { font-size:clamp(22px,3vw,32px); line-height:1.25; font-weight:750; }
+  .choice-desc { color:var(--muted); font-size:14px; word-break:keep-all; }
+  .run-head { margin:10px 0; flex-wrap:wrap; }
+  .run-head p { margin:0; }
+  .fields { display:grid; grid-template-columns: minmax(0,1.65fr) minmax(0,.85fr) minmax(0,.7fr); gap:8px; margin:10px 0 16px; align-items:end; }
+  .fields label,.prefs label.field { display:grid; gap:4px; font-size:13px; }
+  select,input[type=number] { width:100%; min-width:0; min-height:44px; background:var(--paper); border:1px solid var(--stroke); border-radius:var(--radius); padding:4px 7px; }
+  .fret-scroll { overflow-x:auto; border:1px solid var(--stroke); background:var(--bg); border-radius:var(--radius); }
+  .fretboard { display:grid; grid-template-columns:28px repeat(12, minmax(34px,1fr)); grid-auto-rows:25px; align-items:center; min-width:470px; padding:6px 10px 8px; background:linear-gradient(90deg,#f9f7f3,#eee8df); }
+  .fretboard b,.fretboard span { position:relative; display:grid; height:100%; place-items:center; font-size:11px; font-style:normal; }
+  .fretboard span { background:linear-gradient(transparent calc(50% - .5px),#8a8177 50%,transparent calc(50% + 1px)); border-right:1px solid #b1a79a; }
+  .fretboard .nut { border-right:2px solid var(--ink); }
+  .fretboard span strong { display:grid; place-items:center; height:19px; min-width:19px; padding:0 2px; background:#e5e9ec; border:1px solid #6e757e; border-radius:50%; }
+  .fretboard .root strong { background:#fff; border:2px solid var(--accent); }
+  .fretboard .playing strong { background:var(--accent); color:white; border-color:var(--accent); }
+  .actions { justify-content:flex-start; gap:12px; margin-top:12px; flex-wrap:wrap; }
+  .play { min-height:44px; padding:6px 14px; border:1px solid var(--accent); border-radius:var(--radius); color:white; background:var(--accent); font-weight:700; }
+  .backdrop { padding:16px; background:#d9dde1; }
+  .dialog { margin:auto; max-width:510px; padding:14px; background:var(--paper); border:1px solid var(--stroke); border-radius:var(--radius); }
+  .dialog h4 { margin:12px 0 4px; }
+  .dialog ul { list-style:none; padding:0; margin:0; }
+  .dialog li { display:flex; align-items:center; gap:4px; min-height:44px; border-bottom:1px solid var(--stroke); }
+  .dialog li label { display:flex; align-items:center; gap:8px; min-height:44px; flex:1; }
+  .dialog li button { font-size:17px; }
+  .prefs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .check,.tool { display:flex; align-items:center; gap:8px; min-height:44px; }
+  @media(max-width:600px) {
+    .review { padding:8px; }
+    .shell { gap:0 12px; padding:4px 12px; }
+    .screen:has(.shell .nav) { position:relative; padding-bottom:42px; }
+    .shell .nav { position:absolute; inset:auto 0 0; justify-content:space-around; gap:0; min-height:42px; border-top:1px solid var(--stroke); background:var(--paper); }
+    .shell .nav strong { padding:10px 0 8px; }
+    .fields { grid-template-columns: minmax(0,1.35fr) minmax(0,.95fr) minmax(0,.7fr); }
+    .choices { grid-template-columns:minmax(0,1fr); }
+    .choice { min-height:160px; }
+  }
+  @media(max-width:400px) {
+    .fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .fields label:first-child { grid-column:1/-1; }
+  }
+</style>
+</head>
+<body>
+<main class="review">
+  <header>
+    <h1>악기 연습실 시안</h1>
+    <nav aria-label="시안 상태">
+      <a href="#player">PLAYER</a><a href="#entry">연습 선택</a><a href="#basics">기본기 연습</a><a href="#advanced">중급자 이상</a><a href="#settings">설정</a><a href="#sequence">자동 진행 비교</a>
+    </nav>
+  </header>
+  <section id="player" class="screen" aria-label="PLAYER 진입">
+    <header class="shell"><span class="brand">RE:DO</span><span class="nav"><strong>▶ PLAYER</strong><span>TRAILS</span><span>FEED</span><span>NOTES</span></span><span class="global">LOGIN</span></header>
+    <div class="body page-head"><h2>PLAYER</h2><a href="#entry">악기 연습실 →</a></div>
+  </section>
+  <section id="entry" class="screen" aria-label="악기 연습실 진입">
+    <header class="shell"><span class="brand">RE:DO</span><span class="nav"><strong>▶ PLAYER</strong><span>TRAILS</span><span>FEED</span><span>NOTES</span></span><span class="global">LOGIN</span></header>
+    <div class="body">
+      <header class="page-head"><a class="icon" href="#player" aria-label="PLAYER로 돌아가기" title="PLAYER로 돌아가기">←</a><h2>악기 연습실</h2><a class="icon" href="#settings" aria-label="악기 연습실 설정" title="악기 연습실 설정">⚙</a></header>
+      <div class="choices">
+        <a class="choice" href="#basics" aria-labelledby="basics-card-title" aria-describedby="basics-card-desc">
+          <span class="choice-copy">
+            <strong class="choice-title" id="basics-card-title">기본기 연습</strong>
+            <span class="choice-desc" id="basics-card-desc">스케일과 2-5-1로 조성마다 기본기를 익혀요.</span>
+          </span>
+        </a>
+        <a class="choice" href="#advanced" aria-labelledby="advanced-card-title" aria-describedby="advanced-card-desc">
+          <span class="choice-copy">
+            <strong class="choice-title" id="advanced-card-title">중급자 이상</strong>
+            <span class="choice-desc" id="advanced-card-desc">코드톤과 더블 스탑으로 음의 연결을 연습해요.</span>
+          </span>
+        </a>
+      </div>
+    </div>
+  </section>
+  <section id="basics" class="screen" aria-label="기본기 연습">
+    <header class="shell"><span class="brand">RE:DO</span><span class="nav"><strong>▶ PLAYER</strong><span>TRAILS</span><span>FEED</span><span>NOTES</span></span><span class="global">LOGIN</span></header>
+    <div class="body">
+      <header class="page-head"><a class="icon" href="#entry" aria-label="연습 선택으로 돌아가기" title="연습 선택으로 돌아가기">←</a><h2>악기 연습실</h2><a class="icon" href="#settings" aria-label="악기 연습실 설정" title="악기 연습실 설정">⚙</a></header>
+      <div class="run-head"><h3>기본기 연습</h3><p>스케일 · A</p></div>
+      <div class="fields">
+        <label>시작 스케일<select><option>메이저 펜타토닉</option><option>마이너 펜타토닉</option><option>메이저</option></select></label>
+        <label>루트 음<select><option>A</option><option>C</option><option>C♯</option><option>D</option><option>E♭</option><option>E</option><option>F</option><option>F♯</option><option>G</option><option>A♭</option><option>B♭</option><option>B</option></select></label>
+        <label>BPM<input type="number" value="90"></label>
+      </div>
+      <div class="fret-scroll" tabindex="0" role="region" aria-label="기타 지판, 가로 스크롤">
+        <div class="fretboard">
+          <b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>10</b><b>11</b><b>12</b>
+          <b class="nut">e</b><span></span><span></span><span></span><span></span><span class="root"><strong>R</strong></span><span></span><span><strong>2</strong></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">B</b><span></span><span></span><span></span><span></span><span><strong>5</strong></span><span></span><span><strong>6</strong></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">G</b><span></span><span></span><span></span><span><strong>2</strong></span><span></span><span><strong>3</strong></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">D</b><span></span><span></span><span></span><span><strong>6</strong></span><span></span><span></span><span class="root"><strong>R</strong></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">A</b><span></span><span></span><span></span><span><strong>3</strong></span><span></span><span></span><span><strong>5</strong></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">E</b><span></span><span></span><span></span><span></span><span class="root"><strong>R</strong></span><span></span><span><strong>2</strong></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div class="actions"><button type="button" class="play">재생</button><span>다음 루트 E</span></div>
+    </div>
+  </section>
+  <section id="advanced" class="screen" aria-label="중급자 이상">
+    <header class="shell"><span class="brand">RE:DO</span><span class="nav"><strong>▶ PLAYER</strong><span>TRAILS</span><span>FEED</span><span>NOTES</span></span><span class="global">LOGIN</span></header>
+    <div class="body">
+      <header class="page-head"><a class="icon" href="#entry" aria-label="연습 선택으로 돌아가기" title="연습 선택으로 돌아가기">←</a><h2>악기 연습실</h2><a class="icon" href="#settings" aria-label="악기 연습실 설정" title="악기 연습실 설정">⚙</a></header>
+      <div class="run-head"><h3>중급자 이상</h3><p>코드톤 · Cmaj7</p></div>
+      <div class="fields">
+        <label>시작 패턴<select><option>근음부터</option><option>3도부터</option><option>5도부터</option><option>7도부터</option></select></label>
+        <label>루트 음<select><option>C</option><option>C♯</option><option>D</option><option>E♭</option><option>E</option><option>F</option><option>F♯</option><option>G</option><option>A♭</option><option>A</option><option>B♭</option><option>B</option></select></label>
+        <label>BPM<input type="number" value="80"></label>
+      </div>
+      <div class="fret-scroll" tabindex="0" role="region" aria-label="기타 지판, 가로 스크롤">
+        <div class="fretboard">
+          <b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>10</b><b>11</b><b>12</b>
+          <b class="nut">e</b><span></span><span></span><span><strong>5</strong></span><span></span><span></span><span></span><span><strong>7</strong></span><span class="root"><strong>R</strong></span><span></span><span></span><span></span><span></span>
+          <b class="nut">B</b><span></span><span></span><span></span><span></span><span><strong>3</strong></span><span></span><span></span><span><strong>5</strong></span><span></span><span></span><span></span><span></span>
+          <b class="nut">G</b><span></span><span></span><span></span><span><strong>7</strong></span><span class="root"><strong>R</strong></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">D</b><span></span><span></span><span></span><span></span><span><strong>5</strong></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">A</b><span></span><span></span><span class="playing"><strong>R</strong></span><span></span><span></span><span></span><span><strong>3</strong></span><span></span><span></span><span></span><span></span><span></span>
+          <b class="nut">E</b><span></span><span></span><span><strong>5</strong></span><span></span><span></span><span></span><span><strong>7</strong></span><span class="root"><strong>R</strong></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <div class="actions"><button type="button" class="play">정지</button><span>다음 성질 C7</span></div>
+    </div>
+  </section>
+  <section id="settings" class="screen" aria-label="톱니 설정 모달 상태">
+    <header class="shell"><span class="brand">RE:DO</span><span class="nav"><strong>▶ PLAYER</strong><span>TRAILS</span><span>FEED</span><span>NOTES</span></span><span class="global">LOGIN</span></header>
+    <div class="backdrop">
+      <article class="dialog" role="dialog" aria-labelledby="settings-title">
+        <header class="dialog-head"><h3 id="settings-title">악기 연습실 설정</h3><a href="#entry" class="icon" aria-label="설정 닫기" title="설정 닫기">×</a></header>
+        <div class="prefs">
+          <label class="field">악기<select><option>기타</option><option>베이스</option><option>건반</option></select></label>
+          <label class="field">튜닝<select><option>기타 표준 6현</option><option>기타 7현</option></select></label>
+        </div>
+        <h4>기본기 연습</h4>
+        <ul>
+          <li><label><input type="checkbox" checked>스케일</label><button class="icon" aria-label="스케일 위로" disabled>↑</button><button class="icon" aria-label="스케일 아래로">↓</button></li>
+          <li><label><input type="checkbox" checked>2-5-1</label><button class="icon" aria-label="2-5-1 위로">↑</button><button class="icon" aria-label="2-5-1 아래로" disabled>↓</button></li>
+        </ul>
+        <h4>중급자 이상</h4>
+        <ul>
+          <li><label><input type="checkbox" checked>코드톤</label><button class="icon" aria-label="코드톤 위로" disabled>↑</button><button class="icon" aria-label="코드톤 아래로">↓</button></li>
+          <li><label><input type="checkbox" checked>더블 스탑</label><button class="icon" aria-label="더블 스탑 위로">↑</button><button class="icon" aria-label="더블 스탑 아래로" disabled>↓</button></li>
+        </ul>
+        <h4>스케일 지판</h4>
+        <div class="prefs">
+          <label class="field">음표 라벨<select><option>도수</option><option>음 이름</option><option>없음</option></select></label>
+          <label class="field">손잡이<select><option>오른손</option><option>왼손</option></select></label>
+          <label class="field">재생 범위<select><option>한 옥타브</option><option>포지션</option></select></label>
+          <label class="check"><input type="checkbox">근음만 보기</label>
+        </div>
+        <details><summary>기존 연습 도구</summary><p>보이싱 매트릭스 · 탑노트 5도권 · 보이싱 재해석 · 진행 연주 · 모드별 세부 조작</p></details>
+        <div class="actions"><button type="button" class="play">적용</button></div>
+      </article>
+    </div>
+  </section>
+  <section id="sequence" class="screen body">
+    <h2>U2-2 · 다음 연습으로 넘어가는 시점</h2>
+    <h3>A · 자동 전환</h3>
+    <p>스케일 12개 루트 완료 → 2-5-1 → 스케일. 코드톤은 한 루트의 다섯 성질을 마친 뒤 다음 루트로 이동합니다.</p>
+    <h3>B · 직접 전환</h3>
+    <p>같은 연습의 루트와 성질을 계속 순환합니다. 다른 연습은 “다음 연습”을 눌러 시작합니다.</p>
+    <button type="button" class="play">다음 연습</button>
+  </section>
+</main>
+</body>
+</html>

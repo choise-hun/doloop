@@ -40,6 +40,7 @@ class DatabaseMigrationAndIntegrityTest {
 
         val EXPECTED_TABLES = listOf(
             "users",
+            "instrument_practice_settings",
             "deleted_users",
             "profiles",
             "songs",
@@ -118,7 +119,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(6, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V22
+            assertEquals(7, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V23
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -144,7 +145,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted)
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -176,9 +177,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V22__note_file_formats migrations apply cleanly and create all 38 tables`() {
-        assertEquals("22", targetSchemaVersion, "Flyway target schema version should be 22")
-        assertTrue(migrationsExecutedCount >= 22, "V1__init.sql ~ V22__note_file_formats.sql migrations must have executed")
+    fun `Flyway V1__init to V23__instrument_practice_settings migrations apply cleanly and create all domain tables`() {
+        assertEquals("23", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 23, "V1__init.sql ~ V23__instrument_practice_settings.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -202,7 +203,7 @@ class DatabaseMigrationAndIntegrityTest {
         }
 
         println("[Flyway] Created tables (${actualTables.size}): ${actualTables.joinToString(", ")}")
-        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All 38 domain tables must exist in PostgreSQL")
+        assertEquals(EXPECTED_TABLES.sorted(), actualTables, "All domain tables must exist in PostgreSQL")
 
         // SEC-1(V21): 도메인 표는 모두 RLS가 켜져 있어야 한다(Supabase Data API 차단)
         val noRls = mutableListOf<String>()

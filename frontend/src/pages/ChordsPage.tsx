@@ -34,6 +34,8 @@ import { ProgressionPlayTab } from '../components/chords/ProgressionPlayTab';
 import { isProgHash } from '../components/progressions/model.mts';
 import { REINT_PRESETS, DEFAULT_REINT_PRESET_ID } from '../lib/chords/reintPresets.mts';
 import styles from './ChordsPage.module.css';
+import { GuidedPractice } from '../components/chords/GuidedPractice';
+import { scaleSequence, toneSequence } from '../components/chords/practiceNotes';
 
 export type ChordTabId = 'scale' | 'tone' | 'matrix' | 'circle' | 'reint' | 'tf' | 'ds' | 'prog';
 
@@ -173,6 +175,16 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export function ChordsPage(): React.ReactElement {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const update = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
+  return tabFromHash(hash) ? <LegacyChords /> : <GuidedPractice key={hash} />;
+}
+
+function LegacyChords(): React.ReactElement {
   useEffect(() => {
     document.title = '악기 연습실'; // i18n-keep: RZ3-4 소스 문자열 단언
   }, []);
@@ -359,44 +371,10 @@ export function ChordsPage(): React.ReactElement {
   const scWinLo = Math.max(0, Math.min(scPos, scTuning.frets + 1 - scWindowCount));
   const scWinHi = scWinLo + scWindowCount - 1;
 
-  const scSeqNotes = useMemo<BoardNote[]>(() => {
-    if (isKeyboard) {
-      const notes = scCurrentKey.notes;
-      const up: BoardNote[] = [];
-      for (let pitch = 48 + scCurrentKey.root; pitch <= 48 + scCurrentKey.root + (scRange === 'oct' ? 12 : 24); pitch++) {
-        const meta = notes.find((n: any) => n.pc === CT.pc(pitch));
-        if (meta) up.push({ s: 0, f: pitch, pitch, deg: meta.deg, name: meta.name, isRoot: meta.iv === 0 });
-      }
-      return up.concat(up.slice(1, -1).reverse());
-    }
-    if (scActiveForm) {
-      return CT.scaleBlockSeq(scActiveForm.notes);
-    }
-    const all = CT.scaleOnBoard(scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi);
-    if (!all.length) return [];
-    let pitches = [...new Set(all.map((n) => n.pitch))].sort((a, b) => a - b);
-    if (scRange === 'oct') {
-      const r = pitches.find((p) => CT.pc(p) === scCurrentKey.root);
-      if (r != null && pitches.includes(r + 12)) {
-        pitches = pitches.filter((p) => p >= r && p <= r + 12);
-      }
-    }
-    let prev: BoardNote | null = null;
-    const up = pitches.map((p) => {
-      const cands = all.filter((n) => n.pitch === p);
-      const pick = prev
-        ? cands.reduce((a, b) =>
-            Math.abs(b.f - prev!.f) + 0.6 * Math.abs(b.s - prev!.s) <
-            Math.abs(a.f - prev!.f) + 0.6 * Math.abs(a.s - prev!.s)
-              ? b
-              : a
-          )
-        : cands.reduce((a, b) => (b.s < a.s ? b : a));
-      prev = pick;
-      return pick;
-    });
-    return up.concat(up.slice(1, -1).reverse());
-  }, [isKeyboard, scActiveForm, scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi, scRange]);
+  const scSeqNotes = useMemo(
+    () => scaleSequence(isKeyboard, scCurrentKey, scType, scRange, scTuning, scWinLo, scWinHi, scActiveForm),
+    [isKeyboard, scCurrentKey, scType, scRange, scTuning, scWinLo, scWinHi, scActiveForm],
+  );
   const scSequenceRef = useRef(scSeqNotes);
   scSequenceRef.current = scSeqNotes;
 
@@ -507,37 +485,10 @@ export function ChordsPage(): React.ReactElement {
   const [toneIdx, setToneIdx] = useState<number>(-1);
   const [tonePlaying, setTonePlaying] = useState<boolean>(false);
 
-  const toneNotes = useMemo(() => {
-    if (isKeyboard) {
-      const quality = CT.QBY[toneQ];
-      return [...Array(8)].map((_, index) => {
-        const slot = (toneStart + index) % 4;
-        const pitch = 48 + toneRoot + quality.iv[slot] + Math.floor((toneStart + index) / 4) * 12;
-        return { s: 0, f: pitch, pitch, slot, deg: quality.deg[slot], cls: slot === 0 ? 'root' : 'guide' };
-      });
-    }
-    if (selectedTuning !== 'g6') {
-      const tuning = CT.TUNING_BY[selectedTuning];
-      const quality = CT.QBY[toneQ];
-      const candidates: any[][] = [];
-      for (let fret = 0; fret <= tuning.frets; fret++) {
-        if (CT.pc(tuning.open[0] + fret) !== CT.pc(toneRoot + quality.iv[toneStart])) continue;
-        let previous = tuning.open[0] + fret - 1;
-        const notes = tuning.open.flatMap((open, s) => [0, 1].map((offset) => {
-          const slot = (toneStart + s * 2 + offset) % 4;
-          let pitch = previous + 1;
-          while (CT.pc(pitch) !== CT.pc(toneRoot + quality.iv[slot])) pitch++;
-          previous = pitch;
-          return { s, f: pitch - open, pitch, slot, deg: quality.deg[slot], cls: slot === 0 ? 'root' : 'guide' };
-        }));
-        if (notes.every((n) => n.f >= 0 && n.f <= tuning.frets)) candidates.push(notes);
-      }
-      candidates.sort((a, b) => Math.abs(a[0].f - toneNear) - Math.abs(b[0].f - toneNear));
-      return candidates[0] || [];
-    }
-    const base = CT.arpeggio2nps(toneRoot, toneStart, toneNear);
-    return CT.arpeggioAs(base, toneQ);
-  }, [isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, toneQ]);
+  const toneNotes = useMemo(
+    () => toneSequence(isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, toneQ),
+    [isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, toneQ],
+  );
 
   const toneOrderList = useMemo(() => {
     const up = [...Array(toneNotes.length).keys()];

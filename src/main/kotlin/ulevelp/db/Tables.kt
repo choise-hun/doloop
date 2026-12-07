@@ -489,6 +489,7 @@ object AdminAuditTable : Table("admin_audit") {
 }
 
 val ALL_TABLES: List<Table> = listOf(
+    InstrumentPracticeSettingsTable,
     SharedPracticeCardsTable, SharedPracticeCardReportsTable, SharedPracticeCardLikesTable,
     CommunityShareConsentsTable, SharedCardAttachmentsTable, SharedAttachmentCopyLogTable,
     UsersTable,
@@ -715,4 +716,13 @@ object SharedAttachmentCopyLogTable : Table("shared_attachment_copy_log") {
     val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
     override val primaryKey = PrimaryKey(id)
+}
+
+object InstrumentPracticeSettingsTable : Table("instrument_practice_settings") {
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val appId = text("app_id")
+    val revision = integer("revision")
+    val preferences = jsonb<JsonObject>("preferences", Json)
+
+    override val primaryKey = PrimaryKey(userId, appId)
 }

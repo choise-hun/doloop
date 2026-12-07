@@ -99,6 +99,7 @@ export interface ProfilePatchInput {
 export interface AuthState {
   login?: NativeLoginState;
   configured: boolean;
+  restored: boolean;
   session: SupabaseSessionLike | null;
   user: SupabaseUserLike | null;
   me: MeProfile | null;
@@ -144,6 +145,7 @@ function createAuthModule() {
   const emailSessionOperations = new Set<Promise<unknown>>();
   let emailSessionLogout: Promise<void> | null = null;
   let authGeneration = 0;
+  let restored = !client;
   let profileSeq = 0;
   let profilePatchQueue: Promise<void> = Promise.resolve();
   const listeners = new Set<(state: AuthState) => void>();
@@ -219,6 +221,7 @@ function createAuthModule() {
     return {
       login: nativeAuth?.getState(),
       configured: isConfigured(),
+      restored,
       session: currentSession,
       user,
       me: currentMe,
@@ -732,13 +735,13 @@ function createAuthModule() {
     try {
       if (nativeAuth) await nativeAuth.ready;
       await getAccessToken();
-      notify();
-      if (currentSession) {
-        await fetchMe();
-      }
     } catch {
+      return;
+    } finally {
+      restored = true;
       notify();
     }
+    if (currentSession) await fetchMe();
   }
 
   void init();

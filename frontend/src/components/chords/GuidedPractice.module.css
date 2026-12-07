@@ -1,0 +1,268 @@
+.pane {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.header, .dialogHeader, .runHeader, .actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header h1, .dialogHeader h2, .runHeader h2, .runHeader p, .actions p {
+  margin: 0;
+}
+
+.header h1 {
+  flex: 1;
+  font-size: 24px;
+  font-weight: 300;
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2.5vw, 24px);
+}
+
+.card, .run {
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.card {
+  min-height: clamp(216px, 25vw, 280px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  font: inherit;
+  cursor: pointer;
+}
+
+.card:hover {
+  border-color: var(--ink);
+}
+
+.card strong {
+  font-size: 24px;
+}
+
+.runHeader h2 {
+  font-size: 18px;
+}
+
+.card span, .runHeader p, .status {
+  color: var(--muted);
+}
+
+.run {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+
+.runHeader, .actions, .fields {
+  flex-wrap: wrap;
+}
+
+.fields {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.field select, .field input {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border-radius: var(--radius-block);
+  border: 1px solid var(--seam-hairline);
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  padding: 4px 8px;
+}
+
+.field input[type='number'] {
+  width: 92px;
+}
+
+.board {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--seam-hairline);
+  background: var(--cream);
+}
+
+.board svg {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+}
+
+.error {
+  color: var(--ink);
+}
+
+.actions button, .order button {
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  color: var(--ink);
+  background: var(--cream);
+  font: inherit;
+}
+
+.actions .primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.actions button:disabled, .order button:disabled {
+  opacity: 0.55;
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(600px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 16px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialogBody {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.instrumentFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.instrumentFields .field {
+  min-width: 0;
+  width: 100%;
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+.dialogHeader {
+  justify-content: space-between;
+}
+
+.dialogHeader h2 {
+  font-size: 18px;
+}
+
+.dialogHeader button {
+  height: 44px;
+  width: 44px;
+}
+
+.dialog > .status:empty {
+  display: none;
+}
+
+.editor {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.settingsSection {
+  border-top: 1px solid var(--seam-hairline);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.settingsSection h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.order, .tools {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.order li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  align-items: center;
+  gap: 4px;
+}
+
+.order button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.order label, .check, .tools a, .settingsSection summary {
+  min-height: 44px;
+}
+
+.order label, .check, .tools a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tools a {
+  color: var(--ink);
+}
+
+.settingsSection summary {
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.dialog footer {
+  margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .card { min-height: 160px; }
+  .run { padding: 12px; }
+}
