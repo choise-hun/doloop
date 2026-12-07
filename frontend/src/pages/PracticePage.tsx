@@ -206,6 +206,7 @@ export function PracticePage(): React.ReactElement {
   const [availRates, setAvailRates] = useState<number[]>([0.25, 0.5, 0.75, 1]);
   const [loops, setLoops] = useState(0);
   const [dirty, setDirty] = useState(false);
+  const [addingSong, setAddingSong] = useState<{ videoId: string; uid: string | null } | null>(null);
   const [syncMsg, setSyncMsg] = useState<{ text: string; err: boolean }>({ text: '', err: false });
 
   // 입력 폼 및 곡 목록 서랍 상태
@@ -505,6 +506,9 @@ export function PracticePage(): React.ReactElement {
     });
     if (!current()) throw new DOMException('Obsolete media selection', 'AbortError');
     if (!created) throw new Error(t('practice.errCreateSongFailed'));
+    if (document.activeElement?.id === 'saveBtn') {
+      document.getElementById('presetSelect')?.focus({ preventScroll: true });
+    }
     stRef.current.song = created;
     setSong(created);
     void loadSongList({ silent: true });
@@ -541,6 +545,8 @@ export function PracticePage(): React.ReactElement {
     const current = selectionGuard();
     const pos = cur.ready ? computeCurrentPos() : startAtRef.current;
     const saveUid = auth.getUser()?.id ?? null;
+    const adding = !cur.song;
+    if (adding) setAddingSong({ videoId: cur.videoId, uid: saveUid });
     savingRef.current = true;
     let finishSave: () => void = () => undefined;
     saveFinishedRef.current = new Promise((resolve) => { finishSave = resolve; });
@@ -580,7 +586,7 @@ export function PracticePage(): React.ReactElement {
       stRef.current.song = updatedSong;
       setSong(updatedSong);
       setSrReloadKey((k) => k + 1);
-      setSyncMsg({ text: '', err: false });
+      setSyncMsg({ text: adding ? t('practice.songAdded') : '', err: false });
     } catch (e: any) {
       if (!current()) return;
       if (e && e.status === 404) {
@@ -591,6 +597,7 @@ export function PracticePage(): React.ReactElement {
         setSyncMsg({ text: (e && e.message) || t('practice.syncSaveFailed'), err: true });
       }
     } finally {
+      if (adding) setAddingSong(null);
       savingRef.current = false;
       saveFinishedRef.current = null;
       finishSave();
@@ -2092,7 +2099,9 @@ export function PracticePage(): React.ReactElement {
         ? t('practice.loopSecWithLoops', { sec: (pointB! - pointA!).toFixed(1), loops })
         : t('practice.loopSec', { sec: (pointB! - pointA!).toFixed(1) }))
     : '';
-  const saveBtnLabel = apiClient.isLoggedIn() && videoId && !song ? t('practice.btnAddSong') : t('practice.btnSave');
+  const showAddSong = Boolean(activeUid && apiClient.isLoggedIn() && videoId && !song);
+  const addSongPending = addingSong?.videoId === videoId && addingSong.uid === activeUid;
+  const canSavePreset = Boolean(activeUid && apiClient.isLoggedIn() && song && hasBothPoints);
 
   // 분류가 하나라도 있으면 서랍을 분류 폴더로 묶는다. 한 곡이 여러 폴더에 나올 수 있고, 남는 곡은 "미분류"
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -2691,6 +2700,7 @@ export function PracticePage(): React.ReactElement {
               <span
                 id="syncState"
                 className={`pp-sync ${styles.ppSync} ${syncMsg.err ? `err ${styles.ppSyncErr}` : ''}`}
+                role="status"
                 aria-live="polite"
               >
                 {displaySync}
@@ -2698,13 +2708,16 @@ export function PracticePage(): React.ReactElement {
             </span>
           </div>
           <div className={styles.ppHeadActions}>
+            <a href="chords.html" className={styles.learnLink} id="playerLearnLink" data-align-group="ppHeadCenter:center-y@601">
+              {t('practice.learnLink')}
+            </a>
             {song && (
               <div className={styles.ppCatWrap} ref={catWrapRef}>
                 <button
                   type="button"
                   className="ghostBtn"
                   id="songCatBtn"
-                  data-align-group="ppHeadBtns:top,bottom@961"
+                  data-align-group="ppHeadBtns:top,bottom@961; ppHeadCenter:center-y@601"
                   aria-expanded={catPopOpen}
                   aria-controls="songCatPop"
                   onClick={() => setCatPopOpen((v) => !v)}
@@ -2793,7 +2806,7 @@ export function PracticePage(): React.ReactElement {
               type="button"
               className="ghostBtn pp-lib-btn"
               id="libBtn"
-              data-align-group="ppHeadBtns:top,bottom@961"
+              data-align-group="ppHeadBtns:top,bottom@961; ppHeadCenter:center-y@601"
               aria-expanded={libOpen}
               aria-controls="lib"
               onClick={() => (libOpen ? closeDrawer() : openDrawer())}
@@ -3147,7 +3160,7 @@ export function PracticePage(): React.ReactElement {
                 </span>
               </div>
               <div className={`pp-ab ${styles.ppAb}`}>
-                <div className={`pp-pt ${styles.ppPt}`}>
+                <div className={`pp-pt ${styles.ppPt}`} data-align-group={showAddSong ? undefined : 'presetStart:left,right'}>
                   <button
                     type="button"
                     className={`pp-nudge ${styles.ppNudge} ${pointA == null ? styles.ppNudgeDim : ''}`}
@@ -3210,22 +3223,24 @@ export function PracticePage(): React.ReactElement {
                   </button>
                 </div>
               </div>
-              <div className={`pp-looprow ${styles.ppLoopRow}`}>
-                <button
-                  type="button"
-                  className={`pp-toggle ${styles.ppToggle} ${styles.ppSaveRowBtn} ${dirty ? `dirty ${styles.ppSaveDirty}` : ''}`}
-                  id="saveBtn"
-                  data-align-group="looprow:top,bottom,height"
-                  aria-label={t('practice.btnSave')}
-                  disabled={!videoId && !ready}
-                  onClick={() => void saveProgressNow('manual')}
-                >
-                  {saveBtnLabel}
-                </button>
+              <div className={`pp-looprow ${styles.ppLoopRow}`} data-add-song={showAddSong || undefined}>
+                {showAddSong && (
+                  <button
+                    type="button"
+                    className={`pp-toggle ${styles.ppToggle} ${styles.ppSaveRowBtn} ${dirty ? styles.ppSaveDirty : ''}`}
+                    id="saveBtn"
+                    data-align-group="looprow:top,bottom,height"
+                    aria-disabled={addSongPending || undefined}
+                    aria-busy={addSongPending || undefined}
+                    onClick={() => { if (!addSongPending) void saveProgressNow('manual'); }}
+                  >
+                    {addSongPending ? t('practice.addingSong') : t('practice.btnAddSong')}
+                  </button>
+                )}
                 <AppSelect
                   id="presetSelect"
                   className={styles.presetSelect}
-                  data-align-group="looprow:top,bottom,height"
+                  data-align-group={showAddSong ? 'looprow:top,bottom,height' : 'looprow:top,bottom,height; presetStart:left,right'}
                   value={selectedPresetId}
                   onChange={handleSelectPreset}
                   ariaLabel={t('practice.presetSelect')}
@@ -3233,74 +3248,77 @@ export function PracticePage(): React.ReactElement {
                   options={presetOptions}
                 />
 
-                <button
-                  type="button"
-                  className={`pp-toggle ${styles.ppToggle} ${styles.btnWaitTimer}`}
-                  id="btnWaitTimer"
-                  data-align-group="looprow:top,bottom,height"
-                  aria-pressed={waitLeadSec > 0 || waitTimerOn}
-                  aria-label={
-                    countdownSec != null
+                <div className={styles.loopTools} data-selected-preset={Boolean(selectedPresetId) || undefined}>
+                  {(canSavePreset || selectedPresetId) && (
+                    <div className={styles.presetTools} id="presetSection">
+                      {canSavePreset && (
+                        <IconButton
+                          icon="save"
+                          size={40}
+                          className={styles.framedPresetSave}
+                          id={selectedPresetId ? 'btnUpdatePreset' : 'btnSavePreset'}
+                          label={t(selectedPresetId ? 'practice.presetUpdate' : 'practice.presetSave')}
+                          data-align-group="looprow:top,bottom,height"
+                          onClick={selectedPresetId ? handleUpdatePreset : handleSavePreset}
+                        />
+                      )}
+                      {selectedPresetId && (
+                        <IconButton
+                          icon="delete"
+                          size={40}
+                          className={styles.deletePreset}
+                          id="btnDeletePreset"
+                          label={t('practice.presetDeleteLabel')}
+                          data-align-group="looprow:top,bottom,height"
+                          onClick={handleDeletePreset}
+                        />
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={`pp-toggle ${styles.ppToggle} ${styles.btnWaitTimer}`}
+                    id="btnWaitTimer"
+                    data-align-group="looprow:top,bottom,height"
+                    aria-pressed={waitLeadSec > 0 || waitTimerOn}
+                    aria-label={
+                      countdownSec != null
+                        ? `-${countdownSec}s`
+                        : waitLeadSec > 0
+                          ? t('practice.waitLeadSec', { sec: waitLeadSec })
+                          : t('practice.waitLeadNone')
+                    }
+                    onClick={() => {
+                      const next = waitLeadSec > 0 ? 0 : 3;
+                      setWaitLeadSec(next);
+                      setWaitTimerOn(next > 0);
+                      stRef.current.waitLeadSec = next;
+                      stRef.current.waitTimerOn = next > 0;
+                      if (countdownTimerRef.current) {
+                        window.clearInterval(countdownTimerRef.current);
+                        countdownTimerRef.current = null;
+                        setCountdownSec(null);
+                      }
+                    }}
+                  >
+                    {countdownSec != null
                       ? `-${countdownSec}s`
                       : waitLeadSec > 0
-                        ? t('practice.waitLeadSec', { sec: waitLeadSec })
-                        : t('practice.waitLeadNone')
-                  }
-                  onClick={() => {
-                    const next = waitLeadSec > 0 ? 0 : 3;
-                    setWaitLeadSec(next);
-                    setWaitTimerOn(next > 0);
-                    stRef.current.waitLeadSec = next;
-                    stRef.current.waitTimerOn = next > 0;
-                    if (countdownTimerRef.current) {
-                      window.clearInterval(countdownTimerRef.current);
-                      countdownTimerRef.current = null;
-                      setCountdownSec(null);
-                    }
-                  }}
-                >
-                  {countdownSec != null
-                    ? `-${countdownSec}s`
-                    : waitLeadSec > 0
-                      ? `${waitLeadSec}s`
-                      : t('practice.waitTimer')}
-                </button>
-                <button
-                  type="button"
-                  className={`pp-icon ${styles.ppIcon}`}
-                  id="clearBtn"
-                  data-align-group="looprow:top,bottom,height"
-                  aria-label={t('practice.ariaClearLoop')}
-                  onClick={handleClearLoop}
-                >
-                  ✕
-                </button>
-              </div>
-                <div className={styles.presetActionRow} id="presetSection">
-                  {/* UX0-2 P4·P6: 프리셋 행동은 아이콘 버튼. 선택 시 덮어쓰기(세이브)·삭제(휴지통) 2개, '다른 이름 저장'은 없앴다 */}
-                  {selectedPresetId ? (
-                    <>
-                      <IconButton
-                        icon="save"
-                        size={40}
-                        id="btnUpdatePreset"
-                        label={t('practice.presetUpdate')}
-                        disabled={pointA == null || pointB == null}
-                        onClick={handleUpdatePreset}
-                      />
-                      <IconButton icon="delete" size={40} id="btnDeletePreset" label={t('practice.presetDeleteLabel')} onClick={handleDeletePreset} />
-                    </>
-                  ) : (
-                    <IconButton
-                      icon="save"
-                      size={40}
-                      id="btnSavePreset"
-                      label={t('practice.presetSave')}
-                      disabled={pointA == null || pointB == null}
-                      onClick={handleSavePreset}
-                    />
-                  )}
+                        ? `${waitLeadSec}s`
+                        : t('practice.waitTimer')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`pp-icon ${styles.ppIcon}`}
+                    id="clearBtn"
+                    data-align-group="looprow:top,bottom,height"
+                    aria-label={t('practice.ariaClearLoop')}
+                    onClick={handleClearLoop}
+                  >
+                    ✕
+                  </button>
                 </div>
+              </div>
             </div>
             </section>
             <section
@@ -3903,7 +3921,9 @@ function PresetNameDialog({
       aria-labelledby="presetDialogTitle"
       onKeyDown={onKeyDown}
       onClick={(e) => {
-        if (e.target === e.currentTarget) cancel();
+        if (e.target !== e.currentTarget) return;
+        e.stopPropagation();
+        cancel();
       }}
     >
       <form

@@ -189,7 +189,7 @@ test('T2: 프리셋 저장 및 병합 다이얼로그 호출', async ({ page }) 
   await mockApp(page, mockWithPresets);
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
-  await page.locator('#presetSection').waitFor();
+  await page.locator('#presetSelect').waitFor();
 
   await page.locator('#setA').click();
   await page.locator('#setB').click();
@@ -208,6 +208,10 @@ test('T2: 프리셋 저장 및 병합 다이얼로그 호출', async ({ page }) 
   await expect(page.locator('#presetDialogClose')).toHaveAttribute('aria-label', '닫기');
   const g9 = (await checkLayout(page)).fails.filter((f) => /^G9/.test(f));
   expect(g9).toEqual([]);
+  await page.locator('#presetDialogInput').fill('취소 이벤트 확인');
+  await page.locator('#presetDialogInput').dispatchEvent('cancel', { bubbles: true });
+  await expect(modal).toBeVisible();
+  await expect(page.locator('#presetDialogInput')).toHaveValue('취소 이벤트 확인');
   // X로 닫으면 PUT 없이 닫히고 저장 버튼으로 초점이 돌아온다
   await page.locator('#presetDialogClose').click();
   await expect(modal).toHaveCount(0);
@@ -250,7 +254,7 @@ test('T2b: 프리셋 저장 응답을 기다리는 동안 초점이 모달 안�
     }]],
   });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
-  await page.locator('#presetSection').waitFor();
+  await page.locator('#presetSelect').waitFor();
   await page.locator('#setA').click();
   await page.locator('#setB').click();
   await page.locator('#btnSavePreset').click();
@@ -454,21 +458,24 @@ test('DS23-P2 영상 있음: 필 0개, 트랜스포트·보조 버튼 3px, 속�
       return r.width > 0 && r.height > 0 && window.getComputedStyle(b).borderTopLeftRadius === '9999px';
     }).map((b) => b.id || b.textContent.trim().slice(0, 20));
   })).toEqual([]);
-  for (const sel of ['#playBtn', '#backBtn', '#recBtn', '#saveBtn', '#loopBtn', '#songCatBtn', '#libBtn', '#folderSelect', '#presetSelect', '#clearBtn', '#btnWaitTimer']) {
+  for (const sel of ['#playBtn', '#backBtn', '#recBtn', '#loopBtn', '#songCatBtn', '#libBtn', '#folderSelect', '#presetSelect', '#clearBtn', '#btnWaitTimer']) {
     expect(await page.locator(sel).evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius), sel).toBe('3px');
   }
   // 공용 .ghostBtn을 덮은 보조 버튼: 줄눈 테두리 + cream 배경(필·먹색 테두리 잔존 금지)
   const cat = await page.locator('#songCatBtn').evaluate(ds23Box);
   expect(cat.topColor).toBe(tk.seamHairline);
-  // UX0-2 P4: 프리셋 저장은 아이콘 버튼 — 배경·테두리 없음, 3px, 40px 정사각, 이름·툴팁 '구간 프리셋 저장'
+  // C3: 구간을 지정하면 높이 44px의 테두리 아이콘을 표시한다.
+  await expect(page.locator('#saveBtn')).toHaveCount(0);
+  await page.locator('#setA').click();
+  await page.locator('#setB').click();
   const presetBtns = page.locator('#presetSection button');
   expect(await presetBtns.count()).toBe(1);
   const save = page.locator('#btnSavePreset');
   const st = await save.evaluate(ds23Box);
-  expect(st.bg).toBe('rgba(0, 0, 0, 0)');
-  expect(st.border).toBe('none');
+  expect(st.border).toBe('solid');
+  expect(st.topColor).toBe(tk.seamHairline);
   expect(st.radius).toBe('3px');
-  expect(await save.evaluate((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height])).toEqual([40, 40]);
+  expect((await save.boundingBox()).height).toBe(44);
   await expect(save).toHaveAttribute('aria-label', '구간 프리셋 저장');
   await expect(save).toHaveAttribute('title', '구간 프리셋 저장');
   await expect(save).toHaveText('');
@@ -584,7 +591,7 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
   await mockApp(page, mockWithPresets);
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
-  await page.locator('#presetSection').waitFor();
+  await page.locator('#presetSelect').waitFor();
 
   // UX0-2 P6: 프리셋 선택 시 덮어쓰기(세이브)·삭제(휴지통) 아이콘 2개만, '다른 이름 저장' 없음
   await pickOption(page, 'presetSelect', 'preset-1');
@@ -761,7 +768,7 @@ for (const width of [1280, 1150, 768, 390]) {
     await page.locator('#seekRow').waitFor();
     const r = await page.evaluate(() => {
       const b = (id) => document.getElementById(id).getBoundingClientRect();
-      const ids = ['startBtn', 'backBtn', 'playBtn', 'fwdBtn', 'recBtn', 'saveBtn'];
+      const ids = ['startBtn', 'backBtn', 'playBtn', 'fwdBtn', 'recBtn'];
       const row = document.getElementById('startBtn').parentElement;
       const rowCs = getComputedStyle(row);
       const rr = row.getBoundingClientRect();
@@ -1229,44 +1236,122 @@ for (const width of [390, 768, 1150, 1280]) {
 }
 
 
-for (const width of [390, 768, 1150, 1280]) {
-  test(`UXN-AC ${width}: one control row, only 0/3s, save directly below loop`, async ({ page }) => {
+test('UX11-T6 PLAYER 악기 연습실 링크로 이동', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mockApp(page, USER_DATA_SR);
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  const link = page.getByRole('link', { name: '악기 연습실 →' });
+  await expect(link).toHaveAttribute('href', 'chords.html');
+  await link.click();
+  await expect(page).toHaveURL(/\/chords\.html$/);
+  await expect(page.locator('[data-tabbar] [aria-current="page"]')).toHaveText('PLAYER');
+});
+
+test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 완료 후 선택 박스로 초점을 옮긴다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  let postCount = 0;
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await mockApp(page, {
+    ...USER_DATA_SR,
+    songs: [],
+    routes: [...USER_DATA_SR.routes, [/\/api\/v1\/songs\/?$/, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      postCount++;
+      await pending;
+      return route.fulfill({ status: 201, json: { song: SONG_0, created: true } });
+    }]],
+  });
+  await page.goto('/practice.html?v=jNQXAC9IVRw&a=12&b=22');
+  const add = page.getByRole('button', { name: '곡 추가' });
+  await expect(add).toBeVisible();
+  await expect(page.locator('#btnSavePreset')).toHaveCount(0);
+  expect(postCount).toBe(0);
+  await add.focus();
+  await page.keyboard.press('Enter');
+  try {
+    await expect(page.locator('#saveBtn')).toHaveAttribute('aria-busy', 'true');
+    await page.keyboard.press('Enter');
+  } finally {
+    release();
+  }
+  await expect(page.locator('#saveBtn')).toHaveCount(0);
+  await expect(page.locator('#syncState')).toHaveText('보관함에 추가했어요');
+  await expect(page.locator('#presetSelect')).toBeFocused();
+  await expect(page.locator('#btnSavePreset')).toBeVisible();
+  expect(postCount).toBe(1);
+});
+
+for (const width of [320, 360, 390, 768, 880, 1150, 1280]) {
+  test(`UX11-C3 ${width}px 시작·프리셋 양 끝 정렬 및 A·B에 따른 저장 표시`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, USER_DATA_SR);
-    await page.goto('/practice.html?v=jNQXAC9IVRw');
-    await expect(page.locator('#loopBtn')).toBeVisible();
+    await page.route(/https:\/\/(www\.)?youtube\.com\/.*/, (route) => route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.YT = { Player: function(el, options) {
+        let time = 0;
+        queueMicrotask(() => options.events.onReady());
+        return {
+          getCurrentTime: () => time, getDuration: () => 100,
+          getAvailablePlaybackRates: () => [1], setPlaybackRate() {},
+          seekTo(seconds) { time = seconds; }, pauseVideo() {}, destroy() {},
+        };
+      }}; window.onYouTubeIframeAPIReady?.();`,
+    }));
+    await page.goto('/practice.html?v=jNQXAC9IVRw&t=0');
+    await expect(page.locator('#playBtn')).toBeEnabled();
     await expect(page.locator('#waitSelect')).toHaveCount(0);
-    const rects = await page.evaluate(() => {
-      const ids = ['saveBtn','presetSelect','btnWaitTimer','clearBtn'];
-      const row = document.querySelector('.pp-looprow');
-      const save = document.getElementById('presetSection');
-      return {
-        items: ids.map(id => { const r=document.getElementById(id).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right}; }),
-        next: row.nextElementSibling === save,
-        saveY: save.getBoundingClientRect().y,
-        rowBottom: row.getBoundingClientRect().bottom,
-        rowRight: row.getBoundingClientRect().right,
-        saveSelects: save.querySelectorAll('select').length,
-      };
-    });
-    expect(rects.next, 'save actions must immediately follow the loop row').toBe(true);
-    expect(rects.saveSelects).toBe(0);
-    expect(rects.saveY - rects.rowBottom).toBeGreaterThanOrEqual(8);
-    expect(rects.saveY - rects.rowBottom).toBeLessThanOrEqual(16);
-    for (const item of rects.items) { expect(item.y).toBe(rects.items[0].y); expect(item.height).toBe(44); }
-    for(let i=1;i<rects.items.length;i++) expect(rects.items[i].x).toBeGreaterThanOrEqual(rects.items[i-1].right);
-    expect(rects.items[3].right).toBeLessThanOrEqual(rects.rowRight + 1);
-    expect(rects.items[1].width).toBeGreaterThanOrEqual(70);
+    await expect(page.locator('#titleEditBtn')).toBeVisible();
+    await expect(page.locator('#saveBtn')).toHaveCount(0);
+    const save = page.locator('#btnSavePreset');
+    const row = page.locator('.pp-looprow');
+    const preset = page.locator('#presetSelect');
+    const start = page.locator('#setA').locator('..');
+    const checkAlignment = async () => {
+      const a = await start.boundingBox();
+      const b = await preset.boundingBox();
+      expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(a.x + a.width - b.x - b.width)).toBeLessThanOrEqual(1);
+      const controls = await row.locator('button').evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().toJSON()));
+      const bounds = await row.boundingBox();
+      for (const [i, control] of controls.entries()) {
+        expect(control.y).toBe(b.y);
+        expect(control.height).toBe(44);
+        expect(control.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+        if (i > 0) expect(control.x).toBeGreaterThanOrEqual(controls[i - 1].right);
+      }
+    };
+    await expect(save).toHaveCount(0);
+    await checkAlignment();
+    await page.locator('#setA').click();
+    await expect(save).toHaveCount(0);
+    await checkAlignment();
+    await page.locator('#fwdBtn').click();
+    await page.locator('#setB').click();
+    await expect(save).toBeVisible();
+    await expect(row.locator('#presetSection #btnSavePreset')).toHaveCount(1);
+    await checkAlignment();
+    await page.locator('#clearBtn').click();
+    await page.locator('#confirmDialogOk').click();
+    await expect(save).toHaveCount(0);
+    await checkAlignment();
     const wait=page.locator('#btnWaitTimer');
     for(let i=0;i<3;i++) {
       await expect(wait).toHaveText('0s');await wait.click();await expect(wait).toHaveText('3s');
       await expect(wait).toHaveAttribute('aria-pressed','true');await wait.click();await expect(wait).toHaveText('0s');
     }
-    if(process.env.LAYOUT_SHOTS) {
-      const fs=require('node:fs');fs.mkdirSync('test-results/uxn-correction',{recursive:true});
-      await page.locator('#ppCtl').evaluate(el=>el.scrollIntoView({block:'center'}));
-      await page.locator('#ppCtl').screenshot({path:`test-results/uxn-correction/controls-${width}.png`});
-      if(width===1280) {await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.locator('#ppCtl').screenshot({path:'test-results/uxn-correction/controls-dark.png'});}
+    if (process.env.LAYOUT_SHOTS && [390, 1280].includes(width)) {
+      await page.locator('#setA').click();
+      await page.locator('#fwdBtn').click();
+      await page.locator('#setB').click();
+      await expect(save).toBeVisible();
+      await page.locator('#ppCtl').evaluate((panel) => panel.scrollIntoView({ block: 'center' }));
+      await page.locator('#ppCtl').screenshot({ path: `test-results/ux1-1/c3-${width}.png` });
+      if (width === 390) {
+        await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+        await page.locator('#ppCtl').screenshot({ path: 'test-results/ux1-1/c3-390-dark.png' });
+      }
     }
   });
 }

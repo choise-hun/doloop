@@ -1,4 +1,4 @@
-// UI 다듬기(2026-11-15): 커뮤니티 숨김 · PLAYER 메뉴 이름 · 로고↔HOME 간격 · 플레이어 재생:녹음 10:2 · 제목 세로 가운데
+// UI 다듬기(2026-11-15): 커뮤니티 숨김 · PLAYER 메뉴 이름 · 홈 로고 · 플레이어 재생:녹음 10:2 · 제목 세로 가운데
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES, FIXTURES } = require('../support/mock-app');
@@ -26,12 +26,12 @@ test('UP-1: 커뮤니티 숨김 기본값 — 위 메뉴·탭 바·홈 배너·�
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('UP-2: 좁은 폭 탭 바는 커뮤니티를 뺀 5칸이 같은 폭으로 화면을 채운다', async ({ page }) => {
+test('UP-2: 좁은 폭 탭 바는 FEED를 뺀 3칸이 같은 폭으로 화면을 채운다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/privacy.html', { waitUntil: 'load' });
   const bar = page.locator('nav[data-tabbar="1"]');
-  await expect(bar.locator('a, span')).toHaveText(['PLAYER', 'LEARN', 'TRAILS', 'CHORDS', 'NOTES']);
+  await expect(bar.locator(':scope > a')).toHaveText(['PLAYER', 'TRAILS', 'NOTES']);
   const m = await bar.evaluate((el) => {
     const cs = getComputedStyle(el);
     const items = [...el.querySelectorAll(':scope > a, :scope > span')].map((e) => e.getBoundingClientRect());
@@ -43,19 +43,19 @@ test('UP-2: 좁은 폭 탭 바는 커뮤니티를 뺀 5칸이 같은 폭으로 �
     };
   });
   for (const w of m.widths) expect(Math.abs(w - m.widths[0])).toBeLessThanOrEqual(1);
-  expect(Math.abs(m.span - m.inner)).toBeLessThanOrEqual(1); // 5칸이 탭 바 안쪽 폭을 다 채운다
+  expect(Math.abs(m.span - m.inner)).toBeLessThanOrEqual(1);
 });
 
-test('UP-3: 로고와 HOME 글자 사이 간격은 24px 이상(1280px)', async ({ page }) => {
+test('UP-3: 홈 로고 링크로 홈에 이동(1280px)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/privacy.html', { waitUntil: 'load' });
-  const gap = await page.evaluate(() => {
-    const link = document.querySelector('nav.site-nav a[href="./"]');
-    const [logo, text] = [link.firstElementChild, link.lastElementChild];
-    return text.getBoundingClientRect().left - logo.getBoundingClientRect().right;
-  });
-  expect(gap).toBeGreaterThanOrEqual(24);
+  const home = page.locator('nav.site-nav a[href="./"]');
+  await expect(home.locator('svg[aria-label="RE:DO"]')).toBeVisible();
+  await expect(home).toHaveText('');
+  await home.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(home).toHaveAttribute('aria-current', 'page');
 });
 
 // WF-2(C안)로 녹음 상자가 없어졌다. 위치 검사는 layout/practice.spec.js WF2-C가 맡는다
@@ -382,8 +382,8 @@ test('CV3-E5 community entry points open with a fresh storage default', async ({
   await expect(page.locator('#discover [data-row="curated"]')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
   const tabs = page.locator('nav[data-tabbar="1"]');
-  await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'LEARN', 'TRAILS', 'COMMUNITY', 'CHORDS', 'NOTES']);
-  await tabs.getByRole('link', { name: 'COMMUNITY' }).click();
+  await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'TRAILS', 'FEED', 'NOTES']);
+  await tabs.getByRole('link', { name: 'FEED' }).click();
   await expect(page.locator('#communitySearch')).toBeVisible();
   await page.goto('/settings.html');
   await expect(page.locator('section#community')).toBeVisible();

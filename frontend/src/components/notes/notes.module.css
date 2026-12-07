@@ -147,7 +147,37 @@
 }
 
 /* ---- 노트북 칩 줄(960 이하 위) ---- */
+.quickLinks {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.progressionsLink {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.progressionsLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.side .progressionsLink {
+  min-height: 36px;
+  padding-inline: 10px;
+}
+
 .chips {
+  flex: 1;
   display: flex;
   gap: 6px;
   overflow-x: auto;
@@ -182,7 +212,7 @@
     display: flex;
   }
 
-  .chips {
+  .quickLinks {
     display: none;
   }
 }

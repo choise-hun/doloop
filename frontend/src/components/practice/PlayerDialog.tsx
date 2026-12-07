@@ -99,7 +99,9 @@ export function PlayerDialog({
       data-pp-dialog=""
       onKeyDown={onKeyDown}
       onClick={(e) => {
-        if (e.target === e.currentTarget) cancel();
+        if (e.target !== e.currentTarget) return;
+        e.stopPropagation();
+        cancel();
       }}
     >
       <form
