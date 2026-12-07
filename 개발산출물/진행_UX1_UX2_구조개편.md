@@ -1,0 +1,240 @@
+# 진행 — UX1 구조 개편(내비·PLAYER·연습실·NOTES) + UX2 FEED·운영 모달
+
+- 목표:
+  1. [UIUX_전면재검토.md](UIUX_전면재검토.md) §5~§7의 미착수 구조 개편(`UX1-1`~`UX2-2`)을 골디락스 단위와 사전 시안(`drawyourhtml`) → 화면 계약·명세 → 구현 → 시안 대조표(P2)·흐름 점검(F1~F5)·운영 확인(P7) 절차로 완결한다.
+  2. 2026-12-07 운영 확인([결과/NF.md](결과/NF.md) §사용자 지적 수정 사항 1~5번 및 병행 확인된 PLAYER 저장 버튼 혼선)을 빠짐없이 각 단계에 흡수하고, 재발 방지 전역 규칙 3건이 모든 화면 개편에 일관되게 적용되게 한다.
+- 근거:
+  - [UIUX_전면재검토.md](UIUX_전면재검토.md) §1·§3·§4·§5·§6(D1~D7)·§7
+  - [결과/NF.md](결과/NF.md) §사용자 지적 수정 사항(1~5번)·§병행 확인된 기존 화면 결함(PLAYER `#saveBtn`·`#btnSavePreset`)
+  - [완료/진행_UX0_기반정리.md](완료/진행_UX0_기반정리.md) §UX0-1·§UX0-2 시니어 구현 기록(알려진 실패 `TAB_WRAP_KNOWN`·`share-dialog` G9a·`#saveBtn` 보류 메모)
+  - [진행_TX_TAB폐기_NOTES형식.md](진행_TX_TAB폐기_NOTES형식.md) §NF 통합 마감 기록
+- 시작: 2026-12-07 / Windows / 시니어 (Gemini 임시 운용) — 전역 규칙 3건 반영 + 문제 정의·`file:line` 전제 고정·단계 배치·사용자 결정 항목 도출(제품/테스트 코드 변경 및 빌드·시안·명세 실행 없음)
+- 담당·게이트 원칙:
+  - 모든 화면·배치·문구·컨트롤 변경 Step은 `.team_docs/rules/ui-preview.md`에 따라 **HTML 시안(`drawyourhtml`) → 사용자 확정 → 화면 계약(`화면계약_<화면>.md`)·구현 명세(`<Step>_구현명세.md`) → 구현·로컬 앱 직접 조작 확인** 순서를 따른다.
+  - 소단계(`UX1-1`, `UX1-2`, `UX1-3a`, `UX1-3b`, `UX2-1`, `UX2-2`)는 담당자가 구현·표적 검증·결과 기록 후 커밋 → 작업 브랜치(`step/<Step ID>`) push → `main` 대상 PR 생성/갱신까지 수행한다. 소단계 CI 종료 대기와 PR 머지는 사용자 담당이다.
+  - 주니어 4단계 전체 회귀·`LAYOUT_SHOTS=1` 4폭+다크 캡처 정리·통합 마감은 대분류 **`UX-1` 마감**과 **`UX-2` 마감**에서 각각 1회 수행한다(`.team_docs/문서_운영.md` 최상단 공통 완료 규칙).
+- 범위 밖:
+  - TAB 악보 관련 기능(UX0-T 안 A 폐기 및 TX-1·TX-2로 제거 완료), AI PDF 요약(M2-5), 실시간 공동 편집(CRDT), 신규 유료 결제 연동(M4-2).
+
+---
+
+## 0. 설계 Pre-flight 5대 관문 및 선행 반영된 전역 규칙 3건
+
+### 0.1 선행 반영 완료된 전역 규칙 3건 (2026-12-07, `.team_docs/` ↔ `~/config` 동기화 완료)
+
+| # | 출처 (`결과/NF.md`) | 반영 규칙 문서 | 핵심 강제 기준 (이후 모든 시안·명세·리뷰 기준) |
+| --- | --- | --- | --- |
+| **GR-1** | 지적 1번 — 업로드 박스 안내 텍스트 과다 | `.team_docs/rules/frontend-design.md` §2 대화상자 표준 6항, `frontend-ux.md` §3-2·§6, `프론트_정렬규격.md` v2.1 Q12 | 헤더·카드·드롭존·모달 본문의 상시 보조 안내(`.meta`·`.hint` 등)는 **영역당 최대 1줄**만 허용. 형식 목록·용량/개수 한도 등 **2줄(조건 2개) 이상**은 반드시 기본 접힘(`<details>` 또는 `aria-expanded` 토글, `S-11`·`S-26`)으로 숨기고 상자 밖 요약 줄 중복 노출 금지 |
+| **GR-2** | 지적 2번 — 파일 선택 취소 시 상위 모달 닫힘 | `.team_docs/rules/frontend-state.md` §7, `frontend-design.md` §2 대화상자 표준 5항, `frontend-ux.md` §6·§7, `testing-security.md` §1 | 모든 `<dialog onCancel>` 및 오버레이 닫기 핸들러 첫 줄에 **`if (e.target !== e.currentTarget) return;`** + `e.stopPropagation()` 필수 적용(`<input type="file">` 시스템 창 취소 시 버블링되는 `cancel` 이벤트 및 중첩 `<dialog>` Esc 전파 차단). 파일 입력·중첩 컨트롤 보유 모달은 `new Event('cancel', { bubbles: true })` 후 열림·입력 유지 회귀 테스트 의무화 |
+| **GR-3** | 지적 4번 — 대형 사각 글자 버튼 과다 | `.team_docs/rules/frontend-design.md` §2 버튼 4단계 위계 3번·아이콘 대응표(`ArrowLeft` 추가), `frontend-ux.md` §3-2·§6, `프론트_정렬규격.md` v2.1 Q13 | 글자 라벨이 필수인 대표 행동 1개(`S-21`) 외 상단 막대·툴바·목록 행 조작(뒤로·저장·편집·삭제·설정·더 보기 등)은 **테두리 없는 `IconButton`을 최우선** 적용. 좌상단 복귀는 `[← 폴더명]` 사각 박스 대신 테두리 없는 `←`(`ArrowLeft`) 아이콘 표준화. 한 시야 내 `≥ 40px` 테두리/채움 글자 버튼은 대표 1개(최대 보조 포함 2개)로 억제 |
+
+### 0.2 Pre-flight 5대 관문 (코드 원문 확인, `main` `20b1971`)
+
+| 관문 | 확인 결과 및 근거 (`file:line`) |
+| --- | --- |
+| ① 격리·호환 | `UX-1`·`UX-2`는 기본적으로 프런트 IA·화면·상호작용 개편이며 기존 `/api/v1` 소유권 경계(`user_id = user.id`, 타인 404)와 앱 구분 테이블의 `app_id = 'ulevelp'` 격리, 레거시 `/api/*` 에러 포맷을 변경하지 않는다. `.md`→블록 노트 변환(NF 5번)도 기존 `POST /api/v1/note-docs`(`src/main/kotlin/ulevelp/routes/NoteWorkspaceRoutes.kt:144-158`, `NoteDocService.kt:145-162` — `kind='block'`, `body` UTF-8 1 MiB 상한, 무료 30개 허용)를 그대로 재사용하면 백엔드 스키마·라우트 변경이 0건이다. |
+| ② 동시성·트랜잭션 | 프런트 비동기 요청은 `uid + auth.getSessionGeneration() + reqSeq` 캡처 및 `AbortController` 취소(`PracticePage.tsx:515-520`, `NotesPage.tsx:223-247`, `NoteUploadDialog.tsx:171-193`, `BlockEditor.tsx:153-155`, `OpsFolders.tsx:78,95-116`)를 유지한다. `BlockEditor`의 단일 `inFlight` `rev` CAS(`BlockEditor.tsx:352-393`)와 한글 IME `isComposing` 보류(`BlockEditor.tsx:1230-1240,1265`)는 UI 개편 중에도 보존해야 한다. |
+| ③ 전제 실재성 | 아래 §2 단계별 문제 정의에 `AppShell.tsx`, `AppShell.module.css`, `IconButton.tsx`, `build-app-web.mjs`, `PracticePage.tsx`, `NotesPage.tsx`, `NoteFolderNav.tsx`, `NoteUploadDialog.tsx`, `BlockEditor.tsx`, `DocViewer.tsx`, `NoteTextPreview.tsx`, `CommunityPage.tsx`, `OpsFolders.tsx` 및 연관 테스트(`shell.spec.js`, `practice.spec.js`, `lb3-pinned.spec.js`, `note-editor.spec.js`, `cm_ui.test.js`, `app_web_bundle.test.js`)의 실제 줄 번호와 제약을 전수 대조해 기록했다. |
+| ④ 작업 줄 충돌 | 열린 PR 0건(`gh pr list --state open` 확인). 로컬 `main`에 미커밋 문서 3건(`인수인계_메모.md`, `진행_TX_TAB폐기_NOTES형식.md`, `결과/NF.md`)이 존재하므로 작업 브랜치 분기·전환 시 절대 삭제하거나 덮어쓰지 않고 보존한다. |
+| ⑤ 메뉴얼 게이트 | DB 스키마·백엔드 API 경로/응답 필드 변경은 **0건**이다(`U3-1` 확정: iOS 메모 앱형 마크다운 + 인라인 손글씨/형광펜 필기 구역은 `note_docs.body` `JsonObject` 내 벡터 스트로크로 저장해 무료 티어도 파일 스토리지 없이 가능하며, 사진 업로드는 기존 `NoteFileService` `requireNoteFiles`로 유료 티어만 허용). `IconButton.tsx` 아이콘 맵 확장(`DR-10`), `blockNoteBody.mts` 스키마 하위 호환 확장(`drawing` 블록·형광펜 서식), `AppShellProps` 슬롯/내비 키, 라우트 진입 페이지(`APP_ENTRY_PAGES` 11개 유지)는 각 Step 명세의 메뉴얼 표에서 확정한다. |
+
+---
+
+## 1. 골디락스 대기능·단계 배치 표 (`UX-1` 4 Step + `UX-2` 2 Step)
+
+- **골디락스 분할 판정 (`.team_docs/협업_시니어주니어.md` §1.2):**
+  - 기존 `UIUX_전면재검토.md` §7 초안의 `UX1-3`에 NF 운영 확인 수정 사항 5건(업로드 모달 접힘·버블링, NOTES 헤더 `UPLOAD` 단일화·사이드바 `+`·코드 진행 흡수, **iOS 메모 앱 기준 마크다운·인라인 필기·사진 첨부 에디터 전면 재설계**, 에디터 헤더 아이콘화, `.md` 노트 변환)이 모두 합쳐지면 예상 수정 파일이 16개 이상·diff 1,500줄 이상·독립 사용자 여정 2개(워크스페이스 탐색/업로드 vs 문서 편집기 작성 경험)가 되어 과대 뭉텅이 금지선을 넘는다.
+  - 이에 따라 대기능 `UX-1` 안에서 **`UX1-3a`(NOTES 워크스페이스·`UPLOAD` 단일화·코드 진행 흡수·업로드 모달 정돈)**와 **`UX1-3b`(iOS 메모 앱 기준 노트 작성·편집기 재설계·헤더 아이콘화·`.md` 노트 변환)**로 분리해 `UX-1`을 **총 4 Step(상한 4개 준수, 가짜 대기능 분할 없음)**, `UX-2`를 **총 2 Step**으로 편성한다.
+- **배정 판정:** 6개 소단계 모두 기존 화면의 핵심 DOM·셀렉터·레이아웃 spec(`shell.spec.js`, `practice.spec.js`, `notes.spec.js`, `note-editor.spec.js`, `community.spec.js`, `ops.spec.js`)을 직접 변경하고 기존 비동기 상태와 공존해야 하므로(§1.2 판정 질문 ①·②·③ 해당), **`[시니어 직접 구현·표적 검증·소단계 PR 게시]`**로 배정하고 각 대분류 끝에 **`[주니어 4단계 통합 마감]`**을 둔다.
+
+| 대기능 | Step | 핵심 범위 (NF 수정 5건 + PLAYER 저장 정리 매핑) | 사전 시안 (`drawyourhtml`) | 담당 | 입력 → 산출물 | 상태 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **UX-1 구조** (4 Step) | **UX1-1** | **전역 내비 4개 통합**(`▶ PLAYER · TRAILS · FEED · NOTES`, 로고=홈, 하단 탭 4칸 아이콘+1줄 라벨, `UX01-T1` 꺾임 3건 해소, `IconButton` 대응표 확장) **+ PLAYER 저장·프리셋 한 줄 정리**(`#saveBtn`·`#btnSavePreset`·`.presetActionRow` 통합 및 구간 미지정 피드백) | **[표준 보드 게시·구조 확인 완료](https://drawhtml-516701.web.app/?projectId=ad133c6c-6d8c-405e-9e85-52283ce4fc84&documentId=9d2cf2de-beb9-448f-85eb-0a27209df3e4)** (`redo` / `ux1-1-board` / rev 3) | 시니어 소단계 PR | §2.1 + `U1-1`~`U1-4` → `명세/UX1-1_시안.html` · `명세/화면계약_내비_PLAYER.md` · `명세/UX1-1_구현명세.md` → `결과/UX1-1.md` | drawyourhtml 사용자 검토 및 `U1-1`~`U1-4` 최종 확정 대기 |
+| | **UX1-2** | **악기 연습실(`LEARN` → `PLAYER` 안 진입)** (`[기본기 연습]` / `[중급자 이상]` 2진입 → 즉시 지판, 성질·5도권 자동 순환, 세부 파라미터 톱니 설정 모달 분리, 지판 아래 중복 칩 제거) | **필요** (사용자 와이어프레임 기반 진입·지판·설정 모달) | 시니어 소단계 PR | §2.2 + `U2-1`~`U2-2` 확정 → `명세/화면계약_악기연습실.md` · `명세/UX1-2_구현명세.md` → `결과/UX1-2.md` | 대기 (`UX1-1` 머지 뒤) |
+| | **UX1-3a** | **NOTES 워크스페이스 개편 + 코드 진행(`CHORDS`) 흡수 + NF 수정 ①·②** (`UPLOAD` 단일 필 메뉴·사이드바 `노트북 +` 아이콘·AI 패널/실패 박스 모달/배지화·코드 진행 사이드바 통합, `NoteUploadDialog` 안내 3줄 `지원 형식 보기` 접힘 통합, 전체 `<dialog onCancel>` 하위 `cancel` 버블링 차단 + 회귀 E2E) | **필요** (NOTES 워크스페이스·`UPLOAD` 메뉴·업로드 모달 접힘) | 시니어 소단계 PR | §2.3 + `U3-2`·`U3-4` 확정 → `명세/화면계약_NOTES워크스페이스.md` · `명세/UX1-3a_구현명세.md` → `결과/UX1-3a.md` | 대기 (`UX1-1` 머지 뒤) |
+| | **UX1-3b** | **노트 작성·편집 경험 재설계(iOS 기본 메모 앱 단일 레퍼런스) + NF 수정 ③·④·⑤** (블록 카드 테두리·상시 헤더 제거 → 마크다운 기반 연속 메모 + 인라인 손글씨/형광펜 필기 구역 & 사진 업로드 공존[무료 티어는 사진 업로드 차단], 에디터/뷰어 좌상단 `←`·우상단 `저장` 테두리 없는 아이콘화, `.md`·`.txt` 편집 가능 노트 가져오기) | **필요** (iOS 메모 앱 레퍼런스 뼈대 표: 마크다운 연속 텍스트 + 별도 인라인 필기 캔버스/형광펜 + 사진 첨부·무료 잠금 + `.md` 변환) | 시니어 소단계 PR → **UX-1 주니어 4단계 통합 마감** | §2.4 + `U3-1`(확정)·`U3-3`·`U3-5` → `명세/화면계약_노트편집기.md` · `명세/UX1-3b_구현명세.md` → `결과/UX1-3b.md` · `결과/UX-1.md` | 대기 (`UX1-3a` 머지 뒤) |
+| **UX-2 FEED** (2 Step) | **UX2-1** | **FEED(`CommunityPage`) 확정 시안 복원 + Spotify 셸** (상단 검색 필 → `모두`·`LOGS` 필 칩 → 패턴 표지 큐레이션 선반·이달의 곡/담기 Top 5 순위 카드, `모두 표시` 제거, `84일 집계`·`내 공유 폴더` 계정 이동, `#episodeShareDialog` X 닫기 전환으로 `G9a` `known` 해소) | **필요** (기존 확정 시안 복원 + Spotify 상단·공유 진입 셸 대조) | 시니어 소단계 PR | §2.5 + `U4-1` 확정 → `명세/화면계약_FEED.md` · `명세/UX2-1_구현명세.md` → `결과/UX2-1.md` | 대기 (`UX1-1` 머지 뒤 병행 가능) |
+| | **UX2-2** | **운영자 큐레이션 목록·편집 모달 전환** (`OpsFolders.tsx` 하단 인라인 펼침 제거 → `+ 새로 만들기`·연필 아이콘 모달/시트, 머리 공개 스위치+X, 본문 `정보 / 곡 n/50 / 곡 모으기 + ⚙ 검증 채널`, 푸터 좌측 빨간 `삭제` + 우측 채움 `저장`) | **필요** (큐레이션 목록 + 생성/편집 모달·768×600 낮은 창 뷰포트) | 시니어 소단계 PR → **UX-2 주니어 4단계 통합 마감** | §2.6 + `U4-2` 확정 → `명세/화면계약_운영큐레이션.md` · `명세/UX2-2_구현명세.md` → `결과/UX2-2.md` · `결과/UX-2.md` | 대기 (`UX2-1` 머지 뒤) |
+
+---
+
+## 2. 단계별 문제 구체화 및 코드 전제·함정 지도 (`file:line`)
+
+하위·후속 세션이 시안·명세·구현 중 기존 계약을 깨뜨리거나 같은 확인 질문을 반복하지 않도록, 현재 코드에서 직접 확인한 원인과 제약 경계를 고정한다.
+
+### 2.1 `UX1-1` — 전역 내비 4개 통합 + PLAYER 저장 버튼(`#saveBtn`·`#btnSavePreset`) 정리
+
+1. **전역 내비게이션 (`AppShell.tsx`, `AppShell.module.css`, `IconButton.tsx`):**
+   - **현상·원인:** `MAIN_NAV`가 6개(`AppShell.tsx:17-24` `play · learn · trails · community · chords · notes`)이고 좌측 브랜드 링크에 `⌂ HOME` 글자(`AppShell.tsx:134`)가 붙어 있어, 모바일 `≤820px` 하단 탭 바(`AppShell.module.css:294-327`) 390px(칸당 62px)·360px(칸당 57px)에서 `PLAYER`·`COMMUNITY`·`CHORDS`가 2줄로 꺾인다(`test/e2e/layout/shell.spec.js:59-64` `TAB_WRAP_KNOWN` 3건).
+   - **목표 구조:**
+     - 상단 좌측: `BrandLogo` 단독 클릭 = 홈(`./`, `HOME` 텍스트 제거, `aria-label="RE:DO 홈"` 등 읽기 이름 보장).
+     - 주 메뉴 4개 고정: `▶ PLAYER`(`practice.html`) · `TRAILS`(`log.html`) · `FEED`(`community.html`) · `NOTES`(`notes.html`).
+     - 모바일(`≤820px`) 하단 탭 바 4칸: 아이콘 위 + 짧은 1줄 라벨(`white-space: nowrap`), 시각 중심 세로 정렬, `shell.spec.js` `TAB_WRAP_KNOWN`을 빈 배열 `[]`로 비워 `UX01-T1` 390·360px 완전 통과.
+   - **반드시 지켜야 할 하위 호환·가드레일 (함정 방지):**
+     - **앱 번들 진입 파일 11개 유지 (`test/app_web_bundle.test.js` B1):** `scripts/build-app-web.mjs:9-13` `APP_ENTRY_PAGES`·`server.js` `SPA_PAGES`·`src/main/kotlin/ulevelp/Main.kt` `SPA_ENTRY_PAGES`·`frontend/src/App.tsx:41-54`의 `chords.html`·`progressions.html` 라우트는 **삭제하지 않는다**(딥링크·홈 위젯 링크·Capacitor 로컬 페이지 호환).
+     - **과도기 고아 화면 방지 (`UX1-1` 단독 머지 시점):** 메뉴에서 `LEARN`·`CHORDS`를 빼는 즉시 `PLAYER` 화면 안에 `악기 연습실 →`(`chords.html`) 보조 진입점을, `NOTES` 사이드바(`NoteFolderNav.tsx:54` 아래)에 `코드 진행 →`(`progressions.html`) 진입 링크를 함께 두어 `UX1-2`·`UX1-3a` 머지 전에도 두 기능에 1클릭 도달 가능하게 한다.
+     - **`activeNav` 상위 매핑:** `AppShell.tsx:13`의 `ActiveNavKey` 유니온 타입은 기존 호출부(`ChordsPage` `activeNav="learn"`, `ProgressionsPage` `activeNav="chords"`)가 깨지지 않도록 유지하되, `AppShell` 렌더 시 `'learn' → 'play'`, `'chords' → 'notes'`로 정규화해 상위 탭 `aria-current="page"`를 표시한다(`shell.spec.js:85-90` `W1-4` 단언 `'LEARN'` → `'PLAYER'` 갱신).
+     - **정적 테스트·번역 키 정합성:** `test/cm_ui.test.js:33`이 `AppShell.tsx` 내 `"labelKey: 'nav.community'"` 문자열을 단언하므로 키 이름 `'nav.community'`는 유지하고 ko/en/ja 값만 `'FEED'`로 변경한다. 사용처가 사라지는 `'nav.home'`·`'nav.learn'`·`'nav.chords'`는 전체 소스 참조 0건을 확인한 뒤 3개 언어 사전에서 함께 제거해야 `I0-6`(미사용 i18n 키 금지)가 깨지지 않는다.
+     - **아이콘 단일 출처 (`DR-10`):** 하단 탭 아이콘·상단 설정 톱니·좌상단 뒤로가기(`ArrowLeft`) 등 새로 쓰는 `lucide-react` 아이콘은 반드시 `frontend/src/components/common/IconButton.tsx` 한 곳에서만 named import하고 `.team_docs/rules/frontend-design.md` §2 대응표와 1:1로 맞춘다.
+
+2. **PLAYER 저장 버튼(`#saveBtn`·`#btnSavePreset`) 배치·동작 혼선 정리 (`PracticePage.tsx`):**
+   - **현상·원인 (`file:line` 실측):**
+     - 내 보관함에 이미 등록된 곡(`song !== null`)은 일시정지 1.5초(`PracticePage.tsx:758`), 배속·구간 변경 4초(`:488-493`), 재생 중 30초(`:1872-1876`), 곡 전환(`:829`), 탭 숨김/이탈 `keepalive`(`:1880,1884`)에서 **이미 자동 저장(`saveProgressNow('auto')`)** 된다(비로그인도 `persistLocalSnapshot()`이 `localStorage`에 즉시 저장).
+     - 그럼에도 구간 반복 줄(`.ppLoopRow`, `:3213-3278`) 맨 왼쪽에 수동 진행 저장 버튼 `#saveBtn`(`저장`)이 남아 있고, 구간 프리셋 저장 아이콘 `#btnSavePreset`(`:3294-3301`)은 다음 줄 `.presetActionRow`(`#presetSection`, `:3279-3303`) 왼쪽에 단독 배치되어 줄을 낭비하며, 구간 미지정(`pointA == null || pointB == null`) 시 네이티브 `disabled`로 막혀 클릭해도 왜 안 눌리는지 아무 안내가 없다.
+   - **절대 깨뜨리면 안 되는 숨은 계약 (`lb3-pinned.spec.js:306, 370`):**
+     - 로그인 사용자가 **내 보관함에 아직 없는 영상**(`apiClient.isLoggedIn() && videoId && !song` — 대표 사례: LB-3 참조 폴더 `#refSongList`의 `'읽기 전용'` 곡을 클릭해 재생하거나 외부 `?v=` 링크로 진입)을 열었을 때는 `PracticePage.tsx:532` `if (!cur.song && reason !== 'manual') return;` 가드가 자동 곡 생성을 막고, 기존 `#saveBtn`이 `'곡 추가'`(`practice.btnAddSong`, `:2095`)로 바뀌어 명시적 클릭 시에만 `ensureAccountSong()`(`POST /api/v1/songs`)을 호출한다. `lb3-pinned.spec.js:306-308, 370-371`이 참조 곡 클릭 직후 `calls.postSongs === 0`과 `'곡 추가'` 버튼 노출을 직접 단언한다!
+   - **정리 설계 (결정 `U1-2`·`U1-3`과 연결):**
+     - `song !== null`(내 보관함 곡) 및 비로그인 상태에서는 수동 진행 `저장` 버튼을 제거하고, **`.ppLoopRow` 한 줄**에 `[#presetSelect 프리셋 선택 ▾] + [프리셋 아이콘(#btnSavePreset 또는 선택 시 #btnUpdatePreset · #btnDeletePreset)] + [#btnWaitTimer 대기] + [#clearBtn ✕]`를 나란히 배치하며 아래 `.presetActionRow` 별도 줄을 제거한다(`KeyS` 수동 저장 단축키 `:1915`는 유지).
+     - `loggedIn && videoId && !song`(미보관/참조 곡 읽기 전용 재생) 상태에서는 자동 `POST /songs`를 절대 호출하지 않고, 명시적 **`+ 곡 추가`** 버튼(`id="saveBtn"` 유지 또는 전용 버튼 — `lb3-pinned.spec.js` 및 `practice.spec.js:457,764,1240` 단언 정합)만 노출한다.
+     - 구간 미지정(`pointA == null || pointB == null`) 또는 미보관/비로그인 상태에서 프리셋 저장 아이콘을 누르면 무반응 `disabled` 대신 `aria-disabled="true"`(또는 클릭 시 `#syncMsg`/상태 안내에 `"A·B 반복 구간을 먼저 지정해 주세요"` 등 즉시 피드백)로 원인을 알려 준다(`U1-3`).
+
+### 2.2 `UX1-2` — 악기 연습실(`LEARN` → `PLAYER` 안 진입 · 실행/설정 분리)
+
+- **원인 (`ChordsPage.tsx:38-50`, 2,911행):** 첫 진입에 8개 모드 탭(`scale · tone · matrix · circle · reint · tf · ds · prog`)과 세부 컨트롤(음표 라벨·손잡이·재생 범위·근음만 보기 등)이 한 화면에 전부 펼쳐져 있고 지판 아래 `6·13 R` 칩 목록이 지판 정보를 중복 노출한다.
+- **개편 골자 ([UIUX_전면재검토.md](UIUX_전면재검토.md) §1.4·§5.3):**
+  - 진입 화면: `[기본기 연습]`(스케일 + 2-5-1: 시작 스케일·루트 음·BPM 3개만 노출, 5도권 루트 자동 이동) / `[중급자 이상]`(코드톤 ~ 더블 스탑: 루트 음·패턴·BPM 3개 이하, 왕복·성질 순환 `…→dim7`·5도권 자동 이동) 2개 선택지 → 선택 즉시 지판 실행.
+  - 우상단 톱니 `IconButton`(`Settings`) → "악기 연습실 설정" 모달(연습 항목 켜기/끄기·순서 변경·음표 라벨·손잡이·재생 범위·근음만 보기, 기기 `localStorage` `ulp:` 접두어 저장).
+  - 지판 아래 텍스트 칩 목록·상단 긴 안내 상자 삭제(GR-1 준수). 기존 `#prog?c=…` 코드 진행 연주 딥링크(`ChordsPage.tsx:34,103-107`) 호환 경로 유지.
+  - `ChordsPage.tsx`가 2,911행이므로 설정 모달·자동 순환 상태 머신은 별도 하위 모듈(`components/chords/*`)로 분리해 파일 비대화를 막는다.
+
+### 2.3 `UX1-3a` — NOTES 워크스페이스 · `UPLOAD` 필 단일화 · 코드 진행 흡수 + NF 수정 ①·②
+
+- **NF 수정 ① (`NoteUploadDialog.tsx:529-550` 안내 텍스트 과다):**
+  - 드롭존 상자 안의 상시 보조 텍스트 4줄(`notes.upload.formats`, `notes.upload.formatLimits`, `notes.zip.limits · notes.zip.free`, `notes.zip.selectionHint`)을 드롭존에서 제거해 **`지원 형식 보기`(`<details className={styles.formatDetails}>`, 기본 접힘) 내부 `<dl>`로 통합**한다(GR-1). 드롭존 안에는 제목 1줄(`파일을 끌어 놓거나 아래에서 고르세요`)과 선택 버튼만 남긴다(`imageOnly` 블록 이미지 첨부 시에도 1줄 이내 유지).
+- **NF 수정 ② (`<dialog onCancel>` 하위 `cancel` 이벤트 버블링 차단 — 전수 교정):**
+  - 대상 6곳 전수 교정: `NoteUploadDialog.tsx:517`, `BlockEditor.tsx:1113`(`#blockImagePicker` — 자식 `NoteUploadDialog` 중첩 렌더 시 연쇄 닫힘 포함), `NoteFolderNav.tsx:170`(`#noteFolderDialog`), `NoteFolderNav.tsx:211`(`#noteProDialog`), `NotesPage.tsx:1085`(`#noteBlockDialog`), `AuthDialog.tsx:27`.
+  - 모두 `if (e.target !== e.currentTarget) return;` + `e.stopPropagation()` 표준 패턴(`frontend-state.md` §7)을 적용하고, `notes-workspace.spec.js`(및 `note-editor.spec.js` 이미지 피커 중첩 업로드)에 `#noteUploadInput` `new Event('cancel', { bubbles: true })` 디스패치 후 모달 `open === true` 및 입력 제목·기존 선택 파일 유지 회귀 테스트를 추가한다(GR-2).
+- **NOTES 워크스페이스 헤더·사이드바·코드 진행 흡수 (`NotesPage.tsx:508-583, 827-893`, `NoteFolderNav.tsx:53-113`):**
+  - 상단 `[+ 노트북]`(`#noteFolderAddBtn`) 제거 → 데스크톱(`≥961px`) 좌측 사이드바 `노트북` 헤더(`.sideTitle`) 우측 테두리 없는 `+` `IconButton`으로 이동, 모바일(`≤960px`) 가로 칩 줄(`#noteFolderChips`) 끝에 `+` 아이콘 버튼 배치(무료 계정은 클릭 시 기존 `ProDialog` 안내 연결).
+  - 상단 `[+ 블록 노트]`(`#noteBlockAddBtn`) + `[+ 자료 올리기]`(`#noteUploadBtn`) → 단일 **`UPLOAD` 채움 필 버튼**(화면 유일 대표 주 행동, 클릭 시 하단 작은 팝오버 메뉴: `노트 작성` · `자료 업로드` · `AI 영상 노트` — 메뉴 구성은 `U3-2`에서 최종 확정).
+  - 상단 잘리는 설명(`notes.pageSub`) 삭제, 상단 `#aiNoteBox` 접힘 폼·점선 실패 스트립(`#noteJobsStrip`)을 본문 상단에서 걷어 내고 AI 생성은 모달로, 진행/실패 작업은 헤더 우측 작은 작업 상태 배지(클릭 시 작업 모달/드로어)로 전환.
+  - 사이드바 저장 용량 막대(`#noteQuota`)는 설정(`SettingsPage`) 또는 하단 1줄 요약으로 정리하고, 사이드바 고정 구역에 **`코드 진행`**(`ProgressionsPage` 통합 뷰 또는 전환, `progressions.html` 진입·`?scope=analysis`·`#p-<id>` 호환 유지 — `U3-4`)을 배치한다.
+  - 기존 정적/레이아웃 테스트 정합: `test/r1_settings_notes.test.js:78-84`의 필수 ID 단언 및 `test/e2e/layout/notes.spec.js:115` 대표 CTA 단언을 승인된 새 계약에 맞게 갱신한다.
+
+### 2.4 `UX1-3b` — 노트 작성·편집 경험 재설계(**iOS 기본 메모 앱 단일 레퍼런스**) + NF 수정 ③·④·⑤
+
+- **NF 수정 ③ (`BlockEditor.tsx` → iOS 기본 메모 앱형 마크다운 + 손글씨/형광펜 필기 + 사진 첨부 통합 노트):**
+  - **레퍼런스 단일화 결정 (2026-12-07 사용자 확정 — `U3-1`):** "Notion형 vs GoodNote형" 두 가지로 나누어 경계가 모호해지는 대신, **"iOS 기본 메모 앱(Apple Notes)"** 하나로 작성 모델과 시안 레퍼런스를 완전히 통일한다.
+  - **현재 코드의 문제 원인 (`file:line`):**
+    1. `BlockEditor.tsx:750-766`이 모든 문단 블록마다 카드 테두리(`section.block`)와 상시 상단 바(`.blockHead`: 영문 대문자 `PARAGRAPH` + `↑` `↓` `✕` 버튼 3개)를 그려 일반 메모장과 괴리가 크고, `:1194-1268` `PlainText`가 블록당 평문만 받아 마크다운 연속 타이핑(`# ` 제목, `- [ ] ` 체크리스트, `> ` 인용, 텍스트 형광펜/강조, Enter 문단 분할, 맨 앞 Backspace 병합)이 동작하지 않는다.
+    2. 손글씨 펜(4색)·**형광펜(`hl`)**·지우개(`erase`) 엔진(`AnnotationLayer.tsx:44-120`, `lib/annotations.mts:1-140`)은 이미 구현되어 있으나 PDF/이미지 첨부 뷰어(`DocViewer.tsx:534-571`)에만 묶여 있어, 글 메모를 쓰다가 바로 손글씨·형광펜 필기를 끼워 넣을 수 없었다.
+  - **iOS 기본 메모 앱 기준 통합 설계 (`U3-1` 확정안):**
+    1. **평소 글자 입력 = 마크다운 기반 단순 메모장:** 블록 카드 테두리·상시 `.blockHead` 라벨을 전면 제거해 깨끗한 한 장의 메모지로 보이게 한다. 마크다운 문법(`# `, `- [ ] `, `> `, `**굵게**`, `` `코드` ``, `==형광펜==` 텍스트 하이라이트)과 Enter 분할·Backspace 병합으로 자연스럽게 글을 쓰고, 마크다운을 모르는 사용자를 위해 툴바 보조 버튼으로 서식·체크리스트·표·음악 블록(타임스탬프·6현 코드 다이어그램) 삽입 편의 기능을 제공한다. 줄 이동/삭제는 포커스·호버 시에만 최소 핸들로 드러나며, 사용자 노출 명칭도 `"블록 노트"` 대신 직관적인 **`"노트"`(또는 `"메모"`)**로 통일한다(내부 API `kind: 'block'` 유지).
+    2. **글자 입력과 별도로 공존하는 손글씨·형광펜 필기 구역 (원탭 추가):** 에디터 상단 툴바에 **펜/형광펜(손글씨 필기 추가) 아이콘 버튼**을 상시 배치한다. 텍스트 작성 중 누르면 iOS 메모 앱의 인라인 스케치 영역처럼 **글자 줄과 분리된 독립 손글씨 필기 캔버스 구역**(`drawing` 블록: 펜 4색 · **형광펜** · 지우개, 기존 `AnnotationLayer.tsx`·`annotations.mts` 정규화 벡터 `Stroke` 재사용)이 문단 사이에 삽입되어, 글자 타이핑과 섞이지 않고 자유롭게 손글씨·형광펜 필기를 한 뒤 아래 줄에 다시 텍스트를 이어 쓸 수 있다.
+    3. **사진 업로드 버튼 상시 노출 + 무료 티어 사진 잠금 (서버 권한 계약 1:1 일치):** 에디터 툴바에 **사진 업로드 아이콘 버튼**을 상시 배치한다.
+       - **무료 티어 (`limits.noteFiles === false`):** 마크다운 텍스트·텍스트 형광펜·인라인 손글씨/형광펜 필기 구역(`note_docs.body` JSON 저장, 파일 스토리지 미사용, 무료 30개 한도)은 모두 사용 가능하며, **사진 업로드 버튼을 누르면 `ProDialog`("사진·파일 첨부는 PRO부터 쓸 수 있습니다")가 뜨고 사진 업로드만 차단**된다(서버 `NoteFileService` `requireNoteFiles` 403 계약과 정확히 일치).
+       - **유료 티어 / owner (`limits.noteFiles !== false`):** 본문 중간에 사진 업로드·배치가 가능하며, 넣은 사진 위에도 펜·형광펜 마크업(`AnnotationLayer` / `NoteAnnotationsTable` page=1)을 바로 얹을 수 있다. 외부 PDF 악보·오피스 문서·이미지 ZIP은 `UPLOAD → 자료 업로드`(`DocViewer`)에서 동일 펜·형광펜 도구로 열람·필기한다.
+    4. **백엔드 무변경·하위 호환:** 서버 `note_docs.body`는 내부 스키마를 강제하지 않는 `JsonObject`(최대 1 MiB UTF-8, `NoteWorkspaceRoutes.kt:40-49`)이므로 **서버 DB/API 변경 0건**으로 `blockNoteBody.mts`에 `drawing` 필기 구역 블록과 인라인 마크다운/형광펜 서식을 확장하며, 기존 NT-3로 작성된 노트도 100% 하위 호환된다.
+- **NF 수정 ④ (`BlockEditor.tsx:554-581`, `DocViewer.tsx:481-500`, `NoteDetailPage.tsx:238-240` 헤더 아이콘 버튼화):**
+  - 좌상단 `[← 기본 노트북]` 대형 사각 버튼(`.backBtn` 44px 테두리 박스) → 테두리 없는 `IconButton`(`icon="back"` / `ArrowLeft`, `label={t('notes.viewer.backToFolder', { name: folderName })}`)으로 교체(GR-3).
+  - 우상단 `[저장]` 대형 채움 사각 버튼(`#blockSaveBtn` 48px) → 테두리 없는 `IconButton`(`icon="save"`, `id="blockSaveBtn"` 유지해 `note-editor.spec.js` 저장 흐름 호환, 미저장 `dirty` 상태는 옆 `#blockSaveStatus` 텍스트·점 표시 및 아이콘 활성 색으로 명확히 구분 — `U3-5`). `test/e2e/layout/note-editor.spec.js:49,53`의 `primary` 사각 채움 단언을 아이콘 버튼 계약으로 함께 갱신한다.
+- **NF 수정 ⑤ (`.md`·`.txt` 문서 → 편집 가능한 노트 변환):**
+  - **서버 계약 대조 결과:** `POST /api/v1/note-docs`(`NoteWorkspaceRoutes.kt:144-158`)가 이미 `{ kind: "block", title, folderId, body }` 초기 본문 주입(최대 1 MiB UTF-8, 무료 계정도 30개 한도 내 허용)을 지원하므로 **백엔드/DB 수정 0건**으로 구현 가능하다.
+  - 클라이언트에서 `.md`(제목 `#`, 체크 `- [ ]`, 인용 `>`, 코드 펜스/문단, 마크다운 표 `|...|`)·`.txt`를 `BlockDocV1` 블록 배열로 변환하는 순수 파서(`markdownToBlocks.mts`, HTML 원문 실행 없음·XSS 안전)를 두고, ① 새 노트 가져오기 시 `.md`/`.txt`를 편집 가능 노트로 생성하는 경로와 ② 이미 첨부된 `.md`/`.txt` 자료 뷰어(`NoteTextPreview.tsx` 상단)에서 `편집 가능한 노트로 열기(복제)` 버튼을 둘지 `U3-3`에서 확정한다.
+
+### 2.5 `UX2-1` — FEED(`CommunityPage`) 확정 시안 복원 + Spotify 셸
+
+- **원인 (`CommunityPage.tsx`, `CurationRows.tsx`, `CommunityParts.tsx`):** 확정 시안(`명세/커뮤니티_부활_시안.html`, `명세/WP_CV4_시안.html` §4)과 달리 `모두 표시` 버튼·`84일 연습 집계 보기`·`내 공유 폴더 관리`가 상단에 덧붙고 큐레이션 표지가 패턴 표지 대신 박스형 썸네일 카드로 변형되었다. 또한 `#episodeShareDialog` 푸터에 사각 `취소`와 필 `게시하기`가 혼용되어 `test/e2e/layout/share-dialog.spec.js`에 `G9a` `known`이 남아 있다.
+- **개편 골자:**
+  - 레퍼런스 뼈대 표(Spotify 홈: 상단 검색 필 1곳 → `모두`·`LOGS` 필 칩 → 박스 없는 정사각 패턴/표지 가로 레일 + 아래 2줄 텍스트, 이달의 곡/담기 Top 5 탭 순위 카드)를 시안 첫머리에 명시하고 1:1 복원.
+  - `모두 표시` 제거, `84일 연습 집계 보기`·`내 공유 폴더 관리`는 프로필(`ProfilePage.tsx`) 내 탭/섹션으로 이전(기존 기능 접근 경로 F1·F4 검증 필수).
+  - `#episodeShareDialog`(`EpisodeShareDialog.tsx:451`) 머리 우상단 `DialogCloseButton`(X) 적용 + 푸터 `취소` 제거 → `share-dialog.spec.js`의 `G9a` `known` 삭제.
+
+### 2.6 `UX2-2` — 운영자 큐레이션 목록·편집 모달 전환
+
+- **원인 (`OpsFolders.tsx`):** UX0-2에서 감사 `사유` 칸 제거(O1)와 행 우측 32px 상태 칩+연필 아이콘 정렬(O3)까지 마쳤으나, 연필 아이콘을 누르면 목록 아래 페이지 하단에 편집 폼이 인라인으로 펼쳐져(O2·O4) 창 높이가 낮으면(768×600 등) 열린 것조차 보이지 않고 `정보 저장 · 비공개로 · 삭제` 큰 버튼과 `검증 채널 관리 열기`가 어지럽게 흩어져 있다.
+- **개편 골자 ([UIUX_전면재검토.md](UIUX_전면재검토.md) §5.6):**
+  - 목록 상단 `[+ 새로 만들기]` 및 행 우측 연필 `IconButton` 클릭 시 **데스크톱 모달 / 모바일 하단 시트**로 열기(768×600 뷰포트 노출 E2E 포함).
+  - 모달 머리: 제목 좌측 + `[공개 스위치]` + 우상단 닫기 `X`(`DialogCloseButton`, GR-2 버블링 차단 포함).
+  - 모달 본문 3섹션: ① `정보`(종류·제목·설명) ② `곡 n/50`(곡 목록·순서·제거) ③ `곡 모으기`(제목 우측 톱니 `IconButton` = 검증 채널 관리, 키워드 후보 조회 + 수동 링크 여러 줄 담기).
+  - 모달 푸터: 좌측 끝 위험 행동 `삭제`(빨간 글자 버튼 `--bad`, 기존 폴더 편집 시에만) + 우측 끝 대표 행동 `저장`(3px 채움 버튼 1개). 백엔드 `/api/v1/admin/*` 계약(`defaultReason` 자동 생성) 변경 0건.
+
+---
+
+## 3. 사용자 결정·확정 요청 항목 (다음 시안·명세 세션 전 확인)
+
+다음 세션에서 시안·명세 작성자가 추측하거나 재질문하지 않도록, 설계 분기점이 되는 항목만 추천안과 근거(`S-ID`·코드 제약)를 붙여 모았다. 추천안대로 진행할 항목은 번호만 승인하면 된다.
+
+### A. 첫 착수 단계 (`UX1-1`: 전역 내비 4개 통합 + PLAYER 저장 버튼 정리) — **즉시 확정 필요**
+
+| ID | 결정 항목 | 시니어 추천안 (근거) | 대안 및 트레이드오프 | 상태 |
+| --- | --- | --- | --- | --- |
+| **U1-1** | 데스크톱 상단 바의 `[검색 필]` 및 우측 `[⚙ 설정]` 표시 방식 (`UIUX_전면재검토.md` §5.1) | **추천: 상단 전역 바에는 검색창을 두지 않고 `[로고] [▶ PLAYER] [TRAILS] [FEED] [NOTES]` ── `[⚙ 아이콘] [계정]`으로 구성, 검색 필은 `FEED`(및 각 화면 목록) 상단에 배치.** 우측 `SETTING` 글자 링크는 테두리 없는 톱니 `IconButton`(`Settings`, GR-3)으로 전환. *(근거: 현재 서버에 곡·노트·피드를 한 번에 찾는 통합 검색 API가 없어 전역 검색창을 두면 화면마다 검색 대상이 달라 혼란스럽고(`S-20`), `821~960px` 태블릿 가로폭 한 줄 유지(`DS3-N1`)에도 유리함)* | 대안 B: 상단 바에 검색 필을 상시 노출하고 제출 시 `FEED` 검색(`community.html?q=…`)으로 이동 | 추천안 기준 초안 반영(사용자 확정 대기) |
+| **U1-2** | PLAYER `#saveBtn` 제거 범위와 **미보관/참조 곡(`loggedIn && videoId && !song`)의 `곡 추가` 동작** | **추천: 내 보관함 곡(`song !== null`)과 비로그인에서는 `#saveBtn`(`저장`)을 완전 제거하고 `.ppLoopRow` 한 줄에 `[프리셋 선택 ▾][프리셋 저장/덮어쓰기·삭제 아이콘][대기][✕]`를 통합(아래 `.presetActionRow` 줄 삭제). 단, 로그인 상태에서 미보관/참조 폴더 곡(`!song`)을 열었을 때만 같은 자리(또는 곡 제목 옆)에 `+ 보관함 추가`(`#saveBtn` 유지)를 노출해 LB-3 읽기 전용 계약(`calls.postSongs === 0`)을 보존** | 대안 B: 미보관 곡도 재생 시작 시 자동 보관함 추가(LB-3 참조 폴더 읽기 전용 둘러보기 계약 변경 필요 — 비권장) | 추천안 기준 초안 반영(사용자 확정 대기) |
+| **U1-3** | 구간(A·B) 미지정 시 프리셋 저장 아이콘(`#btnSavePreset`) 클릭 무반응 해소 방식 (`결과/NF.md` 병행 결함) | **추천: `pointA == null \|\| pointB == null`일 때 네이티브 `disabled`(클릭 이벤트 자체 차단) 대신 시각적 비활성(`aria-disabled="true"`) 상태로 클릭을 받아, 클릭 시 바로 위/아래 상태 줄(`#syncState`, `role="status"`)에 `"A·B 반복 구간을 먼저 지정해 주세요"`(비로그인/미보관 곡이면 `"곡을 보관함에 추가한 뒤 프리셋을 저장할 수 있어요"`)를 즉시 안내** (`S-15`·`S-16`) | 대안 B: A·B 두 지점이 모두 잡히기 전에는 `#btnSavePreset` 아이콘 자체를 숨기고, 구간이 잡혔을 때만 노출 | 추천안 기준 초안 반영(사용자 확정 대기) |
+| **U1-4** | `UX1-1` 단독 머지 시점의 `악기 연습실`(`chords.html`)·`코드 진행`(`progressions.html`) 진입점 유지 | **추천: `UX1-1`에서 메뉴 4개로 줄이는 동시에, `PLAYER` 상단 보조 링크에 `악기 연습실 →`을, `NOTES` 사이드바 고정 항목에 `코드 진행 →`을 함께 연결해 `UX1-2`·`UX1-3a` 머지 전에도 고아 화면이 없게 함** (`frontend-ux.md` §3-2 접근 경로 보존) | 대안 B: `UX1-2`·`UX1-3a` 머지 전까지는 홈(`HomePage`) 위젯 링크로만 진입 허용 | 추천안 기준 초안 반영(사용자 확정 대기) |
+
+### B. 후속 단계 사전 방향 확정 (`UX1-2` ~ `UX2-2` — 지금 함께 확정 시 이후 핑퐁 최소화)
+
+| ID | 대상 Step | 결정 항목 | 시니어 추천안 (근거) | 대안 | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| **U2-1** | `UX1-2` | 악기 연습실 설정 저장 범위 (`UIUX_전면재검토.md` D7) | **추천: 기기별 `localStorage`(`ulp:learnPrefs`) 저장** (서버 DB/API 변경 없음, 비로그인·오프라인 즉시 동작, `크게 보기` `ulp:playerWide`와 동일 원칙) | 계정 프로필 DB 동기화(서버 마이그레이션·API 추가 필요) | 미확정 |
+| **U3-1** | `UX1-3b` | **노트 에디터 레퍼런스 및 글·필기·사진 통합 구조 (`결과/NF.md` 3번 핵심)** | **확정 (2026-12-07 사용자): "iOS 기본 메모 앱(Apple Notes)" 단일 레퍼런스로 통일.** ① 텍스트 입력 시에는 카드 테두리 없는 **마크다운 기반 단순 메모장**(마크다운 문법 + 비숙련자용 서식/음악 블록 편의 버튼, 텍스트 형광펜 포함)으로 동작, ② 툴바에 **펜/형광펜(손글씨 필기 추가)** 버튼과 **사진 업로드** 버튼을 상시 배치해 작성 중 언제든 글자 줄과 분리된 **인라인 손글씨/형광펜 필기 캔버스 구역**(`AnnotationLayer` 재사용, `note_docs.body` 저장)과 사진을 넣을 수 있음, ③ **무료 티어(`limits.noteFiles === false`)는 텍스트·형광펜·손글씨 필기까지 허용하고 사진 업로드 버튼 클릭 시 PRO 업그레이드 안내로 차단**(유료 티어는 사진 업로드 + 사진 위 필기 가능) | Notion/GoodNote 이원화 모델 폐기(경계 모호성 제거) | **확정 (2026-12-07)** |
+| **U3-2** | `UX1-3a` | NOTES 우상단 단일 **`UPLOAD` 필 버튼** 클릭 시 하단 작은 메뉴 항목 구성 (`결과/NF.md` 3번 스케치 + 재검토 §5.7) | **추천: 버튼 라벨은 사용자 스케치대로 `UPLOAD` 필 1개, 클릭 시 작은 팝오버 메뉴 3항목 `노트 작성` · `자료 업로드` · `AI 영상 노트(모달)` 제공** (본문 상단의 `#aiNoteBox` 펼침 상자를 완전히 걷어 내려면 AI 영상 노트 생성 진입점이 이 메뉴 안에 있어야 고아가 되지 않음) | 대안 B: `UPLOAD` 메뉴에는 `노트 작성`·`자료 업로드` 2개만 두고, `AI 영상 노트`는 헤더 옆 별도 작은 아이콘/보조 버튼으로 분리 | 미확정 |
+| **U3-3** | `UX1-3b` | `.md`·`.txt` 파일의 편집 가능 노트 변환 방식 (`결과/NF.md` 5번) | **추천: 양방향 모두 지원(서버 무변경, `POST /api/v1/note-docs` `kind='block'` 재사용).** ① `UPLOAD` → `노트 작성` 안(또는 `자료 업로드`에서 `.md`/`.txt` ≤ 1 MiB 단독 선택 시) **"편집 가능한 글 노트로 가져오기"** 옵션 제공(무료 계정도 30개 한도 내 가능), ② 이미 자료로 올라간 `.md`/`.txt` 미리보기(`DocViewer`) 상단에도 **`편집 노트로 복제`** 액션 제공(원본 첨부 보존) | 대안 B: `.md` 파일을 올리면 원본 첨부 저장 없이 무조건 블록 노트로만 자동 변환 | 미확정 |
+| **U3-4** | `UX1-3a` | `CHORDS`(코드 진행, `progressions.html`)의 `NOTES` 흡수 형태 (`UIUX_전면재검토.md` D5) | **추천: `NOTES` 좌측 사이드바(모바일은 상단 칩 줄) 고정 구역에 `코드 진행` 항목을 두어 같은 `NOTES` 활성 탭 맥락 안에서 전환하고, 기존 `progressions.html(?scope=…#p-…)` URL·기능은 그대로 유지(`activeNav="notes"` 매핑)** (`NotesPage.tsx` 1,115행과 `ProgressionsPage.tsx` 454행을 한 파일로 합치지 않아 복잡도·회귀 폭발 방지) | 대안 B: `progressions.html`을 `notes.html?view=progressions` 단일 페이지 탭으로 완전 병합 후 리다이렉트 | 미확정 |
+| **U3-5** | `UX1-3b` | 블록 노트 에디터 상단 우측 `[저장]` 버튼의 아이콘화 방식 (`결과/NF.md` 4번) | **추천: 대형 채움 사각 `[저장]` 글자 버튼을 높이 40px 테두리 없는 `Save` `IconButton`(`id="blockSaveBtn"`)으로 바꾸고, 바로 왼쪽 `#blockSaveStatus`에 `수정됨(미저장)` / `저장 중…` / `저장됨` 상태 문구를 함께 표시** (`dirty`일 때 아이콘 `--fill1` 또는 강조 색 포인트, `clean`일 때 비활성 `opacity: 0.4`) | 대안 B: 타이핑 멈춘 뒤 2~3초 디바운스 자동 저장 + 수동 저장 아이콘 보조 병행(`rev` 증가 빈도 상승) | 미확정 |
+| **U4-1** | `UX2-1` | `FEED` 화면의 `내 연습 공유하기` 진입 위치 (`UIUX_전면재검토.md` D4) | **추천: `FEED` 상단 우측 보조 액션(공유/작성 아이콘 버튼, 운영자는 그 옆 톱니 `큐레이션 관리`) + `LOGS` 필 칩 선택 시 피드 상단 인라인 작성 유도 병행** | `LOGS` 탭 안에서만 노출(`모두` 탭에서는 숨김) | 미확정 |
+| **U4-2** | `UX1` 분할 | 골디락스 단계 분할(`UX1-3` → `UX1-3a` 워크스페이스 + `UX1-3b` 에디터·`.md` 변환, `UX-1` 총 4 Step) 승인 | **추천: 4 Step(`UX1-1` · `UX1-2` · `UX1-3a` · `UX1-3b`) 승인** (각 PR을 6~8파일·700줄 이내·단일 여정으로 유지해 리뷰 누락과 E2E 회귀 폭발 방지) | `UX1-3` 단일 대형 PR(16+ 파일, 상한 예외 승인 필요) | 미확정 |
+
+---
+
+## 4. 단계별 실행·검증 공통 체크리스트 (시안·명세·구현 세션용)
+
+1. **시안 세션 (`drawyourhtml`):**
+   - `list_projects`로 연결 확인(`.team_docs/rules/ui-preview.md`) → 레퍼런스가 있는 화면(`UX1-1` 상단 탭, `UX1-3b` **iOS 기본 메모 앱**, `UX2-1` Spotify)은 **레퍼런스 뼈대 표**(`프론트_정렬규격.md` §6-2) 먼저 작성 → 390·768·1150·1280px 폭 및 빈/데이터/오류/모달 상태 시안 게시 → 사용자 확정.
+   - 시안 단계에서 **GR-1(상시 안내 ≤ 1줄, 2줄 이상 접힘)**·**GR-3(테두리 없는 아이콘 우선, 대형 사각 글자 버튼 ≤ 1~2개)** 위반이 없는지 자체 점검 후 제시한다.
+2. **명세 세션 (`화면계약_<화면>.md` + `<Step>_구현명세.md`):**
+   - Tool Lock 엄수(제품·테스트 코드 수정 및 빌드·테스트 실행 금지).
+   - `frontend-ux.md` §3 기능 배치 표(기존 위치 → 새 위치 → 찾을 수 있는 이유) + 상호작용 표(`S-ID` 근거 등급 L0~L3, L4 0건) + `프론트_정렬규격.md` §1 배치 약속(`data-align-group`) + 기존 테스트 셀렉터 영향 표 전수 열거.
+3. **구현·소단계 PR 게시 세션:**
+   - 작업 시작 전 로컬 미커밋 문서 보존 확인 → 최신 `main` fast-forward 동기화 → `step/<Step ID>` 분기.
+   - `test/e2e/layout/<화면>.spec.js` Red 확인 → 구현(**GR-2 `<dialog onCancel>` `e.target !== e.currentTarget` 가드 및 취소 버블링 회귀 테스트 포함**) → `npm test`(DR-1~DR-10, `I0-6` 포함)·`npm run build`·표적 layout/기능 E2E 통과 → 로컬 앱(`node server.js` 또는 dev 서버) 직접 조작 확인.
+   - `결과/<Step ID>.md`에 시안 대조표(P2, 나란히 캡처 경로)·흐름 점검(F1~F5)·명령 출력 기록(자가 채점 `○` 마감 금지) → 커밋 → `step/<Step ID>` push → `main` 대상 PR 생성 및 게시 시점 상태 보고.
+4. **대분류(`UX-1` / `UX-2`) 주니어 4단계 통합 마감:**
+   - 마지막 소단계 PR 머지·`main` 동기화 후 `npm run build:app`, `npm test`, `./gradlew test`(변경 시), 전체 Playwright E2E 및 `LAYOUT_SHOTS=1` 영향 화면 4폭+다크 캡처 대조표(`결과/UX-1.md`, `결과/UX-2.md`) 정리.
+
+---
+
+## 5. 겪은 문제 및 주의 기록
+
+- **2026-12-07 기획·전제 대조 발견 사항:**
+  1. `PracticePage.tsx:3217` `#saveBtn`을 무조건 삭제하면 로그인 사용자가 LB-3 참조 폴더 읽기 전용 곡(`!song`)을 재생할 때 곡을 내 보관함에 추가할 수단이 사라지고 `test/e2e/lb3-pinned.spec.js:306,370` 단언이 깨진다 → `song !== null`(내 보관함 곡)·비로그인에서만 숨기고 `loggedIn && videoId && !song`일 때의 `+ 보관함 추가` 분기를 명시적으로 분리했다(`U1-2`).
+  2. `<dialog onCancel>` 버블링 취약점이 `NoteUploadDialog.tsx:517` 한 곳이 아니라 `BlockEditor.tsx:1113`(`#blockImagePicker`, 내부에 자식 `NoteUploadDialog`가 중첩되어 파일 선택 취소 시 부모·자식 모달이 연쇄로 닫힐 위험), `NoteFolderNav.tsx:170,211`, `NotesPage.tsx:1085`, `AuthDialog.tsx:27` 총 6곳에 동일하게 존재함을 확인했다 → `UX1-3a`에서 6곳 전수 교정 및 회귀 테스트 대상으로 묶었다.
+  3. `.md` 파일의 편집 가능 노트 변환(NF 5번)은 서버 `POST /api/v1/note-docs`(`NoteWorkspaceRoutes.kt:144-158`)가 이미 `kind='block'` 생성 시 초기 `body`(최대 1 MiB JSON)를 받으므로 백엔드 API·DB 마이그레이션 없이 프런트 파서만으로 안전하게 구현 가능함을 확인했다.
+  4. `.team_docs/` 규칙 파일은 `doloop`에서 `.gitignore` 처리되어 있고 중앙 `~/config/redo/`(`C:\Users\kjca010\config`)가 원본이므로, `doloop/.team_docs/` 5종과 `~/config` 매핑 원본들의 바이트 해시를 100% 동일하게(UTF-8 무BOM, LF) 동기화했다.
+- **2026-12-07 `UX1-1` 시안·화면계약·구현명세 초안 작성 발견 사항:**
+  1. `get_design_file`에서 기존 게시 문서 `bb8d2368-fa4b-44cc-92e9-8bbfb6f76a69` rev 1의 `kind: single`과 `single/default` 한 프레임을 확인했다. [UX1-1_시안.html](명세/UX1-1_시안.html)을 `dyh-spec v1` 후보 A/B/C와 정적 상태 7개로 재작성하고, 레퍼런스 표를 [화면 계약 §1.1](명세/화면계약_내비_PLAYER.md#11-레퍼런스-뼈대-및-보드-프레임)로 옮겼다.
+  2. `'nav.home'` 키는 `MySharesPanel.tsx:160`과 `test/i18n.test.js:28,227,233,239`에서 여전히 참조되므로 삭제하지 않고 유지해야 하며(`nav.learn`·`nav.chords`만 삭제해 `I0-6` 충족), `AppShell` 로고 링크 접근 이름은 신규 `'nav.homeAria'`로 분리한다.
+  3. `PracticePage.tsx:2692`의 상태 안내 요소 실제 ID는 `#syncMsg`가 아니라 `#syncState`(`aria-live="polite"`)이며, `#presetSection`을 `.ppLoopRow` 내부 인라인 `<span>`으로 유지하면 `practice.spec.js:192,464,587-596` 계약을 매끄럽게 보존할 수 있다.
+
+---
+
+### UX1-1 표준 보드 게시 결과 (2026-12-07)
+
+- 신규 Codex 프로젝트 연결 `ec3dc247-9be3-4656-a71f-848be4dcc765`의 `get_project_context`로 `redo` (`ad133c6c-6d8c-405e-9e85-52283ce4fc84`)와 `owner` 역할을 확인했다. 연결된 MCP에서 `dyh://schema/scene-v1`과 `dyh://schema/frame-content`를 읽었다.
+- `publish_design` `create`로 키 `ux1-1-board`를 게시했다. `get_publish_status` (작업 ID `d672dd59-05b3-4569-980d-bfed591cd212`)는 `succeeded`, 경고 0건, [openUrl](https://drawhtml-516701.web.app/?projectId=ad133c6c-6d8c-405e-9e85-52283ce4fc84&documentId=9d2cf2de-beb9-448f-85eb-0a27209df3e4)을 반환했다. 게시된 문서는 `9d2cf2de-beb9-448f-85eb-0a27209df3e4` rev 1이다.
+- 게시 후 `list_design_files`에서 새 문서의 `kind: spec`과 기존 `ux1-1-nav-player` `single` rev 1을 확인했다. `get_design_file`에서 `specVersion: 1`, 추천 A 및 A/B/C 상태 4·2·1개를 확인했다. HTML 정적 검사에서 7개 프레임·폭 1280/880/390/360px 정의·스크립트 및 문서 표 부재를 확인했다.
+- 게시된 프레임의 `read_frame` 좌표에서 390·360px 하단 탭 네 라벨이 같은 y축에 있고 높이 약 13.2px로 한 줄임을 확인했다. 추천안 네 상태의 `.ppLoopRow` 컨트롤은 각 프레임에서 같은 y축과 40px 높이로 배치됐다.
+- 다음 행동은 보드에서 `U1-1`~`U1-4`를 사용자 검토·확정하는 것이다. 이번 세션은 시안과 문서 범위였으며 제품 빌드·테스트 및 Git 게시는 미실행이다.
+
+### UX1-1 원본 배치 복원 및 재게시 (2026-12-07)
+
+- 최초 시안을 복구해 내비게이션·모바일 탭·PLAYER 카드 4개·PLAYER 헤더·NOTES 사이드바의 HTML과 CSS를 사용했다. 제목과 설명 표, 비교 토글, 모바일 본문 안내 문구를 제거했다. 후보·상태의 기존 ID 7개를 재사용했다.
+- Chromium에서 최초 시안과 새 HTML의 데스크톱 내비 2개, 모바일 탭 2개, 프리셋 줄 4개, PLAYER 헤더와 NOTES 사이드바의 표시 요소 및 상대 높이를 대조했다. 모바일 목업 외곽선은 안쪽으로 그려 탭 그리드의 가용 폭을 390·360px로 맞췄다.
+- 기존 문서 ID에서 `publish_design` `revise`로 갱신했다. 최종 작업 ID `ab058cf5-4a2b-4463-af8a-262fe9c5d095`가 `succeeded`, 경고 0건, rev 3을 반환했다. `list_design_files`·`get_design_file`에서 A/B/C 7개 프레임을 재확인했다. 원격 프레임에서 390·360px의 4칸 탭과 PLAYER 조작 한 줄, 과도기 진입 링크 두 개와 로고의 주황색 콜론을 확인했다.
+- 검토 링크는 §1과 같다. 제품 소스와 테스트 코드는 수정하지 않았고, 제품 빌드·테스트와 Git 게시는 미실행이다.
+
+## 6. 다음 세션 시작 지시
+
+`drawyourhtml` 시안 검토 및 `U1-1`~`U1-4` 사용자 최종 확정이 완료된 뒤 아래 멘트로 `UX1-1` 구현 세션을 시작한다. (권장 Effort: **중간~높음**)
+
+```text
+# 시니어 (Gemini 임시 운용) - UX1-1 구현
+GEMINI.md, .team_docs/rules/frontend-design.md, .team_docs/rules/frontend-ux.md, .team_docs/rules/frontend-state.md, .team_docs/rules/frontend-layout.md, 개발산출물/진행_UX1_UX2_구조개편.md, 개발산출물/명세/화면계약_내비_PLAYER.md, 개발산출물/명세/UX1-1_구현명세.md를 읽고 UX1-1 구현을 진행한다.
+- 선행 조건: drawyourhtml 시안(개발산출물/명세/UX1-1_시안.html) 및 U1-1~U1-4 사용자 최종 확정 완료 확인, 기존 로컬 미커밋 문서(인수인계_메모.md, 진행_TX_TAB폐기_NOTES형식.md, 결과/NF.md) 보존 및 main 안전 동기화 후 step/UX1-1 분기.
+- 이번 세션 범위: 명세에 확정된 IconButton.tsx(14개 맵+NavIcon, DR-10), i18n 3언어, AppShell 4메뉴·로고=홈·톱니 설정·390/360 하단 탭 4칸(TAB_WRAP_KNOWN=[]), PracticePage .ppLoopRow 1줄 통합·LB-3 곡 추가 보존·구간 미지정 #syncState 안내·악기 연습실/코드 진행 과도기 링크 구현 및 표적 검증(tsc, npm test, npm run build, shell/practice/lb3-pinned/notes E2E, 로컬 앱 직접 조작 확인).
+- 금지 범위: UX1-2~UX2-2 범위 선반영, APP_ENTRY_PAGES 11개 축소, nav.community 키명/nav.home 키 삭제, LB-3 자동 POST /songs 호출, 직접 PR 머지.
+- 완료 조건: 표적 테스트 및 로컬 앱 확인 통과, 개발산출물/결과/UX1-1.md(시안 대조표 P2·흐름 점검 F1~F5·실행 출력) 및 진행 파일 갱신, 커밋·step/UX1-1 push·main 대상 PR 생성 및 게시 시점 상태 보고.
+[필수 가드레일]: ① GR-1(상시 안내 ≤ 1줄)·GR-2(PresetDialog/AuthDialog <dialog onCancel> target !== currentTarget 버블링 차단)·GR-3(테두리 없는 IconButton 우선) 준수. ② 단언 완화·skip·빈 catch 금지, 실제 실행한 명령 출력만 결과 파일에 기록.
+```
