@@ -85,6 +85,9 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
           )),
         )}
         {item('none', t('notes.ws.defaultFolder'), noneCount, 'none')}
+        <a href="progressions.html" id="notesProgressionsLink" className={styles.progressionsLink}>
+          {t('notes.progressionsLink')}
+        </a>
         {quota && (
           <div className={styles.quota} id="noteQuota">
             <span className={styles.meta}>
@@ -99,16 +102,19 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
           </div>
         )}
       </nav>
-      <div className={styles.chips} id="noteFolderChips" role="group" aria-label={t('notes.ws.folders')}>
-        {[
-          { key: 'all' as FolderPick, label: t('notes.ws.all'), count: allCount, fold: 'none' },
-          ...folders.map((f) => ({ key: f.id as FolderPick, label: f.name, count: folderCount(f), fold: foldKey(f.color) })),
-          { key: 'none' as FolderPick, label: t('notes.ws.defaultFolder'), count: noneCount, fold: 'none' },
-        ].map((c) => (
-          <button key={c.key} type="button" className={styles.chip} data-fold={c.fold} data-folder-chip={c.key} aria-pressed={pick === c.key} onClick={() => onPick(c.key)}>
-            {c.label} {c.count}
-          </button>
-        ))}
+      <div className={styles.quickLinks}>
+        <div className={styles.chips} id="noteFolderChips" role="group" aria-label={t('notes.ws.folders')}>
+          {[
+            { key: 'all' as FolderPick, label: t('notes.ws.all'), count: allCount, fold: 'none' },
+            ...folders.map((f) => ({ key: f.id as FolderPick, label: f.name, count: folderCount(f), fold: foldKey(f.color) })),
+            { key: 'none' as FolderPick, label: t('notes.ws.defaultFolder'), count: noneCount, fold: 'none' },
+          ].map((c) => (
+            <button key={c.key} type="button" className={styles.chip} data-fold={c.fold} data-folder-chip={c.key} aria-pressed={pick === c.key} onClick={() => onPick(c.key)}>
+              {c.label} {c.count}
+            </button>
+          ))}
+        </div>
+        <a href="progressions.html" className={styles.progressionsLink}>{t('notes.progressionsLink')}</a>
       </div>
     </>
   );

@@ -24,7 +24,11 @@ export function AuthDialog({ onClose, nativeStatus, signedIn }: {
 
   return (
     <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={titleId} onClose={onClose}
-      onCancel={event => { if (pending.current) event.preventDefault(); }}>
+      onCancel={event => {
+        if (event.target !== event.currentTarget) return;
+        event.stopPropagation();
+        if (pending.current) event.preventDefault();
+      }}>
       <AuthPanel variant="modal" titleId={titleId} googleButtonId="authDialogGoogleBtn"
         onClose={close} nativeStatus={nativeStatus}
         onPendingChange={next => { pending.current = next; }} />

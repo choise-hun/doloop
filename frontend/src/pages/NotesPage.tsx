@@ -866,6 +866,9 @@ export function NotesPage(): React.ReactElement {
         <div className={styles.wsMain}>
           <div className={styles.folderHead} id="noteFolderHead" data-align-group="notesWs:top@961">
             <h2 className={styles.folderTitle}>{folderTitle}</h2>
+            {!loggedIn && (
+              <a href="progressions.html" className={noteStyles.progressionsLink}>{t('notes.progressionsLink')}</a>
+            )}
             {selectedFolder && (
               <div className={styles.folderActs}>
                 <button type="button" className={styles.textBtn} id="noteFolderRename" disabled={wsBusy}

@@ -211,11 +211,13 @@ async function open(page, path = '/progressions.html') {
 
 const rows = (page) => page.locator('#progList > li');
 
-test('P1 비로그인: CHORDS 메뉴 활성, 기본 시드 범위 토글, 진행 넣기는 로그인 안내', async ({ page }) => {
+test('P1 비로그인: NOTES 메뉴 활성, 기본 시드 범위 토글, 진행 넣기는 로그인 안내', async ({ page }) => {
   test.skip(!(await open(page)), 'legacy 모드: React 화면 아님');
-  const nav = page.locator('nav.site-nav a', { hasText: 'CHORDS' });
-  await expect(nav).toHaveAttribute('href', 'progressions.html');
-  await expect(nav).toHaveAttribute('aria-current', 'page');
+  const notesLink = page.locator('nav.site-nav').getByRole('link').filter({
+    has: page.getByText('NOTES', { exact: true }),
+  });
+  await expect(notesLink).toHaveAttribute('href', 'notes.html');
+  await expect(notesLink).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#progSeedNote')).toBeVisible();
   // UF-1 D4: 탭 순서 합산 → 레퍼런스 → 분석, 기본 합산(주소에 scope 없음)
   expect(await page.locator('#progScope [data-scope]').evaluateAll((els) => els.map((el) => el.getAttribute('data-scope')))).toEqual(['all', 'reference', 'analysis']);

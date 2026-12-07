@@ -3,9 +3,9 @@
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('../support/mock-app');
 
-// DS2-1: PLAYER가 LEARN보다 앞(명세 개발산출물/명세/DS2-1_구현명세.md D1)
-const TAB_LABELS = ['PLAYER', 'LEARN', 'TRAILS', 'COMMUNITY', 'CHORDS', 'NOTES'];
-const TAB_HREFS = ['practice.html', 'chords.html', 'log.html', 'community.html', 'progressions.html', 'notes.html'];
+// UX1-1: 상단 메뉴와 하단 탭은 같은 네 목적지를 표시한다.
+const TAB_LABELS = ['PLAYER', 'TRAILS', 'FEED', 'NOTES'];
+const TAB_HREFS = ['practice.html', 'log.html', 'community.html', 'notes.html'];
 
 async function open(page, path, width) {
   await page.setViewportSize({ width, height: 800 });
@@ -17,11 +17,11 @@ async function open(page, path, width) {
 }
 
 for (const width of [390, 768]) {
-  test(`W1-1 ${width}px 탭 바: 6칸·순서·화면 바닥 고정`, async ({ page }) => {
+  test(`W1-1 ${width}px 탭 바: 4칸·순서·화면 바닥 고정`, async ({ page }) => {
     await open(page, '/privacy.html', width);
     const bar = page.locator('nav[data-tabbar="1"]');
     await expect(bar).toBeVisible();
-    await expect(bar.locator('a, span')).toHaveText(TAB_LABELS);
+    await expect(bar.locator(':scope > a')).toHaveText(TAB_LABELS);
     const box = await bar.boundingBox();
     expect(Math.abs(box.y + box.height - 800)).toBeLessThanOrEqual(1);
     expect(box.height).toBeGreaterThanOrEqual(56);
@@ -54,40 +54,32 @@ for (const width of [1150, 1280]) {
   });
 }
 
-// UX0-1: 하단 탭 라벨은 한 줄(UIUX_전면재검토 §4.3). 글자 범위의 줄 수를 세므로 flex로 늘어난 칸 높이와 무관하다.
-// 알려진 실패(정렬 규격 §8-2와 같은 방식): 맞으면 annotation layout-known으로 남기고 통과, 목록 밖 꺾임은 실패. LAYOUT_STRICT=1이면 알려진 것도 실패
-const TAB_WRAP_KNOWN = [
-  // 2026-12-02 확인: 390px PLAYER(▶ 접두 포함)·COMMUNITY, 360px CHORDS까지 2줄. 칸 폭 62/57px
-  { label: 'PLAYER', why: '6메뉴 탭 바 칸 폭(390 62px)에 ▶ 접두까지 들어가 두 줄. 해소 = UX1-1 내비 4개 통합' },
-  { label: 'COMMUNITY', why: '6메뉴 탭 바에서 칸 폭이 좁아 두 줄로 꺾임. 해소 = UX1-1 내비 4개 통합' },
-  { label: 'CHORDS', why: '360px 칸 폭 57px에서 두 줄. 해소 = UX1-1 내비 4개 통합' },
-];
-for (const width of [390, 360]) {
-  test(`UX01-T1 ${width}px 하단 탭 라벨 한 줄`, async ({ page }, testInfo) => {
+for (const width of [320, 360, 390]) {
+  test(`UX01-T1 ${width}px 하단 탭 라벨 한 줄`, async ({ page }) => {
     await open(page, '/privacy.html', width);
-    const items = await page.locator('nav[data-tabbar="1"]').locator('a, span').evaluateAll((els) =>
-      els.map((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map((r) => Math.round(r.top)));
-        return { label: (el.textContent || '').trim(), lines: tops.size };
-      }),
-    );
-    expect(items.length).toBe(TAB_LABELS.length);
-    const wrapped = items.filter((i) => i.lines > 1);
-    const known = wrapped.filter((i) => TAB_WRAP_KNOWN.some((k) => k.label === i.label));
-    for (const i of known) testInfo.annotations.push({ type: 'layout-known', description: `UX01-T1 ${i.label} ${i.lines}줄 (${width}px)` });
-    const fails = process.env.LAYOUT_STRICT === '1' ? wrapped : wrapped.filter((i) => !known.includes(i));
-    expect(fails.map((i) => `${i.label} ${i.lines}줄`), `${width}px 탭 라벨 꺾임`).toEqual([]);
+    const tabs = page.locator('[data-tabbar] > a');
+    await expect(tabs).toHaveText(TAB_LABELS);
+    await expect(tabs.locator('svg[aria-hidden="true"]')).toHaveCount(4);
+    const items = await tabs.locator('span').evaluateAll((labels) => labels.map((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+      return { lines: tops.size, fits: label.getBoundingClientRect().width <= label.parentElement.clientWidth };
+    }));
+    expect(items).toEqual(TAB_LABELS.map(() => ({ lines: 1, fits: true })));
   });
 }
 
-test('W1-4 390px 현재 화면 탭만 aria-current', async ({ page }) => {
-  await open(page, '/chords.html', 390);
-  const bar = page.locator('nav[data-tabbar="1"]');
-  await expect(bar.locator('[aria-current="page"]')).toHaveCount(1);
-  await expect(bar.locator('[aria-current="page"]')).toHaveText('LEARN');
-});
+for (const [path, label] of [['chords.html', 'PLAYER'], ['progressions.html', 'NOTES']]) {
+  test(`W1-4 ${path}의 상위 메뉴에 aria-current 표시`, async ({ page }) => {
+    await open(page, '/' + path, 390);
+    for (const nav of ['.site-nav', '[data-tabbar]']) {
+      const current = page.locator(`${nav} [aria-current="page"]`);
+      await expect(current).toHaveCount(1);
+      await expect(current.locator('span').first()).toHaveText(label);
+    }
+  });
+}
 
 test('W1-6 탭 바 링크 = 위 메뉴 링크', async ({ page }) => {
   await open(page, '/privacy.html', 390);
@@ -100,7 +92,8 @@ for (const width of [1280, 390]) {
     await open(page, '/privacy.html', width);
     const homeLink = page.locator('nav.site-nav a[href="./"]');
     await expect(homeLink).toHaveCount(1);
-    await expect(homeLink).toContainText('HOME');
+    await expect(homeLink).toHaveAccessibleName('RE:DO 홈');
+    await expect(homeLink).toHaveText('');
     expect(await homeLink.getAttribute('aria-current')).toBeNull();
 
     const logo = homeLink.locator('svg[role="img"][aria-label="RE:DO"]');
@@ -181,23 +174,24 @@ for (const stateName of ['guest', 'user']) {
 }
 
 for (const width of [820, 850, 881]) {
-  test(`DS3-N2 ${width}px 홈 글자는 821~880px에서만 숨는다`, async ({ page }) => {
+  test(`DS3-N2 ${width}px 홈 링크에 로고만 표시`, async ({ page }) => {
     const top = await openNav(page, 'guest', width);
     const homeLink = top.locator('a[href="./"]');
-    const text = homeLink.getByText('HOME');
-    await expect(text).toHaveCount(1);
+    await expect(homeLink).toHaveText('');
     const logo = homeLink.locator('svg[aria-label="RE:DO"]');
     await expect(logo).toBeVisible();
     expect(Math.abs((await logo.boundingBox()).width - 66.56)).toBeLessThanOrEqual(1);
     await expect(top.getByRole('link', { name: /RE:DO/ })).toHaveCount(1);
-    if (width === 850) await expect(text).toBeHidden();
-    else await expect(text).toBeVisible();
   });
 }
 
 for (const width of [390, 768, 1280]) {
   test(`DS3-N3 ${width}px 위 메뉴 터치 높이`, async ({ page }) => {
     const top = await openNav(page, 'guest', width);
+    const settings = top.locator('a[href="settings.html"]');
+    await expect(settings).toHaveAccessibleName('설정');
+    await expect(settings).toHaveAttribute('title', '설정');
+    await expect(settings.locator('svg')).toBeVisible();
     const boxes = [];
     for (const loc of [top.locator('a[href="./"]'), top.locator('a[href="settings.html"]'), page.locator('#navAuth')]) {
       boxes.push(await loc.boundingBox());
@@ -262,14 +256,15 @@ for (const width of [1150, 1280]) {
 }
 
 for (const width of [390, 768]) {
-  test(`DS21-N2 ${width}px 탭 바 첫 칸 ▶PLAYER`, async ({ page }) => {
+  test(`DS21-N2 ${width}px 탭 바 첫 칸 PLAYER 아이콘`, async ({ page }) => {
     await open(page, '/privacy.html', width);
     const first = page.locator('nav[data-tabbar="1"] > a').first();
     await expect(first).toHaveAttribute('href', 'practice.html');
     await expect(first).not.toHaveAttribute('aria-current', 'page');
     const st = await playerStyle(first);
     expect(st.color, 'PLAYER 탭은 현재가 아니어도 --ink').toBe('rgb(29, 29, 31)');
-    expect(st.before).toContain('▶');
+    expect(st.before).toBe('none');
+    await expect(first.locator('svg[aria-hidden="true"]')).toBeVisible();
     expect(await axName(page, 'nav[data-tabbar="1"] a[href="practice.html"]'), '▶가 접근 이름에 섞이면 안 된다').toBe('PLAYER');
   });
 }

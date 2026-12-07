@@ -2,10 +2,10 @@
 // lucide-react는 이 파일에서만 이름 있는 import로 쓴다(test/design_rules.test.js DR-10, 트리 셰이킹).
 // 새 아이콘이 필요하면 디자인 규칙의 대응표와 아래 ICONS를 함께 고친다.
 import React from 'react';
-import { Check, Ellipsis, List, Pencil, Plus, Save, Settings, Trash2, X } from 'lucide-react';
+import { Activity, ArrowLeft, Check, Compass, Ellipsis, List, NotebookPen, Pencil, Play, Plus, Save, Settings, Trash2, X } from 'lucide-react';
 import styles from './IconButton.module.css';
 
-/** 아이콘 대응표 9개(행동 이름 → lucide 아이콘) */
+/** 아이콘 대응표(행동 이름 → lucide 아이콘) */
 export const ICONS = {
   save: Save,
   edit: Pencil,
@@ -16,9 +16,19 @@ export const ICONS = {
   add: Plus,
   confirm: Check,
   more: Ellipsis,
+  back: ArrowLeft,
+  navPlay: Play,
+  navTrails: Activity,
+  navFeed: Compass,
+  navNotes: NotebookPen,
 } as const;
 
 export type IconName = keyof typeof ICONS;
+
+export function NavIcon({ icon, size = 18 }: { icon: IconName; size?: number }): React.ReactElement {
+  const Icon = ICONS[icon];
+  return <Icon aria-hidden="true" focusable="false" size={size} strokeWidth={1.75} />;
+}
 
 export interface IconButtonProps
   extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label' | 'title'> {
@@ -34,11 +44,10 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
   { icon, label, size = 32, className, type = 'button', ...rest },
   ref,
 ) {
-  const Icon = ICONS[icon];
   const cls = [styles.iconBtn, size === 40 ? styles.size40 : styles.size32, className].filter(Boolean).join(' ');
   return (
     <button ref={ref} type={type} aria-label={label} title={label} className={cls} {...rest}>
-      <Icon aria-hidden="true" focusable="false" size={size === 40 ? 20 : 18} strokeWidth={1.75} />
+      <NavIcon icon={icon} size={size === 40 ? 20 : 18} />
     </button>
   );
 });

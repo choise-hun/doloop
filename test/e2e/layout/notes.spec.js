@@ -129,8 +129,30 @@ for (const width of [390, 768, 1150, 1280]) {
       await expect(page.locator('#noteFolders')).toBeHidden();
       await expect(page.locator('#noteFolderChips')).toBeVisible();
     }
+    const progressions = page.getByRole('link', { name: '코드 진행 →' });
+    await expect(progressions).toHaveAttribute('href', 'progressions.html');
+    if (width < 961) {
+      const chips = await page.locator('#noteFolderChips').boundingBox();
+      const link = await progressions.boundingBox();
+      expect(link.x).toBeGreaterThanOrEqual(chips.x + chips.width);
+      expect(link.height).toBeGreaterThanOrEqual(44);
+    }
+    await progressions.click();
+    await expect(page).toHaveURL(/\/progressions\.html$/);
+    const nav = width >= 961 ? '.site-nav' : '[data-tabbar]';
+    await expect(page.locator(`${nav} [aria-current="page"]`)).toContainText('NOTES');
   });
 }
+
+test('UX11 비로그인 NOTES에서도 코드 진행으로 이동', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mockApp(page, STATES.guest);
+  await page.goto('/notes.html');
+  await expect(page.locator('#noteFolders')).toHaveCount(0);
+  await page.getByRole('link', { name: '코드 진행 →' }).click();
+  await expect(page).toHaveURL(/\/progressions\.html$/);
+  await expect(page.locator('[data-tabbar] [aria-current="page"]')).toHaveText('NOTES');
+});
 
 // 버튼·필 글자가 한 줄인지(FT-4 settings.spec.js collectWrappedPills 복사 — 규격 §8).
 // M2-1c: 옵션 토글 "(입력함)" 문구·재시도 버튼이 390에서 두 줄 필이 되지 않는다

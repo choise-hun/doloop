@@ -6,21 +6,19 @@ import { getTheme, setTheme, THEME_EVENT } from '../../lib/security';
 import { t, type I18nKey } from '../../lib/i18n.mts';
 import { BetaBadge } from '../common/BetaBadge';
 import { BrandLogo } from '../common/BrandLogo';
+import { NavIcon, type IconName } from '../common/IconButton';
 import { communityEnabled } from '../../lib/features';
 import { AuthDialog } from '../account/AuthDialog';
 
 export type AppShellVariant = 'default' | 'narrow' | 'player' | 'home';
 export type ActiveNavKey = 'home' | 'learn' | 'play' | 'trails' | 'community' | 'chords' | 'notes' | 'settings' | 'privacy' | 'profile';
 
-// 좌측 기능 메뉴. href가 null이면 페이지가 아직 없어 비활성으로 보인다
-// DS2-1: PLAYER가 첫 기능 메뉴다(▶ 프레임 강조는 AppShell.module.css .navPlayer·.tabPlayer)
-const MAIN_NAV: Array<{ key: ActiveNavKey; labelKey: I18nKey; href: string | null }> = [
-  { key: 'play', labelKey: 'nav.play', href: 'practice.html' },
-  { key: 'learn', labelKey: 'nav.learn', href: 'chords.html' },
-  { key: 'trails', labelKey: 'nav.trails', href: 'log.html' },
-  { key: 'community', labelKey: 'nav.community', href: 'community.html' },
-  { key: 'chords', labelKey: 'nav.chords', href: 'progressions.html' },
-  { key: 'notes', labelKey: 'nav.notes', href: 'notes.html' },
+// DS2-1: PLAYER가 첫 기능 메뉴다.
+const MAIN_NAV: Array<{ key: ActiveNavKey; labelKey: I18nKey; icon: IconName; href: string }> = [
+  { key: 'play', labelKey: 'nav.play', icon: 'navPlay', href: 'practice.html' },
+  { key: 'trails', labelKey: 'nav.trails', icon: 'navTrails', href: 'log.html' },
+  { key: 'community', labelKey: 'nav.community', icon: 'navFeed', href: 'community.html' },
+  { key: 'notes', labelKey: 'nav.notes', icon: 'navNotes', href: 'notes.html' },
 ];
 
 export interface AppShellProps {
@@ -71,6 +69,7 @@ export function AppShell({
 
   // 커뮤니티 숨김 중이면 위 메뉴·하단 탭 바에서 함께 뺀다
   const navItems = MAIN_NAV.filter((item) => item.key !== 'community' || communityEnabled());
+  const effectiveActiveNav = activeNav === 'learn' ? 'play' : activeNav === 'chords' ? 'notes' : activeNav;
   const signedInUser = authState.user;
   const navLabel = signedInUser ? auth.computeInitial(signedInUser, authState.me) : t('nav.login');
   const navAriaLabel = signedInUser
@@ -127,50 +126,36 @@ export function AppShell({
           <a
             href="./"
             className={styles.brandLink}
+            aria-label={t('nav.homeAria')}
+            title={t('nav.homeAria')}
             aria-current={activeNav === 'home' ? 'page' : undefined}
             data-align-group="navRow:center-y"
           >
             <BrandLogo variant="wordmark" className={styles.navLogo} />
-            <span className={styles.brandText}>{t('nav.home')}</span>
           </a>
-          {navItems.map((item) =>
-            item.href ? (
-              <a
-                key={item.key}
-                href={item.href}
-                className={`${styles.navItem} ${styles.navMainItem}${item.key === 'play' ? ` ${styles.navPlayer}` : ''}`}
-                aria-current={activeNav === item.key ? 'page' : undefined}
-                data-align-group={item.key === 'play' ? 'navRow:center-y@821' : undefined}
-              >
-                {item.key === 'notes' ? (
-                  <>
-                    <span>{t(item.labelKey)}</span>
-                    <BetaBadge />
-                  </>
-                ) : (
-                  t(item.labelKey)
-                )}
-              </a>
-            ) : (
-              <span
-                key={item.key}
-                className={`${styles.navItem} ${styles.navItemDisabled} ${styles.navMainItem}`}
-                aria-disabled="true"
-                title={t('nav.disabledTitle')}
-              >
-                {t(item.labelKey)}
-              </span>
-            )
-          )}
+          {navItems.map((item) => (
+            <a
+              key={item.key}
+              href={item.href}
+              className={`${styles.navItem} ${styles.navMainItem}${item.key === 'play' ? ` ${styles.navPlayer}` : ''}`}
+              aria-current={effectiveActiveNav === item.key ? 'page' : undefined}
+              data-align-group={item.key === 'play' ? 'navRow:center-y@821' : undefined}
+            >
+              <span>{t(item.labelKey)}</span>
+              {item.key === 'notes' && <BetaBadge />}
+            </a>
+          ))}
         </span>
         <span className={`links ${styles.navLinks}`}>
           <a
             href="settings.html"
-            className={styles.navItem}
+            className={styles.navIconLink}
+            aria-label={t('nav.settings')}
+            title={t('nav.settings')}
             aria-current={activeNav === 'settings' ? 'page' : undefined}
             data-align-group="navRow:center-y"
           >
-            {t('nav.settings')}
+            <NavIcon icon="settings" />
           </a>
           <a
             href={signedInUser ? 'profile.html' : 'settings.html#account'}
@@ -199,29 +184,18 @@ export function AppShell({
         authTrigger.current?.focus();
       }} />}
       <nav ref={tabBarRef} className={styles.tabBar} aria-label={t('nav.ariaTabs')} data-tabbar="1">
-        {navItems.map((item) =>
-          item.href ? (
-            <a
-              key={item.key}
-              href={item.href}
-              className={item.key === 'play' ? `${styles.tabItem} ${styles.tabPlayer}` : styles.tabItem}
-              data-align-group="tabs:top,bottom,height"
-              aria-current={activeNav === item.key ? 'page' : undefined}
-            >
-              {t(item.labelKey)}
-            </a>
-          ) : (
-            <span
-              key={item.key}
-              className={`${styles.tabItem} ${styles.tabItemDisabled}`}
-              data-align-group="tabs:top,bottom,height"
-              aria-disabled="true"
-              title={t('nav.disabledTitle')}
-            >
-              {t(item.labelKey)}
-            </span>
-          )
-        )}
+        {navItems.map((item) => (
+          <a
+            key={item.key}
+            href={item.href}
+            className={item.key === 'play' ? `${styles.tabItem} ${styles.tabPlayer}` : styles.tabItem}
+            data-align-group="tabs:top,bottom,height"
+            aria-current={effectiveActiveNav === item.key ? 'page' : undefined}
+          >
+            <NavIcon icon={item.icon} />
+            <span>{t(item.labelKey)}</span>
+          </a>
+        ))}
       </nav>
       {showThemeToggle && (
         <footer className={styles.siteFoot}>
