@@ -48,6 +48,8 @@ import ulevelp.routes.registerIntegrationRoutes
 import ulevelp.routes.registerShareLifecycleRoutes
 import ulevelp.routes.registerInternalCronRoutes
 import ulevelp.routes.registerMeRoutes
+import ulevelp.routes.registerInstrumentPracticeSettingsRoutes
+import ulevelp.service.InstrumentPracticeSettingsService
 import ulevelp.routes.registerNoteRoutes
 import ulevelp.routes.registerNoteWorkspaceRoutes
 import ulevelp.routes.registerNotionSyncRoutes
@@ -373,6 +375,7 @@ fun Application.module(
         route("/api/v1") {
             registerShareLifecycleRoutes(jwtVerifier, profileService, shareAttachmentService)
             registerMeRoutes(jwtVerifier, profileService)
+            registerInstrumentPracticeSettingsRoutes(jwtVerifier, profileService, InstrumentPracticeSettingsService(db))
             registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService)
             registerCategoryRoutes(jwtVerifier, profileService, categoryService, communityService)
             registerCommunityRoutes(jwtVerifier, profileService, communityService, practiceLogService, episodeLogService)
