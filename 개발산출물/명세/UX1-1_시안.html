@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>UX1-1 시안 — 전역 내비 4개 통합 + PLAYER 저장·프리셋 정리</title>
+  <style>
+    :root {
+      --bg: #ECEEF0;
+      --surface: #F1F4F7;
+      --surface2: #DCE0E5;
+      --paper: #F1F4F7;
+      --cream: #EDF0F3;
+      --ink: #1D1D1F;
+      --ink-strong: #1D1D1F;
+      --muted: #61656C;
+      --line: #C7CCD3;
+      --seam-hairline: #CBCDCF;
+      --accent: #1D1D1F;
+      --accent-ink: #F1F4F7;
+      --fill1: #E64D01;
+      --fill2: #7F93A8;
+      --fill3: #8BA1A8;
+      --good: #2F6B3A;
+      --bad: #B3261E;
+      --ref-ink: #38586B;
+      --shadow-ambient: rgba(24, 28, 36, 0.11);
+      --radius-pill: 9999px;
+      --radius-block: 3px;
+      --radius-card: 0px;
+      --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #171716;
+      --surface: #20201E;
+      --surface2: #2B2A27;
+      --paper: #242422;
+      --cream: #20201E;
+      --ink: #ECECE4;
+      --ink-strong: #ECECE4;
+      --muted: #9C9A92;
+      --line: #3A3935;
+      --seam-hairline: #30302E;
+      --accent: #ECECE4;
+      --accent-ink: #171716;
+      --fill1: #FF6B2B;
+      --fill2: #ECECE4;
+      --fill3: #6C7D72;
+      --good: #6FBF7E;
+      --bad: #F2867C;
+      --ref-ink: #8CB4C9;
+      --shadow-ambient: rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px 20px 64px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* 프레임 컨테이너 */
+    .frameGrid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      align-items: flex-start;
+    }
+
+    .frame {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── 1. 데스크톱 상단 내비 (AppShell 시안) ── */
+    .mockNav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 48px;
+      padding: 8px 16px 10px;
+      border-bottom: 1px solid var(--seam-hairline);
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.02em;
+      background: var(--bg);
+    }
+
+    .navMain {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .navLinks {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .brandLink {
+      display: inline-flex;
+      align-items: center;
+      color: var(--ink);
+      text-decoration: none;
+      padding: 6px 2px;
+      border-radius: var(--radius-block);
+    }
+
+    .brandLink[aria-current="page"] {
+      box-shadow: inset 0 -2px 0 var(--ink);
+    }
+
+    .logoWord {
+      font-family: var(--font-display);
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .logoColon {
+      color: var(--fill1);
+    }
+
+    .navItem {
+      color: var(--ink);
+      text-decoration: none;
+      padding: 6px 2px;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .navItem[aria-current="page"] {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 4px;
+    }
+
+    .navPlayer {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      background: var(--paper);
+      border: 1px solid var(--ink-strong);
+      border-bottom: 2px solid var(--fill1);
+      border-radius: var(--radius-block);
+      text-decoration: none;
+    }
+
+    .navPlayer[aria-current="page"] {
+      background: var(--surface2);
+      text-decoration: none;
+    }
+
+    .betaPill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 0 4px;
+      line-height: 1.3;
+    }
+
+    .iconBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      flex: none;
+    }
+
+    .iconBtn.size40 {
+      width: 40px;
+      height: 40px;
+    }
+
+    .iconBtn:hover {
+      background: var(--surface2);
+    }
+
+    .iconBtn[aria-disabled="true"] {
+      opacity: 0.4;
+      cursor: pointer;
+    }
+
+    .iconBtn[aria-current="page"] {
+      background: var(--surface2);
+    }
+
+    .altSearch {
+      height: 32px;
+      width: 210px;
+      padding: 0 10px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+    }
+
+    /* ── 2. 모바일 390 / 360px 프레임 + 하단 4칸 탭 바 ── */
+    .phoneFrame {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    .phoneTop {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 48px;
+      padding: 2px 12px;
+      border-bottom: 1px solid var(--seam-hairline);
+    }
+
+    .phoneTop .brandLink,
+    .phoneTop .navItem,
+    .phoneTop .iconBtn {
+      min-height: 44px;
+      min-width: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .phoneBody {
+      padding: 14px 12px;
+      min-height: 112px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .tabBar {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      padding: 0 8px;
+      background: var(--bg);
+      border-top: 1px solid var(--seam-hairline);
+      font-family: var(--font-display);
+    }
+
+    .tabItem {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 56px;
+      padding: 6px 2px;
+      color: var(--muted);
+      text-decoration: none;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: 0.02em;
+    }
+
+    .tabItem.tabPlayer {
+      color: var(--ink);
+    }
+
+    .tabItem[aria-current="page"] {
+      color: var(--ink);
+      box-shadow: inset 0 2px 0 var(--fill1);
+    }
+
+    /* ── 3. PLAYER .ppLoopRow 상태 시안 ── */
+    .playerCard {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 420px;
+      max-width: 100%;
+    }
+
+    .playerCard.mobile {
+      width: 358px;
+    }
+
+    .cardHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .syncState {
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .syncState.warn {
+      color: var(--bad);
+      font-weight: 600;
+    }
+
+    .syncState.ok {
+      color: var(--good);
+      font-weight: 600;
+    }
+
+    .abRow {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .abBtn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 40px;
+      padding: 0 10px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    .abBtn.active {
+      border-color: var(--ink);
+      font-weight: 700;
+    }
+
+    /* 통합 1줄 .ppLoopRow */
+    .ppLoopRow {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto clamp(48px, 16%, 72px) 40px;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ppLoopRow.hasAdd {
+      grid-template-columns: auto minmax(0, 1fr) auto clamp(48px, 16%, 72px) 40px;
+    }
+
+    .presetSelect {
+      height: 40px;
+      width: 100%;
+      padding: 0 8px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .presetInline {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .ppToggle {
+      height: 40px;
+      padding: 0 8px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .ppToggle[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .addSongBtn {
+      height: 40px;
+      padding: 0 10px;
+      border: 1px solid var(--ink);
+      border-radius: var(--radius-block);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .addSongBtn:hover {
+      background: var(--surface2);
+    }
+
+    /* ── 4. 과도기 진입 링크 (U1-4) ── */
+    .entryStrip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+    }
+
+    .textLink {
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      padding: 6px 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .textLink:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .ghostBtn {
+      height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .sidePreview {
+      width: 240px;
+      background: var(--bg);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sideItem {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 8px;
+      border-radius: var(--radius-block);
+      font-size: 13px;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .sideItem.active {
+      background: var(--surface2);
+      font-weight: 700;
+    }
+
+    .sideDivider {
+      height: 1px;
+      background: var(--seam-hairline);
+      margin: 4px 0;
+    }
+
+
+    body { padding: 48px; display: flex; flex-direction: column; gap: 48px; }
+    [data-dyh-variant] { display: flex; flex-direction: column; gap: 48px; }
+    [data-dyh-state] {
+      position: relative;
+      width: 1280px;
+      min-height: 92px;
+      overflow: hidden;
+      padding: 20px;
+      background: var(--bg);
+    }
+    .board-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+    .board-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+    .frame.mobile-shell { border: 0; outline: 1px solid var(--line); outline-offset: -1px; }
+    .board-entries { display: grid; grid-template-columns: minmax(0, 1fr) 240px; width: 1186px; gap: 20px; align-items: start; }
+    .mobile-shell.narrow .phoneBody { min-height: 114px; }
+    .ppLoopRow.no-save { grid-template-columns: minmax(0, 1fr) clamp(48px, 16%, 72px) 40px; }
+  </style>
+</head>
+<body data-dyh-spec="1" data-dyh-width="1280">
+<section data-dyh-variant="A" data-dyh-label="A · 추천안" data-dyh-recommended>
+<div data-dyh-state="default" data-dyh-state-label="데스크톱 내비 1280·880px · 구간 미지정 안내" data-dyh-kind="screen">
+<div class="board-stack">
+<div class="frame" style="width:1120px"><nav aria-label="사이트 데스크톱 시안" class="mockNav">
+<span class="navMain">
+<a aria-label="RE:DO 홈" class="brandLink" href="./" title="RE:DO 홈">
+<span class="logoWord"><span>RE</span><span class="logoColon">:</span><span>DO</span></span>
+</a>
+<a aria-current="page" class="navItem navPlayer" href="practice.html">
+<span aria-hidden="true">▶</span><span>PLAYER</span>
+</a>
+<a class="navItem" href="log.html">TRAILS</a>
+<a class="navItem" href="community.html">FEED</a>
+<a class="navItem" href="notes.html"><span>NOTES</span><span class="betaPill">BETA</span></a>
+</span>
+<span class="navLinks">
+
+<a aria-label="설정" class="iconBtn" href="settings.html" title="설정">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+<a aria-label="계정 설정 (sh@example.com)" class="navItem" href="#profile">SH</a>
+</span>
+</nav></div>
+<div class="frame" style="width:880px"><nav aria-label="사이트 880px 시안" class="mockNav">
+<span class="navMain">
+<a aria-current="page" aria-label="RE:DO 홈" class="brandLink" href="./" title="RE:DO 홈">
+<span class="logoWord"><span>RE</span><span class="logoColon">:</span><span>DO</span></span>
+</a>
+<a class="navItem navPlayer" href="practice.html">
+<span aria-hidden="true">▶</span><span>PLAYER</span>
+</a>
+<a class="navItem" href="log.html">TRAILS</a>
+<a class="navItem" href="community.html">FEED</a>
+<a class="navItem" href="notes.html"><span>NOTES</span><span class="betaPill">BETA</span></a>
+</span>
+<span class="navLinks">
+
+<a aria-label="설정" class="iconBtn" href="settings.html" title="설정">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+<a class="navItem" href="#login">LOGIN</a>
+</span>
+</nav></div>
+<div class="playerCard">
+
+<div class="syncState warn" role="status">A·B 반복 구간을 먼저 지정해 주세요</div>
+<div class="abRow">
+<div class="abBtn"><span>시작 A</span><span>--:--</span></div>
+<div class="abBtn"><span>끝 B</span><span>--:--</span></div>
+</div>
+<div class="ppLoopRow">
+<div class="presetSelect"><span>프리셋 선택</span><span>▾</span></div>
+<span class="presetInline">
+<button aria-disabled="true" aria-label="구간 프리셋 저장" class="iconBtn size40" title="구간 프리셋 저장" type="button">
+<svg aria-hidden="true" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="20"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path><path d="M7 3v4a1 1 0 0 0 1 1h7"></path></svg>
+</button>
+</span>
+<button aria-pressed="false" class="ppToggle" type="button">대기</button>
+<button aria-label="구간 지우기" class="iconBtn size40" title="구간 지우기" type="button">✕</button>
+</div>
+</div>
+</div>
+</div>
+<div data-dyh-state="range-ready" data-dyh-state-label="구간 지정 · 프리셋 미선택 · 과도기 진입 링크" data-dyh-kind="screen">
+<div class="board-stack">
+<div class="playerCard">
+
+<div class="syncState" role="status">구간 31.0초</div>
+<div class="abRow">
+<div class="abBtn active"><span>시작 A</span><span>0:07.0</span></div>
+<div class="abBtn active"><span>끝 B</span><span>0:38.0</span></div>
+</div>
+<div class="ppLoopRow">
+<div class="presetSelect"><span>프리셋 선택</span><span>▾</span></div>
+<span class="presetInline">
+<button aria-label="구간 프리셋 저장" class="iconBtn size40" title="구간 프리셋 저장" type="button">
+<svg aria-hidden="true" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="20"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path><path d="M7 3v4a1 1 0 0 0 1 1h7"></path></svg>
+</button>
+</span>
+<button aria-pressed="true" class="ppToggle" type="button">3s</button>
+<button aria-label="구간 지우기" class="iconBtn size40" title="구간 지우기" type="button">✕</button>
+</div>
+</div>
+<div class="board-entries">
+<div class="entryStrip">
+<div>
+<strong>Autumn Leaves — Joe Pass</strong>
+<div class="syncState">저장됨</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px;">
+<a class="textLink" href="chords.html">악기 연습실 →</a>
+<button class="ghostBtn" type="button">분류 1</button>
+<button class="ghostBtn" type="button">곡 목록</button>
+</div>
+</div>
+<div class="sidePreview">
+<div class="sideItem active"><span>전체</span><span>12</span></div>
+<div class="sideItem"><span>재즈 솔로</span><span>5</span></div>
+<div class="sideItem"><span>기본 노트북</span><span>7</span></div>
+<div class="sideDivider"></div>
+<a class="sideItem" href="progressions.html" style="font-weight: 700;">
+<span>코드 진행</span>
+<span aria-hidden="true">→</span>
+</a>
+</div>
+</div>
+</div>
+</div>
+<div data-dyh-state="preset-selected" data-dyh-state-label="390px 모바일 탭 · 프리셋 선택됨" data-dyh-kind="screen">
+<div class="board-layout">
+<div class="frame mobile-shell" style="width:390px"><div class="phoneFrame">
+<div class="phoneTop">
+<a aria-label="RE:DO 홈" class="brandLink" href="./">
+<span class="logoWord"><span>RE</span><span class="logoColon">:</span><span>DO</span></span>
+</a>
+<span class="navLinks" style="gap: 4px;">
+<a aria-label="설정" class="iconBtn" href="settings.html" title="설정">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+<a class="navItem" href="#profile">SH</a>
+</span>
+</div>
+<div aria-hidden="true" class="phoneBody"></div>
+<nav aria-label="주요 메뉴 390px" class="tabBar">
+<a aria-current="page" class="tabItem tabPlayer" href="practice.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+<span>PLAYER</span>
+</a>
+<a class="tabItem" href="log.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg>
+<span>TRAILS</span>
+</a>
+<a class="tabItem" href="community.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+<span>FEED</span>
+</a>
+<a class="tabItem" href="notes.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path></svg>
+<span>NOTES</span>
+</a>
+</nav>
+</div></div>
+<div class="playerCard">
+
+<div class="syncState" role="status">인트로 솔로 · 0.75×</div>
+<div class="abRow">
+<div class="abBtn active"><span>시작 A</span><span>0:07.0</span></div>
+<div class="abBtn active"><span>끝 B</span><span>0:38.0</span></div>
+</div>
+<div class="ppLoopRow">
+<div class="presetSelect"><span>인트로 솔로</span><span>▾</span></div>
+<span class="presetInline">
+<button aria-label="현재 구간으로 덮어쓰기" class="iconBtn size40" title="현재 구간으로 덮어쓰기" type="button">
+<svg aria-hidden="true" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="20"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path><path d="M7 3v4a1 1 0 0 0 1 1h7"></path></svg>
+</button>
+<button aria-label="프리셋 삭제" class="iconBtn size40" title="프리셋 삭제" type="button">
+<svg aria-hidden="true" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="20"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+</button>
+</span>
+<button aria-pressed="false" class="ppToggle" type="button">대기</button>
+<button aria-label="구간 지우기" class="iconBtn size40" title="구간 지우기" type="button">✕</button>
+</div>
+</div>
+</div>
+</div>
+<div data-dyh-state="reference-song" data-dyh-state-label="360px 모바일 탭 · 로그인·미보관 참조 곡" data-dyh-kind="screen">
+<div class="board-layout">
+<div class="frame mobile-shell narrow" style="width:360px"><div class="phoneFrame">
+<div class="phoneTop">
+<a aria-label="RE:DO 홈" class="brandLink" href="./">
+<span class="logoWord"><span>RE</span><span class="logoColon">:</span><span>DO</span></span>
+</a>
+<span class="navLinks" style="gap: 4px;">
+<a aria-label="설정" class="iconBtn" href="settings.html" title="설정">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+<a class="navItem" href="#login">LOGIN</a>
+</span>
+</div>
+<div aria-hidden="true" class="phoneBody"></div>
+<nav aria-label="주요 메뉴 360px" class="tabBar">
+<a class="tabItem tabPlayer" href="practice.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+<span>PLAYER</span>
+</a>
+<a class="tabItem" href="log.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path></svg>
+<span>TRAILS</span>
+</a>
+<a class="tabItem" href="community.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+<span>FEED</span>
+</a>
+<a aria-current="page" class="tabItem" href="notes.html">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path></svg>
+<span>NOTES</span>
+</a>
+</nav>
+</div></div>
+<div class="playerCard mobile">
+
+<div class="syncState warn" role="status">곡을 보관함에 추가한 뒤 프리셋을 저장할 수 있어요</div>
+<div class="abRow">
+<div class="abBtn active"><span>시작 A</span><span>0:38.0</span></div>
+<div class="abBtn active"><span>끝 B</span><span>0:55.0</span></div>
+</div>
+<div class="ppLoopRow hasAdd">
+<button class="addSongBtn" type="button">곡 추가</button>
+<div class="presetSelect"><span>프리셋 선택</span><span>▾</span></div>
+<span class="presetInline">
+<button aria-disabled="true" aria-label="구간 프리셋 저장" class="iconBtn size40" title="구간 프리셋 저장" type="button">
+<svg aria-hidden="true" fill="none" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="20"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"></path><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"></path><path d="M7 3v4a1 1 0 0 0 1 1h7"></path></svg>
+</button>
+</span>
+<button aria-pressed="false" class="ppToggle" type="button">대기</button>
+<button aria-label="구간 지우기" class="iconBtn size40" title="구간 지우기" type="button">✕</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section data-dyh-variant="B" data-dyh-label="B · U1-1 상단 FEED 검색">
+<div data-dyh-state="default" data-dyh-state-label="1280px 데스크톱 · 상단 FEED 검색" data-dyh-kind="screen">
+<div class="frame" style="width:1120px"><nav aria-label="사이트 데스크톱 시안" class="mockNav">
+<span class="navMain">
+<a aria-label="RE:DO 홈" class="brandLink" href="./" title="RE:DO 홈">
+<span class="logoWord"><span>RE</span><span class="logoColon">:</span><span>DO</span></span>
+</a>
+<a aria-current="page" class="navItem navPlayer" href="practice.html">
+<span aria-hidden="true">▶</span><span>PLAYER</span>
+</a>
+<a class="navItem" href="log.html">TRAILS</a>
+<a class="navItem" href="community.html">FEED</a>
+<a class="navItem" href="notes.html"><span>NOTES</span><span class="betaPill">BETA</span></a>
+</span>
+<span class="navLinks">
+<input aria-label="FEED 검색" class="altSearch" placeholder="FEED 검색…" type="search"/>
+<a aria-label="설정" class="iconBtn" href="settings.html" title="설정">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+<a aria-label="계정 설정 (sh@example.com)" class="navItem" href="#profile">SH</a>
+</span>
+</nav></div>
+</div>
+<div data-dyh-state="compact-desktop" data-dyh-state-label="880px 데스크톱 · 상단 FEED 검색" data-dyh-kind="screen">
+<div class="frame" style="width:880px"><nav aria-label="사이트 880px 시안" class="mockNav">
+<span class="navMain">
+<a aria-current="page" aria-label="RE:DO 홈" class="brandLink" href="./" title="RE:DO 홈">
+<span class="logoWord"><span>RE</span><span class="logoColon">:</span><span>DO</span></span>
+</a>
+<a class="navItem navPlayer" href="practice.html">
+<span aria-hidden="true">▶</span><span>PLAYER</span>
+</a>
+<a class="navItem" href="log.html">TRAILS</a>
+<a class="navItem" href="community.html">FEED</a>
+<a class="navItem" href="notes.html"><span>NOTES</span><span class="betaPill">BETA</span></a>
+</span>
+<span class="navLinks">
+<input aria-label="FEED 검색" class="altSearch" placeholder="FEED 검색…" style="width: 140px;" type="search"/>
+<a aria-label="설정" class="iconBtn" href="settings.html" title="설정">
+<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewbox="0 0 24 24" width="18"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+</a>
+<a class="navItem" href="#login">LOGIN</a>
+</span>
+</nav></div>
+</div>
+</section>
+<section data-dyh-variant="C" data-dyh-label="C · U1-3 구간 미지정 시 저장 숨김">
+<div data-dyh-state="default" data-dyh-state-label="구간 미지정 · 프리셋 저장 숨김" data-dyh-kind="screen">
+<div class="playerCard">
+
+<div class="syncState" role="status">자동 저장됨</div>
+<div class="abRow">
+<div class="abBtn"><span>시작 A</span><span>--:--</span></div>
+<div class="abBtn"><span>끝 B</span><span>--:--</span></div>
+</div>
+<div class="ppLoopRow no-save">
+<div class="presetSelect"><span>프리셋 선택</span><span>▾</span></div>
+
+<button aria-pressed="false" class="ppToggle" type="button">대기</button>
+<button aria-label="구간 지우기" class="iconBtn size40" title="구간 지우기" type="button">✕</button>
+</div>
+</div>
+</div>
+</section>
+</body>
+</html>
