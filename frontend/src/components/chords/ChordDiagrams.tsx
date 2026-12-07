@@ -5,10 +5,11 @@ import { BoardNote, CT, DoubleStopIntervalId, GE } from '../../lib/musicEngine';
 import styles from '../../pages/ChordsPage.module.css';
 
 /** MIDI notes, or octave-qualified names, with the server keyboard's hand semantics. */
-export function KeyboardDiagramSvg({ notes, label, split = false }: {
+export function KeyboardDiagramSvg({ notes, label, split = false, onNoteClick }: {
   notes: ReadonlyArray<{ pitch: number | string; text?: string; hand?: 'lh' | 'rh'; now?: boolean }>;
   label: string;
   split?: boolean;
+  onNoteClick?: (pitch: number) => void;
 }): React.ReactElement {
   function midi(value: number | string): number | null {
     if (typeof value === 'number') return Number.isInteger(value) && value >= 0 && value <= 127 ? value : null;
@@ -45,7 +46,8 @@ export function KeyboardDiagramSvg({ notes, label, split = false }: {
         const width = black ? 12 : 20;
         const height = black ? 44 : 72;
         const name = `${CT.NAMES[key.pitch % 12]}${Math.floor(key.pitch / 12) - 1}`;
-        return <g key={key.pitch} data-midi={key.pitch} data-pressed={!!note} data-hand={note?.hand} data-now={!!note?.now}>
+        return <g key={key.pitch} onClick={onNoteClick ? () => onNoteClick(key.pitch) : undefined}
+          data-midi={key.pitch} data-pressed={!!note} data-hand={note?.hand} data-now={!!note?.now}>
           <title>{`${name}${note?.text ? ` · ${note.text}` : ''}`}</title>
           <rect x={key.x + 1} y={top + 1} width={width} height={height}
             className={`${black ? styles.blackKey : styles.whiteKey} ${note ? styles.keyPressed : ''} ${note && split ? note.hand === 'lh' ? styles.keyLeft : styles.keyRight : ''} ${note?.now ? styles.keyNow : ''}`} />
