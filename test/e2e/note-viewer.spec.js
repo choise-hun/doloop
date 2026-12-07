@@ -2,6 +2,7 @@
 const { test, expect } = require('@playwright/test');
 const { FIXTURES, DEFAULT_ME } = require('./support/mock-app');
 const { fixture, mockViewer, path } = require('./support/note-viewer');
+const { imageZip } = require('../fixtures/note-image-zip');
 
 test.use({ hasTouch: true });
 
@@ -12,6 +13,79 @@ const file = (page, name) => page.getByRole('button', { name: new RegExp(name) }
 const pixel = (canvas) => canvas.evaluate((element) => [
   ...element.getContext('2d').getImageData(Math.floor(element.width / 2), Math.floor(element.height / 2), 1, 1).data,
 ]);
+
+test('NF2-V1 existing detail counts ordinary files and accepts exactly the remaining ZIP slots', async ({ page }) => {
+  const doc = fixture();
+  doc.fileCount = 18;
+  await mockViewer(page, { doc });
+  const sent = [];
+  await page.route('**/api/v1/note-docs/*/files', async (route) => {
+    const fileName = route.request().postData().match(/filename="([^"]+)"/)[1];
+    sent.push(fileName);
+    const file = { ...doc.files[1], id: 'added-' + sent.length, fileName, sortOrder: doc.fileCount++ };
+    doc.files.push(file);
+    await route.fulfill({ status: 201, json: { file } });
+  });
+  await page.goto(path);
+  await page.locator('#docAddFile').click();
+  const select = (names) => page.setInputFiles('#noteUploadInput', {
+    name: 'pages.zip', mimeType: 'application/zip', buffer: imageZip(names.map((name) => ({ name }))),
+  });
+  await page.setInputFiles('#noteUploadInput', {
+    name: 'regular.txt', mimeType: 'text/plain', buffer: Buffer.from('regular'),
+  });
+  await select(['page2.png', 'page10.png']);
+  await expect(page.locator('#noteZipError')).toContainText('이미지 2개 중 1개만');
+  await expect(page.locator('#noteUploadSubmit')).toBeDisabled();
+  await page.getByRole('button', { name: 'ZIP 묶음 지우기' }).click();
+  await select(['page2.png']);
+  await expect(page.locator('#noteZipReady')).toContainText('page2.png');
+  expect(sent).toEqual([]);
+  await page.locator('#noteUploadSubmit').click();
+  await expect(page.locator('#noteZipResult [data-zip-state=added]')).toHaveCount(2);
+  await page.getByRole('button', { name: '닫기', exact: true }).last().click();
+  await expect(page.getByRole('button', { name: /· page2\.png$/ })).toBeVisible();
+  expect(sent).toEqual(['regular.txt', 'page2.png']);
+  await page.locator('#docAddFile').click();
+  await select(['no-slot.png']);
+  await expect(page.locator('#noteZipError')).toBeVisible();
+  await expect(page.locator('#noteZipReady')).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+});
+
+test('NF2-V3 changing the open document discards a pending ZIP registration', async ({ page }) => {
+  const doc = fixture();
+  const other = { ...doc, id: '00000000-0000-4000-8000-000000005010', title: '다른 자료', files: [], fileCount: 0 };
+  const sent = [];
+  let ready, release;
+  const started = new Promise((resolve) => { ready = resolve; });
+  const held = new Promise((resolve) => { release = resolve; });
+  await mockViewer(page, { doc });
+  await page.route('**/api/v1/note-docs/' + other.id, (route) => route.fulfill({ json: { doc: other } }));
+  await page.route('**/api/v1/note-docs/*/files', async (route) => {
+    sent.push(route.request().postData().match(/filename="([^"]+)"/)[1]);
+    ready();
+    await held;
+    await route.fulfill({ status: 201, json: { file: { ...doc.files[1], fileName: 'pending.png' } } });
+  });
+  await page.goto(path);
+  await page.locator('#docAddFile').click();
+  await page.setInputFiles('#noteUploadInput', {
+    name: 'held.zip', mimeType: 'application/zip',
+    buffer: imageZip([{ name: 'pending.png' }, { name: 'waiting.png' }]),
+  });
+  await page.locator('#noteUploadSubmit').click();
+  await started;
+  await page.evaluate((id) => {
+    history.pushState({}, '', '/note.html?doc=' + id);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, other.id);
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  release();
+  await expect(page.getByText('다른 자료', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /pending\.png/ })).toHaveCount(0);
+  expect(sent).toEqual(['pending.png']);
+});
 
 async function stroke(page, pointerType, pointerId, offset = 0, ending = 'pointerup') {
   const layer = page.locator('#docAnnotationLayer');

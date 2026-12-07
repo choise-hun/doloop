@@ -1,3 +1,4 @@
+import { extractZipEntry } from './zipEntry.mts';
 import { cleanNoteFileName, noteFileMime } from './noteWorkspace.mts';
 
 const decoder = new TextDecoder();
@@ -52,60 +53,6 @@ async function validateText(file: Blob, signal: AbortSignal) {
   utf8.decode();
 }
 
-function crc32(bytes: Uint8Array) {
-  let crc = -1;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-  }
-  return ~crc;
-}
-
-async function inflateRawBounded(packed: Uint8Array<ArrayBuffer>, size: number, signal: AbortSignal) {
-  signal.throwIfAborted();
-  if (typeof DecompressionStream === 'function') {
-    const reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-    const cancel = () => { void reader.cancel().catch(() => undefined); };
-    signal.addEventListener('abort', cancel, { once: true });
-    const bytes = new Uint8Array(size);
-    try {
-      let at = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        signal.throwIfAborted();
-        if (done) break;
-        requireFormat(at + value.length <= size);
-        bytes.set(value, at);
-        at += value.length;
-      }
-      requireFormat(at === size);
-      return bytes;
-    } finally {
-      cancel();
-      signal.removeEventListener('abort', cancel);
-    }
-  }
-  const { Inflate } = await import('pako');
-  signal.throwIfAborted();
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  const inflater = new Inflate({ raw: true, chunkSize: Math.min(size + 1, 16 * 1024) });
-  inflater.onData = (chunk: Uint8Array) => {
-    requireFormat(at + chunk.length <= size);
-    bytes.set(chunk, at);
-    at += chunk.length;
-  };
-  inflater.push(packed, true);
-  requireFormat(inflater.err === 0 && inflater.ended && at === size);
-  return bytes;
-}
-
-async function zipMarker(packed: Uint8Array<ArrayBuffer>, method: number, size: number, crc: number, signal: AbortSignal) {
-  const bytes = method === 8 ? await inflateRawBounded(packed, size, signal) : packed;
-  requireFormat(bytes.length === size && crc32(bytes) === crc);
-  return bytes;
-}
-
 async function validateZip(file: Blob, extension: string, mime: string, signal: AbortSignal) {
   const tailSize = Math.min(file.size, 65_557);
   const tail = view(await read(file, file.size - tailSize, tailSize, signal));
@@ -152,7 +99,7 @@ async function validateZip(file: Blob, extension: string, mime: string, signal: 
       if (name === marker) {
         const limit = part ? 256 * 1024 : 128;
         requireFormat(size <= limit && packed <= limit + 1024);
-        identifier = await zipMarker(await read(file, position, packed, signal), method, size, crc, signal);
+        identifier = await extractZipEntry(file.slice(position, position + packed), method, size, crc, signal);
       }
     }
     at = next;

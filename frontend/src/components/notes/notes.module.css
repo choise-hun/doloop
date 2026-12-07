@@ -574,7 +574,29 @@
 .formatDetails dt { font-weight: 700; }
 .formatDetails dd { margin: 0 0 8px; color: var(--muted); }
 
-.uploadActs button { border-radius: var(--radius-block); }
+.zipSummary {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+}
+.zipSummary button { justify-self: start; }
+.zipSummary b { display: block; }
+.zipFiles li {
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+.compactDrop[data-over="true"] { background: var(--surface2); }
+.uploadActs {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.uploadActs button {
+  min-height: 44px;
+  border-radius: var(--radius-block);
+}
 .uploadActs .uploadSubmit {
   background: var(--accent);
   color: var(--page-paper);

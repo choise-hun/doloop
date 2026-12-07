@@ -1,10 +1,11 @@
 // NT-2a: 자료 올리기 대화상자. 명세/NT-2_구현명세.md §4.3(흐름·오류 문구) · §4.4(Drive 학습자료 폴더) · V7 A(올릴 때 저장 위치 선택)
 // 노트 생성 → 파일마다 순서대로 RE:DO(multipart) 또는 Drive(올리기 → 등록). 첫 파일부터 실패하면 빈 노트를 지운다(보상)
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import { drive, DRIVE_NOTES_FOLDER_NAME } from '../../lib/drive';
-import { validateNoteUpload } from '../../lib/noteDocumentValidation';
+import { matchesNotePreview, validateNoteUpload } from '../../lib/noteDocumentValidation';
+import { NoteImageZipError, prepareNoteImageZip, type ZipSkip } from '../../lib/noteImageZip.mts';
 import { t } from '../../lib/i18n.mts';
 import { SafeLink } from '../common/SafeLink';
 import {
@@ -24,6 +25,7 @@ import {
   type UploadErrorText,
 } from '../../lib/noteWorkspace.mts';
 import styles from './notes.module.css';
+import { transferZipSelection, type ZipUploadControl, type ZipUploadRow } from './noteZipUpload';
 
 export interface NoteUploadDialogProps {
   uid: string;
@@ -44,14 +46,14 @@ export interface NoteUploadDialogProps {
  * Drive 학습자료 폴더 id(명세/NT-2 §4.4). 서버에 저장하지 않고 이 기기 localStorage에 계정별로 기억한다.
  * 없거나 휴지통이면 ensureFolder가 다시 찾거나 만든다(drive.ts는 localStorage를 쓰지 않는다 — R0-T8)
  */
-async function notesFolder(uid: string, live: () => boolean): Promise<string> {
+async function notesFolder(uid: string, live: () => boolean, signal?: AbortSignal): Promise<string> {
   let remembered = '';
   try {
     remembered = localStorage.getItem('ulp:drive-notes-folder:' + uid) || '';
   } catch {
     /* 저장소 불가 */
   }
-  const id = await drive.ensureFolder(remembered || null, DRIVE_NOTES_FOLDER_NAME, live);
+  const id = await drive.ensureFolder(remembered || null, DRIVE_NOTES_FOLDER_NAME, live, signal);
   if (!live()) throw new DOMException('Obsolete note upload', 'AbortError');
   try {
     localStorage.setItem('ulp:drive-notes-folder:' + uid, id);
@@ -67,7 +69,41 @@ interface RunState {
   name: string;
 }
 
-export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
+interface ZipSelection {
+  name: string;
+  files: File[];
+  skipped: Record<ZipSkip, number>;
+}
+
+const ZIP_PROBLEM_KEY = {
+  archive: 'notes.zip.problem.archive',
+  structure: 'notes.zip.problem.structure',
+  unsupported: 'notes.zip.problem.unsupported',
+  damaged: 'notes.zip.problem.damaged',
+  output: 'notes.zip.problem.output',
+} as const;
+
+const ZIP_SKIP_KEY = {
+  type: 'notes.zip.skip.type',
+  hidden: 'notes.zip.skip.hidden',
+  path: 'notes.zip.skip.path',
+  empty: 'notes.zip.skip.empty',
+  size: 'notes.zip.skip.size',
+  signature: 'notes.zip.skip.signature',
+} as const;
+
+const ZIP_ROW_KEY = {
+  added: 'notes.zip.row.added',
+  waiting: 'notes.zip.row.waiting',
+  replace: 'notes.zip.row.replace',
+  unknown: 'notes.zip.row.unknown',
+} as const;
+
+export function NoteUploadDialog(props: NoteUploadDialogProps): React.ReactElement {
+  return <UploadDialog key={JSON.stringify([props.uid, props.targetDoc?.id, props.imageOnly])} {...props} />;
+}
+
+function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -86,6 +122,15 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
   const [uncertain, setUncertain] = useState(false);
   const [invalid, setInvalid] = useState<Set<File>>(() => new Set());
   const [partial, setPartial] = useState<{ n: number; m: number; failed: string[] } | null>(null);
+  const inspection = useRef<AbortController | null>(null);
+  const zipRun = useRef<ZipUploadControl | null>(null);
+  const refresh = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [zip, setZip] = useState<ZipSelection | null>(null);
+  const [zipError, setZipError] = useState('');
+  const [result, setResult] = useState<ZipUploadRow[] | null>(null);
+  const [retryBlocked, setRetryBlocked] = useState(false);
   // 부분 성공 뒤 남은 파일을 다시 올리면 같은 노트에 붙인다
   const docRef = useRef<NoteDocDetailDto | null>(targetDoc ?? null);
 
@@ -97,10 +142,20 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
   const redoBlocked = check.needsDrive;
   const effectiveStorage: NoteStorage = redoBlocked && driveUsable ? 'drive' : storage;
   const effectiveCheck = effectiveStorage === storage ? check : checkUploadFiles(files, effectiveStorage, remaining, checkOptions);
-  const busy = run !== null;
-  const tooMany = effectiveCheck.tooMany || files.length + (docRef.current?.fileCount ?? 0) > NOTE_FILES_PER_DOC;
-  const canSubmit = effectiveCheck.ok && !tooMany && !busy && !uncertain && Boolean(docRef.current || title.trim()) &&
+  const busy = run !== null || checking;
+  const zipFiles = zip?.files ?? [];
+  const registered = targetDoc?.fileCount ?? docRef.current?.fileCount ?? 0;
+  const freeSlots = Math.max(0, NOTE_FILES_PER_DOC - registered - files.filter((file) => !zipFiles.includes(file)).length);
+  const tooMany = effectiveCheck.tooMany || files.length + registered > NOTE_FILES_PER_DOC;
+  const canSubmit = effectiveCheck.ok && !tooMany && !busy && !uncertain && !retryBlocked && (!zip || zip.files.length > 0) && Boolean(docRef.current || title.trim()) &&
     !(redoBlocked && effectiveStorage === 'supabase');
+  const hasRetry = files.length > 0 && !uncertain && !retryBlocked;
+
+  useEffect(() => {
+    if (result && !busy && !dialog.current?.contains(document.activeElement)) {
+      dialog.current?.querySelector<HTMLButtonElement>('#noteUploadCancel')?.focus();
+    }
+  }, [result, busy]);
 
   useEffect(() => {
     const el = dialog.current;
@@ -111,21 +166,175 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
     };
   }, [trigger]);
 
-  const addFiles = (list: FileList | null) => {
-    if (!list || busy) return;
-    const next = [...files, ...Array.from(list)];
+  const closeRef = useRef(onClose);
+  useLayoutEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useLayoutEffect(() => {
+    const generation = auth.getSessionGeneration();
+    const dispose = () => {
+      inspection.current?.abort();
+      request.current?.abort();
+      refresh.current?.abort();
+      const transfer = zipRun.current;
+      if (transfer) {
+        clearTimeout(transfer.timer);
+        transfer.controller.abort();
+        zipRun.current = null;
+      }
+    };
+    const unsubscribe = auth.onChange(() => {
+      if (auth.getUser()?.id === uid && auth.getSessionGeneration() === generation) return;
+      dispose();
+      closeRef.current();
+    });
+    return () => {
+      unsubscribe();
+      dispose();
+    };
+  }, [uid]);
+
+  useLayoutEffect(() => {
+    if (targetDoc) docRef.current = targetDoc;
+  }, [targetDoc]);
+
+  const addFiles = async (list: FileList | null) => {
+    if (!list || request.current || inspection.current || zipRun.current || result || uncertain) return;
+    const selected = Array.from(list);
+    if (!selected.length) return;
+    const archive = imageOnly ? undefined : selected.find((file) => /\.zip$/i.test(file.name));
+    setZipError('');
+    if (archive) {
+      if (zip || selected.length !== 1 || freeSlots === 0) {
+        setZipError(t(zip ? 'notes.zip.oneBatch' : selected.length !== 1 ? 'notes.zip.selection' : 'notes.upload.err.count'));
+        return;
+      }
+      const ctl = new AbortController();
+      const live = current(ctl, auth.getSessionGeneration());
+      inspection.current = ctl;
+      setChecking(true);
+      try {
+        const prepared = await prepareNoteImageZip(archive, matchesNotePreview, ctl.signal);
+        if (!live() || inspection.current !== ctl) return;
+        const available = Math.max(0, NOTE_FILES_PER_DOC - (docRef.current?.fileCount ?? 0) - files.length);
+        if (!prepared.files.length || prepared.files.length > available) {
+          setZip({ name: archive.name, files: [], skipped: prepared.skipped });
+          setZipError(prepared.files.length
+            ? t('notes.zip.capacity', { count: prepared.files.length, available })
+            : t('notes.zip.empty'));
+          return;
+        }
+        setZip({ name: archive.name, ...prepared });
+        setFiles([...files, ...prepared.files]);
+        setError(null);
+        setPartial(null);
+        if (!titleTouched && !docRef.current) setTitle(defaultNoteTitle(prepared.files[0].name));
+      } catch (failure) {
+        if (live() && inspection.current === ctl) {
+          setZipError(t(ZIP_PROBLEM_KEY[failure instanceof NoteImageZipError ? failure.reason : 'damaged']));
+        }
+      } finally {
+        if (inspection.current === ctl) {
+          inspection.current = null;
+          if (live()) setChecking(false);
+        }
+      }
+      return;
+    }
+    const next = [...files, ...selected];
     setFiles(next);
     setError(null);
     setPartial(null);
-    if (!titleTouched && !docRef.current && next[0]) setTitle(defaultNoteTitle(next[0].name));
+    if (!zip?.files.length && !titleTouched && !docRef.current && next[0]) setTitle(defaultNoteTitle(next[0].name));
   };
 
   const current = (ctl: AbortController, generation: number) => () =>
     !ctl.signal.aborted && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
 
+  const stopOrClose = () => {
+    if (inspection.current) {
+      inspection.current.abort();
+      inspection.current = null;
+      setChecking(false);
+      requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>('#noteUploadPick')?.focus());
+      return;
+    }
+    const transfer = zipRun.current;
+    if (transfer) {
+      if (!transfer.stopped) {
+        transfer.stopped = true;
+        setStopping(true);
+        transfer.timer = setTimeout(() => transfer.controller.abort(), 30_000);
+      }
+      return;
+    }
+    onClose();
+  };
+
+  const submitZip = async () => {
+    const control: ZipUploadControl = { controller: new AbortController(), stopped: false };
+    const generation = auth.getSessionGeneration();
+    const sameSession = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+    const live = () => zipRun.current === control && sameSession();
+    refresh.current?.abort();
+    zipRun.current = control;
+    setStopping(false);
+    setError(null);
+    setZipError('');
+    setRun({ i: 0, n: files.length, name: files[0].name });
+    const transfer = await transferZipSelection({
+      files, doc: docRef.current, storage: effectiveStorage, control, live,
+      create: (signal) => apiClient.noteWorkspace.createNoteDoc({
+        kind: 'document', title: title.trim().slice(0, NOTE_TITLE_MAX), folderId: folderId === 'none' ? null : folderId,
+      }, signal),
+      driveFolder: (valid, signal) => notesFolder(uid, valid, signal),
+      progress: (i, n, name) => setRun({ i, n, name }),
+    });
+    clearTimeout(control.timer);
+    if (!live()) return;
+    zipRun.current = null;
+    setRun(null);
+    setStopping(false);
+    setUncertain(transfer.uncertain);
+    setRetryBlocked(transfer.retryBlocked);
+    setError(transfer.error);
+    setFiles(transfer.rows.filter((row) => row.state === 'waiting').map((row) => row.file));
+    setResult((previous) => {
+      if (!previous) return transfer.rows;
+      const updates = new Map(transfer.rows.map((row) => [row.file, row]));
+      return previous.map((row) => updates.get(row.file) ?? row);
+    });
+    if (transfer.doc) {
+      const { doc, added } = transfer;
+      const confirmed = {
+        ...doc,
+        files: [...doc.files, ...added],
+        fileCount: doc.fileCount + added.length,
+        firstFile: doc.firstFile ?? (added[0] ? { id: added[0].id, mime: added[0].mime } : null),
+      };
+      docRef.current = confirmed;
+      onUploaded(confirmed);
+      // Refresh authoritative counts and any registration whose response was lost.
+      const ctl = new AbortController();
+      refresh.current = ctl;
+      const refreshLive = () => !ctl.signal.aborted && refresh.current === ctl && sameSession();
+      void apiClient.noteWorkspace.getNoteDoc(doc.id, ctl.signal).then((fresh) => {
+        if (!refreshLive()) return;
+        if (!fresh) throw new Error(t('notes.zip.refresh'));
+        docRef.current = fresh;
+        onUploaded(fresh);
+      }).catch(() => {
+        if (refreshLive()) setError((previous) => previous ?? { text: t('notes.zip.refresh'), upgrade: false, suggestDrive: false });
+      });
+    }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canSubmit || request.current) return;
+    if (!canSubmit || request.current || inspection.current || zipRun.current ||
+        files.length + (docRef.current?.fileCount ?? 0) > NOTE_FILES_PER_DOC) return;
+    if (zip) {
+      await submitZip();
+      return;
+    }
     const ctl = new AbortController();
     const generation = auth.getSessionGeneration();
     const live = current(ctl, generation);
@@ -271,34 +480,66 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
     }
   };
 
-  const removeAt = (i: number) => setFiles((list) => list.filter((_, j) => j !== i));
+  const renderFile = (file: File, i: number) => {
+    const issue = effectiveCheck.issues[i];
+    const fromZip = zipFiles.includes(file);
+    return (
+      <li key={i} data-file-issue={issue || undefined}>
+        <span>{file.name}{!fromZip && ` · ${formatBytes(file.size)}`}</span>
+        {fromZip && <span className={styles.meta}>{formatBytes(file.size)}</span>}
+        {invalid.has(file) && <span className={styles.error} role="alert">{t('notes.upload.err.invalid')}</span>}
+        {issue && <span className={styles.error}>{t(imageOnly && issue === 'type' ? 'notes.block.imageFileErrType' : FILE_ISSUE_KEY[issue])}</span>}
+        {!fromZip && <button type="button" className={styles.textBtn} disabled={busy}
+          onClick={() => setFiles((list) => list.filter((_, at) => at !== i))}>{t('notes.upload.remove')}</button>}
+      </li>
+    );
+  };
+  const removeZip = () => {
+    const ordinary = files.filter((file) => !zipFiles.includes(file));
+    setFiles(ordinary);
+    setZip(null);
+    setZipError('');
+    if (!titleTouched && !docRef.current) setTitle(ordinary[0] ? defaultNoteTitle(ordinary[0].name) : '');
+  };
+  const skipped = zip ? (Object.keys(zip.skipped) as ZipSkip[])
+    .filter((reason) => zip.skipped[reason] > 0)
+    .map((reason) => [reason, zip.skipped[reason]] as const) : [];
+  const skipCount = skipped.reduce((total, [, count]) => total + count, 0);
+  const pickingLocked = busy || Boolean(result) || uncertain;
+  const zipIndex = zip ? files.indexOf(zip.files[0]) : -1;
+  const ordinaryBefore = zipIndex < 0 ? files : files.slice(0, zipIndex);
+  const ordinaryAfter = zipIndex < 0 ? [] : files.slice(zipIndex + zipFiles.length);
   const redoHint = fileLimit !== null
     ? t('notes.upload.storageRedoLeft', { left: formatBytes(remaining), limit: formatBytes(fileLimit) })
     : t('notes.upload.storageRedoHint');
 
   return (
-    <dialog ref={dialog} className={styles.dialog} id="noteUploadDialog" aria-labelledby="noteUploadTitle" onCancel={(e) => { e.preventDefault(); onClose(); }}>
+    <dialog ref={dialog} className={styles.dialog} id="noteUploadDialog" aria-labelledby="noteUploadTitle" onCancel={(e) => { e.preventDefault(); stopOrClose(); }}>
       <form className={styles.dialogForm} onSubmit={(e) => void submit(e)}>
         <div className={styles.dialogHead}>
           <h2 id="noteUploadTitle">{t(targetDoc ? 'notes.viewer.addFile' : 'notes.upload.title')}</h2>
         </div>
-        <div
-          className={styles.drop}
+        {!result && <div
+          className={zip?.files.length ? styles.compactDrop : styles.drop}
           data-over={over}
-          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+          onDragOver={(e) => { e.preventDefault(); setOver(!pickingLocked); }}
           onDragLeave={() => setOver(false)}
-          onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}
+          onDrop={(e) => { e.preventDefault(); setOver(false); void addFiles(e.dataTransfer.files); }}
         >
-          <b>{t('notes.upload.drop')}</b>
-          <span className={styles.meta}>{t(imageOnly ? 'notes.block.imageFormats' : 'notes.upload.formats')}</span>
-          {!imageOnly && <span className={styles.meta}>{t('notes.upload.formatLimits')}</span>}
-          <input ref={inputRef} id="noteUploadInput" type="file" accept={imageOnly ? NOTE_IMAGE_ACCEPT : NOTE_FILE_ACCEPT} multiple hidden disabled={busy}
-            onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-          <button type="button" className="ghostBtn" id="noteUploadPick" disabled={busy} onClick={() => inputRef.current?.click()}>
-            {t('notes.upload.pick')}
+          {!zip?.files.length && <>
+            <b>{t('notes.upload.drop')}</b>
+            <span className={styles.meta}>{t(imageOnly ? 'notes.block.imageFormats' : 'notes.upload.formats')}</span>
+            {!imageOnly && <span className={styles.meta}>{t('notes.upload.formatLimits')}</span>}
+            {!imageOnly && <span className={styles.meta}>{t('notes.zip.limits')} · {t('notes.zip.free', { count: freeSlots })}</span>}
+          </>}
+          <input ref={inputRef} id="noteUploadInput" type="file" accept={imageOnly ? NOTE_IMAGE_ACCEPT : NOTE_FILE_ACCEPT + ',.zip'} multiple hidden disabled={pickingLocked}
+            onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
+          <button type="button" className="ghostBtn" id="noteUploadPick" disabled={pickingLocked} onClick={() => inputRef.current?.click()}>
+            {t(imageOnly ? 'notes.upload.pick' : 'notes.zip.pick')}
           </button>
-        </div>
-        {!imageOnly && <details className={styles.formatDetails}>
+          {!imageOnly && !zip?.files.length && <span className={styles.meta}>{t('notes.zip.selectionHint')}</span>}
+        </div>}
+        {!imageOnly && !result && !zip?.files.length && <details className={styles.formatDetails}>
           <summary>{t('notes.upload.formatDetails')}</summary>
           <dl>
             <dt>{t('notes.upload.previewFormats')}</dt>
@@ -307,23 +548,48 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
             <dd>HWP, HWPX, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF</dd>
           </dl>
         </details>}
-        {files.length > 0 && (
-          <ul className={styles.fileList} id="noteUploadFiles">
-            {files.map((f, i) => {
-              const issue = effectiveCheck.issues[i];
-              return (
-                <li key={`${f.name}-${i}`} data-file-issue={issue || undefined}>
-                  <span>{f.name} · {formatBytes(f.size)}</span>
-                  {invalid.has(f) && <span className={styles.error} role="alert">{t('notes.upload.err.invalid')}</span>}
-                  {issue && <span className={styles.error}>{t(imageOnly && issue === 'type' ? 'notes.block.imageFileErrType' : FILE_ISSUE_KEY[issue])}</span>}
-                  <button type="button" className={styles.textBtn} disabled={busy} onClick={() => removeAt(i)}>{t('notes.upload.remove')}</button>
-                </li>
-              );
-            })}
+        {checking && <p id="noteZipChecking" role="status">{t('notes.zip.checking')}</p>}
+        {zipError && <p className={styles.error} id="noteZipError" role="alert">{zipError}</p>}
+        {!result && ordinaryBefore.length > 0 && (
+          <ul className={styles.fileList} id="noteUploadFiles">{ordinaryBefore.map(renderFile)}</ul>
+        )}
+        {zip && <div className={styles.zipSummary} id="noteZipSummary">
+          <p role="status">
+            <b>{zip.name}</b>
+            {result ? t('notes.zip.result', {
+              added: result.filter((row) => row.state === 'added').length,
+              waiting: result.filter((row) => row.state === 'waiting').length,
+              failed: result.filter((row) => row.state === 'replace' || row.state === 'unknown').length,
+              skipped: skipCount,
+            }) : t('notes.zip.ready', { count: zip.files.length, skipped: skipCount })}
+          </p>
+          {skipped.length > 0 && <p className={styles.meta}>
+            {skipped.map(([reason, count]) => t(ZIP_SKIP_KEY[reason], { count })).join(' · ')}
+          </p>}
+          {!result && zipIndex >= 0 && <ul className={`${styles.fileList} ${styles.zipFiles}`} id="noteZipReady">
+            {zip.files.map((file, i) => renderFile(file, zipIndex + i))}
+          </ul>}
+          {!result && <button type="button" className={styles.textBtn} disabled={busy} onClick={removeZip}>{t('notes.zip.remove')}</button>}
+        </div>}
+        {!result && ordinaryAfter.length > 0 && (
+          <ul className={styles.fileList}>
+            {ordinaryAfter.map((file, i) => renderFile(file, zipIndex + zipFiles.length + i))}
           </ul>
         )}
+        {result && <ul className={`${styles.fileList} ${styles.zipFiles}`} id="noteZipResult">
+          {result.map((row, i) => {
+            const issue = effectiveCheck.issues[files.indexOf(row.file)];
+            return (
+              <li key={i} data-zip-state={row.state}>
+                <span>{row.file.name}</span>
+                <span>{t(ZIP_ROW_KEY[row.state])}{row.error ? ` · ${row.error}` : ''}</span>
+                {row.state === 'waiting' && issue && <span className={styles.error}>{t(FILE_ISSUE_KEY[issue])}</span>}
+              </li>
+            );
+          })}
+        </ul>}
         {tooMany && <p className={styles.error} id="noteUploadTooMany">{t('notes.upload.err.count')}</p>}
-        {!targetDoc && <>
+        {!targetDoc && (!result || (hasRetry && !docRef.current)) && <>
           <label>
             {t('notes.upload.labTitle')}
             <input type="text" id="noteUploadDocTitle" value={title} maxLength={NOTE_TITLE_MAX} disabled={busy || Boolean(docRef.current)}
@@ -337,7 +603,7 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
             </select>
           </label>
         </>}
-        <fieldset id="noteUploadStorage">
+        {(!result || hasRetry) && <fieldset id="noteUploadStorage">
           <legend>{t('notes.upload.storage')}</legend>
           <label className={styles.radio}>
             <input type="radio" name="noteStorage" value="supabase" checked={effectiveStorage === 'supabase'} disabled={busy || redoBlocked}
@@ -363,12 +629,12 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
               )}
             </span>
           </label>
-        </fieldset>
+        </fieldset>}
         {run && (
           <div className={styles.progress} id="noteUploadProgress" role="status">
-            <span>{t('notes.upload.progress', { i: run.i, n: run.n, name: run.name })}</span>
+            <span>{t(zip ? 'notes.zip.progress' : 'notes.upload.progress', { i: run.i, n: run.n, name: run.name })}</span>
             <div className={styles.busyBar}><span /></div>
-            <span className={styles.meta}>{t('notes.upload.uploading')}</span>
+            <span className={styles.meta}>{t(stopping ? 'notes.zip.stopping' : 'notes.upload.uploading')}</span>
           </div>
         )}
         {partial && (
@@ -384,16 +650,18 @@ export function NoteUploadDialog({ uid, me, folders, folder, trigger, targetDoc,
         )}
         <div className={`${styles.dialogActs} ${styles.uploadActs}`}>
           {error?.suggestDrive && driveUsable && effectiveStorage !== 'drive' && (
-            <button type="button" className="ghostBtn" id="noteUploadToDrive" onClick={() => { setStorage('drive'); setError(null); }}>
+            <button type="button" className="ghostBtn" id="noteUploadToDrive" data-align-group="noteUploadActs:center-y" onClick={() => { setStorage('drive'); setError(null); }}>
               {t('notes.upload.saveToDrive')}
             </button>
           )}
-          <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" onClick={onClose}>
-            {busy ? t('notes.ws.cancel') : t('notes.ws.close')}
+          <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
+            {zip && run ? t('notes.zip.stop') : busy ? t('notes.ws.cancel') : t('notes.ws.close')}
           </button>
-          <button type="submit" className={`ghostBtn ${styles.uploadSubmit}`} id="noteUploadSubmit" data-align-group="noteUploadActs:center-y" disabled={!canSubmit}>
-            {t('notes.upload.submit')}
-          </button>
+          {(!result || hasRetry) && (
+            <button type="submit" className={`ghostBtn ${styles.uploadSubmit}`} id="noteUploadSubmit" data-align-group="noteUploadActs:center-y" disabled={!canSubmit}>
+              {t(result ? 'notes.zip.retry' : 'notes.upload.submit')}
+            </button>
+          )}
         </div>
       </form>
     </dialog>
