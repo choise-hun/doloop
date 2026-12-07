@@ -3,6 +3,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES, DEFAULT_ME, FIXTURES } = require('./support/mock-app');
+const { imageZip } = require('../fixtures/note-image-zip');
 
 const FID = (n) => `00000000-0000-4000-8000-0000000003f${n}`;
 const DID = (n) => `00000000-0000-4000-8000-0000000004d${n}`;
@@ -86,8 +87,14 @@ function workspaceRoutes(db, calls, opts = {}) {
       if (!d) return json(route, { code: 'NOT_FOUND', message: 'no' }, 404);
       if (m[2]) {
         if (opts.failUpload) return json(route, { code: 'STORAGE_ERROR', message: 'fail' }, 503);
+        const fileName = body?.fileName ?? req.postData()?.match(/filename="([^"]+)"/)?.[1];
+        const failure = await opts.zipUpload?.(fileName, d.id);
+        if (failure === 'lost') return route.abort('failed');
+        if (failure) return json(route, { code: failure.code }, failure.status);
         d.fileCount += 1;
-        const file = { id: `00000000-0000-4000-8000-00000000060${d.fileCount}`, docId: d.id, storage: 'supabase', fileName: `f${d.fileCount}.pdf`, mime: 'application/pdf', sizeBytes: 9, sortOrder: d.fileCount - 1, createdAt: '2026-11-30T00:00:00Z' };
+        const file = { id: `00000000-0000-4000-8000-00000000060${d.fileCount}`, docId: d.id,
+          storage: body?.storage ?? 'supabase', fileName: opts.zipUpload ? fileName : `f${d.fileCount}.pdf`,
+          mime: body?.mime ?? 'application/pdf', sizeBytes: 9, sortOrder: d.fileCount - 1, createdAt: '2026-11-30T00:00:00Z' };
         d.files = [...(d.files || []), file];
         d.firstFile = d.firstFile || { id: file.id, mime: file.mime };
         return json(route, { file }, 201);
@@ -122,6 +129,213 @@ async function open(page, { me = PRO_ME, db = fixture(), calls = [], width = 128
 }
 
 const cards = (page) => page.locator('#notesList .note-card');
+
+const archive = (entries, name = 'pages.ZIP') => ({ name, mimeType: 'application/zip', buffer: imageZip(entries) });
+const regular = { name: 'ordinary.txt', mimeType: 'text/plain', buffer: Buffer.from('ordinary') };
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+};
+
+test('NF2-V1/V4 preserves regular uploads and retries on the same document in order', async ({ page }) => {
+  const calls = [];
+  const sent = [];
+  const db = fixture();
+  let retry = false;
+  await open(page, { db, calls, opts: { zipUpload(name, id) {
+    sent.push([name, id]);
+    if (name === 'page2.png' && !retry) return { code: 'STORAGE_ERROR', status: 502 };
+    if (name === 'page3.png') return { code: 'INVALID_NOTE_FILE', status: 400 };
+  } } });
+  await page.locator('#noteUploadBtn').click();
+  await page.setInputFiles('#noteUploadInput', regular);
+  await page.setInputFiles('#noteUploadInput', [regular, archive([{ name: 'mixed.png' }])]);
+  await expect(page.locator('#noteZipError')).toContainText('ZIP은 한 개만');
+  await expect(page.locator('#noteUploadFiles li')).toHaveCount(1);
+  const fileChooser = page.waitForEvent('filechooser');
+  await page.locator('#noteUploadPick').click();
+  await (await fileChooser).setFiles(archive([
+    { name: 'sub/page10.png', method: 8 }, { name: 'page3.png' }, { name: 'page2.png' },
+    { name: '.hidden.png' }, { name: 'readme.txt' },
+  ]));
+  await expect(page.locator('#noteZipReady li')).toHaveText([/page2.png/, /page3.png/, /page10.png/]);
+  await expect(page.locator('#noteZipSummary')).toContainText('건너뜀 2개');
+  await expect(page.locator('#noteUploadDocTitle')).toHaveValue('page2');
+  expect(calls.filter(([method]) => method === 'POST')).toEqual([]);
+  await page.locator('#noteUploadSubmit').click();
+  await expect(page.locator('#noteZipResult [data-zip-state=added]')).toHaveCount(1);
+  await expect(page.locator('#noteZipResult [data-zip-state=waiting]')).toHaveCount(3);
+  retry = true;
+  await page.getByRole('button', { name: '남은 파일 올리기' }).click();
+  await expect(page.locator('#noteZipResult [data-zip-state=added]')).toHaveCount(3);
+  await expect(page.locator('#noteZipResult [data-zip-state=replace]')).toContainText('page3.png');
+  expect(sent.map(([name]) => name)).toEqual(['ordinary.txt', 'page2.png', 'page2.png', 'page3.png', 'page10.png']);
+  expect(new Set(sent.map(([, id]) => id)).size).toBe(1);
+  expect(calls.filter(([method, path]) => method === 'POST' && path === '/api/v1/note-docs')).toHaveLength(1);
+  expect(db.docs.at(-1).files.map(({ fileName }) => fileName)).toEqual(['ordinary.txt', 'page2.png', 'page10.png']);
+});
+
+test('NF2-V2/V3 cancels a slow browser read and ignores it after immediate reselection', async ({ page }) => {
+  await page.addInitScript(() => {
+    const slice = File.prototype.slice;
+    let release;
+    window.releaseZipRead = () => release?.();
+    File.prototype.slice = function (...args) {
+      const blob = slice.apply(this, args);
+      if (this.name === 'slow.ZIP') blob.stream = () => new ReadableStream({
+        async start(controller) {
+          await new Promise((resolve) => { release = resolve; });
+          try { controller.close(); } catch { /* cancelled stream */ }
+        },
+      });
+      return blob;
+    };
+  });
+  const calls = [];
+  await open(page, { calls });
+  await page.locator('#noteUploadBtn').click();
+  await page.setInputFiles('#noteUploadInput', regular);
+  await page.locator('#noteUploadDocTitle').fill('유지할 제목');
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'slow.png' }], 'slow.ZIP'));
+  await expect(page.locator('#noteZipChecking')).toBeVisible();
+  await expect(page.locator('#noteUploadPick')).toBeDisabled();
+  await expect(page.locator('#noteUploadSubmit')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#noteZipChecking')).toHaveCount(0);
+  await expect(page.locator('#noteUploadDocTitle')).toHaveValue('유지할 제목');
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'damaged.png', crc: 15 }]));
+  await expect(page.locator('#noteZipError')).toContainText('ZIP이 손상');
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'fast.png' }]));
+  await page.evaluate(() => window.releaseZipRead());
+  await expect(page.locator('#noteZipReady li')).toHaveText([/fast.png/]);
+  await expect(page.locator('#noteUploadFiles li')).toHaveText([/ordinary.txt/]);
+  expect(calls.filter(([method]) => method === 'POST')).toEqual([]);
+});
+
+test('NF2-V3 Escape waits for the current response and stops with confirmed success', async ({ page }) => {
+  const sent = [];
+  const started = deferred();
+  const release = deferred();
+  await open(page, { opts: { async zipUpload(name) {
+    sent.push(name);
+    started.resolve();
+    await release.promise;
+  } } });
+  await page.locator('#noteUploadBtn').click();
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'page1.png' }, { name: 'page2.png' }]));
+  await page.locator('#noteUploadSubmit').click();
+  await started.promise;
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#noteUploadProgress')).toContainText('현재 파일의 결과를 확인하고 중단합니다.');
+  release.resolve();
+  await expect(page.locator('#noteZipResult [data-zip-state=added]')).toHaveText(/page1.png/);
+  await expect(page.locator('#noteZipResult [data-zip-state=waiting]')).toHaveText(/page2.png/);
+  expect(sent).toEqual(['page1.png']);
+});
+
+test('NF2-V3 account change abandons a held registration and suppresses subsequent writes', async ({ page }) => {
+  const started = deferred();
+  const release = deferred();
+  const sent = [];
+  const id = '00000000-0000-4000-8000-000000000002';
+  const bDoc = doc(9, null, { title: '계정 B 자료' });
+  let changed = false;
+  await open(page, {
+    opts: { async zipUpload(name) {
+      sent.push(name);
+      started.resolve();
+      await release.promise;
+      return 'lost';
+    }, docsFor: () => changed ? [bDoc] : [] },
+    extraRoutes: [[(url) => url.pathname === '/api/v1/me', (route) => json(route, { ...DEFAULT_ME, ...PRO_ME, id: changed ? id : DEFAULT_ME.id })]],
+  });
+  await page.locator('#noteUploadBtn').click();
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'a1.png' }, { name: 'a2.png' }]));
+  await page.locator('#noteUploadSubmit').click();
+  await started.promise;
+  changed = true;
+  await page.evaluate((id) => {
+    const session = { access_token: 'b-token', user: { id } };
+    window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
+    window.__supabaseAuthListener('SIGNED_IN', session);
+  }, id);
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  release.resolve();
+  await expect(cards(page).filter({ hasText: '계정 B 자료' })).toHaveCount(1);
+  await expect(cards(page).filter({ hasText: 'a1' })).toHaveCount(0);
+  expect(sent).toEqual(['a1.png']);
+});
+
+test('NF2-V4 Drive registers only individual images and keeps an unconfirmed object', async ({ page }) => {
+  const db = fixture();
+  const calls = [];
+  const google = [];
+  await page.addInitScript(() => {
+    const google = { accounts: { oauth2: { initTokenClient: ({ callback }) => ({
+      requestAccessToken: () => queueMicrotask(() => callback({ access_token: 'nf2-oauth', expires_in: 3600 })),
+    }) } } };
+    Object.defineProperty(window, 'google', { get: () => google, set() {} });
+  });
+  await page.route('https://accounts.google.com/gsi/client', (route) => route.abort());
+  await page.route('**/config.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: "window.ULEVELP_CONFIG={supabaseUrl:'https://vefrfhafmiiivpgjhqiu.supabase.co',supabaseAnonKey:'local',googleClientId:'local-drive'};",
+  }));
+  await page.route((url) => url.origin === 'https://www.googleapis.com', async (route) => {
+    const request = route.request();
+    google.push([request.method(), request.postData()]);
+    if (request.method() === 'GET') return json(route, { files: [{ id: 'folder-id' }] });
+    return json(route, { id: 'drive-' + google.length });
+  });
+  await open(page, {
+    db, calls,
+    me: { ...PRO_ME, storageProvider: 'drive', limits: { ...PRO_LIMITS, drive: true } },
+    opts: { zipUpload: (name) => name === 'page2.png' ? 'lost' : undefined },
+  });
+  await page.locator('#noteUploadBtn').click();
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'page3.png' }, { name: 'page2.png' }, { name: 'page1.png' }]));
+  await page.locator('#noteUploadSubmit').click();
+  await expect(page.locator('#noteUploadError')).toContainText('올리기 결과를 확인하지 못했습니다');
+  await expect(page.locator('#noteZipResult [data-zip-state=added]')).toContainText('page1.png');
+  await expect(page.locator('#noteZipResult [data-zip-state=unknown]')).toContainText('page2.png');
+  await expect(page.locator('#noteZipResult [data-zip-state=waiting]')).toContainText('page3.png');
+  await expect(page.locator('#noteUploadSubmit')).toHaveCount(0);
+  await expect.poll(() => calls.filter(([method, url]) => method === 'GET' && url === '/api/v1/note-docs/' + db.docs.at(-1).id).length).toBeGreaterThan(0);
+  expect(calls.filter(([method, url]) => method === 'POST' && url.endsWith('/files')).map(([, , body]) => [body.fileName, body.storage, body.mime]))
+    .toEqual([['page1.png', 'drive', 'image/png'], ['page2.png', 'drive', 'image/png']]);
+  expect(google.filter(([method]) => method === 'POST').map(([, body]) => body.match(/"name":"([^"]+)"/)[1]))
+    .toEqual(['page1.png', 'page2.png']);
+  expect(google.some(([method]) => method === 'DELETE')).toBe(false);
+  expect(calls.some(([method]) => method === 'DELETE')).toBe(false);
+});
+
+test('NF2-V3 30 second stop deadline abandons an unconfirmed note creation', async ({ page }) => {
+  const started = deferred();
+  const release = deferred();
+  const calls = [];
+  const holdCreation = [(url) => url.pathname === '/api/v1/note-docs', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    started.resolve();
+    await release.promise;
+    return json(route, { doc: { ...doc(9, null), files: [], fileCount: 0 } }, 201);
+  }];
+  await page.clock.install();
+  await open(page, { calls, extraRoutes: [holdCreation] });
+  await page.locator('#noteUploadBtn').click();
+  await page.setInputFiles('#noteUploadInput', archive([{ name: 'late.png' }]));
+  await page.locator('#noteUploadSubmit').click();
+  await started.promise;
+  await page.locator('#noteUploadCancel').click();
+  await page.clock.fastForward(29_000);
+  await expect(page.locator('#noteUploadProgress')).toContainText('현재 파일의 결과');
+  await page.clock.fastForward(1_100);
+  await expect(page.locator('#noteUploadError')).toContainText('올리기 결과를 확인하지 못했습니다');
+  await expect(page.locator('#noteUploadSubmit')).toHaveCount(0);
+  release.resolve();
+  await expect(page.locator('#noteZipResult [data-zip-state=waiting]')).toContainText('late.png');
+  expect(calls.filter(([method]) => method === 'POST' || method === 'DELETE')).toEqual([]);
+});
 
 test('NT2A-W1 ★ 전체 5개 · 노트북 선택 · ?folder=none · 뒤로 가기 복원', async ({ page }) => {
   test.skip(!(await open(page)), 'legacy 모드: React 화면 아님');

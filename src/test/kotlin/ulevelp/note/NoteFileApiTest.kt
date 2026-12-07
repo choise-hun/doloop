@@ -138,6 +138,38 @@ class NoteFileApiTest {
     // ---------------------------------------------------------------- U
 
     @Test
+    fun `NF2-V4 last attachment slot is atomic across stores and isolated by account`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser("pro")
+        val (_, other) = client.newUser("pro")
+        val docId = client.doc(token)
+        repeat(19) { seedSize(uid, UUID.fromString(docId), PNG.size.toLong()) }
+        val driveBody = """{"storage":"drive","storageKey":"nf2-photo","fileName":"drive.png","mime":"image/png","sizeBytes":12}"""
+
+        assertEquals(HttpStatusCode.NotFound, client.upload(other, docId, "other.png", PNG).status)
+        assertEquals(HttpStatusCode.NotFound, client.drive(other, docId, driveBody).status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/note-docs/$docId") {
+            header(HttpHeaders.Authorization, "Bearer $other")
+        }.status)
+
+        fake.uploadDelayMs = 250L
+        val responses = coroutineScope {
+            listOf(
+                async { client.upload(token, docId, "redo.png", PNG) },
+                async { client.drive(token, docId, driveBody) },
+            ).awaitAll()
+        }
+        assertEquals(1, responses.count { it.status == HttpStatusCode.Created })
+        assertStandardError(responses.single { it.status != HttpStatusCode.Created }.bodyAsText(), 403, "NOTE_FILE_COUNT_EXCEEDED")
+        val detail = client.get("/api/v1/note-docs/$docId") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }.json(HttpStatusCode.OK)["doc"]!!.jsonObject
+        assertEquals(20, detail["fileCount"]!!.jsonPrimitive.int)
+        val fileNames = detail["files"]!!.jsonArray.map { it.jsonObject.str("fileName") }
+        assertEquals(1, fileNames.count { it == "redo.png" || it == "drive.png" })
+    }
+
+    @Test
     fun `NT1-U1 PDF·PNG 업로드 201, 키·바이트·Content-Type, 서명 주소 TTL 300, 남은 404`() = testApplication {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (uid, token) = client.newUser("pro")

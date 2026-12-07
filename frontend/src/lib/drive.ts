@@ -155,13 +155,14 @@ function createDriveModule() {
     if (live && !live()) throw new DOMException('Obsolete Drive operation', 'AbortError');
   };
 
-  async function deleteFile(fileId: string, live?: () => boolean): Promise<void> {
+  async function deleteFile(fileId: string, live?: () => boolean, signal?: AbortSignal): Promise<void> {
     if (!fileId) return;
     try {
       const token = await requestToken();
       requireLive(live);
       await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId), {
         method: 'DELETE',
+        signal,
         headers: {
           Authorization: 'Bearer ' + token,
         },
@@ -172,7 +173,7 @@ function createDriveModule() {
   }
 
   /** NT-2a: [name] 폴더를 찾거나 만든다. 기본값은 녹음 폴더(옛 이름 조회 포함) */
-  async function ensureFolder(preferredId?: string | null, name: string = DRIVE_FOLDER_NAME, live?: () => boolean): Promise<string> {
+  async function ensureFolder(preferredId?: string | null, name: string = DRIVE_FOLDER_NAME, live?: () => boolean, signal?: AbortSignal): Promise<string> {
     const token = await requestToken();
     requireLive(live);
 
@@ -182,6 +183,7 @@ function createDriveModule() {
           'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(preferredId) + '?fields=id,trashed',
           {
             headers: { Authorization: 'Bearer ' + token },
+            signal,
           }
         );
         if (checkRes.ok) {
@@ -191,7 +193,7 @@ function createDriveModule() {
           }
         }
       } catch {
-        /* ignore */
+        signal?.throwIfAborted();
       }
     }
 
@@ -204,6 +206,7 @@ function createDriveModule() {
         'https://www.googleapis.com/drive/v3/files?q=' + query + '&fields=files(id,name)&spaces=drive',
         {
           headers: { Authorization: 'Bearer ' + authToken },
+          signal,
         }
       );
       if (!searchRes.ok) {
@@ -227,6 +230,7 @@ function createDriveModule() {
     requireLive(live);
     const createRes = await fetch('https://www.googleapis.com/drive/v3/files?fields=id', {
       method: 'POST',
+      signal,
       headers: {
         Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json; charset=UTF-8',
@@ -245,7 +249,7 @@ function createDriveModule() {
     return created.id;
   }
 
-  async function uploadBlob(blob: Blob, name?: string, mime?: string, folderId?: string | null, live?: () => boolean): Promise<string> {
+  async function uploadBlob(blob: Blob, name?: string, mime?: string, folderId?: string | null, live?: () => boolean, signal?: AbortSignal): Promise<string> {
     if (!blob) throw new Error(t('drive.noFileToUpload'));
     const token = await requestToken();
     requireLive(live);
@@ -278,6 +282,7 @@ function createDriveModule() {
 
       const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
         method: 'POST',
+        signal,
         headers: {
           Authorization: 'Bearer ' + token,
         },
@@ -299,6 +304,7 @@ function createDriveModule() {
 
     const initRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
       method: 'POST',
+      signal,
       headers: {
         Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json; charset=UTF-8',
@@ -324,6 +330,7 @@ function createDriveModule() {
     requireLive(live);
     const uploadRes = await fetch(locationUrl, {
       method: 'PUT',
+      signal,
       headers: {
         'Content-Type': contentType,
         'Content-Length': String(size),

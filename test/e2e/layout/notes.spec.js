@@ -6,8 +6,12 @@
 // 규격: 개발산출물/프론트_정렬규격.md · 점검 기록: 개발산출물/결과/FT-2_전화면점검.md
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { mkdir } = require('node:fs/promises');
+const { resolve } = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { layoutSuite } = require('../support/layout-check');
 const { mockApp, STATES, DEFAULT_ME, FIXTURES } = require('../support/mock-app');
+const { imageZip } = require('../../fixtures/note-image-zip');
 
 const PRO_ME = { tier: 'pro', billingTier: 'pro', limits: { ...DEFAULT_ME.limits, ai: true }, credits: { monthly: 30, purchased: 0 } };
 const estimateRoute = [
@@ -206,6 +210,89 @@ for (const width of [390, 768, 1150, 1280]) {
     expect(await dialog.evaluate((el) => el.scrollWidth)).toBe(await dialog.evaluate((el) => el.clientWidth));
     if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('nf1-upload.png') });
     await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  });
+}
+
+for (const [width, dark] of [[390, false], [390, true], [768, false], [1150, false], [1280, false]]) {
+  test(`NF2-V5 B ZIP dialog ${width}px ${dark ? 'dark' : 'light'}`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 800 });
+    if (dark) await page.emulateMedia({ colorScheme: 'dark' });
+    await mockApp(page, WS.mock);
+    await page.goto('/notes.html');
+    const trigger = page.locator('#noteUploadBtn');
+    await trigger.click();
+    const dialog = page.locator('#noteUploadDialog');
+    await expect(dialog.locator('#noteUploadInput')).toHaveAttribute('accept', /\.zip/);
+    await expect(dialog.locator('#noteUploadPick')).toHaveText('파일 또는 ZIP 선택');
+    await expect(dialog.getByText(/ZIP 최대 100 MiB/)).toBeVisible();
+    const controls = await dialog.locator('[data-align-group="noteUploadActs:center-y"]').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { y, height } = button.getBoundingClientRect();
+        return { y, height, radius: getComputedStyle(button).borderTopLeftRadius };
+      }));
+    expect(controls).toHaveLength(2);
+    expect(controls[0]).toEqual(controls[1]);
+    expect(controls[0].height).toBeGreaterThanOrEqual(44);
+    expect(controls[0].radius).toBe('3px');
+    expect(await dialog.evaluate((el) => el.scrollWidth)).toBe(await dialog.evaluate((el) => el.clientWidth));
+    const evidence = resolve('test-results/nf2-review', `${width}-${dark ? 'dark' : 'light'}`);
+    if (process.env.LAYOUT_SHOTS) {
+      await mkdir(evidence, { recursive: true });
+      await page.screenshot({ path: resolve(evidence, 'app-default.png') });
+    }
+    await page.setInputFiles('#noteUploadInput', {
+      name: '리듬 연습.zip', mimeType: 'application/zip',
+      buffer: imageZip([{ name: 'page10.png' }, { name: 'page2.png' }, { name: 'page1.png' },
+        { name: 'readme.txt' }, { name: '.hidden.png' }]),
+    });
+    await expect(dialog.locator('#noteZipReady li')).toHaveText([/page1.png/, /page2.png/, /page10.png/]);
+    await expect(dialog.locator('#noteZipSummary')).toContainText('건너뜀 2개');
+    if (process.env.LAYOUT_SHOTS) {
+      await page.screenshot({ path: resolve(evidence, 'app-ready.png') });
+      if (dark) {
+        const remove = dialog.getByRole('button', { name: 'ZIP 묶음 지우기' });
+        await remove.click();
+        await page.setInputFiles('#noteUploadInput', {
+          name: '리듬 연습.zip', mimeType: 'application/zip',
+          buffer: imageZip(Array.from({ length: 21 }, (_, i) => ({ name: `page${i + 1}.png` }))),
+        });
+        await expect(dialog.locator('#noteZipError')).toContainText('이미지 21개 중 20개만');
+        await page.screenshot({ path: resolve(evidence, 'app-limit.png') });
+        await remove.click();
+        await page.setInputFiles('#noteUploadInput', {
+          name: '리듬 연습.zip', mimeType: 'application/zip', buffer: imageZip([{ name: 'page1.png' }]),
+        });
+        const id = '00000000-0000-4000-8000-0000000000f2';
+        const doc = { id, title: 'page1', kind: 'document', folderId: null, body: {}, files: [], fileCount: 0, firstFile: null };
+        await page.route('**/api/v1/note-docs', (route) => route.request().method() === 'POST'
+          ? route.fulfill({ status: 201, json: { doc } }) : route.fallback());
+        await page.route('**/api/v1/note-docs/' + id, (route) => route.fulfill({ json: { doc } }));
+        await page.route('**/api/v1/note-docs/' + id + '/files', (route) => route.abort('failed'));
+        await dialog.locator('#noteUploadSubmit').click();
+        await expect(dialog.locator('#noteUploadError')).toContainText('올리기 결과를 확인하지 못했습니다');
+        await page.screenshot({ path: resolve(evidence, 'app-unconfirmed.png') });
+      }
+      const preview = await context.newPage();
+      await preview.setViewportSize({ width, height: 800 });
+      await preview.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+      await preview.goto(pathToFileURL(resolve('개발산출물/명세/NF-2_시안.html')).href);
+      // The approved raw frames are 390px drawings. Center the same frame at each tested viewport.
+      await preview.addStyleTag({ content: `
+        body { align-items: center; }
+        body > section { align-items: center; }
+        body > :not([data-dyh-variant="B"]) { display: none; }
+        [data-dyh-variant="B"] > :not([data-dyh-state]) { display: none; }
+      ` });
+      for (const state of dark ? ['default', 'ready', 'limit', 'unconfirmed'] : ['default', 'ready']) {
+        await preview.locator('[data-dyh-variant="B"] [data-dyh-state]').evaluateAll((frames, current) => {
+          frames.forEach((frame) => { frame.style.display = frame.dataset.dyhState === current ? '' : 'none'; });
+        }, state);
+        await preview.screenshot({ path: resolve(evidence, `design-${state}.png`) });
+      }
+      await preview.close();
+    }
+    await page.locator('#noteUploadCancel').click();
     await expect(trigger).toBeFocused();
   });
 }
