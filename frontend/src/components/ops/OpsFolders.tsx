@@ -393,16 +393,6 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     setModalMsg(NO_MSG);
   }
 
-  function manageChannels(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (writeLock.current) {
-      event.preventDefault();
-      return;
-    }
-    // A same-page hash change leaves OpsFolders mounted. Reveal the target and let Settings move focus.
-    if (event.currentTarget.pathname === window.location.pathname) closeImmediate(false);
-  }
-
   const modalOpen = modalMode !== null;
   useLayoutEffect(() => {
     if (!modalOpen) return;
@@ -495,9 +485,23 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
   const isDirty = modalMode === 'create' ? !!newTitle.trim()
     : metaChanged || itemsChanged || !!addText.trim() || !!manualLinks.trim();
 
+  function confirmDiscardChanges() {
+    return !isDirty || window.confirm('저장하지 않은 변경이 있어요. 닫을까요?');
+  }
+
   function requestClose() {
-    if (writeLock.current) return;
-    if (!isDirty || window.confirm('저장하지 않은 변경이 있어요. 닫을까요?')) closeImmediate();
+    if (!writeLock.current && confirmDiscardChanges()) closeImmediate();
+  }
+
+  function manageChannels(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const samePage = event.currentTarget.pathname === window.location.pathname;
+    if (writeLock.current || (samePage && !confirmDiscardChanges())) {
+      event.preventDefault();
+      return;
+    }
+    // A same-page hash change leaves OpsFolders mounted. Reveal the target and let Settings move focus.
+    if (samePage) closeImmediate(false);
   }
 
   useEffect(() => {

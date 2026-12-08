@@ -795,6 +795,41 @@ for (const pathname of ['/community.html#ops', '/settings.html#opsFolders']) {
   });
 }
 
+test('UX2-2 설정에서 미저장 편집 중 검증 채널 이동을 확인한다', async ({ page }) => {
+  const server = folderServer([MONTHLY_FULL]);
+  await mockApp(page, { ...STATES.user, me: { role: 'owner' }, routes: [server.route] });
+  await page.goto('/settings.html#opsFolders');
+  await page.locator('.opsFolderPick').click();
+  const dialog = page.locator('#opsFolderDialog');
+  const title = page.locator('#opsEdTitle');
+  const note = page.locator('.opsItemNote').first();
+  const link = page.locator('#opsVerifiedChannelsLink');
+  await title.fill('미저장 제목');
+  await note.fill('미저장 곡 메모');
+
+  const prompts = [];
+  page.once('dialog', async prompt => {
+    prompts.push(prompt.message());
+    await prompt.dismiss();
+  });
+  await link.click();
+  await expect(page).toHaveURL(/settings\.html#opsFolders$/);
+  await expect(dialog).toBeVisible();
+  await expect(title).toHaveValue('미저장 제목');
+  await expect(note).toHaveValue('미저장 곡 메모');
+
+  page.once('dialog', async prompt => {
+    prompts.push(prompt.message());
+    await prompt.accept();
+  });
+  await link.click();
+  await expect(page).toHaveURL(/settings\.html#opsVerifiedChannels$/);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#opsVerifiedChannels')).toBeFocused();
+  expect(prompts).toEqual(Array(2).fill('저장하지 않은 변경이 있어요. 닫을까요?'));
+  expect(writes(server.calls)).toEqual([]);
+});
+
 test('UX2-2 390×844 하단 시트에서 본문만 스크롤되고 머리·푸터와 포커스가 유지된다', async ({ page }) => {
   await openOps(page, folderServer([MONTHLY_FULL]));
   await page.setViewportSize({ width: 390, height: 844 });

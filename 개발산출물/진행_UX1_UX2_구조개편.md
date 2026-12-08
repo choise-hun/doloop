@@ -502,3 +502,9 @@ GEMINI.md, 개발산출물/진행_UX1_UX2_구조개편.md §2.6·§6, 개발산�
 - 사용자가 제출한 `# 시니어 (codex) - UX2-2 구현` 지시로 세 승인 SHA-256, 메뉴얼 변경 예고 표, 구현·검증·소단계 Git 게시가 승인됐다. PR #124의 머지와 원격 `main 5b27022`를 확인하고 `step/UX2-2`를 분기했다. 착수 전 진행 문서·시안과 stash 5건을 확인했다.
 - 구현·V1~V7 실행·P2 캡처·F1~F5 조작 결과는 [UX2-2 결과](결과/UX2-2.md)에 있다. 승인된 Git 처리 범위는 작업 브랜치 커밋·push·`main` 대상 PR 게시와 게시 시점 CI·도착 리뷰 확인이다.
 - 다음 착수는 UX2-2 PR 실제 머지 확인과 `main`의 안전 동기화 후 `UX-2` 통합 마감이다. `.team_docs/프롬프트_템플릿_4단계.md` 4단계와 이 파일 §4를 따라 `UX2-1`·`UX2-2` 결과를 통합한다. `npm run build:app`, `npm test`, 전체 Playwright E2E, 영향 화면의 4폭+다크 캡처·Q1~Q13, `결과/UX-2.md` 및 통합 마감 PR의 최신 HEAD CI·리뷰를 확인한다.
+
+### UX2-2 PR #125 리뷰 수정 (2026-12-08)
+
+- 사용자가 승인한 범위는 [P2 리뷰](https://github.com/choise-hun/doloop/pull/125#discussion_r4838127082)의 수정·검증 및 `step/UX2-2` 커밋·push다. 기준 HEAD는 `ac8a924`이다.
+- `settings.html`의 검증 채널 톱니가 모달을 즉시 닫아 미저장 값이 유실됐다. 기존 닫기 확인을 적용하여 취소하면 해시와 초안을 유지하고, 수락하면 창을 닫고 검증 채널에 포커스를 둔다.
+- `ops.spec.js`의 새 회귀 테스트는 수정 전 확인 없이 해시가 바뀌어 실패했다. 수정 후 `npm run build`와 `npx playwright test test/e2e/ops.spec.js --workers=4`(Chromium 33/33)가 통과했다. 전체 E2E는 UX-2 통합 마감에서 확인한다.
