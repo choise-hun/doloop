@@ -52,13 +52,16 @@ async function open(page, routes) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.user, me: PRO_ME, routes });
   await page.goto('/notes.html', { waitUntil: 'load' });
-  return (await page.locator('#root').count()) > 0;
+  if (!await page.locator('#root').count()) return false;
+  await page.locator('#noteAiBtn').click();
+  return true;
 }
 
 test('R1 구간 입력: 예상·요청 본문에 startSec·endSec, 성공하면 구간 칸도 비운다', async ({ page }) => {
   const est = [];
   const sent = [];
   test.skip(!(await open(page, [estimateRoute(est), analyzeRoute(sent)])), 'legacy 모드: React 화면 아님');
+  await page.locator('#noteAiCreate').click();
   await page.locator('#url').fill(yt(VID));
   await expect(page.locator('#noteEstimate')).toHaveText('예상 9크레딧 · 남은 30');
   await page.locator('#noteOptToggle').click();
@@ -70,7 +73,8 @@ test('R1 구간 입력: 예상·요청 본문에 startSec·endSec, 성공하면 
     { kind: 'note', url: yt(VID), startSec: 80, endSec: 200 },
   ]);
   await page.locator('#submit').click();
-  await expect(page.locator('#msg')).toContainText('분석을 요청했어요');
+  await expect(page.locator('#noteAiReceipt')).toContainText('분석을 요청했어요');
+  await page.locator('#noteAiCreate').click();
   expect(sent).toEqual([{ url: yt(VID), tags: ['화성'], memo: '', startSec: 80, endSec: 200 }]);
   await page.locator('#noteOptToggle').click();
   await expect(page.locator('#noteStart')).toHaveValue('');
@@ -81,6 +85,7 @@ test('R2 잘못된 구간: 칸 아래 안내, 그 구간으로 예상을 묻지 
   const est = [];
   const sent = [];
   test.skip(!(await open(page, [estimateRoute(est), analyzeRoute(sent)])), 'legacy 모드: React 화면 아님');
+  await page.locator('#noteAiCreate').click();
   await page.locator('#url').fill(yt(VID));
   await expect(page.locator('#noteEstimate')).toHaveText('예상 9크레딧 · 남은 30');
   await page.locator('#noteOptToggle').click();
@@ -118,7 +123,7 @@ test('R3 재시도: 링크·태그·메모·구간을 폼에 채우고 구간 �
   expect(sent).toHaveLength(0); // 누르기만 해서는 크레딧을 잡지 않는다
   await page.locator('#noteEnd').fill('5:00');
   await page.locator('#submit').click();
-  await expect(page.locator('#msg')).toContainText('분석을 요청했어요');
+  await expect(page.locator('#noteAiReceipt')).toContainText('분석을 요청했어요');
   expect(sent).toEqual([{ url: yt(VID), tags: ['화성', '리듬'], memo: '후렴 보이싱', startSec: 60, endSec: 300 }]);
 });
 
@@ -139,12 +144,13 @@ test('R4 재시도 버튼은 실패한 노트 작업에만 — 구간 없는 실
   await expect(page.locator('#noteStart')).toHaveValue('');
   await expect(page.locator('#noteEnd')).toHaveValue('');
   await page.locator('#submit').click();
-  await expect(page.locator('#msg')).toContainText('분석을 요청했어요');
+  await expect(page.locator('#noteAiReceipt')).toContainText('분석을 요청했어요');
   expect(sent).toEqual([{ url: yt(VID), tags: ['TAB'], memo: '' }]);
 });
 
 test('R5 구간만 적고 접어도 토글에 "입력함"', async ({ page }) => {
   test.skip(!(await open(page, [estimateRoute([])])), 'legacy 모드: React 화면 아님');
+  await page.locator('#noteAiCreate').click();
   await page.locator('#noteOptToggle').click();
   await page.locator('#noteEnd').fill('90');
   await page.locator('#noteOptToggle').click();

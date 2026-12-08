@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UX1-3a NOTES 시안 · 1150px</title>
+<style>
+:root {
+  --bg: #ECEEF0;
+  --surface2: #DCE0E5;
+  --ink: #1d1d1f;
+  --muted: #61656C;
+  --line: #C7CCD3;
+  --scrim: rgb(0 0 0 / 0.45);
+  --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+  --radius-pill: 9999px;
+  --radius-block: 3px;
+  --paper: #F1F4F7;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-size: 14px; font-family: var(--font-body); color: var(--ink); background: var(--bg); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; }
+ul { padding: 0; list-style: none; }
+[data-dyh-state] { position: relative; width: 1150px; min-height: 620px; overflow: hidden; background: var(--bg); }
+.shell { min-height: 620px; display: flex; flex-direction: column; }
+.site, .tabs { display: flex; align-items: center; gap: 24px; padding: 0 24px; min-height: 56px; background: var(--paper); border-bottom: 1px solid var(--line); font-weight: 700; }
+.site strong { font-size: 24px; font-family: var(--font-display); }
+.site .account { margin-left: auto; }
+nav [aria-current] { text-decoration: underline; text-underline-offset: 6px; }
+.tabs { display: none; }
+main { width: 100%; max-width: 1024px; margin: 0 auto; padding: 32px 24px; flex: 1; }
+header, .tools, .sidehead, .filters, .footer, .modalhead { display: flex; align-items: center; gap: 8px; }
+header, .sidehead, .modalhead { justify-content: space-between; }
+h1 { font-size: 32px; }
+h2 { font-size: 18px; }
+.pill, .solid { padding: 0 16px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); min-height: 40px; font-weight: 700; }
+.pill { min-height: 48px; font-size: 17px; border-radius: var(--radius-pill); }
+.solid, .outline, .icon { border-radius: var(--radius-block); }
+.outline { min-height: 36px; padding: 0 12px; background: var(--paper); border: 1px solid var(--line); }
+a.outline { display: inline-flex; align-items: center; }
+.icon { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 0; padding: 0; background: transparent; font-size: 18px; }
+.content { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 24px; margin-top: 24px; }
+.menu, .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-block); }
+aside { align-self: start; padding: 12px; }
+.sidehead { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.chips { display: grid; gap: 4px; }
+.chip { display: flex; align-items: center; min-height: 40px; padding: 6px 0; }
+.chip[aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: 5px; }
+.filters [aria-pressed=true] { background: var(--surface2); font-weight: 700; }
+.mobile-add { display: none; }
+.quota, small { color: var(--muted); font-size: 12px; }
+.quota { display: block; padding: 8px 0; }
+.list li, .job { display: grid; gap: 4px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.filters { flex-wrap: wrap; padding: 0 16px 12px; }
+.menu { position: absolute; top: 144px; right: max(24px, calc((1150px - 1024px) / 2 + 24px)); width: 200px; padding: 4px; }
+.menu button { width: 100%; min-height: 40px; text-align: left; padding: 0 12px; background: var(--paper); border: 0; }
+.menu button:hover, .icon:hover { background: var(--surface2); }
+.shade { min-height: 620px; display: flex; align-items: center; justify-content: center; background: var(--scrim); padding: 16px; }
+.panel { width: 512px; max-width: 100%; display: grid; gap: 12px; padding: 16px; }
+.drop { display: grid; gap: 8px; justify-items: center; text-align: center; padding: 16px 8px; border: 1px dashed var(--line); background: var(--bg); }
+summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
+dl { display: grid; gap: 3px; font-size: 12px; }
+dt { font-weight: 700; }
+dd { margin-bottom: 4px; overflow-wrap: anywhere; }
+.footer { justify-content: flex-end; }
+label { display: grid; gap: 4px; }
+input[type="url"], input[type="text"], select { min-height: 40px; width: 100%; padding: 0 8px; border: 1px solid var(--line); background: var(--bg); }
+[data-dyh-width="390"] .site { padding: 0 16px; min-height: 48px; }
+[data-dyh-width="390"] .global, [data-dyh-width="390"] .sidehead, [data-dyh-width="390"] .quota { display: none; }
+[data-dyh-width="390"] .tabs { display: flex; justify-content: space-around; gap: 0; padding: 0 8px; font-size: 12px; border-top: 1px solid var(--line); }
+[data-dyh-width="390"] main { padding: 16px; }
+[data-dyh-width="390"] h1 { font-size: 24px; }
+[data-dyh-width="390"] .tools { gap: 4px; }
+[data-dyh-width="390"] .content { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+[data-dyh-width="390"] aside { display: flex; align-items: center; gap: 4px; padding: 0; }
+[data-dyh-width="390"] .chips { display: flex; align-items: center; min-width: 0; gap: 2px; overflow-x: auto; }
+[data-dyh-width="390"] .chip:first-child { padding-inline-start: 0; }
+[data-dyh-width="390"] .mobile-add { display: inline-grid; flex: none; }
+[data-dyh-width="390"] .menu { top: 116px; right: 16px; }
+[data-dyh-width="390"] .shade { align-items: flex-end; padding: 0; }
+[data-dyh-width="390"] .panel { width: 100%; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.storage { display: flex; flex-wrap: wrap; border: 0; padding: 0; margin: 0; gap: 4px 12px; }
+.storage legend { padding: 0; margin-bottom: 4px; }
+.storage label { display: flex; align-items: center; gap: 4px; }
+.storage input { margin: 0; }
+.solid:disabled { background: var(--surface2); color: var(--muted); border-color: var(--line); cursor: default; }
+#a-formats .shade { min-height: 680px; }
+.workspace-nav { display: flex; align-items: center; gap: 20px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.workspace-nav a { min-height: 40px; display: flex; align-items: center; }
+.workspace-nav [aria-current] { text-decoration: none; box-shadow: inset 0 -2px var(--ink); font-weight: 700; }
+.solo-content { margin-top: 12px; }
+.solo-content .filters { padding: 0; }
+.solo-content .list li { padding-inline: 0; }
+.list > ul > li:first-child { border-top: 0; }
+.jobs-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+</style>
+</head>
+<body data-dyh-spec="1" data-dyh-width="1150">
+<section data-dyh-variant="A" data-dyh-label="UPLOAD 3항목" data-dyh-recommended>
+<div id="a-default" data-dyh-state="default" data-dyh-state-label="NOTES 워크스페이스">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"><a class="icon" href="#b-jobs" title="AI 영상 노트 및 작업 2건" aria-label="AI 영상 노트 및 작업 2건">✦</a><button class="pill" aria-expanded="false" data-dyh-goto="menu">UPLOAD</button></div></header>
+        <nav class="workspace-nav" aria-label="NOTES 보기"><a href="notes.html" aria-current="page">노트북</a><a href="progressions.html">코드 진행</a></nav>
+        <div class="content"><aside aria-label="NOTES 탐색">
+          <div class="sidehead"><h2>노트북</h2><button type="button" class="icon" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <div class="chips"><a class="chip" href="notes.html" data-dyh-goto="default" aria-current="page">기본 노트북</a><a class="chip" href="#">기타 연습</a><a class="chip" href="#">작곡</a><button type="button" class="icon mobile-add" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <small class="quota">저장 공간 18 MB / 1 GB</small></aside>
+          <section class="list notes-list" aria-label="기본 노트북의 내용"><ul>
+          <li><strong>재즈 코드 연결</strong><small>노트 · 12월 7일</small></li>
+          <li><strong>기타 운지 참고자료</strong><small>PDF · 12월 6일</small></li>
+          <li><strong>리듬 연습 정리</strong><small>영상 노트 · 12월 5일</small></li></ul></section>
+        </div>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="a-menu" data-dyh-state="menu" data-dyh-state-label="UPLOAD 메뉴 3항목">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"><a class="icon" href="#b-jobs" title="AI 영상 노트 및 작업 2건" aria-label="AI 영상 노트 및 작업 2건">✦</a><button class="pill" aria-expanded="true" data-dyh-goto="default">UPLOAD</button></div></header>
+        <nav class="workspace-nav" aria-label="NOTES 보기"><a href="notes.html" aria-current="page">노트북</a><a href="progressions.html">코드 진행</a></nav>
+        <div class="content"><aside aria-label="NOTES 탐색">
+          <div class="sidehead"><h2>노트북</h2><button type="button" class="icon" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <div class="chips"><a class="chip" href="notes.html" data-dyh-goto="default" aria-current="page">기본 노트북</a><a class="chip" href="#">기타 연습</a><a class="chip" href="#">작곡</a><button type="button" class="icon mobile-add" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <small class="quota">저장 공간 18 MB / 1 GB</small></aside>
+          <section class="list notes-list" aria-label="기본 노트북의 내용"><ul>
+          <li><strong>재즈 코드 연결</strong><small>노트 · 12월 7일</small></li>
+          <li><strong>기타 운지 참고자료</strong><small>PDF · 12월 6일</small></li>
+          <li><strong>리듬 연습 정리</strong><small>영상 노트 · 12월 5일</small></li></ul></section>
+        </div><ul class="menu" aria-label="UPLOAD 메뉴"><li><button>노트 작성</button></li><li><button data-dyh-goto="upload">자료 업로드</button></li><li><button>AI 영상 노트</button></li></ul>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="a-upload" data-dyh-state="upload" data-dyh-state-label="자료 올리기 · 안내 접힘" data-dyh-kind="overlay" data-dyh-base="default">
+<div class="shade"><section class="panel" role="dialog" aria-label="자료 올리기">
+      <div class="modalhead"><h2>자료 올리기</h2><button type="button" class="icon" title="닫기" aria-label="닫기" data-dyh-goto="default">×</button></div><div class="drop"><b>파일을 끌어 놓거나 고르기</b><button class="outline">파일 또는 ZIP 선택</button></div>
+      <details><summary data-dyh-goto="formats">지원 형식 보기</summary>
+        <dl><dt>미리보기</dt><dd>PDF, PNG, JPG, JPEG, WebP, GIF, MD, TXT, CSV</dd>
+        <dt>다운로드</dt><dd>HWP, HWPX, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF</dd>
+        <dt>일반 파일</dt><dd>RE:DO 파일당 20MB 이하 · 노트당 최대 20개</dd>
+        <dt>이미지 ZIP</dt><dd>ZIP 최대 100 MiB · 이미지당 최대 20 MiB · 남은 칸 20개</dd>
+        <dt>파일 선택</dt><dd>일반 파일 여러 개 또는 이미지 ZIP 하나</dd></dl>
+      </details>
+      <div class="fields"><label>제목<input type="text"></label><label>노트북<select><option>기본 노트북</option></select></label></div>
+      <fieldset class="storage"><legend>저장 위치</legend>
+        <label><input type="radio" name="storage-collapsed" checked>RE:DO 저장공간</label>
+        <label><input type="radio" name="storage-collapsed">내 Google Drive</label>
+      </fieldset>
+      <div class="footer"><button class="solid" disabled>올리기</button></div>
+    </section></div>
+</div>
+<div id="a-formats" data-dyh-state="formats" data-dyh-state-label="자료 올리기 · 안내 펼침" data-dyh-kind="overlay" data-dyh-base="default">
+<div class="shade"><section class="panel" role="dialog" aria-label="자료 올리기">
+      <div class="modalhead"><h2>자료 올리기</h2><button type="button" class="icon" title="닫기" aria-label="닫기" data-dyh-goto="default">×</button></div><div class="drop"><b>파일을 끌어 놓거나 고르기</b><button class="outline">파일 또는 ZIP 선택</button></div>
+      <details open><summary data-dyh-goto="upload">지원 형식 보기</summary>
+        <dl><dt>미리보기</dt><dd>PDF, PNG, JPG, JPEG, WebP, GIF, MD, TXT, CSV</dd>
+        <dt>다운로드</dt><dd>HWP, HWPX, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF</dd>
+        <dt>일반 파일</dt><dd>RE:DO 파일당 20MB 이하 · 노트당 최대 20개</dd>
+        <dt>이미지 ZIP</dt><dd>ZIP 최대 100 MiB · 이미지당 최대 20 MiB · 남은 칸 20개</dd>
+        <dt>파일 선택</dt><dd>일반 파일 여러 개 또는 이미지 ZIP 하나</dd></dl>
+      </details>
+      <div class="fields"><label>제목<input type="text"></label><label>노트북<select><option>기본 노트북</option></select></label></div>
+      <fieldset class="storage"><legend>저장 위치</legend>
+        <label><input type="radio" name="storage" checked>RE:DO 저장공간</label>
+        <label><input type="radio" name="storage">내 Google Drive</label>
+      </fieldset>
+      <div class="footer"><button class="solid" disabled>올리기</button></div>
+    </section></div>
+</div>
+</section>
+<section data-dyh-variant="B" data-dyh-label="UPLOAD 2항목과 별 버튼의 AI 작업">
+<div id="b-default" data-dyh-state="default" data-dyh-state-label="NOTES 워크스페이스 · AI 아이콘">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"><a class="icon" href="#b-jobs" title="AI 영상 노트 및 작업 2건" aria-label="AI 영상 노트 및 작업 2건" data-dyh-goto="jobs">✦</a><button class="pill" aria-expanded="false" data-dyh-goto="menu">UPLOAD</button></div></header>
+        <nav class="workspace-nav" aria-label="NOTES 보기"><a href="notes.html" aria-current="page">노트북</a><a href="progressions.html">코드 진행</a></nav>
+        <div class="content"><aside aria-label="NOTES 탐색">
+          <div class="sidehead"><h2>노트북</h2><button type="button" class="icon" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <div class="chips"><a class="chip" href="notes.html" data-dyh-goto="default" aria-current="page">기본 노트북</a><a class="chip" href="#">기타 연습</a><a class="chip" href="#">작곡</a><button type="button" class="icon mobile-add" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <small class="quota">저장 공간 18 MB / 1 GB</small></aside>
+          <section class="list notes-list" aria-label="기본 노트북의 내용"><ul>
+          <li><strong>재즈 코드 연결</strong><small>노트 · 12월 7일</small></li>
+          <li><strong>기타 운지 참고자료</strong><small>PDF · 12월 6일</small></li>
+          <li><strong>리듬 연습 정리</strong><small>영상 노트 · 12월 5일</small></li></ul></section>
+        </div>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="b-menu" data-dyh-state="menu" data-dyh-state-label="UPLOAD 메뉴 2항목">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"><a class="icon" href="#b-jobs" title="AI 영상 노트 및 작업 2건" aria-label="AI 영상 노트 및 작업 2건" data-dyh-goto="jobs">✦</a><button class="pill" aria-expanded="true" data-dyh-goto="default">UPLOAD</button></div></header>
+        <nav class="workspace-nav" aria-label="NOTES 보기"><a href="notes.html" aria-current="page">노트북</a><a href="progressions.html">코드 진행</a></nav>
+        <div class="content"><aside aria-label="NOTES 탐색">
+          <div class="sidehead"><h2>노트북</h2><button type="button" class="icon" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <div class="chips"><a class="chip" href="notes.html" data-dyh-goto="default" aria-current="page">기본 노트북</a><a class="chip" href="#">기타 연습</a><a class="chip" href="#">작곡</a><button type="button" class="icon mobile-add" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <small class="quota">저장 공간 18 MB / 1 GB</small></aside>
+          <section class="list notes-list" aria-label="기본 노트북의 내용"><ul>
+          <li><strong>재즈 코드 연결</strong><small>노트 · 12월 7일</small></li>
+          <li><strong>기타 운지 참고자료</strong><small>PDF · 12월 6일</small></li>
+          <li><strong>리듬 연습 정리</strong><small>영상 노트 · 12월 5일</small></li></ul></section>
+        </div><ul class="menu" aria-label="UPLOAD 메뉴"><li><button>노트 작성</button></li><li><button>자료 업로드</button></li></ul>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="b-ai" data-dyh-state="ai" data-dyh-state-label="AI 영상 노트" data-dyh-kind="overlay" data-dyh-base="default">
+<div class="shade"><section class="panel" role="dialog" aria-label="AI 영상 노트">
+      <div class="modalhead"><h2>AI 영상 노트</h2><button type="button" class="icon" title="닫기" aria-label="닫기" data-dyh-goto="default">×</button></div><label>YouTube URL<input type="url" placeholder="https://www.youtube.com/…"></label><div class="footer"><button class="solid">노트 만들기</button></div>
+    </section></div>
+</div>
+<div id="b-jobs" data-dyh-state="jobs" data-dyh-state-label="별 버튼 · AI 작업 2건" data-dyh-kind="overlay" data-dyh-base="default">
+<div class="shade"><section class="panel" role="dialog" aria-label="AI 영상 노트 및 작업">
+      <div class="modalhead"><h2>AI 영상 노트</h2><button type="button" class="icon" title="닫기" aria-label="닫기" data-dyh-goto="default">×</button></div><div class="jobs-head"><h3>작업 2건</h3><a class="outline" href="#b-ai" data-dyh-goto="ai">영상 노트 만들기</a></div><div class="job"><strong>코드 보이싱 정리</strong><small>처리 중</small></div><div class="job"><strong>기타 리듬 분석</strong><small>실패</small><button class="outline">다시 시도</button></div>
+    </section></div>
+</div>
+</section>
+<section data-dyh-variant="C" data-dyh-label="코드 진행 진입 비교">
+<div id="c-default" data-dyh-state="default" data-dyh-state-label="A · 노트북과 코드 진행을 상위 탭으로">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"><a class="icon" href="#b-jobs" aria-label="AI 영상 노트 및 작업 2건">✦</a><button class="pill" aria-expanded="false">UPLOAD</button></div></header>
+        <nav class="workspace-nav" aria-label="NOTES 보기"><a href="notes.html" data-dyh-goto="default" aria-current="page">노트북</a><a href="progressions.html" data-dyh-goto="progressions">코드 진행</a></nav>
+        <div class="content"><aside aria-label="NOTES 탐색">
+          <div class="sidehead"><h2>노트북</h2><button type="button" class="icon" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <div class="chips"><a class="chip" href="notes.html" data-dyh-goto="default" aria-current="page">기본 노트북</a><a class="chip" href="#">기타 연습</a><a class="chip" href="#">작곡</a><button type="button" class="icon mobile-add" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <small class="quota">저장 공간 18 MB / 1 GB</small></aside>
+          <section class="list notes-list" aria-label="기본 노트북의 내용"><ul>
+          <li><strong>재즈 코드 연결</strong><small>노트 · 12월 7일</small></li>
+          <li><strong>기타 운지 참고자료</strong><small>PDF · 12월 6일</small></li>
+          <li><strong>리듬 연습 정리</strong><small>영상 노트 · 12월 5일</small></li></ul></section>
+        </div>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="c-progressions" data-dyh-state="progressions" data-dyh-state-label="A · NOTES 안에서 코드 진행 보기">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"></div></header>
+        <nav class="workspace-nav" aria-label="NOTES 보기"><a href="notes.html" data-dyh-goto="default">노트북</a><a href="progressions.html?scope=analysis#p-demo" data-dyh-goto="progressions" aria-current="page">코드 진행</a></nav>
+        <div class="solo-content">
+          <section class="list" aria-label="코드 진행 목록">
+          <div class="filters"><button class="outline">합산</button><button class="outline">레퍼런스</button><button class="outline" aria-pressed="true">분석</button></div>
+          <ul><li><strong>재즈 스탠더드 분석</strong><span>Dm7 → G7 → Cmaj7</span><small>분석 · C Major</small></li></ul></section>
+        </div>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="c-separate-notes" data-dyh-state="separate-notes" data-dyh-state-label="B · NOTES는 노트북 전용">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#" aria-current="page">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>NOTES</h1><div class="tools"><a class="icon" href="#b-jobs" aria-label="AI 영상 노트 및 작업 2건">✦</a><button class="pill" aria-expanded="false">UPLOAD</button></div></header>
+
+        <div class="content"><aside aria-label="NOTES 탐색">
+          <div class="sidehead"><h2>노트북</h2><button type="button" class="icon" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <div class="chips"><a class="chip" href="notes.html" aria-current="page">기본 노트북</a><a class="chip" href="#">기타 연습</a><a class="chip" href="#">작곡</a><button type="button" class="icon mobile-add" title="노트북 추가" aria-label="노트북 추가">+</button></div>
+          <small class="quota">저장 공간 18 MB / 1 GB</small></aside>
+          <section class="list notes-list" aria-label="기본 노트북의 내용"><ul>
+          <li><strong>재즈 코드 연결</strong><small>노트 · 12월 7일</small></li>
+          <li><strong>기타 운지 참고자료</strong><small>PDF · 12월 6일</small></li>
+          <li><strong>리듬 연습 정리</strong><small>영상 노트 · 12월 5일</small></li></ul></section>
+        </div>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#" aria-current="page">NOTES</a></nav>
+    </div>
+</div>
+<div id="c-separate-progressions" data-dyh-state="separate-progressions" data-dyh-state-label="B · 기존 독립 코드 진행 화면">
+<div class="shell">
+      <nav class="site" aria-label="사이트"><strong>RE:DO</strong><a class="global" href="#">PLAYER</a><a class="global" href="#">TRAILS</a><a class="global" href="#">FEED</a><a class="global" href="#">NOTES</a><span class="account">계정</span></nav>
+      <main><header><h1>코드 진행</h1></header>
+
+        <div class="solo-content">
+          <section class="list" aria-label="코드 진행 목록">
+          <div class="filters"><button class="outline">합산</button><button class="outline">레퍼런스</button><button class="outline" aria-pressed="true">분석</button></div>
+          <ul><li><strong>재즈 스탠더드 분석</strong><span>Dm7 → G7 → Cmaj7</span><small>분석 · C Major</small></li></ul></section>
+        </div>
+      </main><nav class="tabs" aria-label="주요 메뉴"><a href="#">PLAYER</a><a href="#">TRAILS</a><a href="#">FEED</a><a href="#">NOTES</a></nav>
+    </div>
+</div>
+</section>
+</body>
+</html>

@@ -1,6 +1,7 @@
 // NT-2a: 자료 올리기 대화상자. 명세/NT-2_구현명세.md §4.3(흐름·오류 문구) · §4.4(Drive 학습자료 폴더) · V7 A(올릴 때 저장 위치 선택)
 // 노트 생성 → 파일마다 순서대로 RE:DO(multipart) 또는 Drive(올리기 → 등록). 첫 파일부터 실패하면 빈 노트를 지운다(보상)
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DialogCloseButton } from '../common/IconButton';
 import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import { drive, DRIVE_NOTES_FOLDER_NAME } from '../../lib/drive';
@@ -116,6 +117,8 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
   const driveConnected = me?.storageProvider === 'drive';
   const driveUsable = driveAllowed && driveConnected;
   const [storage, setStorage] = useState<NoteStorage>(driveUsable ? 'drive' : 'supabase');
+  const initialStorage = useRef(storage);
+  const initialFolder = useRef(folderId);
   const [over, setOver] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
   const [error, setError] = useState<UploadErrorText | null>(null);
@@ -145,7 +148,7 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
   const busy = run !== null || checking;
   const zipFiles = zip?.files ?? [];
   const registered = targetDoc?.fileCount ?? docRef.current?.fileCount ?? 0;
-  const freeSlots = Math.max(0, NOTE_FILES_PER_DOC - registered - files.filter((file) => !zipFiles.includes(file)).length);
+  const freeSlots = Math.max(0, NOTE_FILES_PER_DOC - registered - (result ? result.filter((row) => row.state === 'waiting').length : files.length));
   const tooMany = effectiveCheck.tooMany || files.length + registered > NOTE_FILES_PER_DOC;
   const canSubmit = effectiveCheck.ok && !tooMany && !busy && !uncertain && !retryBlocked && (!zip || zip.files.length > 0) && Boolean(docRef.current || title.trim()) &&
     !(redoBlocked && effectiveStorage === 'supabase');
@@ -159,10 +162,20 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
 
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open && typeof el.showModal === 'function') el.showModal();
+    const generation = auth.getSessionGeneration();
+    if (el && !el.open && typeof el.showModal === 'function') {
+      el.showModal();
+      el.querySelector<HTMLButtonElement>('#noteUploadCancel')?.focus();
+    }
+    const onPickerCancel = (event: Event) => {
+      if (event.target === inputRef.current) el?.querySelector<HTMLButtonElement>('#noteUploadPick')?.focus();
+    };
+    el?.addEventListener('cancel', onPickerCancel);
     return () => {
+      el?.removeEventListener('cancel', onPickerCancel);
+      el?.close();
       request.current?.abort();
-      if (trigger && trigger.isConnected) trigger.focus();
+      if (generation === auth.getSessionGeneration() && trigger && trigger.isConnected) trigger.focus();
     };
   }, [trigger]);
 
@@ -266,6 +279,9 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
       }
       return;
     }
+    const changed = files.length > 0 || (titleTouched && title !== '') ||
+      folderId !== initialFolder.current || storage !== initialStorage.current;
+    if (!run && !result && changed && !window.confirm(t('notes.ws.discard'))) return;
     onClose();
   };
 
@@ -514,10 +530,16 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     : t('notes.upload.storageRedoHint');
 
   return (
-    <dialog ref={dialog} className={styles.dialog} id="noteUploadDialog" aria-labelledby="noteUploadTitle" onCancel={(e) => { e.preventDefault(); stopOrClose(); }}>
+    <dialog ref={dialog} className={`${styles.dialog} ${styles.sheet}`} id="noteUploadDialog" aria-labelledby="noteUploadTitle" onCancel={(event) => {
+      if (event.target !== event.currentTarget) return;
+      event.stopPropagation();
+      event.preventDefault();
+      stopOrClose();
+    }}>
       <form className={styles.dialogForm} onSubmit={(e) => void submit(e)}>
         <div className={styles.dialogHead}>
           <h2 id="noteUploadTitle">{t(targetDoc ? 'notes.viewer.addFile' : 'notes.upload.title')}</h2>
+          {!busy && <DialogCloseButton size={40} id="noteUploadCancel" label={t('notes.ws.close')} onClick={stopOrClose} />}
         </div>
         {!result && <div
           className={zip?.files.length ? styles.compactDrop : styles.drop}
@@ -528,25 +550,26 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
         >
           {!zip?.files.length && <>
             <b>{t('notes.upload.drop')}</b>
-            <span className={styles.meta}>{t(imageOnly ? 'notes.block.imageFormats' : 'notes.upload.formats')}</span>
-            {!imageOnly && <span className={styles.meta}>{t('notes.upload.formatLimits')}</span>}
-            {!imageOnly && <span className={styles.meta}>{t('notes.zip.limits')} · {t('notes.zip.free', { count: freeSlots })}</span>}
           </>}
           <input ref={inputRef} id="noteUploadInput" type="file" accept={imageOnly ? NOTE_IMAGE_ACCEPT : NOTE_FILE_ACCEPT + ',.zip'} multiple hidden disabled={pickingLocked}
             onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
           <button type="button" className="ghostBtn" id="noteUploadPick" disabled={pickingLocked} onClick={() => inputRef.current?.click()}>
             {t(imageOnly ? 'notes.upload.pick' : 'notes.zip.pick')}
           </button>
-          {!imageOnly && !zip?.files.length && <span className={styles.meta}>{t('notes.zip.selectionHint')}</span>}
         </div>}
-        {!imageOnly && !result && !zip?.files.length && <details className={styles.formatDetails}>
+        {!result && <details className={styles.formatDetails}>
           <summary>{t('notes.upload.formatDetails')}</summary>
+          {imageOnly ? <p>{t('notes.block.imageFormats')}</p> : <>
           <dl>
             <dt>{t('notes.upload.previewFormats')}</dt>
             <dd>PDF, PNG, JPG, JPEG, WebP, GIF, MD, TXT, CSV</dd>
             <dt>{t('notes.upload.downloadFormats')}</dt>
             <dd>HWP, HWPX, DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF</dd>
           </dl>
+          <p>{t('notes.upload.formatLimits')}</p>
+          <p>{t('notes.zip.limits')} · {t('notes.zip.free', { count: freeSlots })}</p>
+          <p>{t('notes.zip.selectionHint')}</p>
+          </>}
         </details>}
         {checking && <p id="noteZipChecking" role="status">{t('notes.zip.checking')}</p>}
         {zipError && <p className={styles.error} id="noteZipError" role="alert">{zipError}</p>}
@@ -654,9 +677,9 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
               {t('notes.upload.saveToDrive')}
             </button>
           )}
-          <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
-            {zip && run ? t('notes.zip.stop') : busy ? t('notes.ws.cancel') : t('notes.ws.close')}
-          </button>
+          {busy && <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
+            {zip && run ? t('notes.zip.stop') : t('notes.ws.cancel')}
+          </button>}
           {(!result || hasRetry) && (
             <button type="submit" className={`ghostBtn ${styles.uploadSubmit}`} id="noteUploadSubmit" data-align-group="noteUploadActs:center-y" disabled={!canSubmit}>
               {t(result ? 'notes.zip.retry' : 'notes.upload.submit')}

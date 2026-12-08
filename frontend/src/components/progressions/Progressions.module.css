@@ -2,9 +2,7 @@
 
 /* ── 행 ── */
 .row {
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
+  border-top: 1px solid var(--seam-hairline);
   min-width: 0;
 }
 
@@ -12,7 +10,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 16px 0;
 }
 
 .rowToggle {

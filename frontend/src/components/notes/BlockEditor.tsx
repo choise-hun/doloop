@@ -137,6 +137,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const [autoFocusKey, setAutoFocusKey] = useState<string | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [picker, setPicker] = useState<Picker | null>(null);
+  const pickerTrigger = useRef<HTMLElement | null>(null);
   const [action, setAction] = useState<'rename' | 'move'>();
   const [field, setField] = useState('');
   const [metaBusy, setMetaBusy] = useState(false);
@@ -238,10 +239,13 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     setAutoFocusKey(entry.key);
     setFocusKey(entry.key);
   };
-  const insert = (type: BlockType) => {
+  const insert = (type: BlockType, trigger: HTMLElement) => {
     if (readonly) return;
     setToolsOpen(false);
     if (type === 'image') {
+      pickerTrigger.current = wide
+        ? trigger
+        : trigger.closest('details')?.querySelector('summary') ?? null;
       setPicker({ mode: 'insert' });
       return;
     }
@@ -548,7 +552,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
         : savedRev !== null ? t('notes.block.saved', { rev: savedRev }) : t('notes.block.clean');
   const statusState = readonly ? 'readonly' : inFlight ? 'saving' : dirty || conflict ? 'dirty' : savedRev !== null ? 'saved' : 'clean';
   const typeButtons = BLOCK_TYPES.map((type) => <button key={type} type="button" className={styles.toolBtn} data-insert={type}
-    disabled={readonly} onClick={() => insert(type)}>{t(TYPE_LABEL[type])}</button>);
+    disabled={readonly} onClick={(event) => insert(type, event.currentTarget)}>{t(TYPE_LABEL[type])}</button>);
 
   return <section id="blockEditor" className={styles.editor} data-block-doc={docId}>
     <header id="blockDocBar" className={styles.bar}>
@@ -649,13 +653,16 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
           onInsertAfter={(block) => insertAfter(block, entry.key)}
           onMove={(delta) => move(entry.key, delta)}
           onRemove={() => remove(entry.key)}
-          onChangeImage={() => setPicker({ mode: 'change', key: entry.key })}
+          onChangeImage={() => {
+            pickerTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            setPicker({ mode: 'change', key: entry.key });
+          }}
           onComposing={onComposing} onUndo={undo} onRedo={redo} />)}
       </div>
     </div>
 
     {picker && <ImagePicker uid={uid} me={me} folders={folders} doc={{ ...initialDoc, title: meta.title, folderId: meta.folderId, files, fileCount: files.length }}
-      files={files} unused={unusedFiles} initial={picker.mode === 'change'
+      files={files} unused={unusedFiles} trigger={pickerTrigger.current} initial={picker.mode === 'change'
         ? (entries.find((entry) => entry.key === picker.key)?.block as { fileId?: string } | undefined)?.fileId : undefined}
       onClose={() => setPicker(null)} onPlace={placeImage}
       onUploaded={(fresh) => {
@@ -1071,7 +1078,7 @@ function BlockPreview({ blocks }: { blocks: ReadonlyArray<BlockItemV1> }) {
 // ---------------------------------------------------------------------------
 // 이미지 첨부 선택·관리 창(D4 (2)) — 미사용 배지 · 개별 영구 삭제 · 일괄 정리 · imageOnly 올리기
 // ---------------------------------------------------------------------------
-function ImagePicker({ uid, me, folders, doc, files, unused, initial, onClose, onPlace, onUploaded, onDelete }: {
+function ImagePicker({ uid, me, folders, doc, files, unused, initial, trigger, onClose, onPlace, onUploaded, onDelete }: {
   uid: string;
   me: MeProfile | null;
   folders: ReadonlyArray<NoteFolderDto>;
@@ -1079,6 +1086,7 @@ function ImagePicker({ uid, me, folders, doc, files, unused, initial, onClose, o
   files: ReadonlyArray<NoteFileDto>;
   unused: ReadonlyArray<NoteFileDto>;
   initial?: string;
+  trigger: HTMLElement | null;
   onClose(): void;
   onPlace(fileId: string): void;
   onUploaded(fresh: NoteDocDetailDto): void;
@@ -1099,6 +1107,11 @@ function ImagePicker({ uid, me, folders, doc, files, unused, initial, onClose, o
     known.current = new Set(files.map((file) => file.id));
     if (added) setSelected(added.id);
   }, [files]);
+  const closePicker = () => {
+    dialog.current?.close();
+    onClose();
+    if (trigger?.isConnected) trigger.focus();
+  };
   const unusedIds = new Set(unused.map((file) => file.id));
   const canUpload = me !== null && me.limits?.noteFiles !== false && files.length < NOTE_FILES_PER_DOC;
   const remove = async (ids: ReadonlyArray<string>) => {
@@ -1110,7 +1123,12 @@ function ImagePicker({ uid, me, folders, doc, files, unused, initial, onClose, o
     }
   };
   return <dialog ref={dialog} className={noteStyles.dialog} id="blockImagePicker" aria-labelledby="blockImagePickerTitle"
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    onCancel={(event) => {
+      if (event.target !== event.currentTarget) return;
+      event.stopPropagation();
+      event.preventDefault();
+      closePicker();
+    }}>
     <div className={noteStyles.dialogForm}>
       <div className={noteStyles.dialogHead}>
         <h2 id="blockImagePickerTitle">{t('notes.block.imagePickTitle')}</h2>
@@ -1142,7 +1160,7 @@ function ImagePicker({ uid, me, folders, doc, files, unused, initial, onClose, o
         <button type="button" className={styles.ghost} id="blockImageUpload" disabled={!canUpload}
           onClick={(event) => setUpload(event.currentTarget)}>{t('notes.block.imageUploadNew')}</button>
         <span className={styles.inlineActs}>
-          <button type="button" className={styles.textBtn} onClick={onClose}>{t('notes.ws.cancel')}</button>
+          <button type="button" className={styles.textBtn} onClick={closePicker}>{t('notes.ws.cancel')}</button>
           <button type="button" className={styles.primary} id="blockImagePlace" disabled={!selected}
             onClick={() => selected && onPlace(selected)}>{t('notes.block.imageInsertSelected')}</button>
         </span>

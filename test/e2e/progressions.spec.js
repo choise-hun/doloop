@@ -664,3 +664,75 @@ for (const width of [1280, 1150, 768, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`progressions-${width}.png`), fullPage: true });
   });
 }
+
+test('UX13A V6 NOTES views keep progression deep links, scope and history', async ({ page }) => {
+  const store = fakeStore([AI_ROW]);
+  await setupLoggedIn(page, store);
+  const entry = '/progressions.html?scope=analysis&test=1#p-' + AI_ROW.id;
+  await open(page, entry);
+  const row = page.locator('#p-' + AI_ROW.id);
+  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await expect(page.locator('#progScope [data-scope="analysis"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#progScope [data-scope="all"]').click();
+  const all = '/progressions.html?test=1#p-' + AI_ROW.id;
+  expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe(all);
+  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await page.locator('#notesViews a[href="notes.html"]').click();
+  await expect(page).toHaveURL(/\/notes\.html$/);
+  await page.goBack();
+  expect(new URL(page.url()).search + new URL(page.url()).hash).toBe('?test=1#p-' + AI_ROW.id);
+  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\/notes\.html$/);
+
+  await open(page, '/progressions.html?scope=wrong&id=' + AI_ROW.id);
+  await expect(page.locator('#progScope [data-scope="all"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await open(page, '/progressions.html?scope=reference&id=' + AI_ROW.id + '#progTaste');
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('#progTaste')).toBeInViewport();
+  expect(new URL(page.url()).hash).toBe('#progTaste');
+});
+
+test('UX13A V7 opening progressions loads only its workspace; late A data cannot replace B', async ({ page }) => {
+  const { mockApp, STATES } = require('./support/mock-app');
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const old = route => route.request().headers().authorization?.includes('fake-jwt-token');
+  const requests = [];
+  const routes = [
+    [url => url.pathname === '/api/v1/progressions', async route => {
+      const previous = old(route);
+      if (previous) await held;
+      const title = previous ? 'A의 진행' : 'B의 진행';
+      return json(route, { progressions: [{ ...AI_ROW, title }] });
+    }],
+    [url => url.pathname === '/api/v1/notes/jobs', async route => {
+      if (!old(route)) return json(route, { jobs: [] });
+      await held;
+      return json(route, { jobs: [{ id: 'old-job', status: 'running', kind: 'progression', url: AI_ROW.url }] });
+    }],
+  ];
+  await mockApp(page, { ...STATES.user, routes });
+  page.on('request', req => requests.push(new URL(req.url()).pathname));
+  const oldRead = page.waitForRequest(req => new URL(req.url()).pathname === '/api/v1/progressions');
+  await open(page, '/progressions.html?scope=analysis#p-' + AI_ROW.id);
+  await oldRead;
+  await page.evaluate(() => {
+    const session = { access_token: 'account-b', user: { id: '00000000-0000-4000-8000-000000000002' } };
+    window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
+    return window.__supabaseAuthListener('SIGNED_IN', session);
+  });
+  await expect(page.locator('#progList')).toContainText('B의 진행');
+  const oldResponse = page.waitForResponse(rep =>
+    new URL(rep.url()).pathname === '/api/v1/progressions' && rep.request().headers().authorization?.includes('fake-jwt-token'));
+  release();
+  await oldResponse;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator('#progList')).toContainText('B의 진행');
+  await expect(page.locator('#progList')).not.toContainText('A의 진행');
+  await expect(page.locator('#progList [aria-expanded="true"]')).toBeVisible();
+  expect(requests).not.toEqual(expect.arrayContaining(['/api/v1/notes']));
+  expect(requests).not.toEqual(expect.arrayContaining(['/api/v1/note-folders']));
+  expect(requests).not.toEqual(expect.arrayContaining(['/api/v1/note-docs']));
+});

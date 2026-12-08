@@ -41,11 +41,6 @@
   display: none;
   flex-direction: column;
   gap: 4px;
-  padding: 10px;
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  box-shadow: var(--card-shadow);
   min-width: 0;
 }
 
@@ -54,7 +49,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px 8px;
+  padding: 0;
+  min-height: 44px;
   font-size: 14px;
   font-weight: 700;
 }
@@ -77,12 +73,11 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 6px 0;
   text-align: left;
   background: none;
   border: 0;
-  border-left: var(--spine-width) solid transparent;
-  border-radius: var(--radius-block);
+  border-bottom: 2px solid transparent;
   cursor: pointer;
 }
 
@@ -92,14 +87,8 @@
 }
 
 .sideItem[aria-pressed="true"] {
-  background: var(--surface2);
-  border-left-color: var(--section-spine);
+  border-bottom-color: var(--ink);
   font-weight: 700;
-}
-
-.sideItem[data-fold="none"][aria-pressed="true"],
-.chip[data-fold="none"][aria-pressed="true"] {
-  border-left-color: var(--ink);
 }
 
 .sideItem:hover:not([aria-pressed="true"]) {
@@ -125,55 +114,18 @@
 }
 
 .quota {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 6px 4px;
+  padding-block: 10px 4px;
   margin-top: 6px;
   border-top: 1px solid var(--seam-hairline);
+  color: var(--muted);
+  font-size: 12px;
 }
 
-.bar {
-  height: 6px;
-  background: var(--surface2);
-  border-radius: var(--radius-block);
-  overflow: hidden;
-}
-
-.bar > span {
-  display: block;
-  height: 100%;
-  background: var(--ink);
-}
-
-/* ---- 노트북 칩 줄(960 이하 위) ---- */
 .quickLinks {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.progressionsLink {
-  display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
-  min-height: 44px;
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.progressionsLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.side .progressionsLink {
-  min-height: 36px;
-  padding-inline: 10px;
+  gap: 12px;
+  min-width: 0;
 }
 
 .chips {
@@ -192,18 +144,16 @@
   flex: none;
   white-space: nowrap;
   min-height: 44px;
-  padding: 0 12px;
-  background: var(--bg);
-  border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
-  border-radius: var(--radius-block);
+  padding: 0;
+  margin-inline-end: 12px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
   cursor: pointer;
 }
 
 .chip[aria-pressed="true"] {
-  background: var(--surface2);
-  border-color: var(--ink);
-  border-left-color: var(--section-spine);
+  border-bottom-color: var(--ink);
   font-weight: 700;
 }
 
@@ -218,45 +168,22 @@
 }
 
 /* ---- 노트 카드 ---- */
-.card {
+.card:global(.note-card) {
   position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr;
   min-width: 0;
-  overflow: hidden;
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
-  border-radius: var(--radius-block);
-  box-shadow: var(--card-shadow);
-}
-
-.thumb {
-  aspect-ratio: 4 / 3;
-  display: grid;
-  place-items: center;
-  background: var(--surface2);
-  border-bottom: 1px solid var(--seam-hairline);
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 24px;
-  color: var(--ink);
-  overflow: hidden;
-}
-
-.thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  background: var(--media-bg);
+  padding: 12px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--seam-hairline);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px 12px;
+  padding: 0;
   min-width: 0;
 }
 
@@ -421,6 +348,15 @@
   padding: 18px;
 }
 
+@media (max-width: 960px) {
+  .dialog.sheet {
+    width: min(100%, 560px);
+    max-height: calc(100dvh - 16px);
+    margin: auto auto 0;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
+
 .dialog::backdrop {
   background: var(--scrim);
 }
@@ -491,6 +427,8 @@
 }
 
 .fileList li {
+  border-top: 1px solid var(--seam-hairline);
+  padding-block: 4px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

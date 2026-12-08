@@ -58,11 +58,13 @@ export function DialogCloseButton({
   onClick,
   disabled,
   id,
+  size,
 }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   id?: string;
+  size?: IconButtonProps['size'];
 }): React.ReactElement {
-  return <IconButton icon="close" label={label} id={id} disabled={disabled} onClick={onClick} className={styles.dialogClose} />;
+  return <IconButton icon="close" size={size} label={label} id={id} disabled={disabled} onClick={onClick} className={styles.dialogClose} />;
 }

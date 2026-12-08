@@ -1,32 +1,8 @@
 /* frontend/src/pages/ProgressionsPage.module.css — CHORDS 코드 진행 모음 (CH-5) */
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.pageTitle {
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-stretch: 112%;
-  font-size: clamp(36px, 7vw, 56px);
-  line-height: 1;
-  letter-spacing: -0.02em;
-  margin: 12px 0 8px;
-  text-transform: uppercase;
-}
-
-.pageSub {
-  margin: 0;
-  color: var(--muted);
-  max-width: 60ch;
-}
-
 .headActs {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -60,7 +36,7 @@
   font: inherit;
   font-size: 15px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 clamp(7px, 3vw, 16px);
   border: 0;
   background: transparent;
   color: var(--ink);

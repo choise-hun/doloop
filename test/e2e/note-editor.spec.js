@@ -56,6 +56,7 @@ test.describe('E1 생성·필터·호환', () => {
       },
     });
     await page.goto('/notes.html');
+    await page.locator('#noteUploadBtn').click();
     await expect(page.locator('#noteBlockAddBtn')).toBeVisible();
     await expect(page.locator('#noteBlockAddBtn')).not.toContainText('PRO');
     await page.locator('#noteBlockAddBtn').click();
@@ -404,6 +405,32 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
   });
 });
 
+test('UX13A V5 nested image upload owns Escape and restores focus after file chooser cancel', async ({ page }) => {
+  await mockEditor(page, { doc: blockDoc({ body: paragraphBody('Photo notes'), files: [] }) });
+  await page.goto(path);
+  const launch = page.locator('#blockInsertTools [data-insert="image"]');
+  const parent = page.locator('#blockImagePicker');
+  const child = page.locator('#noteUploadDialog');
+  const upload = page.locator('#blockImageUpload');
+  await launch.click();
+  await upload.click();
+  await child.locator('#noteUploadInput').dispatchEvent('cancel', { bubbles: true });
+  await expect(parent).toHaveJSProperty('open', true);
+  await expect(child).toHaveJSProperty('open', true);
+  await expect(child.locator('#noteUploadPick')).toBeFocused();
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement.closest('dialog')?.id !== 'blockImagePicker')).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(child).toHaveCount(0);
+  await expect(parent).toHaveJSProperty('open', true);
+  await expect(upload).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(parent).toHaveCount(0);
+  await expect(launch).toBeFocused();
+});
+
 test.describe('E5 이미지 첨부·정리 정책', () => {
   const pixel = (canvas) => canvas.evaluate((element) => [
     ...element.getContext('2d').getImageData(Math.floor(element.width / 2), Math.floor(element.height / 2), 1, 1).data,
@@ -578,6 +605,7 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
       await page.goto('/notes.html');
       await page.locator('#noteFolders [data-folder-pick="none"]').click();
       await expect(page).toHaveURL(/\/notes\.html\?folder=none$/);
+      await page.locator('#noteUploadBtn').click();
       await page.locator('#noteBlockAddBtn').click();
       await page.locator('#noteBlockTitle').fill('뒤로 가기 검증');
       await page.locator('#noteBlockSubmit').click();
