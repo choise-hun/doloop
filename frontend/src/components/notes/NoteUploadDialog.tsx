@@ -7,7 +7,10 @@ import { auth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import { drive, DRIVE_NOTES_FOLDER_NAME } from '../../lib/drive';
 import { matchesNotePreview, validateNoteUpload } from '../../lib/noteDocumentValidation';
 import { NoteImageZipError, prepareNoteImageZip, type ZipSkip } from '../../lib/noteImageZip.mts';
-import { t } from '../../lib/i18n.mts';
+import { t, type I18nKey } from '../../lib/i18n.mts';
+import { BODY_MAX_BYTES } from '../../lib/blockNoteBody.mts';
+import { isTextNoteFile, textFileToBlocks, TextNoteImportError, type TextNoteError } from '../../lib/markdownToBlocks.mts';
+import { ProDialog } from './NoteFolderNav';
 import { SafeLink } from '../common/SafeLink';
 import {
   checkUploadFiles,
@@ -39,6 +42,7 @@ export interface NoteUploadDialogProps {
   /** NT-3: 블록 노트 이미지 첨부 — PNG·JPEG·WebP만 고르고 PDF는 미리 막는다(기본 false = 기존 그대로) */
   imageOnly?: boolean;
   onClose(): void;
+  onImportCheck?(): void | Promise<void>;
   /** 노트에 파일이 1개 이상 올라갔다(부분 성공 포함) */
   onUploaded(doc: NoteDocDetailDto): void;
 }
@@ -100,11 +104,18 @@ const ZIP_ROW_KEY = {
   unknown: 'notes.zip.row.unknown',
 } as const;
 
+const IMPORT_ERROR: Record<TextNoteError, I18nKey> = {
+  sourceLimit: 'notes.import.sourceLimit',
+  bodyLimit: 'notes.import.bodyLimit',
+  structureLimit: 'notes.import.structureLimit',
+  invalidText: 'notes.import.invalidText',
+};
+
 export function NoteUploadDialog(props: NoteUploadDialogProps): React.ReactElement {
   return <UploadDialog key={JSON.stringify([props.uid, props.targetDoc?.id, props.imageOnly])} {...props} />;
 }
 
-function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded }: NoteUploadDialogProps): React.ReactElement {
+function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded, onImportCheck }: NoteUploadDialogProps): React.ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -134,6 +145,11 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
   const [zipError, setZipError] = useState('');
   const [result, setResult] = useState<ZipUploadRow[] | null>(null);
   const [retryBlocked, setRetryBlocked] = useState(false);
+  const [importPhase, setImportPhase] = useState<'reading' | 'creating' | null>(null);
+  const importRequest = useRef<{ controller: AbortController; sent: boolean } | null>(null);
+  const [importUncertain, setImportUncertain] = useState(false);
+  const [folderMissing, setFolderMissing] = useState(false);
+  const [showPro, setShowPro] = useState(false);
   // 부분 성공 뒤 남은 파일을 다시 올리면 같은 노트에 붙인다
   const docRef = useRef<NoteDocDetailDto | null>(targetDoc ?? null);
 
@@ -145,7 +161,9 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
   const redoBlocked = check.needsDrive;
   const effectiveStorage: NoteStorage = redoBlocked && driveUsable ? 'drive' : storage;
   const effectiveCheck = effectiveStorage === storage ? check : checkUploadFiles(files, effectiveStorage, remaining, checkOptions);
-  const busy = run !== null || checking;
+  const canImport = !targetDoc && !imageOnly && Boolean(onImportCheck);
+  const filesLocked = canImport && me?.limits?.noteFiles !== true;
+  const busy = run !== null || checking || importPhase !== null;
   const zipFiles = zip?.files ?? [];
   const registered = targetDoc?.fileCount ?? docRef.current?.fileCount ?? 0;
   const freeSlots = Math.max(0, NOTE_FILES_PER_DOC - registered - (result ? result.filter((row) => row.state === 'waiting').length : files.length));
@@ -187,6 +205,7 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
       inspection.current?.abort();
       request.current?.abort();
       refresh.current?.abort();
+      importRequest.current?.controller.abort();
       const transfer = zipRun.current;
       if (transfer) {
         clearTimeout(transfer.timer);
@@ -209,10 +228,69 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     if (targetDoc) docRef.current = targetDoc;
   }, [targetDoc]);
 
+  const importText = async (file: File) => {
+    const ctl = new AbortController();
+    const operation = { controller: ctl, sent: false };
+    importRequest.current = operation;
+    const live = current(ctl, auth.getSessionGeneration());
+    const into = folderId === 'none' ? null : folderId;
+    setError(null);
+    setImportPhase('reading');
+    try {
+      if (file.size > BODY_MAX_BYTES) throw new TextNoteImportError('sourceLimit');
+      let bytes: ArrayBuffer;
+      try { bytes = await file.arrayBuffer(); } catch { throw new TextNoteImportError('invalidText'); }
+      if (!live()) return;
+      const body = textFileToBlocks(bytes, file.name);
+      const title = file.name.slice(0, file.name.lastIndexOf('.')).trim().slice(0, NOTE_TITLE_MAX)
+        .replace(/[\uD800-\uDBFF]$/, '').trimEnd() || t('notes.import.title');
+      operation.sent = true;
+      setImportPhase('creating');
+      const doc = await apiClient.noteWorkspace.createNoteDoc({ kind: 'block', title, folderId: into, body: { ...body } }, ctl.signal);
+      if (!live()) return;
+      if (doc.kind !== 'block' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(doc.id) ||
+          doc.fileCount !== 0 || !Array.isArray(doc.files) || doc.files.length !== 0) throw new Error('Incomplete note response');
+      onUploaded(doc);
+      onClose();
+    } catch (error) {
+      if (!live()) return;
+      const show = (message: string) => setError({ text: message, upgrade: false, suggestDrive: false });
+      const e = error as ApiClientError;
+      if (error instanceof TextNoteImportError) show(t(IMPORT_ERROR[error.reason]));
+      else if (e.status === 413) show(t('notes.import.bodyLimit'));
+      else if (e.status === 404) {
+        show(t('notes.import.folderMissing'));
+        if (into !== null) setFolderMissing(true);
+        void onImportCheck?.();
+      } else if (e.status && e.status >= 400 && e.status < 500) {
+        if (e.status === 400) show(t('notes.import.invalidText'));
+        else if (e.status === 403 && e.code !== 'NOTE_DOC_LIMIT_EXCEEDED' && e.code !== 'TIER_UPGRADE_REQUIRED') show(t('notes.import.denied'));
+        else setError(describeUploadError(e));
+      } else if (operation.sent) {
+        setImportUncertain(true);
+        show(t('notes.import.uncertain'));
+      }
+    } finally {
+      if (importRequest.current === operation) {
+        importRequest.current = null;
+        if (live()) setImportPhase(null);
+      }
+    }
+  };
+
   const addFiles = async (list: FileList | null) => {
-    if (!list || request.current || inspection.current || zipRun.current || result || uncertain) return;
+    if (!list || request.current || importRequest.current || inspection.current || zipRun.current || result || uncertain || importUncertain || folderMissing) return;
     const selected = Array.from(list);
     if (!selected.length) return;
+    if (canImport && selected.some((file) => isTextNoteFile(file.name))) {
+      if (selected.length === 1 && !files.length && !zip && !docRef.current) await importText(selected[0]);
+      else setError({ text: t('notes.import.chooseOne'), upgrade: false, suggestDrive: false });
+      return;
+    }
+    if (filesLocked) {
+      setShowPro(true);
+      return;
+    }
     const archive = imageOnly ? undefined : selected.find((file) => /\.zip$/i.test(file.name));
     setZipError('');
     if (archive) {
@@ -263,6 +341,14 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     !ctl.signal.aborted && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
 
   const stopOrClose = () => {
+    if (importRequest.current) {
+      if (importRequest.current.sent) return;
+      importRequest.current.controller.abort();
+      importRequest.current = null;
+      setImportPhase(null);
+      onClose();
+      return;
+    }
     if (inspection.current) {
       inspection.current.abort();
       inspection.current = null;
@@ -521,7 +607,7 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     .filter((reason) => zip.skipped[reason] > 0)
     .map((reason) => [reason, zip.skipped[reason]] as const) : [];
   const skipCount = skipped.reduce((total, [, count]) => total + count, 0);
-  const pickingLocked = busy || Boolean(result) || uncertain;
+  const pickingLocked = busy || Boolean(result) || uncertain || importUncertain || folderMissing;
   const zipIndex = zip ? files.indexOf(zip.files[0]) : -1;
   const ordinaryBefore = zipIndex < 0 ? files : files.slice(0, zipIndex);
   const ordinaryAfter = zipIndex < 0 ? [] : files.slice(zipIndex + zipFiles.length);
@@ -529,7 +615,7 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     ? t('notes.upload.storageRedoLeft', { left: formatBytes(remaining), limit: formatBytes(fileLimit) })
     : t('notes.upload.storageRedoHint');
 
-  return (
+  return (<>
     <dialog ref={dialog} className={`${styles.dialog} ${styles.sheet}`} id="noteUploadDialog" aria-labelledby="noteUploadTitle" onCancel={(event) => {
       if (event.target !== event.currentTarget) return;
       event.stopPropagation();
@@ -541,6 +627,8 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
           <h2 id="noteUploadTitle">{t(targetDoc ? 'notes.viewer.addFile' : 'notes.upload.title')}</h2>
           {!busy && <DialogCloseButton size={40} id="noteUploadCancel" label={t('notes.ws.close')} onClick={stopOrClose} />}
         </div>
+        {canImport && <p>{t('notes.import.hint')}</p>}
+        {importPhase && <p role="status">{t(importPhase === 'reading' ? 'notes.import.reading' : 'notes.import.creating')}</p>}
         {!result && <div
           className={zip?.files.length ? styles.compactDrop : styles.drop}
           data-over={over}
@@ -613,20 +701,22 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
         </ul>}
         {tooMany && <p className={styles.error} id="noteUploadTooMany">{t('notes.upload.err.count')}</p>}
         {!targetDoc && (!result || (hasRetry && !docRef.current)) && <>
-          <label>
+          {!filesLocked && <label>
             {t('notes.upload.labTitle')}
             <input type="text" id="noteUploadDocTitle" value={title} maxLength={NOTE_TITLE_MAX} disabled={busy || Boolean(docRef.current)}
               onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} />
-          </label>
+          </label>}
           <label>
             {t('notes.upload.labFolder')}
-            <select id="noteUploadFolder" value={folderId} disabled={busy || Boolean(docRef.current)} onChange={(e) => setFolderId(e.target.value)}>
+            <select id="noteUploadFolder" value={folderMissing ? '' : folderId} disabled={busy || Boolean(docRef.current)}
+              onChange={(e) => { setFolderId(e.target.value); setFolderMissing(false); }}>
+              {folderMissing && <option value="" disabled>{t('notes.upload.labFolder')}</option>}
               <option value="none">{t('notes.ws.defaultFolder')}</option>
               {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
           </label>
         </>}
-        {(!result || hasRetry) && <fieldset id="noteUploadStorage">
+        {!filesLocked && (!result || hasRetry) && <fieldset id="noteUploadStorage">
           <legend>{t('notes.upload.storage')}</legend>
           <label className={styles.radio}>
             <input type="radio" name="noteStorage" value="supabase" checked={effectiveStorage === 'supabase'} disabled={busy || redoBlocked}
@@ -677,10 +767,14 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
               {t('notes.upload.saveToDrive')}
             </button>
           )}
-          {busy && <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
+          {importUncertain && <button type="button" className="ghostBtn" onClick={() => {
+            void onImportCheck?.();
+            onClose();
+          }}>{t('notes.import.checkFolder')}</button>}
+          {busy && importPhase !== 'creating' && <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
             {zip && run ? t('notes.zip.stop') : t('notes.ws.cancel')}
           </button>}
-          {(!result || hasRetry) && (
+          {!filesLocked && (!result || hasRetry) && (
             <button type="submit" className={`ghostBtn ${styles.uploadSubmit}`} id="noteUploadSubmit" data-align-group="noteUploadActs:center-y" disabled={!canSubmit}>
               {t(result ? 'notes.zip.retry' : 'notes.upload.submit')}
             </button>
@@ -688,5 +782,6 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
         </div>
       </form>
     </dialog>
-  );
+    {showPro && <ProDialog kind="upload" trigger={dialog.current?.querySelector('#noteUploadPick') ?? null} onClose={() => setShowPro(false)} />}
+  </>);
 }

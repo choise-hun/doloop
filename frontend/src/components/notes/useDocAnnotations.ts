@@ -38,7 +38,7 @@ function pageEntry(remote?: NoteAnnotationDto): PageEntry {
   };
 }
 
-export function useDocAnnotations(uid: string, fileId: string | undefined, page: number, onMissing: (id: string) => void) {
+export function useDocAnnotations(uid: string, fileId: string | undefined, page: number, onMissing: (id: string) => void, flushOnExit = true) {
   const files = useRef<FileEntries>(new Map());
   const generation = useRef(auth.getSessionGeneration());
   const [, setTick] = useState(0);
@@ -56,7 +56,7 @@ export function useDocAnnotations(uid: string, fileId: string | undefined, page:
     for (const [id, pages] of closing) {
       for (const [number, entry] of pages) {
         window.clearTimeout(entry.timer);
-        if (sameSession() && entry.pending.length) void flush(id, number, entry, closing);
+        if (flushOnExit && sameSession() && entry.pending.length) void flush(id, number, entry, closing);
         else pages.delete(number);
       }
       if (!pages.size) closing.delete(id);
@@ -180,7 +180,7 @@ export function useDocAnnotations(uid: string, fileId: string | undefined, page:
   }, []);
 
   useEffect(() => () => {
-    flushPage();
+    if (flushOnExit) flushPage();
     const previous = fileId ? files.current.get(fileId)?.get(page) : undefined;
     if (previous) {
       previous.undo = [];

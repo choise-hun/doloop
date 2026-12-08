@@ -78,9 +78,10 @@ function workspaceRoutes(db, calls, opts = {}) {
         return json(route, { docs: opts.docsFor ? opts.docsFor(req) : db.docs });
       }
       if (req.method() === 'POST' && p === '/api/v1/note-docs') {
-        const d = doc(db.docs.length + 5, body.folderId, { title: body.title, fileCount: 0, firstFile: null, updatedAt: '2026-11-30T00:00:00Z' });
+        if (opts.createDoc) return opts.createDoc(route, body);
+        const d = doc(db.docs.length + 5, body.folderId, { kind: body.kind, body: body.body ?? {}, title: body.title, fileCount: 0, firstFile: null, updatedAt: '2026-11-30T00:00:00Z' });
         db.docs.push(d);
-        return json(route, { doc: { ...d, body: {}, files: [] } }, 201);
+        return json(route, { doc: { ...d, body: d.body, files: [] } }, 201);
       }
       const m = p.match(/^\/api\/v1\/note-docs\/([^/]+)(\/files)?$/);
       const d = m && db.docs.find((x) => x.id === m[1]);
@@ -105,9 +106,9 @@ function workspaceRoutes(db, calls, opts = {}) {
       }
       if (req.method() === 'PATCH') {
         Object.assign(d, body);
-        return json(route, { doc: { ...d, body: {}, files: d.files || [] } });
+        return json(route, { doc: { ...d, body: d.body ?? {}, files: d.files || [] } });
       }
-      return json(route, { doc: { ...d, body: {}, files: d.files || [] } });
+      return json(route, { doc: { ...d, body: d.body ?? {}, files: d.files || [] } });
     }],
     [(url) => /^\/api\/v1\/notes\/[^/]+\/folder$/.test(url.pathname), (route) => {
       const req = route.request();
@@ -130,8 +131,142 @@ async function open(page, { me = PRO_ME, db = fixture(), calls = [], width = 128
 
 const cards = (page) => page.locator('#notesList .note-card');
 
+async function openMaterialPicker(page) {
+  await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
+  await expect(page.locator('#noteUploadDialog')).toBeVisible();
+}
+
+test('UX1-3b free text import starts on file drop with no attachment or Drive calls', async ({ page }) => {
+  const calls = [];
+  const me = { ...PRO_ME, limits: { ...PRO_LIMITS, noteFiles: false, drive: false }, storageProvider: 'supabase' };
+  await open(page, { calls, me, db: { folders: [], docs: [], notes: [] } });
+  await openMaterialPicker(page);
+  await page.locator('#noteUploadInput').dispatchEvent('cancel', { bubbles: true, cancelable: true });
+  await expect(page.locator('#noteUploadPick')).toBeFocused();
+  const drop = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['# 제목\n**한글** 😀'], 'memo.MD', { type: 'application/octet-stream' }));
+    return transfer;
+  });
+  await page.locator('#noteUploadPick').dispatchEvent('drop', { dataTransfer: drop });
+  await expect(page).toHaveURL(/\/note\.html\?doc=/);
+  await expect(page.locator('#blockDocTitle')).toHaveValue('memo');
+  await expect(page.locator('#blockSaveStatus')).toHaveText('저장됨');
+  expect(calls.filter(([method]) => method !== 'GET')).toEqual([['POST', '/api/v1/note-docs', {
+    kind: 'block', title: 'memo', folderId: null,
+    body: { version: 1, blocks: [
+      { type: 'heading', text: '제목', format: 'markdown' },
+      { type: 'paragraph', text: '**한글** 😀', format: 'markdown' },
+    ] },
+  }]]);
+});
+
+test('UX1-3b text selection rejects mixed and queued files and honors notebook choice', async ({ page }) => {
+  const calls = [];
+  await open(page, { calls });
+  await openMaterialPicker(page);
+  await page.locator('#noteUploadFolder').selectOption(FID(2));
+  const input = page.locator('#noteUploadInput');
+  const text = { name: '연습.TXT', mimeType: 'text/plain', buffer: Buffer.from('  plain **text**  ') };
+  const csv = { name: 'ordinary.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b') };
+  await input.setInputFiles([text, csv]);
+  await expect(page.locator('#noteUploadError')).toContainText('하나만');
+  await input.setInputFiles(csv);
+  await expect(page.locator('#noteUploadFiles')).toContainText(csv.name);
+  await input.setInputFiles(text);
+  await expect(page.locator('#noteUploadError')).toContainText('하나만');
+  await expect(page.locator('#noteUploadFiles')).toContainText(csv.name);
+  await expect(page.locator('#noteUploadFolder')).toHaveValue(FID(2));
+  expect(calls.filter(([method]) => method !== 'GET')).toHaveLength(0);
+  await page.locator('#noteUploadFiles button').click();
+  await input.setInputFiles(text);
+  await expect(page).toHaveURL(/\/note\.html\?doc=/);
+  expect(calls.filter(([method]) => method !== 'GET')).toEqual([['POST', '/api/v1/note-docs', {
+    kind: 'block', title: '연습', folderId: FID(2),
+    body: { version: 1, blocks: [{ type: 'paragraph', text: '  plain **text**  ' }] },
+  }]]);
+});
+
+test('UX1-3b cancelling a pending text read discards it and lets a fresh selection create one note', async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      if (this.name !== 'delayed.md') return read.call(this);
+      return new Promise((resolve) => { window.finishTextRead = () => resolve(new TextEncoder().encode('stale').buffer); });
+    };
+  });
+  const calls = [];
+  await open(page, { calls });
+  await openMaterialPicker(page);
+  const picker = page.locator('#noteUploadInput');
+  await picker.setInputFiles({ name: 'delayed.md', mimeType: 'text/markdown', buffer: Buffer.from('stale') });
+  await expect(page.locator('#noteUploadDialog')).toContainText('텍스트 파일을 읽는 중');
+  await page.locator('#noteUploadCancel').click();
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  await page.evaluate(() => window.finishTextRead());
+  await openMaterialPicker(page);
+  await picker.setInputFiles({ name: 'fresh.md', mimeType: 'text/markdown', buffer: Buffer.from('fresh') });
+  await expect(page.locator('#blockDocTitle')).toHaveValue('fresh');
+  expect(calls.filter(([method]) => method !== 'GET').map(([, , payload]) => payload.title)).toEqual(['fresh']);
+});
+
+test('UX1-3b posted conversion locks selection and ignores the result after account changes', async ({ page }) => {
+  const entered = deferred();
+  const release = deferred();
+  const calls = [];
+  let uid = DEFAULT_ME.id;
+  await open(page, {
+    calls,
+    opts: { async createDoc(route, payload) {
+      entered.resolve();
+      await release.promise;
+      return json(route, { doc: doc(9, null, { ...payload, fileCount: 0, firstFile: null, files: [] }) }, 201);
+    } },
+    extraRoutes: [[(url) => url.pathname === '/api/v1/me', (route) => json(route, { ...DEFAULT_ME, ...PRO_ME, id: uid })]],
+  });
+  await openMaterialPicker(page);
+  const file = { name: 'held.md', mimeType: 'text/markdown', buffer: Buffer.from('held') };
+  await page.locator('#noteUploadInput').setInputFiles(file);
+  await entered.promise;
+  await expect(page.locator('#noteUploadDialog')).toContainText('노트 만드는 중');
+  await expect(page.locator('#noteUploadPick')).toBeDisabled();
+  await expect(page.locator('#noteUploadFolder')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#noteUploadDialog')).toBeVisible();
+  uid = '00000000-0000-4000-8000-000000000002';
+  await page.evaluate((id) => {
+    const session = { access_token: 'new-session', user: { id } };
+    window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
+    window.__supabaseAuthListener('SIGNED_IN', session);
+  }, uid);
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  release.resolve();
+  await expect(page).toHaveURL(/\/notes\.html/);
+  expect(calls.filter(([method]) => method !== 'GET')).toEqual([['POST', '/api/v1/note-docs', {
+    kind: 'block', title: 'held', folderId: null,
+    body: { version: 1, blocks: [{ type: 'paragraph', text: 'held', format: 'markdown' }] },
+  }]]);
+});
+
+for (const [status, code, message] of [
+  [401, 'UNAUTHORIZED', /로그인/], [403, 'NOTE_DOC_LIMIT_EXCEEDED', /30/],
+  [404, 'NOT_FOUND', /저장 위치/], [413, 'NOTE_BODY_TOO_LARGE', /1 MiB/], [503, 'UNAVAILABLE', /생성 여부/],
+]) {
+  test(`UX1-3b import failure ${status} keeps the dialog and never posts an attachment`, async ({ page }) => {
+    const calls = [];
+    await open(page, { calls, opts: { createDoc: (route) => json(route, { code, detail: { limit: 30 } }, status) } });
+    await openMaterialPicker(page);
+    await page.locator('#noteUploadInput').setInputFiles({ name: 'memo.txt', mimeType: 'text/plain', buffer: Buffer.from('memo') });
+    await expect(page.locator('#noteUploadError')).toContainText(message);
+    await expect(page.locator('#noteUploadDialog')).toBeVisible();
+    await expect(page.locator('#noteUploadPick'))[status === 503 ? 'toBeDisabled' : 'toBeEnabled']();
+    expect(calls.filter(([method]) => method !== 'GET').map(([, path]) => path)).toEqual(['/api/v1/note-docs']);
+  });
+}
+
 const archive = (entries, name = 'pages.ZIP') => ({ name, mimeType: 'application/zip', buffer: imageZip(entries) });
-const regular = { name: 'ordinary.txt', mimeType: 'text/plain', buffer: Buffer.from('ordinary') };
+const regular = { name: 'ordinary.csv', mimeType: 'text/plain', buffer: Buffer.from('ordinary') };
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });
@@ -171,10 +306,10 @@ test('NF2-V1/V4 preserves regular uploads and retries on the same document in or
   await page.getByRole('button', { name: '남은 파일 올리기' }).click();
   await expect(page.locator('#noteZipResult [data-zip-state=added]')).toHaveCount(3);
   await expect(page.locator('#noteZipResult [data-zip-state=replace]')).toContainText('page3.png');
-  expect(sent.map(([name]) => name)).toEqual(['ordinary.txt', 'page2.png', 'page2.png', 'page3.png', 'page10.png']);
+  expect(sent.map(([name]) => name)).toEqual(['ordinary.csv', 'page2.png', 'page2.png', 'page3.png', 'page10.png']);
   expect(new Set(sent.map(([, id]) => id)).size).toBe(1);
   expect(calls.filter(([method, path]) => method === 'POST' && path === '/api/v1/note-docs')).toHaveLength(1);
-  expect(db.docs.at(-1).files.map(({ fileName }) => fileName)).toEqual(['ordinary.txt', 'page2.png', 'page10.png']);
+  expect(db.docs.at(-1).files.map(({ fileName }) => fileName)).toEqual(['ordinary.csv', 'page2.png', 'page10.png']);
 });
 
 test('NF2-V2/V3 cancels a slow browser read and ignores it after immediate reselection', async ({ page }) => {
@@ -211,7 +346,7 @@ test('NF2-V2/V3 cancels a slow browser read and ignores it after immediate resel
   await page.setInputFiles('#noteUploadInput', archive([{ name: 'fast.png' }]));
   await page.evaluate(() => window.releaseZipRead());
   await expect(page.locator('#noteZipReady li')).toHaveText([/fast.png/]);
-  await expect(page.locator('#noteUploadFiles li')).toHaveText([/ordinary.txt/]);
+  await expect(page.locator('#noteUploadFiles li')).toHaveText([/ordinary.csv/]);
   expect(calls.filter(([method]) => method === 'POST')).toEqual([]);
 });
 
@@ -460,14 +595,16 @@ test('NT2A-T1 ★ 무료: 필·노트북 버튼 · PRO, 누르면 안내(요청 
   const FREE_ME = { limits: { ...DEFAULT_ME.limits, noteFolders: 0, noteDocs: 30, noteFiles: false, fileBytes: 20971520 }, usage: { songs: 0, categories: 0, takeBytes: 0, takeSongs: 0, fileBytes: 0 } };
   test.skip(!(await open(page, { me: FREE_ME, db, calls })), 'legacy 모드: React 화면 아님');
   await expect(cards(page)).toHaveCount(1);
-  await expect(page.locator('#noteUploadItem')).toHaveAttribute('data-locked', 'true');
+  await expect(page.locator('#noteUploadItem')).not.toHaveAttribute('data-locked', 'true');
   await expect(page.locator('#noteFolderAddBtn')).toHaveAttribute('data-locked', 'true');
   await expect(page.locator('#noteFolders [data-folder-pick]')).toHaveCount(2);
   await page.locator('#noteUploadBtn').click();
   await page.locator('#noteUploadItem').click();
+  await page.locator('#noteUploadInput').setInputFiles({ name: 'guide.pdf', mimeType: 'application/pdf', buffer: Buffer.from('PDF') });
   await expect(page.locator('#noteProDialog')).toContainText('PDF·이미지 자료 노트는 PRO부터');
-  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  await expect(page.locator('#noteUploadDialog')).toBeVisible();
   await page.locator('#noteProDialog button').click();
+  await page.locator('#noteUploadCancel').click();
   await page.locator('#noteFolderAddBtn').click();
   await expect(page.locator('#noteProDialog')).toContainText('노트북 나누기는 PRO부터');
   expect(calls.filter((c) => c[0] !== 'GET')).toEqual([]);
@@ -585,8 +722,8 @@ for (const [scenario, ambiguous, oldWebView] of [
     const zip = Buffer.from('UEsDBBQAAAAIAAAAIQCC8EFHFQAAABMAAAAIAAAAbWltZXR5cGVLLCjIyUxOLMnMz9PPKC/QrsosAABQSwMEFAAAAAAAAAAhAJ7g9LwKAAAACgAAABQAAABDb250ZW50cy9jb250ZW50LmhwZjxjb250ZW50Lz5QSwECFAMUAAAACAAAACEAgvBBRxUAAAATAAAACAAAAAAAAAAAAAAAgAEAAAAAbWltZXR5cGVQSwECFAMUAAAAAAAAACEAnuD0vAoAAAAKAAAAFAAAAAAAAAAAAAAAgAE7AAAAQ29udGVudHMvY29udGVudC5ocGZQSwUGAAAAAAIAAgB4AAAAdwAAAAAA', 'base64');
     const good = oldWebView
       ? { name: 'good.hwpx', mimeType: 'application/hwp+zip', buffer: zip }
-      : { name: 'good.txt', mimeType: 'text/plain', buffer: Buffer.from('valid UTF-8') };
-    const bad = [{ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from([0x41, 0x00]) }];
+      : { name: 'good.csv', mimeType: 'text/csv', buffer: Buffer.from('valid UTF-8') };
+    const bad = [{ name: 'bad.csv', mimeType: 'text/csv', buffer: Buffer.from([0x41, 0x00]) }];
     if (oldWebView) {
       await page.addInitScript(() => { window.DecompressionStream = undefined; });
       const central = zip.readUInt32LE(zip.length - 6);

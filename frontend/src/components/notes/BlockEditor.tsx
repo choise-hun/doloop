@@ -1,7 +1,7 @@
 // NT-3: Notion형 블록 노트 에디터. 명세 개발산출물/명세/NT-3_구현명세.md §4~§7 · 시안 NT-3_시안.html
 // 글 입력 칸은 Tiptap(ProseMirror, injectCSS: false — 런타임 <style> 주입 없음)으로, 블록 목록·순서·undo는 이 파일이 관리한다.
 // 본문은 라이브러리와 무관한 v1 JSON(blockNoteBody.mts)으로만 저장한다(D4 ①).
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { EditorContent, useEditor } from '@tiptap/react';
 import Document from '@tiptap/extension-document';
@@ -10,10 +10,10 @@ import Text from '@tiptap/extension-text';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { apiClient, type NoteDocDetailDto, type NoteFileDto, type NoteFolderDto } from '../../lib/apiClient';
 import { auth, type ApiClientError, type MeProfile } from '../../lib/auth';
 import {
-  BLOCK_TYPES,
   BODY_MAX_BYTES,
   blockIssue,
   bodyUtf8Bytes,
@@ -35,6 +35,7 @@ import {
   type BlockItemV1,
   type BlockType,
 } from '../../lib/blockNoteBody.mts';
+import { applyAnnotationOps, PEN_COLORS, type PenColor } from '../../lib/annotations.mts';
 import { t, type I18nKey } from '../../lib/i18n.mts';
 import { useNativeNavigationBlock } from '../../lib/nativeNavigation';
 import { evictNoteDoc, evictNoteFile, fetchNoteFileBytes, NoteFileError } from '../../lib/noteFiles';
@@ -42,7 +43,11 @@ import { NOTE_FILES_PER_DOC, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts'
 import { clearPageCanvas, openImage, type DocumentSurface } from '../../lib/pdfDoc';
 import { ChordBoxSvg } from '../chords/ChordDiagrams';
 import { SafeLink } from '../common/SafeLink';
+import { IconButton, NavIcon } from '../common/IconButton';
 import { NoteUploadDialog } from './NoteUploadDialog';
+import { ProDialog } from './NoteFolderNav';
+import { AnnotationLayer, type DocTool } from './AnnotationLayer';
+import { useDocAnnotations } from './useDocAnnotations';
 import noteStyles from './notes.module.css';
 import styles from './BlockEditor.module.css';
 
@@ -59,12 +64,13 @@ interface Entry {
   key: string;
   block: BlockItemV1;
 }
-type SaveError = 'tooLarge' | 'docDeleted' | 'networkUncertain' | 'retryReady' | 'reloadRequired' | 'invalid' | 'failed';
+type SaveError = 'tooLarge' | 'docDeleted' | 'denied' | 'unauthorized' | 'networkUncertain' | 'retryReady' | 'reloadRequired' | 'invalid' | 'failed';
 interface Conflict {
   serverBody: BlockItemV1[] | 'unsupported';
   serverRev: number;
+  serverTitle: string;
 }
-type Picker = { mode: 'insert' } | { mode: 'change'; key: string };
+type Picker = { mode: 'insert'; after: string | null } | { mode: 'change'; key: string };
 
 const TYPE_LABEL: Record<BlockType, I18nKey> = {
   paragraph: 'notes.block.typeParagraph',
@@ -76,10 +82,14 @@ const TYPE_LABEL: Record<BlockType, I18nKey> = {
   timestamp: 'notes.block.typeTimestamp',
   chord: 'notes.block.typeChord',
   image: 'notes.block.typeImage',
+  drawing: 'notes.block.typeDrawing',
+  code: 'notes.block.typeCode',
 };
 const SAVE_ERROR: Record<SaveError, I18nKey> = {
   tooLarge: 'notes.block.errTooLarge',
   docDeleted: 'notes.block.errDocDeleted',
+  denied: 'notes.import.denied',
+  unauthorized: 'notes.errLoginRequired',
   networkUncertain: 'notes.block.errNetworkUncertain',
   retryReady: 'notes.block.errRetryReady',
   reloadRequired: 'notes.block.errReload',
@@ -88,6 +98,11 @@ const SAVE_ERROR: Record<SaveError, I18nKey> = {
 };
 const HISTORY_MAX = 50;
 const COALESCE_MS = 1000;
+const AUTO_SAVE_MS = 2500;
+const FORMAT_LABEL = {
+  heading: TYPE_LABEL.heading, check: TYPE_LABEL.check, callout: TYPE_LABEL.callout,
+  bold: 'notes.block.bold', highlight: 'notes.block.highlight',
+} as const;
 
 let keySeq = 0;
 const nextKey = () => 'b' + String(++keySeq);
@@ -95,30 +110,67 @@ const toEntries = (blocks: ReadonlyArray<BlockItemV1>): Entry[] => blocks.map((b
 const json = (value: unknown) => JSON.stringify(value);
 const isImage = (file: NoteFileDto) => IMAGE_MIMES.includes(file.mime);
 
-function useWide(): boolean {
-  const query = '(min-width: 768px)';
-  const [wide, setWide] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const change = () => setWide(list.matches);
-    change();
-    list.addEventListener('change', change);
-    return () => list.removeEventListener('change', change);
-  }, []);
-  return wide;
+const isText = (block: BlockItemV1): block is Extract<BlockItemV1, { type: 'paragraph' | 'heading' | 'callout' | 'check' }> =>
+  block.type === 'paragraph' || block.type === 'heading' || block.type === 'callout' || block.type === 'check';
+
+const escapeMarkdown = (text: string) => text.replace(/[\\*`=]/g, '\\$&');
+const inlineTokens = (text: string) => text.matchAll(/\\[\\*`=]|(\*\*|`|==)((?:\\[^\n]|(?!\1)[^\\\n])+?)\1/g);
+
+function InlineText({ text }: { text: string }) {
+  const content: React.ReactNode[] = [];
+  let offset = 0;
+  for (const match of inlineTokens(text)) {
+    content.push(text.slice(offset, match.index));
+    const [token, marker, inner] = match;
+    const tag = marker === '**' ? 'strong' : marker === '`' ? 'code' : 'mark';
+    content.push(marker ? React.createElement(tag, { key: match.index }, inner.replace(/\\([\\*`=])/g, '$1')) : token.slice(1));
+    offset = match.index + token.length;
+  }
+  return <>{content}{text.slice(offset)}</>;
+}
+
+function editMemoText(block: BlockItemV1, text: string): BlockItemV1 {
+  if (!isText(block)) return block;
+  if (block.type === 'paragraph') {
+    if (text.startsWith('# ') && !block.text.startsWith('# ')) return { ...block, type: 'heading', text: text.slice(2) };
+    if (text.startsWith('> ') && !block.text.startsWith('> ')) return { ...block, type: 'callout', text: text.slice(2) };
+    const check = /^- \[([ xX])\] /.exec(text);
+    if (check && !/^- \[[ xX]\] /.test(block.text)) {
+      return { ...block, type: 'check', checked: check[1] !== ' ', text: text.slice(check[0].length) };
+    }
+  }
+  if (block.format) return { ...block, text };
+  let from = 0;
+  let to = text.length;
+  while (from < to && block.text[from] === text[from]) from++;
+  let oldEnd = block.text.length;
+  while (to > from && oldEnd > from && text[to - 1] === block.text[oldEnd - 1]) { to--; oldEnd--; }
+  let result = '';
+  let end = 0;
+  for (const match of inlineTokens(text)) {
+    const next = match.index + match[0].length;
+    if (!match[1] || match.index >= to || next <= from) continue;
+    result += escapeMarkdown(text.slice(end, match.index)) + match[0];
+    end = next;
+  }
+  return end ? { ...block, text: result + escapeMarkdown(text.slice(end)), format: 'markdown' } : { ...block, text };
 }
 
 export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps): React.ReactElement {
   const docId = initialDoc.id;
   const navigate = useNavigate();
-  const wide = useWide();
   const initial = useMemo(() => decodeBody(initialDoc.body), []);
   const [readonly, setReadonly] = useState(!initial.ok);
   const [entries, setEntriesState] = useState<Entry[]>(() => toEntries(initial.ok ? initial.doc.blocks : []));
   const entriesRef = useRef(entries);
   const baseBodyRef = useRef<BlockDocV1>(encodeBody(initial.ok ? initial.doc.blocks : []));
+  const baseTitle = useRef(initialDoc.title.trim());
+  const titleDraft = useRef(initialDoc.title);
+  const lastEdit = useRef(0);
+  const lastFailure = useRef('');
+  const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const readRequest = useRef<AbortController>();
   const [baseTick, setBaseTick] = useState(0);
-  const [baseRev, setBaseRevState] = useState(initialDoc.rev);
   const baseRevRef = useRef(initialDoc.rev);
   const [savedRev, setSavedRev] = useState<number | null>(null);
   const [meta, setMeta] = useState({ title: initialDoc.title, folderId: initialDoc.folderId });
@@ -134,11 +186,14 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const [composing, setComposing] = useState(false);
   const [cleanupFailed, setCleanupFailed] = useState<string[]>([]);
   const [focusKey, setFocusKey] = useState<string | null>(null);
-  const [autoFocusKey, setAutoFocusKey] = useState<string | null>(null);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ key: string; offset?: number }>();
+  const selection = useRef<{ key: string; from: number; to: number }>();
+  const [toolMenu, setToolMenu] = useState<'format' | 'music'>();
+  const toolTrigger = useRef<HTMLButtonElement | null>(null);
+  const [photoPro, setPhotoPro] = useState(false);
   const [picker, setPicker] = useState<Picker | null>(null);
   const pickerTrigger = useRef<HTMLElement | null>(null);
-  const [action, setAction] = useState<'rename' | 'move'>();
+  const [action, setAction] = useState<'move'>();
   const [field, setField] = useState('');
   const [metaBusy, setMetaBusy] = useState(false);
   const [metaFailed, setMetaFailed] = useState(false);
@@ -146,17 +201,20 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const undoRef = useRef<Entry[][]>([]);
   const redoRef = useRef<Entry[][]>([]);
   const coalesceRef = useRef<{ key: string; at: number } | null>(null);
-  const editSeqRef = useRef(0);
-  const lastSentRef = useRef<{ encoded: BlockDocV1; targetRev: number } | null>(null);
+  const lastSentRef = useRef<{ encoded: BlockDocV1; targetRev: number; draftTitle: string; title?: string } | null>(null);
   const leaveConfirmedRef = useRef(false);
   const conflictHeading = useRef<HTMLHeadingElement>(null);
   const mountedRef = useRef(true);
   const generation = useRef(auth.getSessionGeneration()).current;
-  const live = () => mountedRef.current && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+  const live = () => mountedRef.current && !leaveConfirmedRef.current && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      clearTimeout(saveTimer.current);
+      readRequest.current?.abort();
+    };
   }, []);
   useEffect(() => {
     document.title = meta.title + ' · RE:DO';
@@ -164,7 +222,8 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
 
   const blocks = useMemo(() => entries.map((entry) => entry.block), [entries]);
   const encodedDraft = useMemo(() => json(encodeBody(blocks)), [blocks]);
-  const dirty = !readonly && encodedDraft !== json(baseBodyRef.current);
+  const draftKey = json([meta.title.trim(), encodedDraft]);
+  const dirty = !readonly && (encodedDraft !== json(baseBodyRef.current) || meta.title.trim() !== baseTitle.current);
   void baseTick;
   const hasUnsaved = dirty || inFlight || conflict !== null;
   const folderName = folders.find((folder) => folder.id === meta.folderId)?.name ?? t('notes.ws.defaultFolder');
@@ -179,13 +238,9 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     inFlightRef.current = value;
     setInFlightState(value);
   };
-  const setBaseRev = (rev: number) => {
-    baseRevRef.current = rev;
-    setBaseRevState(rev);
-  };
   const replaceEntries = (next: Entry[]) => {
     entriesRef.current = next;
-    editSeqRef.current += 1;
+    lastEdit.current = Date.now();
     setEntriesState(next);
   };
 
@@ -236,20 +291,89 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     const current = entriesRef.current;
     const at = afterKey ? current.findIndex((item) => item.key === afterKey) : -1;
     commit(at >= 0 ? [...current.slice(0, at + 1), entry, ...current.slice(at + 1)] : [...current, entry]);
-    setAutoFocusKey(entry.key);
+    setFocusRequest({ key: entry.key, offset: 0 });
     setFocusKey(entry.key);
+    return entry.key;
   };
+  const continueEditing = (key: string, offset: number) => setFocusRequest({ key, offset });
   const insert = (type: BlockType, trigger: HTMLElement) => {
     if (readonly) return;
-    setToolsOpen(false);
+    setToolMenu(undefined);
     if (type === 'image') {
-      pickerTrigger.current = wide
-        ? trigger
-        : trigger.closest('details')?.querySelector('summary') ?? null;
-      setPicker({ mode: 'insert' });
+      pickerTrigger.current = trigger;
+      if (me?.limits?.noteFiles === false) setPhotoPro(true);
+      else if (me?.limits?.noteFiles === true) setPicker({ mode: 'insert', after: focusKey });
       return;
     }
     insertAfter(newBlock(type), focusKey);
+  };
+  const updateTitle = (title: string) => {
+    if (title === titleDraft.current) return;
+    if (title.trim() !== titleDraft.current.trim()) lastEdit.current = Date.now();
+    titleDraft.current = title;
+    setMeta((previous) => ({ ...previous, title }));
+  };
+  const split = (key: string, before: string, after: string) => {
+    const current = entriesRef.current;
+    const index = current.findIndex((item) => item.key === key);
+    if (index < 0) return;
+    const { block } = current[index];
+    if (!isText(block)) return;
+    const nextBlock: BlockItemV1 = block.type === 'check' ? { ...block, checked: false, text: after }
+      : { type: 'paragraph', text: after, ...(block.format ? { format: block.format } : {}) };
+    const next = { key: nextKey(), block: nextBlock };
+    commit([...current.slice(0, index), { key, block: { ...block, text: before } }, next, ...current.slice(index + 1)]);
+    setFocusRequest({ key: next.key, offset: 0 });
+  };
+  const merge = (key: string) => {
+    const current = entriesRef.current;
+    const index = current.findIndex((item) => item.key === key);
+    if (index <= 0) return;
+    const previous = current[index - 1];
+    const block = current[index].block;
+    if (!isText(previous.block) || !isText(block)) return;
+    const format = previous.block.format || block.format;
+    const left = format && !previous.block.format ? escapeMarkdown(previous.block.text) : previous.block.text;
+    const right = format && !block.format ? escapeMarkdown(block.text) : block.text;
+    commit([...current.slice(0, index - 1), {
+      ...previous, block: { ...previous.block, text: left + right, ...(format ? { format } : {}) },
+    }, ...current.slice(index + 1)]);
+    setFocusRequest({ key: previous.key, offset: left.length });
+  };
+  const continueAfter = (key: string) => {
+    const current = entriesRef.current;
+    const next = current[current.findIndex((item) => item.key === key) + 1];
+    if (next && isText(next.block)) setFocusRequest({ key: next.key, offset: 0 });
+    else insertAfter(newBlock('paragraph'), key);
+  };
+  const applyFormat = (type: 'heading' | 'check' | 'callout' | 'bold' | 'highlight') => {
+    const active = entriesRef.current.find((item) => item.key === focusKey);
+    setToolMenu(undefined);
+    if (!active || !isText(active.block)) {
+      if (type === 'bold' || type === 'highlight') {
+        const token = type === 'bold' ? '**' : '==';
+        const key = insertAfter({ type: 'paragraph', text: token + token, format: 'markdown' }, focusKey);
+        setFocusRequest({ key, offset: token.length });
+      } else insertAfter(newBlock(type), focusKey);
+      return;
+    }
+    const block = active.block;
+    const range = selection.current?.key === active.key ? selection.current : { from: block.text.length, to: block.text.length };
+    if (type === 'bold' || type === 'highlight') {
+      const token = type === 'bold' ? '**' : '==';
+      const escape = block.format ? (text: string) => text : escapeMarkdown;
+      const before = escape(block.text.slice(0, range.from));
+      const middle = escape(block.text.slice(range.from, range.to));
+      const after = escape(block.text.slice(range.to));
+      updateBlock(active.key, () => ({ ...block, text: before + token + middle + token + after, format: 'markdown' }));
+      setFocusRequest({ key: active.key, offset: before.length + token.length + (middle ? middle.length + token.length : 0) });
+    } else {
+      const text = { text: block.text, ...(block.format ? { format: block.format } : {}) };
+      updateBlock(active.key, () => type === 'check' ? {
+        ...text, type, checked: block.type === 'check' && block.checked,
+      } : { ...text, type });
+      setFocusRequest({ key: active.key, offset: range.to });
+    }
   };
   const move = (key: string, delta: -1 | 1) => {
     const current = entriesRef.current;
@@ -276,14 +400,25 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     setInvalidKeys(next);
   };
   const onComposing = (on: boolean) => {
+    if (on) clearTimeout(saveTimer.current);
     composingRef.current = Math.max(0, composingRef.current + (on ? 1 : -1));
     setComposing(composingRef.current > 0);
+    if (!on && composingRef.current === 0) {
+      lastEdit.current = Date.now();
+      setBaseTick((tick) => tick + 1);
+    }
   };
 
-  const acceptSaved = (encoded: BlockDocV1, rev: number) => {
+  const acceptSaved = (encoded: BlockDocV1, rev: number, title: string, draftTitle: string) => {
     baseBodyRef.current = encoded;
+    baseTitle.current = title.trim();
+    if (titleDraft.current.trim() === draftTitle && baseTitle.current !== draftTitle) {
+      titleDraft.current = title;
+      setMeta((previous) => ({ ...previous, title }));
+    }
+    lastFailure.current = '';
     setBaseTick((tick) => tick + 1);
-    setBaseRev(rev);
+    baseRevRef.current = rev;
     setSavedRev(rev);
     setConflict(null);
     setSaveError(null);
@@ -321,46 +456,69 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     if (removed) void auth.fetchMe();
   };
 
-  const loadConflict = async () => {
-    const fresh = await api.getNoteDoc(docId).catch(() => null);
-    if (!live()) return;
-    if (!fresh || fresh.id !== docId || typeof fresh.rev !== 'number') {
-      setSaveError('reloadRequired');
-      return;
+  const readServer = async (): Promise<NoteDocDetailDto | null> => {
+    const controller = new AbortController();
+    readRequest.current = controller;
+    try {
+      const doc = await api.getNoteDoc(docId, controller.signal);
+      return doc?.id === docId && doc.kind === 'block' && Number.isSafeInteger(doc.rev) &&
+        doc.rev > 0 && typeof doc.title === 'string' && Array.isArray(doc.files) && doc.body != null ? doc : null;
+    } catch (error) {
+      const status = (error as ApiClientError)?.status;
+      if (live() && (status === 401 || status === 403 || status === 404)) {
+        setSaveError(status === 401 ? 'unauthorized' : status === 403 ? 'denied' : 'docDeleted');
+        throw error;
+      }
+      return null;
+    } finally {
+      if (readRequest.current === controller) readRequest.current = undefined;
     }
+  };
+  const showConflict = (fresh: NoteDocDetailDto) => {
     const decoded = decodeBody(fresh.body);
     setFiles(fresh.files);
-    setConflict({ serverBody: decoded.ok ? decoded.doc.blocks : 'unsupported', serverRev: fresh.rev });
+    setSaveError(null);
+    setConflict({ serverBody: decoded.ok ? decoded.doc.blocks : 'unsupported', serverRev: fresh.rev, serverTitle: fresh.title });
+  };
+  const loadConflict = async () => {
+    const fresh = await readServer().catch(() => undefined);
+    if (!live()) return;
+    if (fresh) showConflict(fresh);
+    else if (fresh === null) setSaveError('reloadRequired');
   };
 
   /** 전송 결과를 모를 때(네트워크·5xx·손상 응답): 서버 본문을 다시 읽어 반영 여부를 가린다(§6.1) */
-  const resolveUncertain = async (encoded: BlockDocV1, targetRev: number, sentFiles: ReadonlyArray<string>) => {
-    const probe = await api.getNoteDoc(docId).catch(() => null);
+  const resolveUncertain = async ({ encoded, targetRev, title, draftTitle }: NonNullable<typeof lastSentRef.current>, sentFiles: ReadonlyArray<string>) => {
+    const probe = await readServer().catch(() => undefined);
     if (!live()) return;
-    if (!probe || probe.id !== docId || typeof probe.rev !== 'number') {
-      setSaveError('networkUncertain');
+    if (!probe) {
+      if (probe === null) setSaveError('networkUncertain');
       return;
     }
-    if (sameBody(probe.body, encoded)) {
-      acceptSaved(encoded, probe.rev); // 응답만 잃은 200 — 전송 뒤 이어 친 입력은 초안에 남는다
+    if (sameBody(probe.body, encoded) && (title === undefined || probe.title.trim() === title)) {
+      acceptSaved(encoded, probe.rev, probe.title, draftTitle);
       void prune(encoded.blocks, sentFiles);
     } else if (probe.rev === targetRev) {
       setSaveError('retryReady');
     } else {
-      const decoded = decodeBody(probe.body);
-      setFiles(probe.files);
-      setConflict({ serverBody: decoded.ok ? decoded.doc.blocks : 'unsupported', serverRev: probe.rev });
+      showConflict(probe);
     }
   };
 
+  const writesBlocked = saveError === 'docDeleted' || saveError === 'denied' || saveError === 'unauthorized' ||
+    saveError === 'reloadRequired' || saveError === 'networkUncertain';
   const save = async (replaceServerRev?: number) => {
-    if (inFlightRef.current || readonly || composingRef.current > 0 || saveError === 'docDeleted') return;
+    if (!live() || leaveConfirmedRef.current || inFlightRef.current || readonly || composingRef.current > 0 || writesBlocked) return;
     if (replaceServerRev === undefined && conflict) return;
+    clearTimeout(saveTimer.current);
     const current = entriesRef.current.map((entry) => entry.block);
     const targetRev = replaceServerRev ?? baseRevRef.current;
     const encoded = encodeBody(current);
-    if (replaceServerRev === undefined && json(encoded) === json(baseBodyRef.current)) return;
-    if (invalidRef.current.size > 0 || invalidBlockIndex(current) >= 0) {
+    const draftTitle = titleDraft.current.trim();
+    const title = draftTitle !== (replaceServerRev !== undefined ? conflict?.serverTitle.trim() : baseTitle.current) ? draftTitle : undefined;
+    if (replaceServerRev === undefined && title === undefined && json(encoded) === json(baseBodyRef.current)) return;
+    lastFailure.current = json([draftTitle, json(encoded)]);
+    if (!draftTitle || draftTitle.length > NOTE_TITLE_MAX || invalidRef.current.size > 0 || invalidBlockIndex(current) >= 0) {
       setSaveError('invalid');
       return;
     }
@@ -369,16 +527,19 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       return;
     }
     const sentFiles = filesRef.current.map((file) => file.id);
-    lastSentRef.current = { encoded, targetRev };
+    const sent = { encoded, targetRev, title, draftTitle };
+    lastSentRef.current = sent;
     setInFlight(true);
     setSaveError(null);
     try {
-      const updated = await api.updateNoteDoc(docId, { body: encoded as unknown as Record<string, unknown>, rev: targetRev });
+      const updated = await api.updateNoteDoc(docId, { body: { ...encoded }, rev: targetRev, title });
       if (!live()) return;
-      if (!updated || updated.id !== docId || updated.kind !== 'block' || typeof updated.rev !== 'number') {
+      if (!updated || updated.id !== docId || updated.kind !== 'block' || updated.rev !== targetRev + 1 ||
+          typeof updated.title !== 'string' || !sameBody(updated.body, encoded) ||
+          (title !== undefined && updated.title.trim() !== title)) {
         throw new Error('CORRUPT_RESPONSE');
       }
-      acceptSaved(encoded, updated.rev);
+      acceptSaved(encoded, updated.rev, updated.title, draftTitle);
       void prune(encoded.blocks, sentFiles);
     } catch (error) {
       if (!live()) return;
@@ -389,26 +550,24 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       }
       if (e?.status === 413 || e?.code === 'NOTE_BODY_TOO_LARGE') setSaveError('tooLarge');
       else if (e?.status === 404) setSaveError('docDeleted');
+      else if (e?.status === 401) setSaveError('unauthorized');
+      else if (e?.status === 403) setSaveError('denied');
       else if (typeof e?.status === 'number' && e.status >= 400 && e.status < 500) setSaveError('failed');
-      else await resolveUncertain(encoded, targetRev, sentFiles);
+      else await resolveUncertain(sent, sentFiles);
     } finally {
       if (live()) setInFlight(false);
     }
   };
 
   const recheck = async () => {
-    if (inFlightRef.current) return;
-    if (saveError === 'reloadRequired') {
-      setSaveError(null);
-      await loadConflict();
-      return;
-    }
+    if (!live() || inFlightRef.current) return;
     const sent = lastSentRef.current;
-    if (!sent) return;
+    if (!sent && saveError !== 'reloadRequired') return;
     setInFlight(true);
     setSaveError(null);
     try {
-      await resolveUncertain(sent.encoded, sent.targetRev, []);
+      if (saveError === 'reloadRequired') await loadConflict();
+      else if (sent) await resolveUncertain(sent, []);
     } finally {
       if (live()) setInFlight(false);
     }
@@ -417,18 +576,20 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const adoptServer = () => {
     if (!conflict || !window.confirm(t('notes.block.confirmAdoptServer'))) return;
     if (conflict.serverBody === 'unsupported') {
+      replaceEntries([]);
+      titleDraft.current = conflict.serverTitle;
+      setMeta((previous) => ({ ...previous, title: conflict.serverTitle }));
       setReadonly(true);
-      setBaseRev(conflict.serverRev);
+      baseRevRef.current = conflict.serverRev;
       setConflict(null);
+      setSaveError(null);
       return;
     }
     const encoded = encodeBody(conflict.serverBody);
     commit(toEntries(conflict.serverBody));
-    baseBodyRef.current = encoded;
-    setBaseTick((tick) => tick + 1);
-    setBaseRev(conflict.serverRev);
-    setConflict(null);
-    setSaveError(null);
+    titleDraft.current = conflict.serverTitle;
+    setMeta((previous) => ({ ...previous, title: conflict.serverTitle }));
+    acceptSaved(encoded, conflict.serverRev, conflict.serverTitle, conflict.serverTitle.trim());
   };
   const overwriteServer = () => {
     if (!conflict || !window.confirm(t('notes.block.confirmOverwriteServer', { rev: conflict.serverRev }))) return;
@@ -443,9 +604,23 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
-    if (window.confirm(t('notes.block.confirmLeaveDirty'))) blocker.proceed();
-    else blocker.reset();
+    clearTimeout(saveTimer.current);
+    if (window.confirm(t(inFlightRef.current ? 'notes.block.confirmLeaveSaving' : 'notes.block.confirmLeaveDirty'))) {
+      leaveConfirmedRef.current = true;
+      readRequest.current?.abort();
+      blocker.proceed();
+    } else {
+      blocker.reset();
+      setBaseTick((tick) => tick + 1);
+    }
   }, [blocker]);
+
+  useLayoutEffect(() => {
+    if (!dirty || inFlight || composing || conflict || writesBlocked || blocker.state === 'blocked' ||
+        lastFailure.current === draftKey || leaveConfirmedRef.current) return;
+    saveTimer.current = setTimeout(() => void save(), Math.max(0, lastEdit.current + AUTO_SAVE_MS - Date.now()));
+    return () => clearTimeout(saveTimer.current);
+  }, [dirty, draftKey, inFlight, composing, conflict, writesBlocked, blocker.state, baseTick]);
 
   useNativeNavigationBlock(hasUnsaved);
   useEffect(() => {
@@ -462,13 +637,16 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       const url = new URL(anchor.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
-      if (window.confirm(t('notes.block.confirmLeaveDirty'))) {
+      clearTimeout(saveTimer.current);
+      if (window.confirm(t(inFlightRef.current ? 'notes.block.confirmLeaveSaving' : 'notes.block.confirmLeaveDirty'))) {
         leaveConfirmedRef.current = true;
+        readRequest.current?.abort();
         window.setTimeout(() => { leaveConfirmedRef.current = false; }, 1500);
         return;
       }
       event.preventDefault();
       event.stopPropagation();
+      setBaseTick((tick) => tick + 1);
     };
     window.addEventListener('beforeunload', beforeUnload);
     document.addEventListener('click', click, true);
@@ -490,15 +668,13 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       if (live()) setMetaBusy(false);
     }
   };
-  /** 제목·노트북 변경은 rev를 바꾸지 않는다 — 초안·baseRev는 그대로 둔다 */
   const updateMeta = (event: React.FormEvent) => {
     event.preventDefault();
-    if (action === 'rename' && !field.trim()) return;
     void performMeta(async () => {
-      const result = await api.updateNoteDoc(docId, action === 'rename' ? { title: field.trim() } : { folderId: field || null });
+      const result = await api.updateNoteDoc(docId, { folderId: field || null });
       if (!live()) return;
       if (!result) throw new Error('Missing updated note');
-      setMeta({ title: result.title, folderId: result.folderId });
+      setMeta((previous) => ({ ...previous, folderId: result.folderId }));
       setAction(undefined);
     });
   };
@@ -537,31 +713,34 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   };
   const placeImage = (fileId: string) => {
     const file = filesRef.current.find((item) => item.id === fileId);
-    if (!picker || !file) return;
+    if (!live() || !picker || !file) return;
     if (picker.mode === 'change') updateBlock(picker.key, (block) => (block.type === 'image' ? { ...block, fileId } : block));
-    else insertAfter({ type: 'image', fileId, alt: '' }, focusKey);
+    else insertAfter({ type: 'image', fileId, alt: '' }, picker.after);
     setPicker(null);
   };
 
   const canUndo = !readonly && undoRef.current.length > 0;
   const canRedo = !readonly && redoRef.current.length > 0;
-  const saveDisabled = readonly || inFlight || composing || !dirty || conflict !== null || saveError === 'docDeleted';
+  const saveDisabled = readonly || inFlight || composing || !dirty || conflict !== null || writesBlocked;
   const status = readonly ? t('notes.block.readonlyBadge')
     : inFlight ? t('notes.block.saving')
-      : dirty || conflict ? t('notes.block.dirty')
-        : savedRev !== null ? t('notes.block.saved', { rev: savedRev }) : t('notes.block.clean');
+      : conflict || saveError === 'reloadRequired' ? t('notes.block.conflictStatus')
+        : saveError === 'networkUncertain' ? t('notes.block.checkNeeded')
+          : dirty ? t('notes.block.dirty') : t('notes.block.clean');
   const statusState = readonly ? 'readonly' : inFlight ? 'saving' : dirty || conflict ? 'dirty' : savedRev !== null ? 'saved' : 'clean';
-  const typeButtons = BLOCK_TYPES.map((type) => <button key={type} type="button" className={styles.toolBtn} data-insert={type}
-    disabled={readonly} onClick={(event) => insert(type, event.currentTarget)}>{t(TYPE_LABEL[type])}</button>);
+  const insertButton = (type: BlockType) => <button key={type} type="button" className={styles.toolBtn} data-insert={type}
+    disabled={readonly} onClick={(event) => insert(type, event.currentTarget)}>{t(TYPE_LABEL[type])}</button>;
+  const toggleTools = (event: React.MouseEvent<HTMLButtonElement>, group: 'format' | 'music') => {
+    toolTrigger.current = event.currentTarget;
+    setToolMenu(toolMenu === group ? undefined : group);
+  };
 
   return <section id="blockEditor" className={styles.editor} data-block-doc={docId}>
     <header id="blockDocBar" className={styles.bar}>
       <div className={styles.barLeft}>
-        <Link to={back} className={styles.backBtn} data-router-link data-align-group="editorHeaderLeft:center-y">← {folderName}</Link>
-        <h1 className={styles.titleWrap} data-align-group="editorHeaderLeft:center-y">
-          <button type="button" className={styles.title} id="blockDocTitle"
-            onClick={() => { setField(meta.title); setAction('rename'); }}>{meta.title}</button>
-        </h1>
+        <Link id="blockBackBtn" to={back} className={styles.backBtn} data-router-link data-align-group="editorHeaderLeft:center-y"
+          aria-label={t('notes.block.backToFolder', { name: folderName })} title={t('notes.block.backToFolder', { name: folderName })}><NavIcon icon="back" /></Link>
+        <span className={styles.folderName} title={folderName}>{folderName}</span>
         <details className={styles.menu} data-align-group="editorHeaderLeft:center-y">
           <summary aria-label={t('notes.viewer.noteActions')}>⋯</summary>
           <div className={styles.menuItems}>
@@ -574,23 +753,16 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       <div className={styles.barRight}>
         <span id="blockSaveStatus" role="status" className={styles.status} data-state={statusState}
           data-align-group="editorHeaderRight:center-y">{status}</span>
-        <button type="button" className={styles.textBtn} aria-label={t('notes.block.undo')} title={t('notes.block.undo')}
-          data-align-group="editorHeaderRight:center-y" disabled={!canUndo} onClick={undo}>↶</button>
-        <button type="button" className={styles.textBtn} aria-label={t('notes.block.redo')} title={t('notes.block.redo')}
-          data-align-group="editorHeaderRight:center-y" disabled={!canRedo} onClick={redo}>↷</button>
-        <button type="button" id="blockSaveBtn" className={styles.primary} data-primary-cta={conflict ? undefined : 'true'}
-          data-align-group="editorHeaderRight:center-y" disabled={saveDisabled} onClick={() => void save()}>
-          {t('notes.block.save')}</button>
+        <IconButton id="blockSaveBtn" icon="save" label={t('notes.block.save')} className={styles.actionIcon}
+          data-align-group="editorHeaderRight:center-y" disabled={saveDisabled} onClick={() => void save()} />
       </div>
     </header>
 
     {action && <form className={styles.metaForm} onSubmit={updateMeta}>
-      {action === 'rename'
-        ? <label>{t('notes.ws.rename')} <input autoFocus value={field} maxLength={NOTE_TITLE_MAX} onChange={(event) => setField(event.target.value)} /></label>
-        : <label>{t('notes.ws.moveTo')} <select autoFocus value={field} onChange={(event) => setField(event.target.value)}>
+      <label>{t('notes.ws.moveTo')} <select autoFocus value={field} onChange={(event) => setField(event.target.value)}>
           <option value="">{t('notes.ws.defaultFolder')}</option>
           {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-        </select></label>}
+        </select></label>
       <button type="submit" className={styles.ghost} disabled={metaBusy}>{t('notes.viewer.done')}</button>
       <button type="button" className={styles.textBtn} onClick={() => setAction(undefined)}>{t('notes.ws.cancel')}</button>
     </form>}
@@ -615,12 +787,14 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       <div className={styles.conflictCols}>
         <section className={styles.conflictCol} id="blockConflictMine" data-align-group="conflictCols:top@961">
           <h3>{t('notes.block.conflictMine')}</h3>
+          <p>{meta.title}</p>
           <BlockPreview blocks={blocks} />
           <button type="button" id="blockOverwriteBtn" className={styles.primary} data-primary-cta="true" disabled={inFlight || composing}
             onClick={overwriteServer}>{t('notes.block.overwriteWithMine')}</button>
         </section>
         <section className={styles.conflictCol} id="blockConflictServer" data-align-group="conflictCols:top@961">
           <h3>{t('notes.block.conflictServer', { rev: conflict.serverRev })}</h3>
+          <p>{conflict.serverTitle}</p>
           {conflict.serverBody === 'unsupported'
             ? <p>{t('notes.block.unsupported')}</p>
             : <BlockPreview blocks={conflict.serverBody} />}
@@ -630,36 +804,69 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       </div>
     </section>}
 
+    <div className={styles.paper}>
+    <input id="blockDocTitle" className={styles.title} value={meta.title} readOnly={readonly} maxLength={NOTE_TITLE_MAX}
+      aria-label={t('notes.upload.labTitle')} data-align-group="editorText:left"
+      placeholder={t('notes.upload.labTitle')}
+      onChange={(event) => updateTitle(event.target.value)} {...compose(onComposing)} />
     <div className={styles.workspace}>
-      {wide
-        ? <aside id="blockInsertTools" className={styles.tools} data-align-group="editorWorkspace:top@768">
-          <h2 className={styles.toolsTitle}>{t('notes.block.insert')}</h2>
-          <div className={styles.toolGrid} role="group" aria-label={t('notes.block.insertGroup')}>{typeButtons}</div>
-        </aside>
-        : <details id="blockInsertTools" className={styles.tools} open={toolsOpen}
-          onToggle={(event) => setToolsOpen(event.currentTarget.open)}>
-          <summary className={styles.toolsTitle}>{t('notes.block.insert')}</summary>
-          <div className={styles.toolGrid} role="group" aria-label={t('notes.block.insertGroup')}>{typeButtons}</div>
-        </details>}
       <div id="blockEditorContent" className={styles.content} role="region"
-        aria-label={t('notes.block.editorRegion', { title: meta.title })} data-align-group="editorWorkspace:top@768">
+        aria-label={t('notes.block.editorRegion', { title: meta.title })} data-align-group="editorWorkspace:top@768; editorText:left">
         {entries.map((entry, index) => <BlockItem key={entry.key} entry={entry} index={index} count={entries.length}
-          uid={uid} docId={docId} files={files} readonly={readonly} autoFocus={autoFocusKey === entry.key}
+          uid={uid} docId={docId} files={files} readonly={readonly} autoFocus={focusRequest?.key === entry.key}
+          focusRequest={focusRequest?.key === entry.key ? focusRequest : undefined}
           invalid={invalidKeys.has(entry.key) || (saveError === 'invalid' && blockIssue(entry.block) !== null)}
           showErrors={saveError === 'invalid'}
           onFocus={() => setFocusKey(entry.key)}
+          onSelection={(from, to) => { selection.current = { key: entry.key, from, to }; }}
+          onTransform={(offset) => continueEditing(entry.key, offset)}
+          onSplit={(before, after) => split(entry.key, before, after)}
+          onMerge={() => merge(entry.key)}
+          onContinue={() => continueAfter(entry.key)}
           onChange={(change, coalesce) => updateBlock(entry.key, change, coalesce)}
           onInvalid={(invalid) => markInvalid(entry.key, invalid)}
-          onInsertAfter={(block) => insertAfter(block, entry.key)}
           onMove={(delta) => move(entry.key, delta)}
           onRemove={() => remove(entry.key)}
           onChangeImage={() => {
             pickerTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            setPicker({ mode: 'change', key: entry.key });
+            if (me?.limits?.noteFiles !== undefined) setPicker({ mode: 'change', key: entry.key });
           }}
           onComposing={onComposing} onUndo={undo} onRedo={redo} />)}
+        {!entries.length && !readonly && <button type="button" className={styles.textBtn} onClick={() => insertAfter(newBlock('paragraph'), null)}>
+          {t('notes.block.typeParagraph')}</button>}
       </div>
+      <aside id="blockInsertTools" className={styles.tools} data-align-group="editorWorkspace:top@768"
+        aria-label={t('notes.block.insertGroup')} onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !toolMenu) return;
+          event.stopPropagation();
+          setToolMenu(undefined);
+          toolTrigger.current?.focus();
+        }}>
+        <IconButton icon="format" label={t('notes.block.format')} className={styles.actionIcon} disabled={readonly}
+          aria-expanded={toolMenu === 'format'} onClick={(event) => toggleTools(event, 'format')} />
+        <IconButton icon="music" label={t('notes.block.music')} className={styles.actionIcon} disabled={readonly}
+          aria-expanded={toolMenu === 'music'} onClick={(event) => toggleTools(event, 'music')} />
+        <IconButton icon="edit" label={t('notes.block.typeDrawing')} className={styles.actionIcon} data-insert="drawing" disabled={readonly}
+          onClick={(event) => insert('drawing', event.currentTarget)} />
+        <IconButton icon={me?.limits?.noteFiles === false ? 'locked' : 'photo'}
+          label={t(me?.limits?.noteFiles === false ? 'notes.block.lockedPhoto' : 'notes.block.photo')}
+          className={styles.actionIcon} data-insert="image" disabled={readonly || me?.limits?.noteFiles === undefined}
+          onClick={(event) => insert('image', event.currentTarget)} />
+        {toolMenu && <div className={styles.toolMenu} role="group" aria-label={t(toolMenu === 'format' ? 'notes.block.format' : 'notes.block.music')}>
+          {toolMenu === 'music' ? (['timestamp', 'chord'] as const).map(insertButton) : <>
+            {(['heading', 'check', 'callout', 'bold', 'highlight'] as const).map((type) =>
+              <button key={type} type="button" className={styles.toolBtn} data-insert={type} onClick={() => applyFormat(type)}>
+                {t(FORMAT_LABEL[type])}
+              </button>)}
+            {(['table', 'paragraph', 'toggle'] as const).map(insertButton)}
+            <button type="button" className={styles.toolBtn} disabled={!canUndo} onClick={undo}>{t('notes.block.undo')}</button>
+            <button type="button" className={styles.toolBtn} disabled={!canRedo} onClick={redo}>{t('notes.block.redo')}</button>
+          </>}
+        </div>}
+      </aside>
     </div>
+    </div>
+    {photoPro && <ProDialog kind="photo" trigger={pickerTrigger.current} onClose={() => setPhotoPro(false)} />}
 
     {picker && <ImagePicker uid={uid} me={me} folders={folders} doc={{ ...initialDoc, title: meta.title, folderId: meta.folderId, files, fileCount: files.length }}
       files={files} unused={unusedFiles} trigger={pickerTrigger.current} initial={picker.mode === 'change'
@@ -686,12 +893,17 @@ interface BlockItemProps {
   files: ReadonlyArray<NoteFileDto>;
   readonly: boolean;
   autoFocus: boolean;
+  focusRequest?: { offset?: number };
   invalid: boolean;
   showErrors: boolean;
   onFocus(): void;
+  onSelection(from: number, to: number): void;
+  onTransform(offset: number): void;
+  onSplit(before: string, after: string): void;
+  onMerge(): void;
+  onContinue(): void;
   onChange(change: (block: BlockItemV1) => BlockItemV1, coalesce?: string): void;
   onInvalid(invalid: boolean): void;
-  onInsertAfter(block: BlockItemV1): void;
   onMove(delta: -1 | 1): void;
   onRemove(): void;
   onChangeImage(): void;
@@ -704,23 +916,33 @@ function BlockItem(props: BlockItemProps) {
   const { entry, index, count, readonly, onChange } = props;
   const { block, key } = entry;
   const textProps = { readOnly: readonly, onComposing: props.onComposing, onUndo: props.onUndo, onRedo: props.onRedo };
-  const setText = (field: 'text' | 'detail') => (text: string) =>
-    onChange((current) => ({ ...current, [field]: text }) as BlockItemV1, key + ':' + field);
+  const memoProps = {
+    ...textProps, focusRequest: props.focusRequest, markdown: isText(block) && block.format === 'markdown',
+    onEnter: props.onSplit, onBackspace: props.onMerge, onSelection: props.onSelection,
+  };
+  const setText = (field: 'text' | 'detail') => (text: string) => {
+    onChange((current) => {
+      if (field !== 'text' || !isText(current)) return { ...current, [field]: text } as BlockItemV1;
+      const next = editMemoText(current, text);
+      if (isText(next) && next.type !== current.type) props.onTransform(next.text.length);
+      return next;
+    }, key + ':' + field);
+  };
   let body: React.ReactNode;
   switch (block.type) {
     case 'paragraph':
     case 'callout':
       body = <div className={block.type === 'callout' ? styles.callout : undefined}>
-        <PlainText {...textProps} value={block.text} autoFocus={props.autoFocus} className={styles.paragraph}
+        <PlainText {...memoProps} value={block.text} autoFocus={props.autoFocus} className={styles.paragraph}
           label={t(TYPE_LABEL[block.type])}
           placeholder={t(block.type === 'callout' ? 'notes.block.placeholderCallout' : 'notes.block.placeholderParagraph')}
           onChange={setText('text')} />
       </div>;
       break;
     case 'heading':
-      body = <PlainText {...textProps} value={block.text} autoFocus={props.autoFocus} className={styles.heading} singleLine
+      body = <PlainText {...memoProps} value={block.text} autoFocus={props.autoFocus} className={styles.heading} singleLine
         label={t('notes.block.typeHeading')} placeholder={t('notes.block.placeholderHeading')}
-        onChange={setText('text')} onEnter={() => props.onInsertAfter({ type: 'paragraph', text: '' })} />;
+        onChange={setText('text')} />;
       break;
     case 'toggle':
       body = <ToggleBody {...props} textProps={textProps} block={block} setText={setText} />;
@@ -731,9 +953,9 @@ function BlockItem(props: BlockItemProps) {
           <input type="checkbox" checked={block.checked} disabled={readonly} aria-label={t('notes.block.checkDone')}
             onChange={(event) => onChange((current) => ({ ...current, checked: event.target.checked }) as BlockItemV1)} />
         </label>
-        <PlainText {...textProps} value={block.text} autoFocus={props.autoFocus} className={styles.paragraph} singleLine
+        <PlainText {...memoProps} value={block.text} autoFocus={props.autoFocus} className={styles.paragraph} singleLine
           label={t('notes.block.typeCheck')} placeholder={t('notes.block.placeholderCheck')}
-          onChange={setText('text')} onEnter={() => props.onInsertAfter({ type: 'check', text: '', checked: false })} />
+          onChange={setText('text')} />
       </div>;
       break;
     case 'table':
@@ -752,13 +974,21 @@ function BlockItem(props: BlockItemProps) {
       body = <ImageBody block={block} uid={props.uid} docId={props.docId} files={props.files} readonly={readonly}
         onChange={onChange} onChangeImage={props.onChangeImage} onComposing={props.onComposing} />;
       break;
+    case 'drawing':
+      body = <DrawingBody block={block} readonly={readonly} onChange={onChange} onComposing={props.onComposing} onContinue={props.onContinue} />;
+      break;
+    case 'code':
+      body = <div className={styles.code}>
+        {block.language && <span>{block.language}</span>}
+        <PlainText {...textProps} value={block.text} label={t('notes.block.typeCode')} placeholder="" onChange={setText('text')} />
+      </div>;
+      break;
   }
-  const group = `blockHead${index}:center-y`;
   return <section className={styles.block} data-block-type={block.type} data-invalid={props.invalid || undefined}
     aria-label={t(TYPE_LABEL[block.type])} onFocusCapture={props.onFocus}>
-    <div className={styles.blockHead}>
-      <span className={styles.meta} data-align-group={group}>{t(TYPE_LABEL[block.type])}</span>
-      <div className={styles.blockActs} data-align-group={group}>
+    {body}
+    {!readonly && <div className={styles.blockHead}>
+      <div className={styles.blockActs}>
         {block.type === 'image' && <button type="button" className={styles.textBtn} disabled={readonly}
           onClick={props.onChangeImage}>{t('notes.block.imageChange')}</button>}
         <button type="button" className={styles.iconBtn} aria-label={t('notes.block.moveUp')} disabled={readonly || index === 0}
@@ -768,8 +998,7 @@ function BlockItem(props: BlockItemProps) {
         <button type="button" className={styles.iconBtn} aria-label={t('notes.block.removeBlock')} disabled={readonly}
           onClick={props.onRemove}>✕</button>
       </div>
-    </div>
-    {body}
+    </div>}
   </section>;
 }
 
@@ -968,6 +1197,62 @@ function ChordBody({ block, readonly, autoFocus, showErrors, onChange, onInvalid
   </div>;
 }
 
+function DrawingTools({ tool, setTool, color, setColor, erase }: {
+  tool: DocTool;
+  setTool(tool: DocTool): void;
+  color: PenColor;
+  setColor(color: PenColor): void;
+  erase?: boolean;
+}) {
+  const colorLabels = {
+    ink: 'notes.block.color.ink', red: 'notes.block.color.red', blue: 'notes.block.color.blue', green: 'notes.block.color.green',
+  } as const;
+  const toolLabels = { hl: 'notes.viewer.hl', erase: 'notes.viewer.erase', view: 'notes.viewer.view' } as const;
+  return <div className={styles.drawingTools}>
+    {PEN_COLORS.map((item) => <button type="button" key={item} data-color={item} className={styles.swatch}
+      aria-label={t(colorLabels[item])} aria-pressed={tool === 'pen' && color === item}
+      onClick={() => { setColor(item); setTool('pen'); }} />)}
+    {(['hl', ...(erase ? ['erase'] as const : []), 'view'] as const).map((mode) =>
+      <button type="button" key={mode} className={styles.textBtn} aria-pressed={tool === mode}
+        onClick={() => setTool(mode)}>{t(toolLabels[mode])}</button>)}
+  </div>;
+}
+
+function DrawingBody({ block, readonly, onChange, onComposing, onContinue }: Omit<FieldProps, 'autoFocus'> & {
+  block: Extract<BlockItemV1, { type: 'drawing' }>;
+  onContinue(): void;
+}) {
+  const [tool, setTool] = useState<DocTool>(block.strokes.length ? 'view' : 'pen');
+  const [color, setColor] = useState<PenColor>('ink');
+  const [ratio, setRatio] = useState(100 / 520);
+  const surface = useRef<HTMLDivElement>(null);
+  const penDown = useRef(false);
+  useEffect(() => {
+    const element = surface.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setRatio(entry.contentRect.height / entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return <div>
+    {!readonly && <DrawingTools tool={tool} setTool={setTool} color={color} setColor={setColor} erase />}
+    <div className={styles.drawingSurface} ref={surface} data-drawing>
+      <AnnotationLayer key={tool} id="" ratio={ratio} tool={readonly ? 'view' : tool} color={color} finger
+        penDown={penDown} enabled={!readonly} data={{ v: 1, pins: [], strokes: block.strokes }} onGesture={onComposing}
+        edit={(ops) => {
+          onChange((current) => current.type === 'drawing' ? {
+            ...current, strokes: applyAnnotationOps({ v: 1, pins: [], strokes: current.strokes }, ops).strokes,
+          } : current);
+          return true;
+        }} />
+    </div>
+    {!readonly && <button type="button" className={styles.textBtn} onClick={() => { setTool('view'); onContinue(); }}>
+      {t('notes.block.continueBelow')}</button>}
+  </div>;
+}
+
 function ImageBody({ block, uid, docId, files, readonly, onChange, onChangeImage, onComposing }: {
   block: Extract<BlockItemV1, { type: 'image' }>;
   uid: string;
@@ -1005,6 +1290,13 @@ function ImageCanvas({ uid, file, label, readonly, onChangeImage }: {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'drive' | 'download'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [ratio, setRatio] = useState(1);
+  const [tool, setTool] = useState<DocTool>('view');
+  const [color, setColor] = useState<PenColor>('ink');
+  const penDown = useRef(false);
+  const [markup, setMarkup] = useState(false);
+  const annotation = useDocAnnotations(uid, markup && state === 'ready' ? file.id : undefined, 1,
+    () => setState('missing'), false);
   useEffect(() => {
     const controller = new AbortController();
     const canvas = document.createElement('canvas');
@@ -1020,6 +1312,7 @@ function ImageCanvas({ uid, file, label, readonly, onChangeImage }: {
       await page.render(canvas, width, controller.signal);
       if (controller.signal.aborted || !host.current) return;
       host.current.replaceChildren(canvas);
+      setRatio(canvas.height / canvas.width);
       setState('ready');
     }).catch((error: Error) => {
       if (controller.signal.aborted) return;
@@ -1041,7 +1334,23 @@ function ImageCanvas({ uid, file, label, readonly, onChangeImage }: {
     }
   }, [label, state]);
   return <div className={styles.imageStage}>
-    <div className={styles.imageHost} ref={host} data-image-file={file.id} data-state={state} />
+    <div className={styles.imageSurface}>
+      <div className={styles.imageHost} ref={host} data-image-file={file.id} data-state={state} />
+      {markup && state === 'ready' && <AnnotationLayer key={tool} id="" ratio={ratio} tool={readonly ? 'view' : tool}
+        color={color} finger penDown={penDown} enabled={annotation.ready && !readonly} data={annotation.data} edit={annotation.edit} />}
+    </div>
+    {state === 'ready' && !readonly && <button type="button" className={styles.textBtn} aria-expanded={markup}
+      onClick={() => { if (markup) { annotation.flushPage(); setTool('view'); } setMarkup(!markup); }}>
+      {t('notes.block.photoMarkup')}</button>}
+    {markup && state === 'ready' && <>
+      <DrawingTools tool={tool} setTool={setTool} color={color} setColor={setColor} />
+      <span role="status">{t(annotation.status === 'saving' ? 'notes.viewer.saving'
+        : annotation.status === 'saved' ? 'notes.viewer.saved' : annotation.ready ? 'notes.viewer.view' : 'notes.viewer.loading')}</span>
+      {(annotation.loadFailed || annotation.status === 'failed') && <div role="alert">
+        {t('notes.viewer.writeFailed')} <button type="button" className={styles.textBtn} onClick={annotation.retry}>{t('notes.viewer.retry')}</button>
+      </div>}
+      {annotation.notice && <p role="status">{t(annotation.notice === 'limit' ? 'notes.viewer.limit' : 'notes.viewer.merged')}</p>}
+    </>}
     {state !== 'ready' && <div className={styles.imageState} role={state === 'loading' ? 'status' : 'alert'}>
       <span>{t(state === 'loading' ? 'notes.block.imageLoading' : state === 'missing' ? 'notes.block.imageMissing'
         : state === 'drive' ? 'notes.viewer.drive' : 'notes.block.imageFailed')}</span>
@@ -1056,15 +1365,17 @@ function ImageCanvas({ uid, file, label, readonly, onChangeImage }: {
 
 /** 읽기 전용 미리보기(충돌 비교) */
 function BlockPreview({ blocks }: { blocks: ReadonlyArray<BlockItemV1> }) {
-  const line = (block: BlockItemV1): string => {
+  const line = (block: BlockItemV1): React.ReactNode => {
     switch (block.type) {
-      case 'paragraph': case 'heading': case 'callout': return block.text;
+      case 'paragraph': case 'heading': case 'callout': return block.format ? <InlineText text={block.text} /> : block.text;
       case 'toggle': return block.text + (block.detail ? ' — ' + block.detail : '');
-      case 'check': return (block.checked ? '☑ ' : '☐ ') + block.text;
+      case 'check': return <>{block.checked ? '☑ ' : '☐ '}{block.format ? <InlineText text={block.text} /> : block.text}</>;
       case 'table': return block.rows.map((row) => row.join(' | ')).join(' / ');
       case 'timestamp': return `${block.source === 'tab' ? 'TAB' : 'YouTube'} · ${formatClock(block.sec)}${block.label ? ' · ' + block.label : ''}`;
       case 'chord': return block.label + ' · ' + notesToFrets(block.notes).map((v) => v || '×').join(' ');
       case 'image': return block.alt || block.fileId;
+      case 'code': return block.text;
+      case 'drawing': return t('notes.block.typeDrawing');
     }
   };
   return <ol className={styles.preview}>
@@ -1183,7 +1494,11 @@ interface PlainTextProps {
   readOnly: boolean;
   autoFocus?: boolean;
   onChange(text: string): void;
-  onEnter?(): void;
+  markdown?: boolean;
+  focusRequest?: { offset?: number };
+  onEnter?(before: string, after: string): void;
+  onBackspace?(): void;
+  onSelection?(from: number, to: number): void;
   onComposing(on: boolean): void;
   onUndo(): void;
   onRedo(): void;
@@ -1203,6 +1518,7 @@ function PlainText(props: PlainTextProps) {
   const latest = useRef(props);
   latest.current = props;
   const emitted = useRef(props.value);
+  const composition = useRef(false);
   const emit = (doc: PMNode) => {
     const text = fromDoc(doc);
     if (text === emitted.current) return;
@@ -1216,6 +1532,27 @@ function PlainText(props: PlainTextProps) {
     editable: !props.readOnly,
     shouldRerenderOnTransaction: false,
     editorProps: {
+      decorations: (state) => {
+        if (!latest.current.markdown) return null;
+        const decorations: Decoration[] = [];
+        state.doc.forEach((node, offset) => {
+          for (const match of inlineTokens(node.textContent)) {
+            const start = offset + 1 + match.index;
+            if (!match[1]) {
+              decorations.push(Decoration.inline(start, start + 1, { class: styles.markdownDelimiter }));
+              continue;
+            }
+            const end = start + match[0].length;
+            const marker = match[1];
+            decorations.push(Decoration.inline(start, start + marker.length, { class: styles.markdownDelimiter }));
+            decorations.push(Decoration.inline(end - marker.length, end, { class: styles.markdownDelimiter }));
+            decorations.push(Decoration.inline(start + marker.length, end - marker.length, {
+              class: marker === '**' ? styles.bold : marker === '==' ? styles.highlight : styles.inlineCode,
+            }));
+          }
+        });
+        return DecorationSet.create(state.doc, decorations);
+      },
       attributes: (state) => ({
         role: 'textbox',
         'aria-label': latest.current.label,
@@ -1246,19 +1583,21 @@ function PlainText(props: PlainTextProps) {
           return true;
         },
         compositionstart: () => {
-          latest.current.onComposing(true);
+          if (!composition.current) latest.current.onComposing(true);
+          composition.current = true;
           return false;
         },
         compositionend: (view) => {
           window.setTimeout(() => {
-            latest.current.onComposing(false);
             if (!view.isDestroyed) emit(view.state.doc);
+            if (composition.current) latest.current.onComposing(false);
+            composition.current = false;
           }, 0);
           return false;
         },
       },
-      handleKeyDown: (_view, event) => {
-        if (event.isComposing || event.keyCode === 229) return false;
+      handleKeyDown: (view, event) => {
+        if (event.isComposing || event.keyCode === 229 || composition.current || view.composing) return false;
         const mod = event.metaKey || event.ctrlKey;
         if (mod && !event.altKey && event.key.toLowerCase() === 'z') {
           event.preventDefault();
@@ -1271,13 +1610,25 @@ function PlainText(props: PlainTextProps) {
           latest.current.onRedo();
           return true;
         }
-        if (event.key === 'Enter' && latest.current.singleLine) {
+        const { doc, selection } = view.state;
+        if (event.key === 'Enter' && (latest.current.singleLine || (latest.current.onEnter && !event.shiftKey))) {
           event.preventDefault();
-          latest.current.onEnter?.();
+          latest.current.onEnter?.(doc.textBetween(0, selection.from, '\n', '\n'),
+            doc.textBetween(selection.to, doc.content.size, '\n', '\n'));
+          return true;
+        }
+        if (event.key === 'Backspace' && selection.empty && selection.from === 1 && latest.current.onBackspace) {
+          event.preventDefault();
+          latest.current.onBackspace();
           return true;
         }
         return false;
       },
+    },
+    onSelectionUpdate: ({ editor: current }) => {
+      const { doc, selection } = current.state;
+      const offset = (position: number) => doc.textBetween(0, position, '\n', '\n').length;
+      latest.current.onSelection?.(offset(selection.from), offset(selection.to));
     },
     onUpdate: ({ editor: current }) => {
       if (current.view.composing) return; // 한글 조합 중에는 내보내지 않는다(조합 끝에 한 번)
@@ -1285,6 +1636,14 @@ function PlainText(props: PlainTextProps) {
     },
   }, []);
 
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.view.updateState(editor.state);
+  }, [editor, props.markdown]);
+  useEffect(() => () => {
+    if (composition.current) latest.current.onComposing(false);
+    composition.current = false;
+  }, []);
   useEffect(() => {
     if (!editor || editor.isDestroyed || editor.view.composing) return;
     if (fromDoc(editor.state.doc) === props.value) return;
@@ -1298,8 +1657,16 @@ function PlainText(props: PlainTextProps) {
     // 새 블록은 그 자리에서 바로 포커스한다(commands.focus는 다음 프레임이라 그 사이 키 입력이 삽입 버튼으로 간다)
     if (!editor || editor.isDestroyed || !props.autoFocus) return;
     const { view } = editor;
-    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+    const { doc } = view.state;
+    let remaining = props.focusRequest?.offset;
+    let position: number | undefined;
+    doc.forEach((node, offset) => {
+      if (remaining === undefined || position !== undefined) return;
+      if (remaining <= node.textContent.length) position = offset + 1 + remaining;
+      else remaining -= node.textContent.length + 1;
+    });
+    view.dispatch(view.state.tr.setSelection(position === undefined ? TextSelection.atEnd(doc) : TextSelection.create(doc, position)));
     view.focus();
-  }, [editor]);
+  }, [editor, props.focusRequest]);
   return <EditorContent editor={editor} className={styles.textHost} />;
 }

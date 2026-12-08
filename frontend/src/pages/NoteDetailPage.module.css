@@ -8,11 +8,19 @@
   color: var(--ink);
   text-decoration: none;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-block);
 }
 
 .backLink a:hover {
-  text-decoration: underline;
+  background: var(--surface2);
 }
+
+.card .saveIcon { width: 44px; height: 44px; }
 
 .card {
   --section-spine: var(--fill2);

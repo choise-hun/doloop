@@ -1,5 +1,4 @@
-// NT-3 블록 노트 에디터 정렬 검사: 공통 검사 G0~G8 + 안 1(대표 채움 1개) · D3 반응형 배치
-// 배치 약속: 명세/NT-3_구현명세.md §7.5 — editorHeaderLeft/Right:center-y · editorWorkspace:top@768 · blockHead<n>:center-y · conflictCols:top@961
+// UX1-3b editor layout: header controls, title/body left edge, right/bottom toolbar, and conflict columns.
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { layoutSuite } = require('../support/layout-check');
@@ -36,33 +35,40 @@ layoutSuite({
   dark: 'editor',
 });
 
-// 안 1: main 안의 강한 채움은 저장 1개 · 필 곡률 0개 · D3: 768 이상 왼쪽 208px 고정 열, 767 이하 본문 위 펼침
-for (const width of [390, 768, 1150, 1280]) {
-  test(`NT3-L1 note-editor ${width}px 대표 채움 1개 · 반응형 삽입 도구`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
+for (const [width, height] of [[304, 490], [320, 510], [390, 600], [767, 600], [768, 600], [1150, 900], [1280, 900]]) {
+  test(`UX1-3b note editor layout ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
     await mockApp(page, editorMock(editorDb()));
     await page.goto(path, { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
     await editorReady(page, 'editor');
     const primary = await page.locator('main [data-primary-cta="true"]').evaluateAll((els) =>
       els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.id));
-    expect(primary).toEqual(['blockSaveBtn']);
+    expect(primary).toEqual([]);
     const pills = await page.locator('main').evaluate((root) => [...root.querySelectorAll('a, button, summary')]
       .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).borderTopLeftRadius === '9999px').map((el) => el.textContent.trim()));
     expect(pills).toEqual([]);
-    expect(await page.locator('#blockSaveBtn').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+    await expect(page.locator('#blockSaveBtn')).toHaveAttribute('aria-label', /.+/);
+    for (const button of await page.locator('#blockSaveBtn, #blockBackBtn, #blockInsertTools > button').all()) {
+      await expect(button).toHaveAttribute('aria-label', /.+/);
+      expect(await button.boundingBox()).toMatchObject({ width: 44, height: 44 });
+      expect(await button.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBe(0);
+    }
     const tools = page.locator('#blockInsertTools');
+    expect(await tools.locator('> button').count()).toBe(4);
+    await tools.locator('> button').last().scrollIntoViewIfNeeded();
+    await expect(tools.locator('> button').last()).toBeInViewport();
     const content = await page.locator('#blockEditorContent').boundingBox();
+    const title = await page.locator('#blockDocTitle').boundingBox();
+    expect(Math.abs(title.x - content.x)).toBeLessThanOrEqual(1);
     const box = await tools.boundingBox();
     if (width >= 768) {
       expect(await tools.evaluate((el) => el.tagName)).toBe('ASIDE');
-      expect(await tools.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
-      expect(Math.round(box.width)).toBe(208);
-      expect(box.x + box.width).toBeLessThanOrEqual(content.x);
+      expect(Math.round(box.width)).toBe(65);
+      expect(box.x).toBeGreaterThanOrEqual(content.x + content.width - 1);
       expect(Math.abs(box.y - content.y)).toBeLessThanOrEqual(1);
     } else {
-      expect(await tools.evaluate((el) => el.tagName)).toBe('DETAILS');
-      expect(box.y + box.height).toBeLessThanOrEqual(content.y);
+      expect(box.y).toBeGreaterThanOrEqual(content.y + content.height - 1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });

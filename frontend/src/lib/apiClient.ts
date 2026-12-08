@@ -1870,7 +1870,8 @@ async function createNoteDoc(
   requireLogin();
   const body: Record<string, unknown> = { kind: input.kind, title: input.title, folderId: input.folderId ?? null };
   if (input.body !== undefined) body.body = input.body;
-  const r = await getAuthRef().apiFetch('/api/v1/note-docs', { method: 'POST', body: JSON.stringify(body), signal });
+  const r = await getAuthRef().apiFetch('/api/v1/note-docs', { method: 'POST', body: JSON.stringify(body), signal },
+    input.body === undefined ? undefined : 201);
   if (!r || !r.doc) throw new Error(t('notes.upload.err.storage'));
   return r.doc;
 }

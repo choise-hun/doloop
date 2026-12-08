@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   annotationId, distanceToSegmentSquared, simplifyStroke,
   type AnnotationData, type AnnotationOp, type PenColor, type Pin, type Point, type Stroke,
@@ -17,6 +17,8 @@ interface Gesture {
 }
 
 interface Props {
+  id?: string;
+  onGesture?(active: boolean): void;
   ratio: number;
   tool: DocTool;
   color: PenColor;
@@ -41,11 +43,16 @@ function StrokePath({ stroke, ratio }: { stroke: Stroke; ratio: number }) {
     d={path(stroke.p, ratio)} strokeWidth={stroke.w} />;
 }
 
-export function AnnotationLayer({ ratio, tool, color, finger, penDown, enabled, data, edit }: Props) {
+export function AnnotationLayer({ id = 'docAnnotationLayer', onGesture, ratio, tool, color, finger, penDown, enabled, data, edit }: Props) {
   const gesture = useRef<Gesture>();
   const [preview, setPreview] = useState<Stroke>();
   const [erased, setErased] = useState<ReadonlySet<string>>();
   const [memo, setMemo] = useState<Pin>();
+  const gestureCallback = useRef(onGesture);
+  gestureCallback.current = onGesture;
+  useEffect(() => () => {
+    if (gesture.current) gestureCallback.current?.(false);
+  }, []);
   const point = (element: SVGSVGElement, event: Pick<PointerEvent, 'clientX' | 'clientY'>): Point => {
     const rect = element.getBoundingClientRect();
     const coordinate = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 10000) / 10000;
@@ -99,10 +106,11 @@ export function AnnotationLayer({ ratio, tool, color, finger, penDown, enabled, 
     }
     setPreview(undefined);
     setErased(undefined);
+    onGesture?.(false);
   };
   const pinIndex = memo ? data.pins.findIndex((pin) => pin.id === memo.id) : -1;
   return <>
-    <svg id="docAnnotationLayer" className={styles.layer} data-finger={finger && tool !== 'view'}
+    <svg id={id || undefined} className={styles.layer} data-finger={finger && tool !== 'view'}
       data-tool={tool} viewBox={`0 0 1 ${ratio}`} preserveAspectRatio="none" aria-hidden="true"
       onPointerDown={(event) => {
         if (!enabled || tool === 'view' || gesture.current || event.button !== 0) return;
@@ -113,6 +121,7 @@ export function AnnotationLayer({ ratio, tool, color, finger, penDown, enabled, 
           id: event.pointerId, pointerType: event.pointerType, tool, points: [], erased: new Set(),
         };
         gesture.current = current;
+        onGesture?.(true);
         if (event.pointerType === 'pen') penDown.current = true;
         // Synthetic PointerEvents have no native capture and still exercise the handlers.
         if (event.nativeEvent.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);

@@ -201,3 +201,16 @@
 @media (max-width: 600px) {
   .save { margin-left: 0; }
 }
+.backIcon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  border-radius: var(--radius-block);
+}
+
+.backIcon:hover { background: var(--surface2); }
+.folderName { max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

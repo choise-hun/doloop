@@ -215,7 +215,7 @@ export function FolderDialog({ mode, folder, trigger, onClose, onSubmit }: Folde
   );
 }
 
-export function ProDialog({ kind, trigger, onClose }: { kind: 'folders' | 'upload'; trigger: HTMLElement | null; onClose(): void }): React.ReactElement {
+export function ProDialog({ kind, trigger, onClose }: { kind: 'folders' | 'upload' | 'photo'; trigger: HTMLElement | null; onClose(): void }): React.ReactElement {
   const ref = useModal(trigger);
   return (
     <dialog ref={ref} className={styles.dialog} id="noteProDialog" aria-labelledby="noteProDialogTitle" onCancel={(event) => {
@@ -228,7 +228,7 @@ export function ProDialog({ kind, trigger, onClose }: { kind: 'folders' | 'uploa
         <div className={styles.dialogHead}>
           <h2 id="noteProDialogTitle">{t('notes.ws.proTitle')}</h2>
         </div>
-        <p>{kind === 'folders' ? t('notes.ws.proFolders') : t('notes.ws.proUpload')}</p>
+        <p>{t(kind === 'folders' ? 'notes.ws.proFolders' : kind === 'photo' ? 'notes.block.proPhoto' : 'notes.ws.proUpload')}</p>
         <p>
           <SafeLink href="settings.html#credits">{t('notes.ws.planLink')}</SafeLink>
         </p>

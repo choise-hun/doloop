@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
+import { IconButton, NavIcon } from '../components/common/IconButton';
 import { SanitizedSvg } from '../components/common/SanitizedSvg';
 import { DocViewer } from '../components/notes/DocViewer';
 import { auth, useAuth } from '../lib/auth';
@@ -236,7 +237,9 @@ function AiNoteDetail(): React.ReactElement {
   return (
     <AppShell variant="narrow" activeNav="notes">
       <p className={`back-link ${styles.backLink}`}>
-        <SafeLink href="notes.html">{t('note.backToList')}</SafeLink>
+        <SafeLink href="notes.html" aria-label={t('note.backToList').slice(2)} title={t('note.backToList').slice(2)}>
+          <NavIcon icon="back" />
+        </SafeLink>
       </p>
 
       <div id="noteContent" hidden={!note}>
@@ -530,10 +533,11 @@ function AiNoteDetail(): React.ReactElement {
             />
           </label>
           <div>
-            <button
+            <IconButton
               id="btnSaveNote"
-              className="ghostBtn"
-              type="button"
+              className={styles.saveIcon}
+              icon="save"
+              label={t('note.btnSave')}
               onClick={async () => {
                 if (!note || !note.id) return;
                 const myUid = activeUid;
@@ -552,9 +556,7 @@ function AiNoteDetail(): React.ReactElement {
                   setEditMsg({ text: (err && err.message) || t('note.saveFailed'), kind: 'err' });
                 }
               }}
-            >
-              {t('note.btnSave')}
-            </button>
+            />
           </div>
           <p className={`msg${editMsg.kind ? ' ' + editMsg.kind : ''}`} id="noteEditMsg" role="status">
             {editMsg.text}

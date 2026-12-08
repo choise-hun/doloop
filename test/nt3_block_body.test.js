@@ -5,6 +5,69 @@ const assert = require('node:assert/strict');
 
 const body = import('../frontend/src/lib/blockNoteBody.mts');
 const workspace = import('../frontend/src/lib/noteWorkspace.mts');
+const textImport = import('../frontend/src/lib/markdownToBlocks.mts');
+
+test('UX1-3b validates the optional rich-text fields and normalizes drawing strokes', async () => {
+  const { decodeBody, encodeBody, blockIssue } = await body;
+  const stroke = { id: 's1', t: 'hl', c: 'yellow', w: 0.018, p: [0, 0.5, 1, 1] };
+  const blocks = [
+    { type: 'paragraph', text: '**literal**' },
+    { type: 'check', checked: true, text: '==marked==', format: 'markdown' },
+    { type: 'code', text: '  print()', language: 'py' },
+    { type: 'drawing', strokes: [stroke] },
+  ];
+  assert.deepEqual(decodeBody(encodeBody(blocks)).doc.blocks, blocks);
+  assert.equal(blockIssue({ type: 'drawing', strokes: [] }), null);
+  for (const bad of [
+    [stroke, stroke], [{ ...stroke, id: ' ' }], [{ ...stroke, p: [0, 1, 0] }],
+    [{ ...stroke, p: [-0.1, 2] }], [{ ...stroke, p: [0, NaN] }],
+    [{ ...stroke, w: 0.019 }], [{ ...stroke, c: 'purple' }], [{ ...stroke, extra: 1 }],
+  ]) assert.equal(blockIssue({ type: 'drawing', strokes: bad }), 'drawing');
+  assert.equal(blockIssue({ ...blocks[0], format: 'html' }), 'text');
+});
+
+const utf8 = (text) => new TextEncoder().encode(text).buffer;
+
+test('UX1-3b imports plain text and supported Markdown while retaining source text', async () => {
+  const { textFileToBlocks, isTextNoteFile } = await textImport;
+  assert.equal(isTextNoteFile('memo.MD'), true);
+  assert.equal(isTextNoteFile('memo.md.pdf'), false);
+  const plain = '  **한글** 😀\n\n  end  ';
+  assert.deepEqual(textFileToBlocks(utf8('\uFEFF' + plain.replace(/\n/g, '\r\n')), '노트.TXT').blocks,
+    [{ type: 'paragraph', text: plain }]);
+  const html = '<b>literal HTML</b>';
+  const md = ['# 제목', '- [X] 작업', '> 인용', '', '~~~ js', '  literal', '~~~~',
+    '| A\\|A | B |', '| --- | :---: |', '| x | y |', html, '~~~', 'open'].join('\n');
+  assert.deepEqual(textFileToBlocks(utf8(md), '노트.md').blocks, [
+    { type: 'heading', text: '제목', format: 'markdown' },
+    { type: 'check', checked: true, text: '작업', format: 'markdown' },
+    { type: 'callout', text: '인용', format: 'markdown' },
+    { type: 'paragraph', text: '', format: 'markdown' },
+    { type: 'code', language: 'js', text: '  literal' },
+    { type: 'table', rows: [['A|A', 'B'], ['x', 'y']] },
+    { type: 'paragraph', text: html, format: 'markdown' },
+    { type: 'paragraph', text: '~~~\nopen' },
+  ]);
+  const incomplete = ['A | B', '--- | ---', 'x | y | z'];
+  assert.deepEqual(textFileToBlocks(utf8(incomplete.join('\n')), 'note.md').blocks.map((block) => block.text), incomplete);
+});
+
+test('UX1-3b checks encoding, source bytes, serialized body bytes, and structure independently', async () => {
+  const { textFileToBlocks } = await textImport;
+  const { BODY_MAX_BYTES, MAX_BLOCKS, bodyUtf8Bytes } = await body;
+  const rejects = (data, name, reason) => assert.throws(() => textFileToBlocks(data, name), { reason });
+  for (const input of ['', ' \r\n\t', 'a\0b']) rejects(utf8(input), 'a.txt', 'invalidText');
+  rejects(Uint8Array.from([0xc3, 0x28]).buffer, 'a.txt', 'invalidText');
+  rejects(utf8('a'.repeat(BODY_MAX_BYTES + 1)), 'a.txt', 'sourceLimit');
+  rejects(utf8('a'.repeat(BODY_MAX_BYTES)), 'a.txt', 'bodyLimit');
+  const overhead = bodyUtf8Bytes(textFileToBlocks(utf8('a'), 'a.txt')) - 1;
+  const max = BODY_MAX_BYTES - overhead;
+  assert.equal(bodyUtf8Bytes(textFileToBlocks(utf8('a'.repeat(max)), 'a.txt')), BODY_MAX_BYTES);
+  rejects(utf8('a'.repeat(max + 1)), 'a.txt', 'bodyLimit');
+  assert.equal(textFileToBlocks(utf8('line\n'.repeat(MAX_BLOCKS - 1)), 'a.md').blocks.length, MAX_BLOCKS);
+  rejects(utf8('line\n'.repeat(MAX_BLOCKS)), 'a.md', 'structureLimit');
+  rejects(utf8('a | b\n--- | ---\n' + 'x | y\n'.repeat(50)), 'a.md', 'structureLimit');
+});
 
 const UUID = '00000000-0000-4000-8000-000000000601';
 const ALL = [

@@ -75,7 +75,7 @@ function editorMock(db, options = {}) {
       calls.push([request.method(), '/api/v1/note-docs', body]);
       if (request.method() === 'POST') {
         if (options.create) return options.create(route, body, db);
-        db.doc = blockDoc({ title: body.title, folderId: body.folderId, rev: 1, body: {} });
+        db.doc = blockDoc({ title: body.title, folderId: body.folderId, rev: 1, body: body.body ?? {} });
         return json(route, { doc: db.doc }, 201);
       }
       const { body: _b, files: _f, ...summary } = db.doc ?? {};
@@ -103,7 +103,7 @@ function editorMock(db, options = {}) {
         if (options.patch) return options.patch(route, body, db);
         if (body.body !== undefined) {
           if (body.rev !== db.doc.rev) return json(route, { code: 'NOTE_REV_CONFLICT', message: 'conflict', detail: { rev: db.doc.rev } }, 409);
-          db.doc = { ...db.doc, body: body.body, rev: db.doc.rev + 1 };
+          db.doc = { ...db.doc, ...body, rev: db.doc.rev + 1 };
         } else {
           db.doc = { ...db.doc, ...body };
         }

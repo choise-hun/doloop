@@ -9,6 +9,9 @@ layoutSuite({
   states: [{ name: 'viewer', mock: viewerMock() }],
   dark: 'viewer',
   ready: async (page) => {
+    const back = page.locator('#docBackBtn');
+    await expect(back).toHaveAttribute('aria-label', /돌아가기/);
+    expect(await back.boundingBox()).toMatchObject({ width: 44, height: 44 });
     const paper = page.locator('#docPaper[data-page="1"]');
     await expect(paper.locator('canvas')).toBeVisible();
     await expect(paper).toHaveCSS('background-color', 'rgb(251, 251, 248)');

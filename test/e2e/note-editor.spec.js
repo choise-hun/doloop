@@ -13,6 +13,13 @@ const patches = (db) => db.calls.filter(([method, p]) => method === 'PATCH' && p
 const reads = (db) => db.calls.filter(([method, p]) => method === 'GET' && p === '/api/v1/note-docs/' + docId);
 const deletes = (db) => db.calls.filter(([method, p]) => method === 'DELETE' && p.startsWith('/api/v1/note-files/'));
 const status = (page) => page.locator('#blockSaveStatus');
+const openFormat = (page) => page.getByRole('button', { name: '서식', exact: true }).click();
+const openMusic = (page) => page.getByRole('button', { name: '음악', exact: true }).click();
+async function undoWithMenu(page) {
+  await openFormat(page);
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click();
+  await page.keyboard.press('Escape');
+}
 const leaveMessage = '저장하지 않은 변경 사항이 있습니다. 저장하지 않고 이동할까요?';
 
 async function typeAtEnd(page, index, text) {
@@ -38,6 +45,167 @@ function waitSettled(page, match) {
 function nextFrames(page) {
   return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
+
+test('UX1-3b title autosave waits 2500ms and coalesces edits during a PATCH', async ({ page }) => {
+  const db = { doc: blockDoc({ rev: 3, body: paragraphBody('starting') }) };
+  const hold = gate();
+  await mockEditor(page, db, {
+    patch: async (route, payload) => {
+      if (payload.rev === 3) await hold.promise;
+      db.doc = { ...db.doc, ...payload, rev: payload.rev + 1 };
+      return route.fulfill({ json: { doc: db.doc } });
+    },
+  });
+  const now = new Date('2026-12-08T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.goto(path);
+  const title = page.locator('#blockDocTitle');
+  await expect(title).toHaveValue(db.doc.title);
+  await page.clock.pauseAt(new Date(+now + 60_000));
+  expect(patches(db)).toHaveLength(0);
+  await title.fill(' First title ');
+  await page.clock.runFor(2499);
+  expect(patches(db)).toHaveLength(0);
+  await page.clock.runFor(1);
+  await expect.poll(() => patches(db).length).toBe(1);
+  expect(patches(db)[0][2]).toEqual({ title: 'First title', body: paragraphBody('starting'), rev: 3 });
+  await title.fill(' Latest title ');
+  await textboxes(page).first().fill('Newest text');
+  await page.clock.runFor(4000);
+  expect(patches(db)).toHaveLength(1);
+  hold.release();
+  await expect(page.locator('#blockSaveBtn')).toBeEnabled();
+  await expect(title).toHaveValue(' Latest title ');
+  await expect(textboxes(page).first()).toHaveText('Newest text');
+  await page.clock.runFor(1);
+  await expect.poll(() => patches(db).length).toBe(2);
+  expect(patches(db)[1][2]).toEqual({ title: 'Latest title', body: paragraphBody('Newest text'), rev: 4 });
+  await expect(status(page)).toHaveText('저장됨');
+});
+
+test('UX1-3b composing and restoring the normalized title are silent until the next settled edit', async ({ page }) => {
+  const db = { doc: blockDoc({ title: 'original' }) };
+  await mockEditor(page, db);
+  const now = new Date('2026-12-08T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.goto(path);
+  const title = page.locator('#blockDocTitle');
+  await expect(title).toHaveValue('original');
+  await page.clock.pauseAt(new Date(+now + 60_000));
+  await title.fill('temporary');
+  await title.fill(' original ');
+  await page.clock.runFor(2600);
+  expect(patches(db)).toHaveLength(0);
+  await title.evaluate((element) => element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
+  await title.fill('한글 입력');
+  await page.clock.runFor(3000);
+  expect(patches(db)).toHaveLength(0);
+  await title.evaluate((element) => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+  await page.clock.runFor(2499);
+  expect(patches(db)).toHaveLength(0);
+  await page.locator('#blockSaveBtn').click();
+  await page.clock.runFor(1);
+  await expect(status(page)).toHaveText('저장됨');
+  expect(patches(db).map(([, , patch]) => patch.title)).toEqual(['한글 입력']);
+});
+
+for (const [code, error] of [[401, 'unauthorized'], [403, 'denied'], [404, 'docDeleted']]) {
+  test(`UX1-3b save ${code} keeps the draft and stops later edits from writing`, async ({ page }) => {
+    const db = { doc: blockDoc() };
+    await mockEditor(page, db, { patch: (route) => route.fulfill({ status: code, json: { code: error } }) });
+    const now = new Date('2026-12-08T00:00:00Z');
+    await page.clock.install({ time: now });
+    await page.goto(path);
+    const first = textboxes(page).first();
+    await expect(first).toBeVisible();
+    await page.clock.pauseAt(new Date(+now + 60_000));
+    await first.fill('first draft');
+    await page.locator('#blockSaveBtn').click();
+    await expect(page.locator('#blockSaveError')).toHaveAttribute('data-error', error);
+    await first.fill('second draft');
+    await page.clock.runFor(5000);
+    await expect(page.locator('#blockSaveBtn')).toBeDisabled();
+    await expect(first).toHaveText('second draft');
+    expect(patches(db)).toHaveLength(1);
+  });
+}
+
+test('UX1-3b continuous writing, drawing, photo gate and round trip', async ({ page }) => {
+  const db = { doc: blockDoc() };
+  await mockEditor(page, db, { me: FREE_ME });
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto(path);
+  const first = textboxes(page).first();
+  await first.pressSequentially('startend');
+  await first.press('Home');
+  for (let i = 0; i < 5; i++) await first.press('ArrowRight');
+  await first.press('Enter');
+  await expect(textboxes(page).nth(1)).toHaveText('end');
+  await textboxes(page).nth(1).press('Backspace');
+  await expect(first).toHaveText('startend');
+  await expect(textboxes(page)).toHaveCount(1);
+  await page.getByRole('button', { name: '필기', exact: true }).click();
+  const drawing = page.locator('[data-drawing] svg');
+  await drawing.scrollIntoViewIfNeeded();
+  const area = await drawing.boundingBox();
+  await page.mouse.move(area.x + 15, area.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 95, area.y + 55, { steps: 4 });
+  await page.mouse.up();
+  await expect(drawing.locator('path')).toHaveCount(1);
+  await page.getByRole('button', { name: '아래에 계속 쓰기' }).click();
+  await expect(textboxes(page).nth(1)).toBeFocused();
+  await page.keyboard.type('after drawing');
+  const photo = page.getByRole('button', { name: '사진 (PRO)' });
+  await photo.click();
+  await expect(page.locator('#noteProDialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(photo).toBeFocused();
+  await page.locator('#blockSaveBtn').click();
+  await expect(status(page)).toHaveText('저장됨');
+  expect(db.doc.body.blocks.map((block) => block.type)).toEqual(['paragraph', 'drawing', 'paragraph']);
+  expect(db.doc.body.blocks[1].strokes).toHaveLength(1);
+  expect(db.calls.some(([, p]) => /\/files|annotations/.test(p))).toBe(false);
+  await page.reload();
+  await expect(drawing.locator('path')).toHaveCount(1);
+  await expect(textboxes(page).nth(1)).toHaveText('after drawing');
+  if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: 'test-results/layout/ux1-3b-mobile-drawing.png', fullPage: true });
+});
+
+test('UX1-3b photo markup saves separately from the body', async ({ page }) => {
+  const file = imageFile(1);
+  const db = { doc: blockDoc({ files: [file], body: { version: 1, blocks: [
+    { type: 'image', fileId: file.id, alt: '' },
+  ] } }) };
+  await mockEditor(page, db);
+  const annotationCalls = [];
+  await page.route((url) => url.pathname.includes('/' + file.id + '/annotations'), (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: { pages: [] } });
+    const payload = request.postDataJSON();
+    annotationCalls.push(payload);
+    return route.fulfill({ json: { ...payload, page: 1, rev: 1 } });
+  });
+  await page.goto(path);
+  await page.getByRole('button', { name: '사진 위 필기' }).click();
+  await page.getByRole('button', { name: '형광', exact: true }).click();
+  const host = page.locator('[data-image-file]');
+  const layer = page.locator('[data-block-type="image"] svg[data-tool="hl"]');
+  expect(await layer.boundingBox()).toEqual(await host.boundingBox());
+  await layer.evaluate((svg) => {
+    const rect = svg.getBoundingClientRect();
+    for (const [event, x] of [['pointerdown', .15], ['pointerup', .7]]) {
+      svg.dispatchEvent(new PointerEvent(event, {
+        pointerType: 'mouse', pointerId: 1, clientX: rect.left + x * rect.width, clientY: rect.top + rect.height / 2,
+        button: 0, bubbles: true,
+      }));
+    }
+  });
+  await expect.poll(() => annotationCalls.length).toBe(1);
+  expect(annotationCalls[0]).toMatchObject({ rev: 0, data: { strokes: [{ t: 'hl', c: 'yellow' }] } });
+  expect(patches(db)).toHaveLength(0);
+  await expect(status(page)).toHaveText('저장됨');
+});
 
 test.describe('E1 생성·필터·호환', () => {
   test('E1 무료 계정도 블록 노트를 한 번만 만들고 빈 {} 문서는 열기만으로 PATCH 0건 · 종류 필터', async ({ page }) => {
@@ -67,7 +235,7 @@ test.describe('E1 생성·필터·호환', () => {
     await expect(page.locator('#blockEditorContent [data-block-type="paragraph"]')).toHaveCount(1);
     const posts = db.calls.filter(([method, p]) => method === 'POST' && p === '/api/v1/note-docs');
     expect(posts).toEqual([['POST', '/api/v1/note-docs', { kind: 'block', title: '새 연습 노트', folderId: null }]]);
-    await expect(status(page)).toHaveText('변경 없음');
+    await expect(status(page)).toHaveText('저장됨');
     await expect(page.locator('#blockSaveBtn')).toBeDisabled();
     expect(patches(db)).toEqual([]);
 
@@ -94,17 +262,19 @@ test.describe('E2 v1 왕복·손상 보호', () => {
     await expect(sections).toHaveCount(9);
     expect(await sections.evaluateAll((els) => els.map((el) => el.dataset.blockType)))
       .toEqual(['heading', 'paragraph', 'callout', 'toggle', 'check', 'table', 'timestamp', 'chord', 'image']);
-    await expect(sections.first().getByRole('button', { name: '위로 이동' })).toBeDisabled();
-    await expect(sections.last().getByRole('button', { name: '아래로 이동' })).toBeDisabled();
+    await expect(sections.first().getByRole('button', { name: '위로 이동', includeHidden: true })).toBeDisabled();
+    await expect(sections.last().getByRole('button', { name: '아래로 이동', includeHidden: true })).toBeDisabled();
+    await sections.nth(1).hover();
     await sections.nth(1).getByRole('button', { name: '아래로 이동' }).click();
+    await sections.nth(0).hover();
     await sections.nth(0).getByRole('button', { name: '블록 제거' }).click();
     await expect(sections).toHaveCount(8);
-    await page.getByRole('button', { name: '실행 취소', exact: true }).click();
+    await undoWithMenu(page);
     await expect(sections).toHaveCount(9);
     await sections.nth(4).getByRole('checkbox').uncheck();
-    await expect(status(page)).toHaveText('저장할 변경 있음');
+    await expect(status(page)).toHaveText('수정됨 · 미저장');
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 5');
+    await expect(status(page)).toHaveText('저장됨');
     const expected = fullBody();
     [expected.blocks[1], expected.blocks[2]] = [expected.blocks[2], expected.blocks[1]];
     expected.blocks[4] = { ...expected.blocks[4], checked: false };
@@ -141,11 +311,11 @@ test.describe('E2 v1 왕복·손상 보호', () => {
       data.setData('text/plain', '가'.repeat(350_000));
       document.querySelector('#blockEditorContent [role="textbox"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     });
-    await expect(status(page)).toHaveText('저장할 변경 있음');
+    await expect(status(page)).toHaveText('수정됨 · 미저장');
     await page.locator('#blockSaveBtn').click();
     await expect(page.locator('#blockSaveError')).toContainText('1MB');
     expect(patches(db)).toEqual([]);
-    await page.getByRole('button', { name: '실행 취소', exact: true }).click();
+    await undoWithMenu(page);
     await typeAtEnd(page, 0, '나');
     await page.locator('#blockSaveBtn').click();
     await expect(page.locator('#blockSaveError')).toContainText('1MB');
@@ -174,11 +344,11 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     await typeAtEnd(page, 0, ' 둘');
     hold.release();
     await expect.poll(() => db.doc.rev).toBe(3);
-    await expect(status(page)).toHaveText('저장할 변경 있음');
+    await expect(status(page)).toHaveText('수정됨 · 미저장');
     await expect(textboxes(page).first()).toHaveText('첫 메모 하나 둘');
     expect(db.doc.body).toEqual(paragraphBody('첫 메모 하나'));
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 4');
+    await expect(status(page)).toHaveText('저장됨');
     expect(patches(db).map(([, , body]) => body.rev)).toEqual([2, 3]);
     expect(db.doc.body).toEqual(paragraphBody('첫 메모 하나 둘'));
   });
@@ -225,7 +395,7 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     await expect(page.locator('#blockConflictServer')).toContainText('세 번째 기기 본문');
     await page.locator('#blockOverwriteBtn').click();
     await expect(panel).toHaveCount(0);
-    await expect(status(page)).toHaveText('저장됨 · rev 6');
+    await expect(status(page)).toHaveText('저장됨');
     expect(patches(db).map(([, , body]) => body.rev)).toEqual([3, 4, 5]);
     expect(db.doc.body).toEqual(paragraphBody('내 기기 원본 + 내 수정'));
     expect(dialogs).toEqual([
@@ -249,7 +419,7 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     await page.locator('#blockAdoptServerBtn').click();
     await expect(page.locator('#blockConflictPanel')).toHaveCount(0);
     await expect(textboxes(page).first()).toHaveText('서버에서 고침');
-    await expect(status(page)).toHaveText('변경 없음');
+    await expect(status(page)).toHaveText('저장됨');
   });
 
   test('E3-③ 서버는 반영했지만 응답을 잃으면 재조회로 저장 완료를 복구한다(충돌 오판 없음)', async ({ page }) => {
@@ -263,7 +433,7 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     await page.goto(path);
     await typeAtEnd(page, 0, ' 저장');
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 3');
+    await expect(status(page)).toHaveText('저장됨');
     await expect(page.locator('#blockConflictPanel')).toHaveCount(0);
     await expect(page.locator('#blockSaveError')).toHaveCount(0);
     expect(patches(db)).toHaveLength(1);
@@ -285,8 +455,32 @@ test.describe('★E3 동시 저장·rev 충돌·유실 복구', () => {
     await page.locator('#blockSaveBtn').click();
     await expect(page.locator('#blockSaveError')).toContainText('다시 저장');
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 3');
+    await expect(status(page)).toHaveText('저장됨');
     expect(patches(db).map(([, , body]) => body.rev)).toEqual([2, 2]);
+  });
+
+  test('UX1-3b uncertain save blocks writes until a successful GET reveals a newer revision', async ({ page }) => {
+    const db = { doc: blockDoc({ rev: 2, body: paragraphBody('original') }) };
+    let readFails = false;
+    await mockEditor(page, db, {
+      get: (route) => readFails ? route.abort('connectionreset') : route.fulfill({ json: { doc: db.doc } }),
+      patch: (route) => {
+        db.doc = { ...db.doc, title: 'remote title', rev: 3, body: paragraphBody('remote body') };
+        readFails = true;
+        return route.abort('connectionreset');
+      },
+    });
+    await page.goto(path);
+    await typeAtEnd(page, 0, ' local');
+    await page.locator('#blockSaveBtn').click();
+    await expect(page.locator('#blockSaveError')).toHaveAttribute('data-error', 'networkUncertain');
+    await expect(page.locator('#blockSaveBtn')).toBeDisabled();
+    readFails = false;
+    await page.locator('#blockSaveError button').click();
+    await expect(page.locator('#blockConflictMine')).toContainText('original local');
+    await expect(page.locator('#blockConflictServer')).toContainText('remote title');
+    await expect(page.locator('#blockConflictServer')).toContainText('remote body');
+    expect(patches(db)).toHaveLength(1);
   });
 });
 
@@ -366,7 +560,7 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
     await patchSettled;
     await expect.poll(() => db.doc.rev).toBe(3);
     await nextFrames(page);
-    await expect(status(page)).toHaveText('변경 없음');
+    await expect(status(page)).toHaveText('저장됨');
     await expect(textboxes(page).first()).toHaveText('둘째 본문');
   });
 
@@ -400,7 +594,7 @@ test.describe('★E4 계정·문서·업로드 경합 격리', () => {
     await page.locator('#blockImagePicker').getByRole('button', { name: '취소', exact: true }).click();
     await expect(textboxes(page).first()).toHaveText('업로드 전 본문 + 작성 중');
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 3');
+    await expect(status(page)).toHaveText('저장됨');
     expect(patches(db).map(([, , body]) => body)).toEqual([{ body: paragraphBody('업로드 전 본문 + 작성 중'), rev: 2 }]);
   });
 });
@@ -455,17 +649,19 @@ test.describe('E5 이미지 첨부·정리 정책', () => {
     await expect(image.locator('canvas')).toBeVisible();
     expect(await pixel(image.locator('canvas'))).toEqual([255, 255, 255, 255]);
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 3');
+    await expect(status(page)).toHaveText('저장됨');
     expect(deletes(db)).toEqual([]);
+    await image.hover();
     await image.getByRole('button', { name: '블록 제거' }).click();
     await expect(image).toHaveCount(0);
-    await expect(status(page)).toHaveText('저장할 변경 있음');
+    await expect(status(page)).toHaveText('수정됨 · 미저장');
     expect(deletes(db)).toEqual([]);
-    await page.getByRole('button', { name: '실행 취소', exact: true }).click();
+    await undoWithMenu(page);
     await expect(image.locator('canvas')).toBeVisible();
+    await image.hover();
     await image.getByRole('button', { name: '블록 제거' }).click();
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 4');
+    await expect(status(page)).toHaveText('저장됨');
     await expect.poll(() => deletes(db).map(([, p]) => p)).toEqual(['/api/v1/note-files/' + fileId(5)]);
     expect(db.doc.files).toEqual([]);
   });
@@ -495,12 +691,13 @@ test.describe('E5 이미지 첨부·정리 정책', () => {
     });
     page.on('dialog', (dialog) => void dialog.accept());
     await page.goto(path);
+    await page.locator('#blockEditorContent [data-block-type="image"]').hover();
     await page.locator('#blockEditorContent [data-block-type="image"]').getByRole('button', { name: '블록 제거' }).click();
     await page.locator('#blockSaveBtn').click();
     await expect(page.locator('#blockConflictPanel')).toBeVisible();
     expect(deletes(db)).toEqual([]);
     await page.locator('#blockOverwriteBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 3');
+    await expect(status(page)).toHaveText('저장됨');
     await expect(page.locator('#blockCleanupNotice')).toContainText('1개 정리에 실패'); // 미사용 2개 중 첫 DELETE만 500
     await page.locator('#blockCleanupNotice button').click();
     await expect(page.locator('#blockCleanupNotice')).toHaveCount(0);
@@ -516,6 +713,7 @@ test.describe('E5 이미지 첨부·정리 정책', () => {
     await expect(page.locator('#blockEditorContent [data-block-type="image"]').first().locator('canvas')).toBeVisible();
     await expect(page.locator('#blockEditorContent [data-block-type="image"]').nth(1)).toContainText('이미지를 찾을 수 없습니다');
     expect(db.calls.filter(([, p]) => p.includes(foreign))).toEqual([]);
+    await page.locator('#blockEditorContent [data-block-type="image"]').first().hover();
     await page.locator('#blockEditorContent [data-block-type="image"]').first().getByRole('button', { name: '이미지 바꾸기' }).click();
     await expect(page.locator('#blockImageUpload')).toBeDisabled();
     await expect(page.locator('#blockImagePro')).toBeVisible();
@@ -534,6 +732,7 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     const db = { doc: blockDoc({ rev: 1, body: paragraphBody('') }) };
     await mockEditor(page, db);
     await page.goto(path);
+    await openMusic(page);
     await page.locator('#blockInsertTools [data-insert="timestamp"]').click();
     const ts = page.locator('#blockEditorContent [data-block-type="timestamp"]');
     await ts.locator('[data-field="target"]').fill('https://www.youtube.com/watch?v=jNQXAC9IVRw');
@@ -548,6 +747,7 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
 
     await expect(ts.locator('[data-field="source"] option')).toHaveText(['YouTube 영상']);
 
+    await openMusic(page);
     await page.locator('#blockInsertTools [data-insert="chord"]').click();
     const chord = page.locator('#blockEditorContent [data-block-type="chord"]');
     await chord.locator('[data-field="label"]').fill('G7');
@@ -557,7 +757,7 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     await chord.locator('[data-string="1"]').fill('1');
     await expect(chord.locator('svg.cb')).toBeVisible();
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 2');
+    await expect(status(page)).toHaveText('저장됨');
     expect(db.doc.body.blocks.slice(1)).toEqual([
       { type: 'timestamp', source: 'youtube', target: 'jNQXAC9IVRw', sec: 42 },
       { type: 'chord', label: 'G7', notes: [{ s: 0, f: 3 }, { s: 5, f: 1 }] },
@@ -577,7 +777,7 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     await expect(ts.getByRole('alert')).toHaveCount(0);
     await typeAtEnd(page, 0, ' 수정');
     await page.locator('#blockSaveBtn').click();
-    await expect(status(page)).toHaveText('저장됨 · rev 2');
+    await expect(status(page)).toHaveText('저장됨');
     expect(db.doc.body.blocks[1]).toEqual(tabBlock);
     expect(db.calls.some(([, p]) => String(p).includes('include=tab'))).toBe(false);
   });
@@ -692,6 +892,7 @@ test.describe('E7 XSS·외부 요청·CSP', () => {
     await expect(textboxes(page).nth(1)).toContainText('글');
     expect(await page.locator('#blockEditorContent img:not(.ProseMirror-separator), #blockEditorContent script, #blockEditorContent [style*="color"]').count()).toBe(0);
     await page.locator('#blockEditorContent [data-block-type="table"]').getByRole('button', { name: '＋행' }).click();
+    await openFormat(page);
     await page.locator('#blockInsertTools [data-insert="table"]').click();
     await expect(page.locator('#blockEditorContent [data-block-type="table"]')).toHaveCount(2);
     await nextFrames(page);
