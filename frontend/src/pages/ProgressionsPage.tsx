@@ -60,7 +60,7 @@ export function ProgressionsPage(): React.ReactElement {
   const authState = useAuth();
   const generation = auth.getSessionGeneration();
   return (
-    <AppShell variant="narrow" activeNav="notes">
+    <AppShell activeNav="notes">
       <ProgressionsWorkspace key={`${authState.user?.id ?? ''}:${generation}`} authState={authState} generation={generation} />
     </AppShell>
   );

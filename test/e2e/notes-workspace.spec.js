@@ -510,7 +510,7 @@ test('NT2A-W1 ★ 전체 5개 · 노트북 선택 · ?folder=none · 뒤로 가�
   await expect(cards(page).first().locator('.note-card-title a')).toHaveAttribute('href', `note.html?doc=${DID(3)}`);
 });
 
-test('NT2A-W2 노트북 만들기 · ↑↓ 순서(전체 id) · 삭제 뒤 기본 노트북 · AI 노트 이동', async ({ page }) => {
+test('NT2A-W2 노트북 만들기 · 드래그 순서(전체 id) · 삭제 뒤 기본 노트북 · AI 노트 이동', async ({ page }) => {
   const calls = [];
   const db = fixture();
   test.skip(!(await open(page, { db, calls })), 'legacy 모드: React 화면 아님');
@@ -523,10 +523,17 @@ test('NT2A-W2 노트북 만들기 · ↑↓ 순서(전체 id) · 삭제 뒤 기�
   await expect(page.locator('#noteFolders')).toContainText('새 노트북');
   expect(calls.find((c) => c[0] === 'POST' && c[1] === '/api/v1/note-folders')[2]).toEqual({ name: '새 노트북', color: 'sage' });
 
-  await page.locator(`[data-folder-down="${FID(1)}"]`).click();
+  const sidebar = page.locator('#noteFolders');
+  const handle = await sidebar.locator(`[data-note-folder-grip="${FID(1)}"]`).boundingBox();
+  const target = await sidebar.locator(`[data-note-folder-row="${FID(2)}"]`).boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, target.y + target.height * 0.75);
+  await page.mouse.up();
   await expect.poll(() => calls.filter((c) => c[1] === '/api/v1/note-folders/order').length).toBe(1);
   const order = calls.find((c) => c[1] === '/api/v1/note-folders/order')[2].ids;
   expect(order).toEqual([FID(2), FID(1), FID(3), db.folders[3].id]);
+  await expect(sidebar.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(2));
 
   // AI 노트(기본 노트북)를 레슨 숙제로 이동
   const ai = page.locator('[data-note-id="00000000-0000-4000-8000-000000000202"]');
@@ -801,4 +808,36 @@ test('UX13A V2 one failed read leaves successful notes visible and retries an un
   await expect(page.locator('#notesList [role="alert"]')).toHaveCount(0);
   await expect(page.locator('#notesList')).toHaveAttribute('aria-label', '재즈 화성');
   await expect(cards(page)).toHaveCount(3);
+});
+
+test('노트북 모바일 칩은 터치로 순서를 저장하고 전체와 기본 노트북을 양 끝에 둔다', async ({ page }) => {
+  const calls = [];
+  await open(page, { calls, width: 768 });
+  const chips = page.locator('#noteFolderChips');
+  const handle = chips.locator(`[data-note-folder-grip="${FID(1)}"]`);
+  await expect(handle).toBeVisible();
+  const grip = await handle.boundingBox();
+  const target = await chips.locator(`[data-note-folder-row="${FID(2)}"]`).boundingBox();
+  const client = await page.context().newCDPSession(page);
+  const y = grip.y + grip.height / 2;
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: grip.x + grip.width / 2, y }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: target.x + target.width * 0.75, y }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => calls.find((call) => call[1] === '/api/v1/note-folders/order')?.[2].ids)
+    .toEqual([FID(2), FID(1), FID(3)]);
+  await expect(chips.locator('[data-folder-chip]').first()).toHaveAttribute('data-folder-chip', 'all');
+  await expect(chips.locator('[data-folder-chip]').last()).toHaveAttribute('data-folder-chip', 'none');
+  await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(2));
+  await expect(handle).toHaveAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+  await handle.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => calls.filter((call) => call[1] === '/api/v1/note-folders/order')).toHaveLength(2);
+  await expect(handle).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(1));
+
+  await page.route('**/api/v1/note-folders/order', (route) => route.fulfill({ status: 500, json: {} }));
+  await handle.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#noteWsMsg')).toBeVisible();
+  await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(1));
 });

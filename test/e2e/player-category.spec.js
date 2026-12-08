@@ -128,7 +128,7 @@ async function isReact(page) {
 
 const folderState = (page) =>
   page.locator('#songs > li[data-folder]').evaluateAll((els) =>
-    els.map((el) => [el.querySelector('button').textContent.replace(/[▾▸]/g, '').trim(), el.querySelector('button').getAttribute('aria-expanded')])
+    els.map((el) => [el.querySelector('button').textContent.trim(), el.querySelector('button').getAttribute('aria-expanded')])
   );
 
 test('P4b-1 홈 분류 버튼 → 플레이어에서 인라인 폴더가 선택·펼쳐짐', async ({ page }) => {
@@ -160,7 +160,7 @@ test('P4b-2 직접 열면 전부 펼침, 한 곡이 여러 폴더에, 폴더 접
   await expect(page.locator(`#songs > li[data-folder="${CAT.empty}"]`)).toContainText('이 분류에 곡이 없어요');
   await expect(page.locator('#songs > li[data-folder="__uncategorized"]')).toContainText('Song 3');
 
-  await page.locator(`#songs > li[data-folder="${CAT.jazz}"] > button`).click();
+  await page.locator(`#songs > li[data-folder="${CAT.jazz}"] > div > button[aria-expanded]`).click();
   expect((await folderState(page)).map((f) => f[1])).toEqual(['false', 'true', 'true', 'true']);
   await expect(page.locator('#songs').getByRole('button', { name: /Song 2/ })).toHaveCount(0);
 });
@@ -226,4 +226,65 @@ test('P4b-6 계정에 없는 곡이면 분류 버튼 없음', async ({ page }) =
   test.skip(!(await isReact(page)), 'legacy 모드: React 화면 아님');
   await expect(page.locator('#syncState')).toHaveText(/계정에 없는 곡/);
   await expect(page.locator('#songCatBtn')).toHaveCount(0);
+});
+
+test('PLAYER 폴더는 EDIT에서만 이동하고 저장 실패와 드래그 취소 뒤 순서를 유지한다', async ({ page }) => {
+  await setupLoggedIn(page);
+  let categories = CATEGORIES;
+  const writes = [];
+  let reject = false;
+  await page.route((url) => url.pathname === '/api/v1/categories', (route) => json(route, { categories }));
+  await page.route((url) => url.pathname === '/api/v1/categories/order', (route) => {
+    const ids = route.request().postDataJSON().ids;
+    writes.push({ method: route.request().method(), ids });
+    if (reject) return json(route, { error: '순서 저장 실패' }, 500);
+    categories = ids.map((id, sortOrder) => ({ ...CATEGORIES.find((c) => c.id === id), sortOrder }));
+    return json(route, { categories });
+  });
+  await page.goto('/practice.html');
+  await page.locator('#libBtn').click();
+  const folders = page.locator('#songs > li[data-folder]');
+  await expect(folders).toHaveCount(4);
+  const folderButtons = folders.locator(':scope > div > button[aria-expanded]');
+  for (const button of await folderButtons.all()) await button.click();
+  await expect(page.locator('#songs button[aria-expanded="false"]')).toHaveCount(4);
+  await expect(page.locator('#songs button[aria-expanded="true"]')).toHaveCount(0);
+  const grips = page.locator('[data-drag-scope="drawer-folders"]');
+  await expect(grips).toHaveCount(0);
+  await page.locator('#libEditBtn').click();
+  await expect(grips).toHaveCount(3);
+  const jazz = page.locator(`[data-drag-scope="drawer-folders"][data-drag-id="${CAT.jazz}"]`);
+  const pop = page.locator(`[data-folder-order-row="${CAT.pop}"]`);
+  const start = await jazz.boundingBox();
+  const drop = await pop.boundingBox();
+
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, drop.y + drop.height * 0.75);
+  await expect(folders.first()).toHaveAttribute('data-folder', CAT.pop);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(folders.first()).toHaveAttribute('data-folder', CAT.jazz);
+  expect(writes).toEqual([]);
+
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, drop.y + drop.height * 0.75);
+  await page.mouse.up();
+  await expect.poll(() => writes).toEqual([{ method: 'PUT', ids: [CAT.pop, CAT.jazz, CAT.empty] }]);
+  await expect(jazz).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(folders.first()).toHaveAttribute('data-folder', CAT.pop);
+  await expect(folders.last()).toContainText('미분류');
+
+  await page.reload();
+  await page.locator('#libBtn').click();
+  await expect(folders.first()).toHaveAttribute('data-folder', CAT.pop);
+  await page.locator('#libEditBtn').click();
+  reject = true;
+  await jazz.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('#drawerOrderErr')).toBeVisible();
+  await expect(folders.first()).toHaveAttribute('data-folder', CAT.pop);
+  expect(writes.at(-1)).toEqual({ method: 'PUT', ids: [CAT.jazz, CAT.pop, CAT.empty] });
+  await expect(jazz).toBeFocused();
 });

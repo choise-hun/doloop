@@ -111,7 +111,7 @@ layoutSuite({
   dark: 'ws',
 });
 
-for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280]) {
+for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280, 1972]) {
   test(`UX13A V1 NOTES views, responsive folders and UPLOAD at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 768 ? 600 : 900 });
     await mockApp(page, WS.mock);
@@ -126,10 +126,22 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280]) {
     await expect(page.locator('main [data-primary-cta]')).toHaveAttribute('id', 'noteUploadBtn');
     const pageSize = await page.locator('html').evaluate(el => [el.scrollWidth, el.clientWidth]);
     expect(pageSize[0]).toBe(pageSize[1]);
+    if (width >= 961) {
+      const main = await page.locator('main').boundingBox();
+      const nav = await page.locator('.site-nav').boundingBox();
+      expect(Math.abs(main.width - nav.width)).toBeLessThanOrEqual(1);
+      const add = await page.locator('#noteFolderAddBtn').boundingBox();
+      const filter = await page.locator('#noteKindFilter').boundingBox();
+      expect(Math.abs(add.y + add.height / 2 - filter.y - filter.height / 2)).toBeLessThanOrEqual(1);
+      await expect(page.locator('[data-folder-up], [data-folder-down]')).toHaveCount(0);
+    }
     if (width < 961) {
       const chips = await page.locator('#noteFolderChips').boundingBox();
       const title = await page.locator('.note-card-title').first().boundingBox();
+      const firstChip = await page.locator('[data-folder-chip="all"]').boundingBox();
+      const add = await page.locator('#noteFolderAddMobileBtn').boundingBox();
       expect(Math.abs(chips.x - title.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(add.y + add.height / 2 - firstChip.y - firstChip.height / 2)).toBeLessThanOrEqual(1);
     }
     if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('notes.png') });
     const upload = page.locator('#noteUploadBtn');
@@ -140,6 +152,7 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280]) {
     await page.keyboard.press('Escape');
     await expect(upload).toBeFocused();
     await expect(page.locator('#noteUploadMenu')).toBeHidden();
+    const notebookTitle = await page.locator('main h1').boundingBox();
     await header.getByRole('link', { name: '코드 진행' }).click();
     await expect(page).toHaveURL(/\/progressions\.html$/);
     const nav = width >= 961 ? '.site-nav' : '[data-tabbar]';
@@ -147,7 +160,8 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280]) {
     await expect(header.locator('[aria-current="page"]')).toHaveText('코드 진행');
     const positions = await Promise.all(['main h1', '#notesViews a:first-child', '#progScope', '#progList']
       .map(selector => page.locator(selector).boundingBox()));
-    expect(Math.max(...positions.map(({ x }) => x)) - Math.min(...positions.map(({ x }) => x))).toBeLessThanOrEqual(1);
+    const viewStarts = [notebookTitle, ...positions].map(({ x }) => x);
+    expect(Math.max(...viewStarts) - Math.min(...viewStarts)).toBeLessThanOrEqual(1);
     if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('progressions.png') });
   });
 }

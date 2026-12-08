@@ -1395,19 +1395,20 @@ test('UXN-AC timer: three seconds only, cancellation never resumes playback', as
 });
 
 // ---------- SL-1 플레이어 곡 목록·분류 화면 (진행_SL_곡목록분류.md §2, 시안 명세/SL_시안.html) ----------
-test('SL1-01 1280: ①버튼 크기 ②라벨 13px ④⑦폴더 박스·목록 간격 ⑤앱 선택창 위치·키보드 ⑨제목 수정', async ({ page }) => {
+test('SL1-01 1280: ①곡 목록 아이콘 ②라벨 13px ④⑦폴더 박스·목록 간격 ⑤앱 선택창 위치·키보드 ⑨제목 수정', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, ux3Mock());
   // 현재 곡(Song 1)이 목록에 있어야 "현재 곡이 이 폴더에 없음" 안내가 박스·목록 사이에 끼지 않는다
   await page.goto(`/practice.html?v=${UX3_SONGS[0].videoId}`, { waitUntil: 'load' });
   await expect(page.locator('#folderList li button')).toHaveCount(3);
 
-  // ① [곡 목록] = [분류] 크기·글자
-  const btn = (sel) => page.locator(sel).evaluate((el) => {
-    const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
-    return { h: Math.round(r.height), font: cs.fontSize, weight: cs.fontWeight };
-  });
-  expect(await btn('#libBtn')).toEqual(await btn('#songCatBtn'));
+  // ① 곡 목록은 3줄 아이콘만 표시하고 분류 버튼과 세로 중심을 맞춘다.
+  const library = page.getByRole('button', { name: '곡 목록', exact: true });
+  await expect(library).toHaveText('');
+  await expect(library.locator('svg path')).toHaveCount(3);
+  await expect(library).toHaveCSS('border-top-width', '0px');
+  const [listButton, categoryButton] = await Promise.all([library.boundingBox(), page.locator('#songCatBtn').boundingBox()]);
+  expect(Math.abs(listButton.y + listButton.height / 2 - categoryButton.y - categoryButton.height / 2)).toBeLessThanOrEqual(1);
 
   // ② 패널 라벨 13px
   for (const lab of await page.locator('.pp-lab').all()) await expect(lab).toHaveCSS('font-size', '13px');
@@ -1776,12 +1777,13 @@ test('PX1-O1 서랍 EDIT에서 옮긴 순서가 PLAYER 폴더 목록에도 보�
   await page.locator('#libEditBtn').click();
   const jazz = page.locator(`#lib [data-folder="${CAT_JAZZ}"]`);
   const ids = () => jazz.locator('li[data-song-id]').evaluateAll((els) => els.map((el) => el.dataset.songId));
-  if ((await jazz.locator('> button').getAttribute('aria-expanded')) !== 'true') await jazz.locator('> button').click();
+  const disclosure = jazz.locator(':scope > div > button[aria-expanded]');
+  if ((await disclosure.getAttribute('aria-expanded')) !== 'true') await disclosure.click();
   const before = await ids();
   expect(before).toHaveLength(2);
   const swapped = [before[1], before[0]];
   // 곡이 1개인 폴더에는 핸들이 없다
-  await expect(page.locator(`#lib [data-folder="${CAT_POP}"] [data-drag-id]`)).toHaveCount(0);
+  await expect(page.locator(`#lib [data-folder="${CAT_POP}"] [data-drag-scope^="drawer:"]`)).toHaveCount(0);
 
   const handle = (id) => jazz.locator(`[data-drag-id="${id}"]`);
   await handle(before[0]).focus();
@@ -1816,7 +1818,8 @@ test('PX1-O1 서랍 EDIT에서 옮긴 순서가 PLAYER 폴더 목록에도 보�
 
   // 이름순이면 저장할 순서가 없으므로 핸들이 사라진다
   await pickOption(page, 'drawerSortSelect', 'title');
-  await expect(page.locator('#lib [data-drag-id]')).toHaveCount(0);
+  await expect(page.locator('#lib [data-drag-scope^="drawer:"]')).toHaveCount(0);
+  await expect(page.locator('#lib [data-drag-scope="drawer-folders"]')).toHaveCount(UX3_CATEGORIES.length);
 });
 
 for (const wide of [true, false]) {
@@ -2308,4 +2311,41 @@ test('WP1-L3: 960에서 버튼 숨김·켜진 상태여도 1열, 960↔961 전�
   await page.setViewportSize({ width: 960, height: 900 });
   await page.setViewportSize({ width: 961, height: 900 });
   expect(await page.evaluate(() => window.__playerEl === document.getElementById('player'))).toBe(true);
+});
+
+test('PLAYER 서랍 폭은 창에 맞춰 바뀌고 EDIT·닫기에는 상자가 없다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await mockApp(page, ux3Mock());
+  await page.goto(`/practice.html?v=${UX3_SONGS[0].videoId}`);
+  await page.locator('#libBtn').click();
+  const drawer = page.locator('#lib');
+  await expect(drawer).toBeVisible();
+  const narrow = await drawer.boundingBox();
+  expect(narrow.width).toBeCloseTo(390, 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wide = await drawer.boundingBox();
+  expect(wide.width).toBeGreaterThan(narrow.width);
+  await expect(page.locator('#libEditBtn')).toHaveCSS('border-top-width', '0px');
+  await expect(page.locator('#libClose')).toHaveCSS('border-top-width', '0px');
+  await expect(page.locator('#libClose svg')).toHaveCount(1);
+  await page.locator('#libClose').click();
+  await expect(drawer).toBeHidden();
+});
+
+layoutSuite({
+  name: 'practice',
+  path: '/practice.html',
+  states: [{ name: 'drawer-folders-edit', mock: ux3Mock() }],
+  dark: 'drawer-folders-edit',
+  ready: async (page) => {
+    await page.locator('#libBtn').click();
+    const folders = page.locator('#songs > li[data-folder]');
+    await expect(folders).not.toHaveCount(0);
+    const fold = folders.first().locator('button[aria-expanded]');
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('#libEditBtn').click();
+    await expect(page.locator('[data-drag-scope="drawer-folders"]')).toHaveCount(UX3_CATEGORIES.length);
+    await page.locator('#libEditBtn').blur();
+  },
 });

@@ -1,9 +1,11 @@
-// NT-2a: 노트북 목록(961 이상 왼쪽 240px · 960 이하 위 칩 줄)과 노트북 만들기/고치기 · PRO 안내 대화상자.
+// NT-2a: 노트북 목록(961 이상 왼쪽 · 960 이하 위 칩 줄)과 노트북 만들기/고치기 · PRO 안내 대화상자.
 // 명세/NT-2_구현명세.md §4.1·§4.5 · V1 B
 import React, { useEffect, useRef, useState } from 'react';
 import type { NoteFolderDto } from '../../lib/apiClient';
 import { auth } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
+import { startListDrag } from '../../lib/listDrag';
+import { applySubsetOrder, moveId } from '../../lib/songOrder.mts';
 import { IconButton } from '../common/IconButton';
 import { SafeLink } from '../common/SafeLink';
 import {
@@ -29,21 +31,79 @@ export interface NoteFolderNavProps {
   locked: boolean;
   onAdd(trigger: HTMLElement): void;
   onPick(pick: FolderPick): void;
-  onMove(id: string, delta: -1 | 1): void;
+  alignHeader: boolean;
+  onReorder(ids: string[]): Promise<void>;
 }
 
 const folderCount = (f: NoteFolderDto): number => (Number(f.docCount) || 0) + (Number(f.aiNoteCount) || 0);
 
-export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit, quota, busy, locked, onAdd, onPick, onMove }: NoteFolderNavProps): React.ReactElement {
-  const add = (id: string) => (
-    <IconButton id={id} icon="add" size={40} label={t('notes.ws.addFolder')} data-locked={locked || undefined}
+export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit, quota, busy, locked, onAdd, onPick, alignHeader, onReorder }: NoteFolderNavProps): React.ReactElement {
+  const [draft, setDraft] = useState<{ id: string; ids: string[] } | null>(null);
+  const drag = useRef<(() => void) | null>(null);
+  const latest = useRef({ folders, busy, onReorder });
+  latest.current = { folders, busy, onReorder };
+  const base = folders.map((f) => f.id);
+  const visibleFolders = draft ? applySubsetOrder(folders, draft.ids) : folders;
+  const canReorder = folders.length > 1;
+
+  useEffect(() => () => drag.current?.(), []);
+
+  const saveOrder = (id: string, ids: string[]) => {
+    setDraft({ id, ids });
+    void latest.current.onReorder(ids).finally(() => setDraft(null));
+  };
+
+  const add = (id: string, mobile = false) => (
+    <IconButton id={id} icon="add" size={mobile ? 40 : 32} className={styles.addFolder}
+      data-align-group={mobile ? 'noteChipActions:center-y' : alignHeader ? 'notesFolderHead:center-y@961' : undefined}
+      label={t('notes.ws.addFolder')} data-locked={locked || undefined}
       disabled={busy} onClick={(event) => onAdd(event.currentTarget)} />
   );
-  const item = (key: FolderPick, label: string, count: number, fold: string, extra?: React.ReactNode) => (
-    <div className={styles.sideRow} key={key}>
+
+  const grip = (folder: NoteFolderDto, axis: 'x' | 'y') => canReorder && (
+    <IconButton icon="reorder" label={t('notes.ws.reorderFolder', { name: folder.name })}
+      className={styles.reorder} data-note-folder-grip={folder.id} aria-disabled={busy || undefined}
+      aria-keyshortcuts={axis === 'y' ? 'ArrowUp ArrowDown' : 'ArrowLeft ArrowRight'}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || busy || drag.current) return;
+        const list = event.currentTarget.closest<HTMLElement>('[data-note-folder-list]');
+        if (!list) return;
+        drag.current = startListDrag(event, {
+          id: folder.id, base, axis,
+          rows: () => Array.from(list.querySelectorAll<HTMLElement>('[data-note-folder-row]')).filter(
+            (row) => row.dataset.noteFolderRow !== folder.id
+          ),
+          scroll: axis === 'x' ? list : null,
+          preview: (ids) => setDraft({ id: folder.id, ids }),
+          finish: (ids) => {
+            drag.current = null;
+            const state = latest.current;
+            if (ids && !state.busy && base.length === state.folders.length &&
+              base.every((id, index) => id === state.folders[index].id)) {
+              saveOrder(folder.id, ids);
+            } else {
+              setDraft(null);
+            }
+          },
+        });
+      }}
+      onKeyDown={(event) => {
+        const previous = axis === 'y' ? 'ArrowUp' : 'ArrowLeft';
+        const next = axis === 'y' ? 'ArrowDown' : 'ArrowRight';
+        if (busy || drag.current || (event.key !== previous && event.key !== next)) return;
+        event.preventDefault();
+        const from = base.indexOf(folder.id);
+        const to = from + (event.key === previous ? -1 : 1);
+        if (to >= 0 && to < base.length) saveOrder(folder.id, moveId(base, from, to));
+      }} />
+  );
+
+  const item = (key: FolderPick, label: string, count: number, fold: string, folder?: NoteFolderDto) => (
+    <div className={styles.sideRow} key={key} data-note-folder-row={folder?.id} data-dragging={draft?.id === key || undefined}>
       <button
         type="button"
         className={styles.sideItem}
+        data-align-count={canReorder && !folder || undefined}
         data-fold={fold}
         data-folder-pick={key}
         aria-pressed={pick === key}
@@ -52,12 +112,24 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
         <span data-align-group={key === 'all' ? 'notesFolders:left' : undefined}>{label}</span>
         <span className={styles.meta}>{count}</span>
       </button>
-      {extra}
+      {folder && grip(folder, 'y')}
     </div>
   );
+
+  const chip = (key: FolderPick, label: string, count: number, fold: string, folder?: NoteFolderDto) => (
+    <div key={key} className={styles.chipRow} data-note-folder-row={folder?.id} data-dragging={draft?.id === key || undefined}>
+      <button type="button" className={styles.chip} data-fold={fold} data-folder-chip={key}
+        data-align-group={key === 'all' ? 'noteChipActions:center-y' : undefined}
+        aria-pressed={pick === key} onClick={() => onPick(key)}>
+        {label} {count}
+      </button>
+      {folder && grip(folder, 'x')}
+    </div>
+  );
+
   return (
     <>
-      <nav className={styles.side} id="noteFolders" aria-label={t('notes.ws.folders')} data-align-group="notesWs:top@961">
+      <nav className={styles.side} id="noteFolders" aria-label={t('notes.ws.folders')} data-align-group="notesWs:top@961" data-note-folder-list="">
         <div className={styles.sideTitle}>
           <span data-align-group="notesFolders:left">{t('notes.ws.folders')}</span>
           {typeof folderLimit === 'number' && folderLimit > 0 && (
@@ -66,32 +138,7 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
           {add('noteFolderAddBtn')}
         </div>
         {item('all', t('notes.ws.all'), allCount, 'none')}
-        {folders.map((f, i) =>
-          item(f.id, f.name, folderCount(f), foldKey(f.color), (
-            <>
-              <button
-                type="button"
-                className={styles.orderBtn}
-                aria-label={t('notes.ws.ariaMoveUp', { name: f.name })}
-                data-folder-up={f.id}
-                disabled={busy || i === 0}
-                onClick={() => onMove(f.id, -1)}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className={styles.orderBtn}
-                aria-label={t('notes.ws.ariaMoveDown', { name: f.name })}
-                data-folder-down={f.id}
-                disabled={busy || i === folders.length - 1}
-                onClick={() => onMove(f.id, 1)}
-              >
-                ↓
-              </button>
-            </>
-          )),
-        )}
+        {visibleFolders.map((f) => item(f.id, f.name, folderCount(f), foldKey(f.color), f))}
         {item('none', t('notes.ws.defaultFolder'), noneCount, 'none')}
         {quota && (
           <div className={styles.quota} id="noteQuota" data-align-group="notesFolders:left">
@@ -100,18 +147,12 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
         )}
       </nav>
       <div className={styles.quickLinks}>
-        <div className={styles.chips} id="noteFolderChips" role="group" aria-label={t('notes.ws.folders')}>
-          {[
-            { key: 'all' as FolderPick, label: t('notes.ws.all'), count: allCount, fold: 'none' },
-            ...folders.map((f) => ({ key: f.id as FolderPick, label: f.name, count: folderCount(f), fold: foldKey(f.color) })),
-            { key: 'none' as FolderPick, label: t('notes.ws.defaultFolder'), count: noneCount, fold: 'none' },
-          ].map((c) => (
-            <button key={c.key} type="button" className={styles.chip} data-fold={c.fold} data-folder-chip={c.key} aria-pressed={pick === c.key} onClick={() => onPick(c.key)}>
-              {c.label} {c.count}
-            </button>
-          ))}
+        <div className={styles.chips} id="noteFolderChips" role="group" aria-label={t('notes.ws.folders')} data-note-folder-list="">
+          {chip('all', t('notes.ws.all'), allCount, 'none')}
+          {visibleFolders.map((f) => chip(f.id, f.name, folderCount(f), foldKey(f.color), f))}
+          {chip('none', t('notes.ws.defaultFolder'), noneCount, 'none')}
         </div>
-        {add('noteFolderAddMobileBtn')}
+        {add('noteFolderAddMobileBtn', true)}
       </div>
     </>
   );

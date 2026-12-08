@@ -882,7 +882,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(380px, 92vw);
+  width: min(100%, clamp(400px, 38vw, 520px));
   z-index: 21;
   background: var(--surface);
   border-left: 1px solid var(--seam-hairline);
@@ -915,6 +915,24 @@
   font: inherit;
   font-size: 13px;
   font-weight: 700;
+  min-height: 40px;
+  padding: 0 8px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.drawerEditBtn:hover,
+.drawerEditBtn[aria-pressed="true"] {
+  text-decoration: underline;
+}
+
+.drawerBulkBtn {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
   min-height: 44px;
   height: 44px;
   padding: 0 12px;
@@ -926,19 +944,13 @@
   white-space: nowrap;
 }
 
-.drawerEditBtn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
 .drawerSortRow {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.drawerSortRow .drawerEditBtn {
+.drawerSortRow .drawerBulkBtn {
   flex: none;
 }
 
@@ -1023,15 +1035,24 @@
   font-size: 13px;
 }
 
-/* 서랍 분류 폴더: 머리줄(▸ 이름 · 곡 수) + 펼치면 곡 목록 */
+/* 서랍 분류 폴더: 펼침 버튼과 수정 중 순서 핸들 */
 .ppFolder {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
+.ppFolderHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
 .ppFolderBtn {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1040,16 +1061,39 @@
   color: var(--ink);
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--seam-hairline);
-  padding: 8px 2px;
+  padding: 8px;
   cursor: pointer;
   text-align: left;
 }
 
+.ppFolderBtn[aria-expanded="true"],
+.ppFolderBtn:hover {
+  background: var(--surface2);
+}
+
 .ppFolderArrow {
-  width: 12px;
-  font-size: 12px;
-  color: var(--muted);
+  display: flex;
+  flex: none;
+}
+
+.ppFolderBtn[aria-expanded="true"] .ppFolderArrow {
+  transform: rotate(90deg);
+}
+
+.folderDragHandle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.folderDragHandle[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ppFolderHead[data-dragging] .folderDragHandle {
+  background: var(--surface2);
+  cursor: grabbing;
 }
 
 .ppFolderName {
