@@ -283,7 +283,7 @@ function createAuthModule() {
     }
   }
 
-  async function requestApi<T = any>(path: string, opts?: RequestInit, isCurrent?: () => boolean): Promise<T> {
+  async function requestApi<T = any>(path: string, opts?: RequestInit, isCurrent?: () => boolean, expectedStatus?: number): Promise<T> {
     const options = opts || {};
     const generation = authGeneration, uid = currentSession?.user?.id ?? null;
     const valid = () => generation === authGeneration && uid === (currentSession?.user?.id ?? null);
@@ -311,11 +311,12 @@ function createAuthModule() {
       err.data = data;
       throw err;
     }
+    if (expectedStatus !== undefined && res.status !== expectedStatus) throw new Error('Unexpected success status: ' + res.status);
     return data as T;
   }
 
-  async function apiFetch<T = any>(path: string, opts?: RequestInit): Promise<T> {
-    return requestApi<T>(path, opts);
+  async function apiFetch<T = any>(path: string, opts?: RequestInit, expectedStatus?: number): Promise<T> {
+    return requestApi<T>(path, opts, undefined, expectedStatus);
   }
 
   async function fetchMe(): Promise<MeProfile | null> {

@@ -246,6 +246,39 @@ class NoteWorkspaceApiTest {
     }
 
     @Test
+    fun `UX1-3b initial body boundary and ownership leave other documents untouched`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (_, free) = client.newUser()
+        val (_, pro) = client.newUser("pro")
+        val folder = client.folder(pro)
+        val target = client.blockDoc(pro, "original", folder).str("id")
+        val before = client.send(HttpMethod.Get, "/note-docs/$target", pro).json(HttpStatusCode.OK)
+        val limit = 1_048_576
+        val prefix = """{"version":1,"blocks":[{"type":"paragraph","text":""""
+        val suffix = """"}]}"""
+        val text = "x".repeat(limit - prefix.length - suffix.length)
+        fun create(body: String, folderId: String = "null") =
+            """{"kind":"block","title":"imported","folderId":$folderId,"body":$body}"""
+        val exact = prefix + text + suffix
+        val imported = client.send(HttpMethod.Post, "/note-docs", free, create(exact))
+            .json(HttpStatusCode.Created).obj("doc")
+        assertEquals(1, imported["rev"]!!.jsonPrimitive.int)
+        assertEquals(0, imported["fileCount"]!!.jsonPrimitive.int)
+        assertEquals(text, imported.obj("body")["blocks"]!!.jsonArray.single().jsonObject.str("text"))
+        assertStandardError(client.send(HttpMethod.Post, "/note-docs", free, create(prefix + text + "x" + suffix))
+            .bodyAsText(), 413, "NOTE_BODY_TOO_LARGE")
+        assertStandardError(client.send(HttpMethod.Post, "/note-docs", free, create("{}", "\"$folder\""))
+            .bodyAsText(), 404, "NOT_FOUND")
+        assertStandardError(client.send(HttpMethod.Patch, "/note-docs/$target", free, """{"rev":1,"body":{}}""")
+            .bodyAsText(), 404, "NOT_FOUND")
+        assertEquals(before, client.send(HttpMethod.Get, "/note-docs/$target", pro).json(HttpStatusCode.OK))
+        for ((token, id) in listOf(free to imported.str("id"), pro to target)) {
+            val docs = client.send(HttpMethod.Get, "/note-docs", token).json(HttpStatusCode.OK)["docs"]!!.jsonArray
+            assertEquals(listOf(id), docs.map { it.jsonObject.str("id") })
+        }
+    }
+
+    @Test
     fun `NT1-D3 본문 rev - 옛 rev 409, 맞는 rev는 +1, 제목만은 그대로, 1MB 초과 413, 동시 저장은 한쪽만`() = testApplication {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (_, token) = client.newUser("pro")

@@ -1,11 +1,13 @@
-/* NT-3 블록 노트 에디터. 명세/NT-3_구현명세.md §7.5 · 시안 NT-3_시안.html
-   D3 반응형: ≤767px 본문 위 펼침(A) / ≥768px 왼쪽 208px sticky 도구 열(B). 안 1: 액션 그룹 버튼 곡률 3px 통일, 대표 채움 1개 */
+/* UX1-3b: continuous note and responsive editing tools */
 
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
 }
 
 /* ---- 버튼 3단계(안 1) ---- */
@@ -54,7 +56,8 @@
 
 .ghost[aria-pressed="true"] {
   background: var(--surface2);
-  border-color: var(--ink);
+  outline: 1px solid var(--seam-hairline);
+  outline-offset: 2px;
 }
 
 .textBtn,
@@ -113,70 +116,62 @@
 /* ---- 상단 막대 ---- */
 .bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--surface);
+  gap: 4px;
+  border-bottom: 1px solid var(--seam-hairline);
 }
 
 .barLeft,
 .barRight {
   display: flex;
   align-items: center;
-  gap: 4px;
   min-width: 0;
 }
 
-.barLeft {
-  flex: 1 1 260px;
-}
+.barLeft { flex: 1; }
+.barRight { flex: none; }
 
-.barRight {
-  flex: none;
-  margin-left: auto;
-}
-
-.backBtn {
-  flex: none;
-  max-width: 40%;
-  overflow-wrap: anywhere;
+.backBtn,
+.editor .actionIcon {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--seam-hairline);
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-block);
-  background: var(--cream);
   color: var(--ink);
+  background: none;
+}
+
+.backBtn:hover,
+.editor .actionIcon:hover:not(:disabled),
+.editor .actionIcon[aria-expanded="true"] {
+  background: var(--surface2);
+}
+
+.folderName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
 }
 
-.titleWrap {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-
-.title {
+.editor .title {
   display: block;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
-  font-family: inherit;
+  color: var(--ink-strong);
+  font: inherit;
   font-size: 24px;
-  font-weight: 300;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+  font-weight: 700;
 }
 
 .status {
@@ -292,74 +287,58 @@
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
+}
+
+.paper {
+  min-width: 0;
+  padding: 12px clamp(8px, 2vw, 22px) 16px;
+  background: var(--paper);
 }
 
 .tools {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-block);
-  background: var(--cream);
-  padding: 8px 12px;
-  min-width: 0;
-}
-
-.toolsTitle {
-  margin: 0;
-  min-height: 44px;
+  position: relative;
   display: flex;
-  align-items: center;
-  font-size: 14px;
-  font-weight: 700;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  border-top: 1px solid var(--seam-hairline);
+  padding-block: 6px;
 }
 
-details.tools > summary {
-  cursor: pointer;
-  list-style: none;
-  justify-content: space-between;
-}
-
-details.tools > summary::-webkit-details-marker {
-  display: none;
-}
-
-details.tools > summary::after {
-  content: "▸";
-  font-size: 13px;
-  color: var(--muted);
-}
-
-details.tools[open] > summary::after {
-  content: "▾";
-}
-
-.toolGrid {
+.toolMenu {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  bottom: 100%;
+  width: min(260px, 100vw - 32px);
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 8px;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--seam-hairline);
+  background: var(--surface);
 }
 
 @media (min-width: 768px) {
+  .editor .title { font-size: 32px; }
+
   .workspace {
-    grid-template-columns: 208px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 65px;
     align-items: start;
-    gap: 20px;
   }
 
   .tools {
-    position: sticky;
-    top: 12px;
+    flex-direction: column;
+    align-items: center;
+    border: 0;
+    border-inline-start: 1px solid var(--seam-hairline);
+    padding-block: 0;
   }
 
-  .toolGrid {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .toolGrid .toolBtn {
-    width: 100%;
-    justify-content: flex-start;
+  .toolMenu {
+    inset: 0 100% auto auto;
   }
 }
 
@@ -372,26 +351,36 @@ details.tools[open] > summary::after {
 
 /* ---- 블록 ---- */
 .block {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--surface);
 }
 
-.block[data-invalid] {
-  border-color: var(--bad);
-}
+.block[data-invalid] { outline: 1px solid var(--bad); }
 
 .blockHead {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
   min-width: 0;
+}
+
+@media (hover: hover) {
+  .blockHead {
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    top: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .block:hover .blockHead,
+  .block:focus-within .blockHead {
+    opacity: 1;
+    pointer-events: auto;
+    background: var(--surface);
+  }
 }
 
 .blockActs,
@@ -409,10 +398,9 @@ details.tools[open] > summary::after {
 .text {
   position: relative;
   min-height: 44px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-block);
-  background: var(--paper);
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font-size: 16px;
   line-height: 1.65;
@@ -637,8 +625,6 @@ details.tools[open] > summary::after {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 70vh;
-  object-fit: contain;
   background: var(--page-paper);
 }
 
@@ -800,3 +786,63 @@ details.tools[open] > summary::after {
 .textHost :global(.ProseMirror-hideselection *) {
   caret-color: transparent;
 }
+
+.imageStage {
+  justify-items: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.imageSurface {
+  position: relative;
+  width: min(100%, 390px);
+}
+
+.drawingSurface {
+  position: relative;
+  width: min(100%, 520px);
+  height: 100px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
+.drawingTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.drawingTools [aria-pressed="true"] { outline: 1px solid var(--ink); }
+.swatch {
+  width: 30px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: none;
+  color: var(--ink);
+}
+
+.swatch::after {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: auto;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.swatch[data-color="red"] { color: var(--anno-red); }
+.swatch[data-color="blue"] { color: var(--anno-blue); }
+.swatch[data-color="green"] { color: var(--anno-green); }
+
+.bold { font-weight: 700; }
+.highlight { background: color-mix(in srgb, var(--anno-hl) 55%, transparent); }
+.text:not(:focus) .markdownDelimiter { display: none; }
+.inlineCode, .code { font-family: var(--font-mono); }
+.inlineCode, .code { background: var(--surface2); }
+.code { min-width: 0; overflow-x: auto; }
+.code .text { min-width: max-content; white-space: pre; }

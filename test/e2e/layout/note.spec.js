@@ -59,6 +59,9 @@ layoutSuite({
   path: `/note.html?id=${FIXTURES.note.id}`,
   states: ['guest', 'userData', HARMONY_STATE],
   ready: async (page, state) => {
+    const back = page.locator('main .back-link a');
+    await expect(back).toHaveAttribute('aria-label', /학습 노트 목록/);
+    expect(await back.boundingBox()).toMatchObject({ width: 44, height: 44 });
     if (state === 'guest') {
       await page.locator('main').waitFor();
     } else if (state === 'userData') {

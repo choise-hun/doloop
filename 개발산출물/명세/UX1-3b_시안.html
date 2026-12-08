@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UX1-3b 노트 편집기 시안</title>
+<style>
+:root { color-scheme: light; font: 15px/1.55 "Noto Sans KR", system-ui, sans-serif; color: #22252b; background: #eceef0; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #2f5895; outline-offset: 2px; }
+.review { display: grid; gap: 12px; max-width: 1344px; margin: auto; padding: 24px; }
+.review h1 { margin: 0; font-size: 1.35rem; }
+.review-tools { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.review-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.review-group b { font-size: .83rem; margin-right: 5px; }
+.review-group button { border: 1px solid #c7ccd3; background: #f8f9fa; border-radius: 3px; min-height: 34px; padding: 4px 9px; }
+.review-group button[aria-pressed=true] { background: #25344c; border-color: #25344c; color: #fff; }
+.stage { overflow: auto; padding: 0 0 24px; }
+.frame { --bg: #eceef0; --paper: #f8f9fa; --ink: #22252b; --quiet: #585e68; --line: #c7ccd3; --focus: #2f5895; --tint: #e5ecf6; --mark: #f4dfa0; --danger: #973e34;
+  color: var(--ink); background: var(--bg); width: var(--preview-width, min(100%, 1280px)); margin-inline: auto; min-height: 820px; container-type: inline-size; position: relative; }
+.frame.dark { color-scheme: dark; --bg: #21252b; --paper: #2a3038; --ink: #f0f2f4; --quiet: #c3cad3; --line: #515c69; --focus: #b8d1ff; --tint: #303e54; --mark: #776329; --danger: #ffb0a2; }
+.site { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 56px; padding: 8px clamp(16px,4cqw,48px); border-bottom: 1px solid var(--line); background: var(--paper); }
+.wordmark { font-size: 22px; font-weight: 850; letter-spacing: -.05em; }
+.site nav { display: flex; gap: 20px; font-size: .82rem; font-weight: 700; }
+.site [aria-current] { text-decoration: underline; text-underline-offset: 6px; }
+.page { width: min(100%, 920px); min-height: 720px; margin: auto; padding: 20px clamp(16px,5cqw,48px) 36px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.left, .right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.context, .status, .caption { font-size: .86rem; color: var(--quiet); }
+.status[data-dirty=true] { color: var(--focus); }
+.status[data-error=true], .error { color: var(--danger); }
+.icon { width: 44px; height: 44px; flex: 0 0 44px; padding: 0; border: 0; border-radius: 3px; display: inline-grid; place-items: center; background: transparent; }
+.icon:hover, .icon[aria-pressed=true] { background: var(--tint); }
+.save { color: var(--focus); }
+.icon svg, .action svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.65; }
+.editor { display: grid; grid-template-areas: "tools" "note"; grid-template-rows: auto minmax(0,1fr); height: 681px; margin-top: 8px; background: var(--paper); }
+.editor[data-layout=b] { grid-template-areas: "note" "tools"; grid-template-rows: minmax(0,1fr) auto; }
+.editor[data-layout=c] { grid-template-areas: "note tools"; grid-template-columns: minmax(0,1fr) 65px; grid-template-rows: 1fr; }
+.tools { grid-area: tools; display: flex; align-items: center; gap: 4px; padding: 6px clamp(10px,3cqw,28px); border-bottom: 1px solid var(--line); }
+.editor[data-layout=b] .tools { border-bottom: 0; border-top: 1px solid var(--line); }
+.editor[data-layout=c] .tools { flex-direction: column; border-bottom: 0; border-left: 1px solid var(--line); padding: 12px 6px; }
+@container (max-width: 767px) {
+  .editor[data-layout=c] { grid-template-areas: "note" "tools"; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; }
+  .editor[data-layout=c] .tools { flex-direction: row; border-left: 0; border-top: 1px solid var(--line); padding: 6px 10px; }
+  .site { gap: 8px; }
+  .site nav { gap: 10px; font-size: .73rem; }
+}
+.note { grid-area: note; min-width: 0; overflow-y: auto; padding: 24px clamp(16px,4cqw,40px) 28px; }
+.title { appearance: none; width: 100%; border: 0; padding: 0; background: transparent; font-size: clamp(23px,4cqw,32px); line-height: 1.25; font-weight: 800; }
+.note h2, .note p, .note blockquote { margin: 0 0 10px; }
+.note h2 { font-size: 18px; margin-top: 16px; }
+.note blockquote { padding-left: 11px; border-left: 2px solid var(--line); color: var(--quiet); }
+.note .editable { min-height: 26px; outline-offset: 3px; }
+.note .editable:empty::before { content: attr(data-placeholder); color: var(--quiet); pointer-events: none; }
+mark { background: var(--mark); color: inherit; }
+.note input[type=checkbox] { accent-color: var(--focus); }
+.drawing { margin: 12px 0 14px; min-width: 0; }
+.inkpad { position: relative; width: min(100%, 520px); height: 100px; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; color: var(--focus); }
+.inkpad svg { max-width: 95%; }
+.draw-tools, .format-tools { display: flex; flex-wrap: wrap; gap: 4px; padding-block: 5px; }
+.tool-choice { border: 1px solid var(--line); border-radius: 3px; min-height: 36px; background: var(--paper); padding: 4px 9px; }
+.tool-choice[aria-pressed=true] { background: var(--tint); }
+.photo { position: relative; width: min(100%, 390px); margin: 12px 0 14px; }
+.photo-image { height: 148px; background: #4b4a46 url("data:image/jpeg;base64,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") center 53% / cover; border-radius: 3px; }
+.photo svg.annotation { position: absolute; left: 18%; top: 33px; width: 63%; height: 70px; pointer-events: none; }
+.photo .icon { position: absolute; right: 5px; top: 5px; color: #fff; background: #252832; }
+.caption { margin-top: 4px; }
+.workspace, .viewer { background: var(--paper); padding: clamp(16px,4cqw,32px); min-height: 542px; margin-top: 12px; }
+.viewer pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.list-line { padding-block: 10px; border-bottom: 1px solid var(--line); margin: 0; }
+.upload-select { position: relative; }
+.choice-list { list-style: none; margin: 0; padding: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 3px; }
+.upload-select .choice-list { position: absolute; z-index: 1; inset: calc(100% + 4px) 0 auto auto; width: min(176px, 70cqw); box-shadow: 0 4px 12px rgba(16,19,26,.12); }
+.choice-list button { display: block; width: 100%; min-height: 44px; padding: 6px 12px; text-align: left; background: transparent; border: 0; border-radius: 3px; }
+.choice-list button:hover, .choice-list button:focus-visible { background: var(--tint); }
+.choice-list button:focus-visible { outline-offset: -2px; }
+.action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); border-radius: 3px; min-height: 44px; padding: 7px 12px; background: var(--paper); }
+.action.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+.file { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 3px; padding: 12px; margin-block: 10px; overflow-wrap: anywhere; }
+.file p { margin: 0; }
+dialog { position: absolute; inset: 104px 0 auto; width: min(calc(100% - 32px), 448px); margin: 0 auto; padding: 20px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink); background: var(--paper); }
+dialog[open] { z-index: 1; }
+dialog .head { margin-bottom: 8px; }
+dialog h2 { margin: 0; font-size: 20px; }
+dialog p { margin-block: 8px; }
+dialog input, dialog select { width: 100%; border: 1px solid var(--line); padding: 8px; background: var(--paper); border-radius: 3px; min-height: 44px; }
+dialog label { display: grid; gap: 5px; margin-block: 12px; }
+.scrim { position: absolute; inset: 0; background: rgba(16,19,26,.48); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<header class="review">
+  <h1>UX1-3b 노트 편집기 시안</h1>
+  <div class="review-tools">
+    <div class="review-group" aria-label="도구 배치"><b>도구 배치</b><button data-layout="a" aria-pressed="false">A 상단</button><button data-layout="b" aria-pressed="false">B 하단</button><button data-layout="c" aria-pressed="true">C 데스크톱 오른쪽 · 모바일 하단</button></div>
+    <div class="review-group" aria-label="화면 상태"><b>화면</b><button data-scene="editor" aria-pressed="true">작성 중</button><button data-scene="empty" aria-pressed="false">빈 노트</button><button data-scene="free" aria-pressed="false">무료 노트</button><button data-scene="notes" aria-pressed="false">노트북</button><button data-scene="viewer" aria-pressed="false">기존 자료</button><button data-scene="auto" aria-pressed="false">텍스트 파일 자동 변환</button><button data-scene="conflict" aria-pressed="false">저장 충돌</button></div>
+    <div class="review-group" aria-label="미리보기 너비"><b>너비</b><button data-width="auto" aria-pressed="true">자동</button><button data-width="390" aria-pressed="false">390</button><button data-width="768" aria-pressed="false">768</button><button data-width="1150" aria-pressed="false">1150</button><button data-width="1280" aria-pressed="false">1280</button></div>
+    <div class="review-group" aria-label="화면 테마"><b>테마</b><button data-theme="light" aria-pressed="true">라이트</button><button data-theme="dark" aria-pressed="false">다크</button></div>
+  </div>
+</header>
+<div class="stage"><main class="frame" id="preview" aria-label="노트 제품 화면 미리보기"></main></div>
+<!-- Photo: Shixart1985, “Close-up view of a guitar fretboard showcasing the strings and frets”, Wikimedia Commons, CC BY 2.0. Resized preview, cropped in the frame, with a sample markup layer.
+ https://commons.wikimedia.org/wiki/File:Close-up_view_of_a_guitar_fretboard_showcasing_the_strings_and_frets.jpg
+ https://creativecommons.org/licenses/by/2.0/ -->
+<script>
+const preview = document.querySelector('#preview');
+const icons = {
+  back: '<path d="M19 12H5m6-6-6 6 6 6"/>',
+  save: '<path d="M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6"/>',
+  pen: '<path d="m4 20 4-1 12-12-3-3L5 16zM15 6l3 3M4 21h16"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 4-4 3 3 4-5 5 6"/>',
+  format: '<path d="m3 18 5-12 5 12M5 14h6m5-1c0-3 5-3 5 0v5m0-4h-3c-3 0-3 4 0 4h3"/>',
+  music: '<path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2"/><ellipse cx="17" cy="15" rx="3" ry="2"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  close: '<path d="m6 6 12 12m0-12L6 18"/>'
+};
+const svg = name => '<svg viewBox="0 0 24 24" aria-hidden="true">' + icons[name] + '</svg>';
+function icon(name, label, action, options = '') {
+  return '<button class="icon '+ name +'" type="button" data-action="'+ action +'" aria-label="'+label+'" title="'+label+'" '+options+'>'+svg(name)+'</button>';
+}
+function action(label, name, primary = false) {
+  return '<button type="button" class="action'+ (primary ? ' primary' : '') +'" data-action="'+name+'">'+label+'</button>';
+}
+function choiceList(id, label, choices) {
+  return '<ul class="choice-list" id="'+id+'" aria-label="'+label+'">'+choices.map(([text, key]) =>
+    '<li><button type="button" data-action="'+key+'">'+text+'</button></li>').join('')+'</ul>';
+}
+const initialTitle = '저녁 기타 연습';
+const sampleText = '코드가 바뀌어도 오른손 박자를 유지한다.';
+const sampleLine = '03:24부터 녹음하고 다음 연습 때 비교하기.';
+let layout = 'c';
+let scene = 'editor';
+let modal = '';
+let tool = '';
+let palette = '펜';
+let status = '저장됨';
+let color = '#2f5895';
+let draft = {};
+let focusAction = '';
+let timer;
+let composing = false;
+const previewSaveDelay = 2500;
+
+function reset(next) {
+  clearTimeout(timer);
+  composing = false;
+  scene = next;
+  modal = '';
+  tool = '';
+  status = next === 'conflict' ? '저장 충돌' : '저장됨';
+  draft = { title: next === 'empty' ? '' : initialTitle, first: next === 'empty' ? '' : sampleText,
+    last: next === 'empty' || next === 'free' ? '' : sampleLine, drawing: next !== 'empty',
+    photo: !['empty', 'free'].includes(next), marked: true, extra: '', drawingMarked: next !== 'empty',
+    importedMarkdown: false };
+}
+
+function render() {
+  const inEditor = ['editor', 'empty', 'free', 'conflict'].includes(scene);
+  const content = inEditor ? editor() : scene === 'viewer' ? viewer() : workspace();
+  const inert = modal ? ' inert' : '';
+  preview.innerHTML = '<header class="site"'+inert+'><span class="wordmark">doloop</span><nav aria-label="전역 메뉴"><span>HOME</span><span>PLAYER</span><span aria-current="page">NOTES</span><span>FEED</span></nav></header>'
+    + '<section class="page"'+inert+'>' + content + '</section>' + (modal ? modalMarkup() : '');
+}
+
+const escape = value => { const element = document.createElement('span'); element.textContent = value; return element.innerHTML.replaceAll('"', '&quot;'); };
+const decoration = '<svg viewBox="0 0 280 72" width="280" height="72" aria-label="펜과 형광펜으로 쓴 리듬 메모" role="img"><path d="M40 48H218" stroke="#e8bb48" stroke-width="14" stroke-linecap="round" opacity=".55"/><path d="M39 45q12-24 14-17l-6 20m14-2 12-23m15 24 13-17 5 8 12-17m18 28 9-20 7 14m18 0 14-19 4 19 20-8m13 7 9-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function editor() {
+  const toolbar = '<div class="tools" role="group" aria-label="편집 도구">'
+    + icon('format','텍스트 서식', 'format', 'aria-pressed="'+(tool === 'format')+'"')
+    + icon('music','음악 요소', 'music', 'aria-pressed="'+(tool === 'music')+'"')
+    + icon('pen','필기 추가', 'draw', 'aria-pressed="'+(tool === 'draw')+'"')
+    + (scene === 'free' ? icon('lock','사진 첨부 · PRO', 'photo') : icon('image','사진 첨부', 'photo')) + '</div>';
+  const saveState = '<span class="status" role="status" data-dirty="'+(status.startsWith('수정됨'))+'" data-error="'+(scene === 'conflict')+'">'+status+'</span>';
+  const save = icon('save','노트 저장','save', status === '저장됨' || status === '저장 중…' || scene === 'conflict' ? 'disabled' : '');
+  const editorBody = draft.drawing ? '<section class="drawing" aria-label="인라인 필기">'
+    + (tool === 'draw' ? drawingTools() : '')
+    + '<button type="button" class="inkpad" data-action="ink" aria-label="필기 캔버스" style="color:'+color+'">'+(draft.drawingMarked ? decoration : '여기에 필기')+'</button></section>' : '';
+  const photo = draft.photo ? '<figure class="photo"><div class="photo-image" role="img" aria-label="기타 지판 사진"></div>'
+    + (draft.marked ? '<svg class="annotation" viewBox="0 0 200 70" aria-hidden="true"><path d="M19 41Q80 13 177 29" fill="none" stroke="#f8da63" stroke-width="10" stroke-linecap="round" opacity=".7"/></svg>' : '')
+    + icon('pen','사진 위 필기','photo-mark') + '<figcaption class="caption">기타 지판.jpg</figcaption></figure>' : '';
+  const editorActions = tool === 'format' ? '<div class="format-tools">'+['제목','굵게','체크리스트','인용','표','형광펜'].map(label => action(label,'insert-format')).join('')+'</div>' :
+    tool === 'music' ? '<div class="format-tools">'+action('타임스탬프','insert-music')+action('코드 다이어그램','insert-music')+'</div>' : '';
+  const ready = scene === 'editor' || scene === 'conflict';
+  return '<header class="head"><div class="left">'+icon('back','연습 노트북으로 돌아가기','back')+'<span class="context">연습 노트북</span></div><div class="right">'+saveState+save+'</div></header>'
+    + '<div class="editor" data-layout="'+layout+'">'+toolbar+'<article class="note">'
+    + (scene === 'conflict' ? '<p class="error" role="alert">다른 곳에서 이 노트가 수정됐습니다. 여기에 입력한 내용은 남아 있습니다.</p>' : '')
+    + '<input class="title" aria-label="노트 제목" value="'+escape(draft.title)+'" placeholder="제목">'
+    + (ready ? '<h2>오늘 연습</h2><p><label><input type="checkbox" checked> 72 BPM에서 8마디 반복</label></p>'
+      : draft.importedMarkdown ? '<p><label><input type="checkbox"> 72 BPM에서 8마디 반복</label></p><blockquote>오른손 박자 유지</blockquote>' : '')
+    + editorActions
+    + editable('first', '본문 입력', ready ? '<mark>'+escape(draft.first)+'</mark>' : escape(draft.first))
+    + editorBody + photo + editable('last', '이어서 쓰기', escape(draft.last))
+    + (draft.extra ? '<p>'+escape(draft.extra)+'</p>' : '') +'</article></div>';
+}
+function editable(key, label, html) {
+  return '<p class="editable" role="textbox" aria-multiline="true" contenteditable="true" data-field="'+key+'" aria-label="'+label+'" data-placeholder="'+label+'">'+html+'</p>';
+}
+function drawingTools() {
+  return '<div class="draw-tools" aria-label="필기 도구">'+['펜','형광펜','지우개'].map(label => '<button class="tool-choice" type="button" data-action="palette" aria-pressed="'+(palette===label)+'">'+label+'</button>').join('')
+    + '</div><div class="draw-tools" aria-label="펜 색상과 복귀">'
+    + Object.entries({'먹색':'#5b6573','파랑':'#2f5895','빨강':'#b55042','초록':'#39765f'}).map(([label,value]) => '<button class="tool-choice" type="button" data-action="ink-color" data-color="'+value+'" aria-pressed="'+(color===value)+'">'+label+'</button>').join('')
+    + action('아래에 계속 쓰기','resume') + '</div>';
+}
+function workspace() {
+  const menuOpen = tool === 'upload';
+  const choices = [['노트 작성','create'],['자료 업로드','materials']];
+  return '<section class="workspace"><header class="head"><h2>NOTES</h2><div class="upload-select">'
+    + '<button type="button" class="action primary" data-action="upload" aria-expanded="'+menuOpen+'"'+(menuOpen ? ' aria-controls="upload-menu"' : '')+'>UPLOAD</button>'
+    + (menuOpen ? choiceList('upload-menu','UPLOAD 메뉴',choices) : '') + '</div></header>'
+    + '<p class="list-line">노트북</p><p class="list-line">연습 노트북</p><p class="list-line">저녁 기타 연습</p></section>';
+}
+function viewer() {
+  return '<header class="head"><div class="left">'+icon('back','노트북으로 돌아가기','back')+'<span class="context">연습 노트북</span></div>'
+    + '</header><article class="viewer"><h2>리듬 연습.md</h2><p class="caption">원본 자료 · Markdown</p><pre># 리듬 연습\n\n- [ ] 72 BPM에서 8마디 반복\n\n&gt; 오른손 박자 유지</pre></article>';
+}
+function modalMarkup() {
+  const title = { pro:'사진 첨부는 PRO부터', create:'노트 작성',
+    error:'파일을 가져오지 못했습니다', photo:'사진 첨부',
+    materials:'자료 업로드', discard:'편집을 나갈까요?' }[modal];
+  let content = '';
+  if (modal === 'pro') content = '<p>사진·파일 첨부는 PRO부터 쓸 수 있습니다.</p><div class="actions">'+action('닫기','close')+action('PRO 안내 보기','pro-info',true)+'</div>';
+  if (modal === 'create') content = '<label>제목<input value="" placeholder="노트 제목"></label>'+folder()+'<div class="actions">'+action('노트 작성','new',true)+'</div>';
+  if (modal === 'materials') content = fileRoute();
+  if (modal === 'error') content = '<p class="error" role="alert">이 파일은 1 MiB를 초과합니다. 더 작은 .md 또는 .txt 파일을 골라 주세요.</p>'+fileRow('큰 연습기록.txt','1.2 MiB')+'<div class="actions">'+action('다른 파일 선택','materials',true)+'</div>';
+  if (modal === 'photo') content = '<p>노트에 넣을 사진을 고릅니다.</p>'+fileRow('기타 지판.jpg','JPEG')+'<div class="actions">'+action('취소','close')+action('사진 넣기','pick-photo',true)+'</div>';
+  if (modal === 'discard') content = '<p>저장하지 않은 변경이 있습니다.</p><div class="actions">'+action('계속 편집','close')+action('변경 버리기','leave',true)+'</div>';
+  return '<div class="scrim" aria-hidden="true"></div><dialog open aria-modal="true" aria-label="'+title+'"><header class="head"><h2>'+title+'</h2>'+icon('close','닫기','close')+'</header>'+content+'</dialog>';
+}
+function folder() { return '<label>저장 위치<select><option>연습 노트북</option><option>기본 노트북</option></select></label>'; }
+function fileRow(name, detail) { return '<div class="file"><p>'+name+'</p><p class="caption">'+detail+'</p></div>'; }
+function fileRoute() {
+  return '<p>.md 또는 .txt 파일을 선택하면 편집할 수 있는 노트로 열립니다.</p>'
+    + folder()
+    + choiceList('file-choices','예시 파일 선택',[['.md 예시','sample-md'],['.txt 예시','sample-txt'],['용량 초과 예시','sample-error']])
+    + '<div class="actions">'+action('취소','close')+'</div>';
+}
+function modalFocus() {
+  const dialog = preview.querySelector('dialog');
+  if (dialog) dialog.querySelector('button').focus();
+}
+function changeStatus(value) {
+  status = value;
+  const node = preview.querySelector('.status');
+  if (!node) return;
+  node.textContent = value;
+  node.dataset.dirty = String(value.startsWith('수정됨'));
+  preview.querySelector('.save').disabled = value === '저장 중…' || value === '저장됨' || scene === 'conflict';
+}
+function saveDraft() {
+  clearTimeout(timer);
+  changeStatus('저장 중…');
+  timer = setTimeout(() => changeStatus('저장됨'), 700);
+}
+function dirty() {
+  if (scene === 'conflict') return;
+  clearTimeout(timer);
+  changeStatus('수정됨 · 미저장');
+  if (!composing) timer = setTimeout(saveDraft, previewSaveDelay);
+}
+function closeModal() {
+  const returnTo = focusAction;
+  modal = '';
+  focusAction = '';
+  render();
+  preview.querySelector('[data-action="'+returnTo+'"]')?.focus();
+}
+function toggleUpload(open, focus = true) {
+  tool = open ? 'upload' : '';
+  render();
+  if (focus) preview.querySelector(open ? '#upload-menu button' : '[data-action=upload]')?.focus();
+}
+function perform(name, button) {
+  if (['photo','create','materials'].includes(name)) {
+    if (!modal) {
+      const fromUpload = name === 'create' || name === 'materials';
+      focusAction = fromUpload ? 'upload' : name;
+      if (fromUpload) tool = '';
+    }
+    modal = name === 'photo' && scene === 'free' ? 'pro' : name;
+    render(); modalFocus(); return;
+  }
+  switch (name) {
+    case 'close': closeModal(); return;
+    case 'pro-info': closeModal(); return;
+    case 'upload': toggleUpload(tool !== 'upload'); return;
+    case 'format': case 'music': tool = tool === name ? '' : name; break;
+    case 'draw': draft.drawing = true; tool = tool === 'draw' ? '' : 'draw'; dirty(); break;
+    case 'ink': if (tool !== 'draw') tool = 'draw'; else draft.drawingMarked = palette !== '지우개'; dirty(); break;
+    case 'palette': palette = button.textContent; break;
+    case 'ink-color': color = button.dataset.color; break;
+    case 'resume': tool = ''; render(); preview.querySelector('[data-field=last]').focus(); return;
+    case 'photo-mark': draft.marked = !draft.marked; dirty(); break;
+    case 'insert-format': case 'insert-music': draft.extra = button.textContent; tool = ''; dirty(); break;
+    case 'pick-photo': draft.photo = true; draft.marked = false; dirty(); closeModal(); return;
+    case 'sample-error': modal = 'error'; render(); modalFocus(); return;
+    case 'sample-md': case 'sample-txt': {
+      reset('empty');
+      draft.title = '리듬 연습';
+      draft.importedMarkdown = name === 'sample-md';
+      if (!draft.importedMarkdown) {
+        draft.first = '오른손 박자를 유지하며 연습한다.';
+        draft.last = '다음 연습 때 76 BPM으로 올린다.';
+      }
+      status = '저장됨'; break;
+    }
+    case 'new': reset('empty'); break;
+    case 'back':
+      if (scene !== 'viewer' && status !== '저장됨') { focusAction = 'back'; modal = 'discard'; render(); modalFocus(); return; }
+      reset('notes'); break;
+    case 'leave': reset('notes'); break;
+    case 'save': if (!composing) saveDraft(); return;
+    default: return;
+  }
+  render();
+}
+preview.addEventListener('click', event => {
+  const button = event.target.closest('[data-action]');
+  if (button) perform(button.dataset.action,button);
+});
+preview.addEventListener('input', event => {
+  if (event.target.matches('.title')) draft.title = event.target.value;
+  else if (event.target.dataset.field) draft[event.target.dataset.field] = event.target.textContent;
+  else return;
+  dirty();
+});
+preview.addEventListener('compositionstart', () => {
+  composing = true;
+  if (status.startsWith('수정됨')) clearTimeout(timer);
+});
+preview.addEventListener('compositionend', () => { composing = false; if (status.startsWith('수정됨')) dirty(); });
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && modal) { closeModal(); return; }
+  if (event.key === 'Escape' && tool === 'upload') { toggleUpload(false); return; }
+  if (!['ArrowDown','ArrowUp'].includes(event.key) || !event.target.closest('.upload-select')) return;
+  event.preventDefault();
+  if (tool !== 'upload') { toggleUpload(true); return; }
+  const rows = [...preview.querySelectorAll('#upload-menu button')];
+  const current = rows.indexOf(event.target);
+  const next = current < 0 ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
+    : (current + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+  rows[next]?.focus();
+});
+document.addEventListener('pointerdown', event => {
+  if (!modal && tool === 'upload' && !event.target.closest('.upload-select')) toggleUpload(false, false);
+});
+document.querySelector('.review-tools').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  for (const sibling of button.parentElement.querySelectorAll('button')) sibling.setAttribute('aria-pressed', String(sibling === button));
+  if (button.dataset.width) {
+    preview.style.setProperty('--preview-width', button.dataset.width === 'auto' ? 'min(100%, 1280px)' : button.dataset.width+'px'); return;
+  }
+  if (button.dataset.theme) { preview.classList.toggle('dark', button.dataset.theme === 'dark'); return; }
+  if (button.dataset.layout) layout = button.dataset.layout;
+  if (button.dataset.scene) {
+    reset(button.dataset.scene);
+    if (scene === 'auto') { modal = 'materials'; focusAction = 'upload'; }
+  }
+  render();
+});
+reset('editor');
+render();
+</script>
+</body>
+</html>

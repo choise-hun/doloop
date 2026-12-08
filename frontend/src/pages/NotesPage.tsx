@@ -488,7 +488,6 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
   // ---- NT-2a 워크스페이스 파생 값(렌더 때 계산 — frontend-state §2) ----
   const me = authState.me;
   const limits = me?.limits;
-  const uploadLocked = loggedIn && limits?.noteFiles === false; // 무료: 자료 노트·첨부 업로드 불가(N2·N6)
   const folderLocked = loggedIn && limits?.noteFolders === 0; // 무료: 노트북 만들기 불가
   const listsLoading = [folderState, docsState, notesState].includes('loading');
   const listsFailed = [folderState, docsState, notesState].includes('error');
@@ -573,8 +572,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
   const openUploadItem = (kind: 'block' | 'upload') => {
     setMenuOpen(false);
     const trigger = uploadTrigger.current;
-    if (kind === 'upload' && uploadLocked && trigger) setModal({ kind: 'pro', feature: 'upload', trigger });
-    else setModal({ kind, trigger });
+    setModal({ kind, trigger });
   };
   const openFolderCreate = (trigger: HTMLElement) => {
     if (folderLocked) setModal({ kind: 'pro', feature: 'folders', trigger });
@@ -611,8 +609,8 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
               data-align-group="notesActions:center-y" onClick={() => setMenuOpen((open) => !open)}>UPLOAD</button>
             <div ref={uploadMenu} className={styles.uploadMenu} id="noteUploadMenu" hidden={!menuOpen}>
               <button type="button" id="noteBlockAddBtn" onClick={() => openUploadItem('block')}>{t('notes.block.create')}</button>
-              <button type="button" id="noteUploadItem" disabled={permissionsPending} data-locked={uploadLocked || undefined} onClick={() => openUploadItem('upload')}>
-                {t('notes.ws.upload')}{uploadLocked && <span>PRO</span>}
+              <button type="button" id="noteUploadItem" disabled={permissionsPending} onClick={() => openUploadItem('upload')}>
+                {t('notes.ws.upload')}
               </button>
             </div>
           </div>}
@@ -1071,11 +1069,13 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
           folder={effectivePick}
           trigger={modal.trigger}
           onClose={() => setModal(null)}
+          onImportCheck={() => loadWorkspace(activeUid)}
           onUploaded={(doc) => {
             const { body: _body, files: _files, ...summary } = doc;
             setDocs((list) => [summary, ...list.filter((d) => d.id !== doc.id)]);
             void loadWorkspace(activeUid);
             void auth.fetchMe(); // 사용량 막대(§4.3-8)
+            if (doc.kind === 'block') navigate('/note.html?doc=' + encodeURIComponent(doc.id));
           }}
         />
       )}

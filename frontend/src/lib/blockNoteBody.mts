@@ -1,15 +1,20 @@
 // NT-3: 블록 노트 본문 v1 규약(라이브러리 독립 JSON). 명세 개발산출물/명세/NT-3_구현명세.md §4·§7.2
 // React·apiClient·i18n을 import하지 않는다 — node 테스트 test/nt3_block_body.test.js가 직접 import한다.
 
+import { readAnnotations, type Stroke } from './annotations.mts';
+
 export type TextBlockType = 'paragraph' | 'heading' | 'callout';
+type TextFormat = { format?: 'markdown' };
 export type BlockItemV1 =
-  | { type: TextBlockType; text: string }
+  | ({ type: TextBlockType; text: string } & TextFormat)
   | { type: 'toggle'; text: string; detail: string }
-  | { type: 'check'; text: string; checked: boolean }
+  | ({ type: 'check'; text: string; checked: boolean } & TextFormat)
   | { type: 'table'; rows: string[][] }
   | { type: 'timestamp'; source: 'youtube' | 'tab'; target: string; sec: number; label?: string }
   | { type: 'chord'; label: string; notes: Array<{ s: number; f: number }> }
-  | { type: 'image'; fileId: string; alt: string };
+  | { type: 'image'; fileId: string; alt: string }
+  | { type: 'drawing'; strokes: Stroke[] }
+  | { type: 'code'; text: string; language?: string };
 
 export type BlockType = BlockItemV1['type'];
 
@@ -56,11 +61,31 @@ export function blockIssue(raw: unknown): string | null {
     case 'paragraph':
     case 'heading':
     case 'callout':
-      return onlyKeys(b, ['type', 'text']) && isStr(b.text) ? null : 'text';
+      return onlyKeys(b, ['type', 'text'], ['format']) && isStr(b.text) &&
+        (!('format' in b) || b.format === 'markdown') ? null : 'text';
     case 'toggle':
       return onlyKeys(b, ['type', 'text', 'detail']) && isStr(b.text) && isStr(b.detail) ? null : 'toggle';
     case 'check':
-      return onlyKeys(b, ['type', 'text', 'checked']) && isStr(b.text) && typeof b.checked === 'boolean' ? null : 'check';
+      return onlyKeys(b, ['type', 'text', 'checked'], ['format']) && isStr(b.text) &&
+        typeof b.checked === 'boolean' && (!('format' in b) || b.format === 'markdown') ? null : 'check';
+    case 'code':
+      return onlyKeys(b, ['type', 'text'], ['language']) && isStr(b.text) &&
+        (!('language' in b) || isStr(b.language)) ? null : 'code';
+    case 'drawing': {
+      if (!onlyKeys(b, ['type', 'strokes']) || !Array.isArray(b.strokes)) return 'drawing';
+      const ids = new Set<string>();
+      for (const stroke of b.strokes as unknown[]) {
+        if (!isObj(stroke) || !onlyKeys(stroke, ['id', 't', 'c', 'w', 'p']) ||
+          !isStr(stroke.id) || !stroke.id.trim() || ids.has(stroke.id)) return 'drawing';
+        ids.add(stroke.id);
+      }
+      try {
+        readAnnotations({ v: 1, strokes: b.strokes, pins: [] });
+        return null;
+      } catch {
+        return 'drawing';
+      }
+    }
     case 'table': {
       if (!onlyKeys(b, ['type', 'rows']) || !Array.isArray(b.rows)) return 'table';
       const rows = b.rows as unknown[];
@@ -127,11 +152,16 @@ function normalizeBlock(raw: unknown): BlockItemV1 {
     case 'paragraph':
     case 'heading':
     case 'callout':
-      return { type: b.type, text: b.text };
+      return b.format ? { type: b.type, text: b.text, format: b.format } : { type: b.type, text: b.text };
     case 'toggle':
       return { type: 'toggle', text: b.text, detail: b.detail };
     case 'check':
-      return { type: 'check', text: b.text, checked: b.checked };
+      return b.format ? { type: 'check', text: b.text, checked: b.checked, format: b.format }
+        : { type: 'check', text: b.text, checked: b.checked };
+    case 'code':
+      return b.language === undefined ? { type: 'code', text: b.text } : { type: 'code', text: b.text, language: b.language };
+    case 'drawing':
+      return { type: 'drawing', strokes: b.strokes.map(({ id, t, c, w, p }) => ({ id, t, c, w, p: [...p] })) };
     case 'table':
       return { type: 'table', rows: b.rows.map((r) => [...r]) };
     case 'timestamp':
@@ -250,6 +280,8 @@ export function newBlock(type: BlockType): BlockItemV1 {
       return { type, label: '', notes: [] };
     case 'image':
       return { type, fileId: '', alt: '' };
+    case 'drawing':
+      return { type, strokes: [] };
     default:
       return { type, text: '' };
   }

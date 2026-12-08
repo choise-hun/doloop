@@ -11,7 +11,7 @@ import { drive } from '../../lib/drive';
 import { decodeNoteText } from '../../lib/noteDocumentValidation';
 import { formatBytes, noteFileLabel, noteFileView, NOTE_FILES_PER_DOC, NOTE_TEXT_MAX_BYTES, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts';
 import { openImage, openPdf, type DocumentSurface } from '../../lib/pdfDoc';
-import { IconButton } from '../common/IconButton';
+import { IconButton, NavIcon } from '../common/IconButton';
 import { SafeLink } from '../common/SafeLink';
 import { AppShell } from '../layout/AppShell';
 import { AnnotationLayer, type DocTool } from './AnnotationLayer';
@@ -65,7 +65,7 @@ export function DocViewer({ docId }: { docId: string }): React.ReactElement {
 
   return <AppShell activeNav="notes">
     {!accountChanged && (uid
-      ? <Viewer key={uid + ':' + docId} uid={uid} docId={docId} me={authState.me} />
+      ? <Viewer key={uid + ':' + auth.getSessionGeneration() + ':' + docId} uid={uid} docId={docId} me={authState.me} />
       : <p role="status">{t('notes.viewer.signIn')}</p>)}
   </AppShell>;
 }
@@ -479,7 +479,11 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   const saveStatus = annotation.loadFailed ? 'failed' : annotation.status;
   return <section id="docViewer" className={styles.viewer} ref={viewer}>
     <header id="docBar" className={styles.bar}>
-      <Link to={back} className={styles.button} data-align-group="docBar:center-y">← {folderName}</Link>
+      <Link to={back} id="docBackBtn" className={styles.backIcon} data-align-group="docBar:center-y"
+        aria-label={t('notes.block.backToFolder', { name: folderName })} title={t('notes.block.backToFolder', { name: folderName })}>
+        <NavIcon icon="back" />
+      </Link>
+      <span className={styles.folderName} data-align-group="docBar:center-y">{folderName}</span>
       <h1 data-align-group="docBar:center-y">
         <button type="button" className={styles.title} onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>
       </h1>

@@ -93,7 +93,7 @@ async function notesReady(page, state) {
     await expect(page.locator('#noteEstimate')).toHaveText('예상 4크레딧 · 남은 30');
   }
   if (state === 'ws') await expect(page.locator('#notesList .note-card')).toHaveCount(5);
-  if (state === 'free') await expect(page.locator('#noteUploadItem')).toHaveAttribute('data-locked', 'true');
+  if (state === 'free') await expect(page.locator('#noteUploadItem')).not.toHaveAttribute('data-locked', 'true');
   if (state === 'retry') {
     await page.locator('#noteAiBtn').click();
     await page.locator('[data-job-retry]').click();
@@ -336,7 +336,7 @@ test('UX13A V4 file chooser cancel keeps the upload and the selected files', asy
   await page.locator('#noteUploadItem').click();
   const dialog = page.locator('#noteUploadDialog');
   const input = dialog.locator('#noteUploadInput');
-  await input.setInputFiles(['one.txt', 'two.txt'].map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })));
+  await input.setInputFiles(['one.csv', 'two.csv'].map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })));
   await dialog.locator('#noteUploadDocTitle').fill('보존할 제목');
   await dialog.locator('#noteUploadFolder').selectOption(FID(2));
   await dialog.locator('input[name="noteStorage"][value="supabase"]').check();
@@ -345,14 +345,14 @@ test('UX13A V4 file chooser cancel keeps the upload and the selected files', asy
   await dialog.locator('summary').click();
   await input.dispatchEvent('cancel', { bubbles: true });
   await expect(dialog).toHaveJSProperty('open', true, { timeout: 2000 });
-  await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.txt/, /two.txt/]);
+  await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.csv/, /two.csv/]);
   await expect(dialog.locator('details')).toHaveJSProperty('open', true);
   await expect(dialog.locator('#noteUploadPick')).toBeFocused();
   await expect(dialog.locator('#noteUploadDocTitle')).toHaveValue('보존할 제목');
   await expect(dialog.locator('#noteUploadFolder')).toHaveValue(FID(2));
   await expect(dialog.locator('input[name="noteStorage"][value="supabase"]')).toBeChecked();
   await expect(input).toHaveValue('');
-  await input.setInputFiles({ name: 'three.txt', mimeType: 'text/plain', buffer: Buffer.from('third') });
-  await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.txt/, /two.txt/, /three.txt/]);
+  await input.setInputFiles({ name: 'three.csv', mimeType: 'text/plain', buffer: Buffer.from('third') });
+  await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.csv/, /two.csv/, /three.csv/]);
   expect(writes).toHaveLength(0);
 });
