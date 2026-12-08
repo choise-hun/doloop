@@ -2,7 +2,7 @@
 // 규격: 개발산출물/프론트_정렬규격.md · 점검 기록: 개발산출물/결과/FT-2_전화면점검.md
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { layoutSuite } = require('../support/layout-check');
+const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { mockApp, STATES, DEFAULT_ME } = require('../support/mock-app');
 const { COMMUNITY_FREE_ME, COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixtures');
 
@@ -143,7 +143,7 @@ const SETTINGS_STATES = {
   communityPro: COMMUNITY_PRO,
 };
 
-async function settingsReady(page, state) {
+async function settingsReady(page, state, { editFolders = true } = {}) {
   if (state === 'guest') await page.locator('#accGuest').waitFor({ state: 'attached' });
   else await expect(page.locator('#accEmail')).toHaveText('a@example.com');
   if (state === 'userPro' || state === 'communityPro') await expect(page.locator('#creditNext')).toContainText('170');
@@ -159,17 +159,10 @@ async function settingsReady(page, state) {
   }
   if (state === 'userOwnerData') {
     await page.locator('#hOps').click();
-    await page.locator('.opsFolderRow .opsFolderPick').first().click();
-    await expect(page.locator('.opsItem')).toHaveCount(5);
+    if (editFolders) await openFirstOpsFolder(page);
   }
   if (state === 'userOwnerChannels') {
     await page.locator('#hOps').click();
-    await page.locator('.opsFolderRow .opsFolderPick').first().click();
-    await page.locator('.opsChChip').nth(0).click({ timeout: 5000 });
-    await page.locator('.opsChChip').nth(1).click();
-    await page.locator('#opsKeywords').fill('RHCP');
-    await page.locator('#opsFetchCandidates').click();
-    await expect(page.locator('.opsCandRow')).toHaveCount(2);
     const narrow = page.viewportSize().width < 768;
     const [url, label, add] = await Promise.all(['#opsChUrl', '#opsChLabel', '#opsChAdd'].map(id => page.locator(id).boundingBox()));
     if (narrow) {
@@ -182,8 +175,19 @@ async function settingsReady(page, state) {
       expect(url.y).toBe(label.y);
       expect(label.y).toBe(add.y);
     }
+    await page.locator('.opsFolderRow .opsFolderPick').first().click();
+    await page.locator('.opsChChip').nth(0).click({ timeout: 5000 });
+    await page.locator('.opsChChip').nth(1).click();
+    await page.locator('#opsKeywords').fill('RHCP');
+    await page.locator('#opsFetchCandidates').click();
+    await expect(page.locator('.opsCandRow')).toHaveCount(2);
     expect(await page.evaluate(collectGapProblems, SCALE)).toEqual([]);
   }
+}
+
+async function openFirstOpsFolder(page) {
+  await page.locator('.opsFolderRow .opsFolderPick').first().click();
+  await expect(page.locator('.opsItem')).toHaveCount(5);
 }
 
 async function openServiceGroups(page) {
@@ -879,7 +883,7 @@ function collectGapProblems(scale) {
     return r.width > 0 && r.height > 0;
   };
 
-  for (const box of document.querySelectorAll('main section, main section *')) {
+  for (const box of document.querySelectorAll('main section, main section *, #opsModalBody, #opsModalBody *')) {
     if (!stacked(box) || /^(UL|OL|LABEL|SUMMARY|P|B|SPAN|BUTTON|A)$/.test(box.tagName)) continue;
     const kids = [...box.children].filter(stacked);
     if (kids.length < 2) continue;
@@ -897,7 +901,7 @@ function collectGapProblems(scale) {
   }
 
   // 버튼이 감싼 상자(패널·섹션)의 안쪽 여백을 넘지 않음
-  for (const btn of document.querySelectorAll('main section button, main section a.pillBtn, main section a.ghostBtn')) {
+  for (const btn of document.querySelectorAll('main section button, main section a.pillBtn, main section a.ghostBtn, #opsFolderDialog button')) {
     if (!stacked(btn)) continue;
     let box = btn.parentElement;
     while (box && parseFloat(getComputedStyle(box).paddingRight) === 0) box = box.parentElement;
@@ -912,7 +916,7 @@ function collectGapProblems(scale) {
 // 판정: 지금 높이 > 줄바꿈을 막았을 때 높이 + 1px 이면 두 줄. 글자 크기·패딩·이모지와 상관없이 같은 식으로 잰다
 function collectWrappedPills() {
   const out = [];
-  for (const el of document.querySelectorAll('main button, main a.pillBtn, main a.ghostBtn')) {
+  for (const el of document.querySelectorAll('main button, main a.pillBtn, main a.ghostBtn, #opsFolderDialog button')) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0 || !(el.textContent || '').trim()) continue;
     const before = el.style.whiteSpace;
@@ -926,6 +930,36 @@ function collectWrappedPills() {
   return out;
 }
 
+for (const [width, height, dark] of [
+  [390, 844], [768, 600], [768, 900], [1150, 900], [1280, 900], [1280, 900, true],
+]) {
+  test(`UX2-2 큐레이션 목록·생성·편집·곡 모으기 ${width}×${height}${dark ? ' 다크' : ''}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    if (dark) await page.emulateMedia({ colorScheme: 'dark' });
+    await mockApp(page, USER_OWNER_CHANNELS);
+    await page.goto('/community.html#ops');
+    await expect(page.locator('.opsFolderPick')).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready);
+    async function check() {
+      expect((await checkLayout(page)).fails).toEqual([]);
+      expect(await page.evaluate(collectGapProblems, SCALE)).toEqual([]);
+      expect(await page.evaluate(collectWrappedPills)).toEqual([]);
+    }
+
+    await check();
+    await page.locator('#opsNewOpen').click();
+    await check();
+    await page.locator('#opsModalClose').click();
+    await page.locator('.opsFolderPick').first().click();
+    await check();
+    for (const chip of await page.locator('.opsChChip').all()) await chip.click();
+    await page.locator('#opsKeywords').fill('RHCP');
+    await page.locator('#opsFetchCandidates').click();
+    await expect(page.locator('.opsCandRow')).toHaveCount(2);
+    await check();
+  });
+}
+
 for (const state of ['guest', 'user', 'userPro', 'userGrace', 'userOwner', 'userOwnerData', 'communityFree', 'communityPro']) {
   for (const width of [390, 768, 1280]) {
     test(`FT settings ${state} ${width}px 버튼·필 글자 한 줄(고급 설정 펼침 포함)`, async ({ page }) => {
@@ -933,7 +967,7 @@ for (const state of ['guest', 'user', 'userPro', 'userGrace', 'userOwner', 'user
       await mockApp(page, SETTINGS_STATES[state]);
       await page.goto('/settings.html', { waitUntil: 'load' });
       test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-      await settingsReady(page, state);
+      await settingsReady(page, state, { editFolders: false });
       await openServiceGroups(page);
       await page.evaluate(() => document.fonts.ready);
       // 접힌 details(고급 설정·계정 삭제 등)를 모두 펼쳐 안쪽 버튼도 잰다
@@ -943,6 +977,7 @@ for (const state of ['guest', 'user', 'userPro', 'userGrace', 'userOwner', 'user
       if (state !== 'guest') await expect(page.locator('#btnDeleteAcc')).toBeVisible();
       await expect(page.locator('#btnLogin:visible, #btnLogout:visible')).toHaveCount(1);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      if (state === 'userOwnerData') await openFirstOpsFolder(page);
       expect(await page.evaluate(collectWrappedPills)).toEqual([]);
     });
   }
@@ -979,10 +1014,11 @@ for (const [state, width] of ['userOwner', 'userOwnerData', 'communityFree', 'co
     await mockApp(page, SETTINGS_STATES[state]);
     await page.goto('/settings.html', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-    await settingsReady(page, state);
+    await settingsReady(page, state, { editFolders: false });
     await openServiceGroups(page);
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (state === 'userOwnerData') await openFirstOpsFolder(page);
     expect(await page.evaluate(collectGapProblems, SCALE)).toEqual([]);
   });
 }

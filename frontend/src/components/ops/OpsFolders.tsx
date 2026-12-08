@@ -3,7 +3,8 @@
 // 목록(초안·숨김 포함) → 만들기 → 제목·설명·순서 → 곡 편집(붙여넣기·구간·배속·설명, 상한) → 공개/비공개 → 삭제
 // 제목·설명·곡 설명은 ko 칸만 보이고, 저장할 때 기존 en·ja를 같이 보낸다(O3 — PATCH가 번역 묶음을 통째로 바꾼다)
 // 문구 한국어 고정(O2). 사용자 글자는 React 텍스트로만 넣는다
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AppSelect } from '../common/AppSelect';
 import { apiClient, AdminFolderDetail, AdminFolderDto, AdminFolderKind, AdminFolderPatch, type ChannelCandidateResponse, type VerifiedChannelDto } from '../../lib/apiClient';
 import { thumb, videoIdFrom } from '../../lib/security';
@@ -27,12 +28,13 @@ import {
   TITLE_MAX,
 } from '../../lib/opsForm.mts';
 import s from '../../pages/SettingsPage.module.css';
-import { IconButton } from '../common/IconButton';
+import { DialogCloseButton, IconButton, NavIcon } from '../common/IconButton';
 import o from './Ops.module.css';
 import { useVerifiedChannels } from './OpsVerifiedChannels';
 
 type Msg = { text: string; kind: '' | 'ok' | 'err' };
 const NO_MSG: Msg = { text: '', kind: '' };
+const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled)';
 
 interface Props {
   /** 운영 섹션이 펼쳐졌는지 — 처음 펼칠 때 목록을 불러온다(펼치기 전 /admin 요청 0건) */
@@ -66,10 +68,11 @@ interface GatherProps {
   busy: boolean;
   atMax: boolean;
   onApply: (tracks: DraftTrack[]) => void;
+  onManageChannels: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   onError: (error: unknown, fallback: string) => void;
 }
 
-function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: GatherProps) {
+function ChannelGather({ channels, open, rows, busy, atMax, onApply, onManageChannels, onError }: GatherProps) {
   const [chosenIds, setChosenIds] = useState<string[]>([]);
   const [keywordText, setKeywordText] = useState('');
   const [result, setResult] = useState<{ response: ChannelCandidateResponse; maxPages: number } | null>(null);
@@ -89,7 +92,7 @@ function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: 
   const checkedItems = ranked.filter(item => checked(item.videoId, item.isDuplicateSong));
   const truncated = result?.response.channelStats.some(stat => stat.uploadsTruncated && orderedIds.includes(stat.channelId));
   const maxPages = result?.maxPages ?? 10;
-  const canFetch = !fetching && orderedIds.length > 0 && keywords.length >= 1 && keywords.length <= 10
+  const canFetch = !busy && !fetching && orderedIds.length > 0 && keywords.length >= 1 && keywords.length <= 10
     && keywords.every(word => word.length <= 80);
 
   useEffect(() => () => requestRef.current?.abort(), []);
@@ -152,10 +155,13 @@ function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: 
   }
 
   return (
-    <section className={o.group} id="opsChannelGather" aria-labelledby="opsChannelGatherTitle">
+    <div className={o.group} id="opsChannelGather">
       <div className={o.wrapRow}>
-        <h4 className={o.h4} id="opsChannelGatherTitle">검증 채널에서 키워드로 모으기</h4>
-        <a className="ghostBtn" href="settings.html#opsVerifiedChannels">검증 채널 관리 열기</a>
+        <h4 className={o.h4} id="opsChannelGatherTitle" data-align-group="opsGatherHead: center-y">곡 모으기</h4>
+        <a className={o.iconAction} id="opsVerifiedChannelsLink" href="settings.html#opsVerifiedChannels" onClick={onManageChannels}
+          aria-label="검증 채널 관리 열기" title="검증 채널 관리 열기" data-align-group="opsGatherHead: center-y">
+          <NavIcon icon="settings" size={18} />
+        </a>
       </div>
       <div id="opsChannelChips" className={o.chips} role="group" aria-label="조회할 검증 채널">
         {channels?.map(channel => {
@@ -194,25 +200,25 @@ function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: 
               <span className={o.priorityName}><b>#{index + 1}</b> ≡ {title}</span>
               <div className={o.priorityActions}>
                 <button className={`ghostBtn ${o.priorityButton}`} type="button" disabled={index === 0}
-                  data-align-group="opsBtns:height" aria-label={`${title} 우선순위 올리기`} onClick={() => moveChannel(id, index - 1)}>◀</button>
+                  data-align-group="opsModalBtns:height" aria-label={`${title} 우선순위 올리기`} onClick={() => moveChannel(id, index - 1)}>◀</button>
                 <button className={`ghostBtn ${o.priorityButton}`} type="button" disabled={index === orderedIds.length - 1}
-                  data-align-group="opsBtns:height" aria-label={`${title} 우선순위 내리기`} onClick={() => moveChannel(id, index + 1)}>▶</button>
-                <button className={`ghostBtn ${o.priorityButton}`} type="button" data-align-group="opsBtns:height" aria-label={`${title} 선택 해제`}
+                  data-align-group="opsModalBtns:height" aria-label={`${title} 우선순위 내리기`} onClick={() => moveChannel(id, index + 1)}>▶</button>
+                <button className={`ghostBtn ${o.priorityButton}`} type="button" data-align-group="opsModalBtns:height" aria-label={`${title} 선택 해제`}
                   onClick={() => toggleChannel(id)}>×</button>
               </div>
             </li>
           );
         })}
       </ol>
-      <form className={o.group} data-align-group="opsForm:left" onSubmit={event => { event.preventDefault(); void fetchCandidates(); }}>
+      <form className={o.group} data-align-group="opsModalForm:left" onSubmit={event => { event.preventDefault(); void fetchCandidates(); }}>
         <div className={o.keywordRow}>
           <label className={s.field}>
             <span className={s.lab}>키워드·별칭 (쉼표로 구분)</span>
             <input id="opsKeywords" className="inpField" value={keywordText} placeholder="RHCP, Red Hot Chili Peppers"
               onChange={event => { discardQuery(); setKeywordText(event.target.value); }} />
           </label>
-          <button className={`ghostBtn ${o.primaryBtn}`} id="opsFetchCandidates" type="submit" data-align-group="opsBtns:height" disabled={!canFetch}>
-            선택 채널에서 후보 조회
+          <button className="ghostBtn" id="opsFetchCandidates" type="submit" data-align-group="opsModalBtns:height" disabled={!canFetch}>
+            후보 조회
           </button>
         </div>
         {keywords.length > 10 || keywords.some(word => word.length > 80) ? (
@@ -221,7 +227,7 @@ function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: 
       </form>
       {truncated && maxPages < 20 && (
         <button className={`ghostBtn ${o.standaloneBtn}`} id="opsScanMore" type="button" disabled={!canFetch}
-          onClick={() => void fetchCandidates(20)}>과거 업로드 더 스캔 (최대 1,000곡)</button>
+          onClick={() => void fetchCandidates(20)}>더 스캔 (최대 1,000곡)</button>
       )}
       <p className={`hint ${o.candidateSummary}`} role="status" id="opsCandSummary">
         {fetching ? '후보를 조회하는 중…' : result
@@ -248,23 +254,34 @@ function ChannelGather({ channels, open, rows, busy, atMax, onApply, onError }: 
             ))}
           </ul>
           {ranked.length ? (
-            <button className={`ghostBtn ${o.primaryBtn} ${o.standaloneBtn}`} id="opsApplyCandidates" type="button"
+            <button className={`ghostBtn ${o.standaloneBtn}`} id="opsApplyCandidates" type="button"
               disabled={busy || atMax || !checkedItems.length} onClick={() => onApply(checkedItems.map(item => ({
                 videoId: item.videoId, title: item.title, artist: item.channelTitle,
               })))}>
-              선택 후보 {checkedItems.length}곡 목록에 담기
+              선택 {checkedItems.length}곡 담기
             </button>
           ) : <p className="hint">키워드와 일치하는 곡이 없어요.</p>}
         </>
       )}
-    </section>
+    </div>
   );
 }
 
 export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.ReactElement {
   const [folders, setFolders] = useState<AdminFolderDetail[] | null>(null);
-  const [msg, setMsg] = useState<Msg>(NO_MSG);
+  const [listMsg, setListMsg] = useState<Msg>(NO_MSG);
+  const [modalMsg, setModalMsg] = useState<Msg>(NO_MSG);
+  const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [busy, setBusy] = useState(false);
+  const writeLock = useRef(false);
+  const writeFocusRef = useRef<HTMLElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const returnFocus = useRef(false);
+  const newOpenRef = useRef<HTMLButtonElement>(null);
+  const newTitleRef = useRef<HTMLInputElement>(null);
+  const modalTitleRef = useRef<HTMLHeadingElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const loadSeq = useRef(0);
   const loaded = useRef(false);
   const mounted = useRef(false);
@@ -297,10 +314,19 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     };
   }, []);
 
-  const fail = (e: any, fallback: string): void => {
-    if (!mounted.current || onForbidden(e)) return;
-    setMsg({ text: (e && e.message) || fallback, kind: 'err' });
-  };
+  function failModal(error: unknown, fallback: string) {
+    if (!mounted.current) return;
+    if (onForbidden(error)) {
+      closeImmediate();
+      return;
+    }
+    reportModal({ text: error instanceof Error ? error.message : fallback, kind: 'err' });
+  }
+
+  function reportModal(message: Msg) {
+    setModalMsg(message);
+    bodyRef.current?.scrollTo(0, 0);
+  }
 
   useEffect(() => {
     if (!open || loaded.current) return;
@@ -316,7 +342,8 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
         if (mySeq !== loadSeq.current) return;
         loaded.current = false; // 다음에 펼칠 때 다시 시도
         setFolders([]);
-        fail(e, '폴더 목록을 불러오지 못했어요.');
+        if (onForbidden(e)) closeImmediate();
+        else setListMsg({ text: e instanceof Error ? e.message : '폴더 목록을 불러오지 못했어요.', kind: 'err' });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -348,6 +375,57 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     });
   };
 
+  function openCreate(trigger: HTMLElement) {
+    triggerRef.current = trigger;
+    setNewKind('curated');
+    setNewTitle('');
+    setNewMonth(nextMonthKst(new Date()));
+    setModalMsg(NO_MSG);
+    setListMsg(NO_MSG);
+    setModalMode('create');
+  }
+
+  function closeImmediate(restoreFocus = true) {
+    returnFocus.current = restoreFocus;
+    if (!restoreFocus) triggerRef.current = null;
+    setModalMode(null);
+    pick(null);
+    setModalMsg(NO_MSG);
+  }
+
+  const modalOpen = modalMode !== null;
+  useLayoutEffect(() => {
+    if (!modalOpen) return;
+    const root = document.getElementById('root');
+    const previousInert = root?.inert ?? false;
+    const previousOverflow = document.body.style.overflow;
+    if (root) root.inert = true;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      if (root) root.inert = previousInert;
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [modalOpen]);
+
+  useLayoutEffect(() => {
+    if (modalMode === 'create') newTitleRef.current?.focus();
+    else if (modalMode === 'edit') {
+      bodyRef.current?.scrollTo(0, 0);
+      modalTitleRef.current?.focus();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      (triggerRef.current?.isConnected ? triggerRef.current : newOpenRef.current)?.focus();
+      triggerRef.current = null;
+    }
+  }, [modalMode]);
+
+  useLayoutEffect(() => {
+    if (busy) return;
+    const target = writeFocusRef.current;
+    writeFocusRef.current = null;
+    if (target?.isConnected && document.activeElement === document.body) target.focus({ preventScroll: true });
+  }, [busy]);
+
   // ---- 새로 만들기 ----
   const newTag = {
     kind: newKind,
@@ -361,9 +439,7 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
 
   const create = async (): Promise<void> => {
     if (!canCreate) return;
-    setBusy(true);
-    setMsg(NO_MSG);
-    try {
+    await write(async () => {
       const input: Parameters<typeof apiClient.admin.createFolder>[0] = {
         kind: newKind,
         titleI18n: { ko: newTitle.trim() },
@@ -371,15 +447,12 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
       };
       if (newKind === 'monthly_pick') input.month = newMonth;
       const folder = await apiClient.admin.createFolder(input);
+      if (!mounted.current) return;
       putFolder(folder, []);
       pick({ folder, items: [] });
-      setNewTitle('');
-      setMsg({ text: '✓ 만들었어요. 곡을 넣고 공개하세요.', kind: 'ok' });
-    } catch (e: any) {
-      fail(e, '만들지 못했어요.');
-    } finally {
-      setBusy(false);
-    }
+      setModalMode('edit');
+      return '만들었어요. 곡을 넣고 공개하세요.';
+    }, '만들지 못했어요.');
   };
 
   // ---- 편집 ----
@@ -391,6 +464,81 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
   const max = selected ? (ITEM_MAX[selected.folder.kind as AdminFolderKind] ?? ITEM_MAX.curated) : ITEM_MAX.curated;
   const atMax = rows.length >= max;
 
+  const titleI18n = mergeI18n(selected?.folder.titleI18n, 'ko', edTitle.trim());
+  const descriptionI18n = mergeI18n(selected?.folder.descriptionI18n, 'ko', edDesc);
+  const sort = Number(edSort.trim() || '0');
+  const metaPatch: Omit<AdminFolderPatch, 'reason'> = {};
+  if (selected) {
+    const f = selected.folder;
+    const savedTitle = f.titleI18n?.ko ? f.titleI18n : mergeI18n(f.titleI18n, 'ko', f.title || '');
+    if (!sameI18n(titleI18n, savedTitle)) metaPatch.titleI18n = titleI18n;
+    if (!sameI18n(descriptionI18n, f.descriptionI18n)) metaPatch.descriptionI18n = descriptionI18n;
+    if (sort !== (f.sortOrder ?? 0)) metaPatch.sortOrder = sort;
+  }
+  const metaChanged = Object.keys(metaPatch).length > 0;
+  const savedRows = useMemo(() => selected?.items.map(rowFromItem) ?? [], [selected?.items]);
+  const itemsChanged = rows.length !== savedRows.length || rows.some((row, i) => {
+    const saved = savedRows[i];
+    return row.videoId !== saved.videoId || row.a !== saved.a || row.b !== saved.b
+      || row.rate !== saved.rate || row.note !== saved.note;
+  });
+  const isDirty = modalMode === 'create' ? !!newTitle.trim()
+    : metaChanged || itemsChanged || !!addText.trim() || !!manualLinks.trim();
+
+  function confirmDiscardChanges() {
+    return !isDirty || window.confirm('저장하지 않은 변경이 있어요. 닫을까요?');
+  }
+
+  function requestClose() {
+    if (!writeLock.current && confirmDiscardChanges()) closeImmediate();
+  }
+
+  function manageChannels(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const samePage = event.currentTarget.pathname === window.location.pathname;
+    if (writeLock.current || (samePage && !confirmDiscardChanges())) {
+      event.preventDefault();
+      return;
+    }
+    // A same-page hash change leaves OpsFolders mounted. Reveal the target and let Settings move focus.
+    if (samePage) closeImmediate(false);
+  }
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      const dialog = dialogRef.current;
+      if (!dialog || event.defaultPrevented || document.querySelector('[role="listbox"]')) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        requestClose();
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.getClientRects().length);
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      const outsideTabOrder = !focusable.some(element => element === active);
+      if (!first || outsideTabOrder || (event.shiftKey ? active === first : active === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+    const dialog = dialogRef.current;
+    function onCancel(event: Event) {
+      if (event.target !== dialog) return;
+      event.preventDefault();
+      event.stopPropagation();
+      requestClose();
+    }
+    dialog?.addEventListener('cancel', onCancel);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      dialog?.removeEventListener('cancel', onCancel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [modalOpen, isDirty]);
+
   function appendTracks(tracks: DraftTrack[]) {
     const seen = new Set(rows.map(row => row.videoId));
     const unique = tracks.filter(track => {
@@ -401,7 +549,7 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     const added = unique.slice(0, Math.max(0, max - rows.length)).map(track => ({ ...newRow(track.videoId), ...track }));
     setRows(prev => [...prev, ...added]);
     const overflow = unique.length - added.length;
-    setMsg(overflow
+    setModalMsg(overflow
       ? { text: `${added.length}곡을 담았어요. 최대 ${max}곡까지 담을 수 있어 ${overflow}곡은 제외했어요.`, kind: 'err' }
       : added.length
         ? { text: `${added.length}곡을 목록에 담았어요.`, kind: 'ok' }
@@ -410,15 +558,15 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
 
   async function addManualLinks(event: React.FormEvent) {
     event.preventDefault();
-    if (!selected || busy || atMax || manualRequest.current) return;
+    if (!selected || writeLock.current || atMax) return;
     const parsed = parseManualLinks(manualLinks);
     const urls = manualLinks.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
     if (parsed.invalidLines.length) {
-      setMsg({ text: `${parsed.invalidLines.join(', ')}번째 줄에 올바른 유튜브 영상 또는 재생목록 주소를 입력해 주세요.`, kind: 'err' });
+      setModalMsg({ text: `${parsed.invalidLines.join(', ')}번째 줄에 올바른 유튜브 영상 또는 재생목록 주소를 입력해 주세요.`, kind: 'err' });
       return;
     }
     if (urls.length > 20) {
-      setMsg({ text: '유튜브 주소를 한 번에 20줄까지 입력해 주세요.', kind: 'err' });
+      setModalMsg({ text: '유튜브 주소를 한 번에 20줄까지 입력해 주세요.', kind: 'err' });
       return;
     }
     if (!urls.length) return;
@@ -427,50 +575,54 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
       setManualLinks('');
       return;
     }
-    const request = new AbortController();
-    manualRequest.current = request;
-    setBusy(true);
-    setMsg(NO_MSG);
-    try {
-      const { items } = await apiClient.admin.resolveYoutubeLinks(urls, request.signal);
-      if (request.signal.aborted) return;
-      appendTracks(items);
-      setManualLinks('');
-    } catch (error: unknown) {
-      if (!request.signal.aborted) fail(error, '유튜브 링크를 불러오지 못했어요.');
-    } finally {
-      manualRequest.current = null;
-      setBusy(false);
-    }
+    await write(async () => {
+      const request = new AbortController();
+      manualRequest.current = request;
+      try {
+        const { items } = await apiClient.admin.resolveYoutubeLinks(urls, request.signal);
+        if (request.signal.aborted) return;
+        appendTracks(items);
+        setManualLinks('');
+      } finally {
+        if (manualRequest.current === request) manualRequest.current = null;
+      }
+    }, '유튜브 링크를 불러오지 못했어요.');
   }
 
-  const saveMeta = async (): Promise<void> => {
+  const saveAll = async (): Promise<void> => {
     if (!selected || !canWrite) return;
-    const f = selected.folder;
-    const title = edTitle.trim();
-    if (!title) {
-      setMsg({ text: '제목을 적어 주세요.', kind: 'err' });
+    if (!edTitle.trim()) {
+      reportModal({ text: '제목을 적어 주세요.', kind: 'err' });
       return;
     }
-    const sort = Number(edSort.trim() || '0');
     if (!Number.isInteger(sort)) {
-      setMsg({ text: '순서는 정수로 적어 주세요.', kind: 'err' });
+      reportModal({ text: '순서는 정수로 적어 주세요.', kind: 'err' });
       return;
     }
-    const patch: AdminFolderPatch = { reason: reasonFor('edit') };
-    const titleI18n = mergeI18n(f.titleI18n, 'ko', title);
-    const descriptionI18n = mergeI18n(f.descriptionI18n, 'ko', edDesc);
-    if (!sameI18n(titleI18n, f.titleI18n)) patch.titleI18n = titleI18n;
-    if (!sameI18n(descriptionI18n, f.descriptionI18n)) patch.descriptionI18n = descriptionI18n;
-    if (sort !== (f.sortOrder ?? 0)) patch.sortOrder = sort;
-    if (Object.keys(patch).length === 1) {
-      setMsg({ text: '바뀐 내용이 없어요.', kind: '' });
+    const f = selected.folder;
+    const checked = itemsChanged ? checkItems(f.kind as AdminFolderKind, rows) : null;
+    if (checked && !checked.items) {
+      reportModal({ text: checked.errors.join(' '), kind: 'err' });
       return;
     }
+    if (!metaChanged && !itemsChanged) {
+      reportModal({ text: '바뀐 내용이 없어요.', kind: '' });
+      return;
+    }
+
     await write(async () => {
-      const folder = await apiClient.admin.updateFolder(f.id, patch);
-      putFolder(folder);
-      return '✓ 저장했어요';
+      if (metaChanged) {
+        const folder = await apiClient.admin.updateFolder(f.id, { reason: reasonFor('edit'), ...metaPatch });
+        if (!mounted.current || selectedRef.current !== f.id) return;
+        putFolder(folder);
+      }
+      if (checked?.items) {
+        const detail = await apiClient.admin.replaceItems(f.id, checked.items, reasonFor('items'));
+        if (!mounted.current || selectedRef.current !== detail.folder.id) return;
+        putFolder(detail.folder, detail.items);
+        setRows(detail.items.map(rowFromItem));
+      }
+      return '저장했어요';
     }, '저장하지 못했어요.');
   };
 
@@ -483,26 +635,10 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
         isPublic: next,
         reason: reasonFor(next ? 'publish' : 'unpublish'),
       });
+      if (!mounted.current || selectedRef.current !== f.id) return;
       putFolder(folder);
-      return next ? '✓ 공개했어요' : '✓ 비공개로 바꿨어요';
+      return next ? '공개했어요' : '비공개로 바꿨어요';
     }, '바꾸지 못했어요.');
-  };
-
-  const saveItems = async (): Promise<void> => {
-    if (!selected || !canWrite) return;
-    const f = selected.folder;
-    const r = checkItems(f.kind as AdminFolderKind, rows);
-    if (!r.items) {
-      setMsg({ text: r.errors.join(' '), kind: 'err' });
-      return;
-    }
-    const items = r.items;
-    await write(async () => {
-      const detail = await apiClient.admin.replaceItems(f.id, items, reasonFor('items'));
-      putFolder(detail.folder, detail.items);
-      if (selectedRef.current === detail.folder.id) setRows(detail.items.map(rowFromItem));
-      return '✓ 곡을 저장했어요';
-    }, '곡을 저장하지 못했어요.');
   };
 
   const remove = async (): Promise<void> => {
@@ -511,43 +647,50 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     if (!window.confirm(`${folderTag(f)}을(를) 삭제할까요? 넣은 곡도 함께 지워져요.`)) return;
     await write(async () => {
       await apiClient.admin.deleteFolder(f.id, reasonFor('delete'));
+      if (!mounted.current || selectedRef.current !== f.id) return;
       loadSeq.current++;
       setFolders((prev) => (prev || []).filter((d) => d.folder.id !== f.id));
-      pick(null);
-      return '✓ 삭제했어요';
+      closeImmediate();
+      setListMsg({ text: '삭제했어요', kind: 'ok' });
     }, '삭제하지 못했어요.');
   };
 
-  const write = async (run: () => Promise<string>, fallback: string): Promise<void> => {
+  async function write(run: () => Promise<string | void>, fallback: string) {
+    if (writeLock.current) return;
+    writeLock.current = true;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && dialogRef.current?.contains(active)) writeFocusRef.current = active;
     setBusy(true);
-    setMsg(NO_MSG);
+    setModalMsg(NO_MSG);
     try {
-      setMsg({ text: await run(), kind: 'ok' });
-    } catch (e: any) {
-      fail(e, fallback);
+      const text = await run();
+      if (mounted.current && text) reportModal({ text, kind: 'ok' });
+    } catch (error: unknown) {
+      failModal(error, fallback);
     } finally {
-      setBusy(false);
+      writeLock.current = false;
+      if (mounted.current) setBusy(false);
     }
-  };
+  }
 
   // ---- 곡 줄 ----
   const addItem = (): void => {
-    if (atMax || manualRequest.current) return;
+    if (atMax || writeLock.current) return;
     const id = videoIdFrom(addText);
     if (!id) {
-      setMsg({
+      setModalMsg({
         text: '유튜브 주소나 영상 ID(11자)를 넣어 주세요.',
         kind: 'err',
       });
       return;
     }
     if (rows.some((r) => r.videoId === id)) {
-      setMsg({ text: '이미 넣은 영상이에요.', kind: 'err' });
+      setModalMsg({ text: '이미 넣은 영상이에요.', kind: 'err' });
       return;
     }
     setRows((prev) => [...prev, newRow(id)]);
     setAddText('');
-    setMsg(NO_MSG);
+    setModalMsg(NO_MSG);
   };
 
   const setRow = (i: number, patch: Partial<OpsItemRow>): void => {
@@ -558,7 +701,7 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
     setRows((prev) => prev.filter((_, j) => j !== i));
   };
 
-  // M2-4c: 로컬 순서만 바꾼다. 서버 반영은 기존 [곡 저장](PUT items)
+  // M2-4c: 로컬 순서만 바꾼다. 서버 반영은 [저장](PUT items)
   const moveRow = (i: number, step: -1 | 1): void => {
     setRows((prev) => {
       const j = i + step;
@@ -571,8 +714,14 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
 
   return (
     <>
-      <div className={s.panel} id="opsFolders">
-        <h3>큐레이션·이달의 곡</h3>
+      <div className={`${s.panel} ${o.foldersPanel}`} id="opsFolders">
+        <div className={o.panelHead}>
+          <h3 data-align-group="opsListHead: center-y">큐레이션·이달의 곡</h3>
+          <button type="button" className={o.fillBtn} id="opsNewOpen" ref={newOpenRef} data-primary-cta="true"
+            data-align-group="opsListHead: center-y" onClick={event => openCreate(event.currentTarget)}>
+            <NavIcon icon="add" /> 새로 만들기
+          </button>
+        </div>
         <p className="hint">초안은 홈에 보이지 않아요. 이달의 곡은 공개해도 그 달(한국 시간)에만 보여요.</p>
         {folders === null ? (
           <p className="hint" id="opsFoldersLoading">
@@ -611,255 +760,289 @@ export function OpsFolders({ open, onForbidden, sharedChannels }: Props): React.
                     className="opsFolderPick"
                     label={`${folderTitle(d.folder)} 편집`}
                     data-align-group={`opsRowEnd-${d.folder.id}: center-y, height`}
-                    onClick={() => pick(d)}
+                    onClick={event => {
+                      triggerRef.current = event.currentTarget;
+                      pick(d);
+                      setListMsg(NO_MSG);
+                      setModalMsg(NO_MSG);
+                      setModalMode('edit');
+                    }}
                   />
                 </span>
               </li>
             ))}
           </ul>
         )}
-
-        <form
-          className={o.group}
-          id="opsNewForm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create();
-          }}
-        >
-          <h4 className={o.h4}>새로 만들기</h4>
-          <div className={o.pairRow}>
-            <label className={s.field} data-align-group="opsForm: left">
-              <span className={s.lab} id="opsNewKind-lab">종류</span>
-              <AppSelect
-                id="opsNewKind"
-                value={newKind}
-                ariaLabelledBy="opsNewKind-lab"
-                options={[
-                  { value: 'curated', label: '큐레이션' },
-                  { value: 'monthly_pick', label: '이달의 곡' },
-                ]}
-                onChange={(v) => setNewKind(v as AdminFolderKind)}
-              />
-            </label>
-            {newKind === 'monthly_pick' ? (
-              <label className={s.field}>
-                <span className={s.lab}>달 (만든 뒤 못 바꿔요)</span>
-                <input className="inpField" id="opsNewMonth" type="month" value={newMonth} onChange={(e) => setNewMonth(e.target.value)} />
-              </label>
-            ) : null}
-          </div>
-          <label className={s.field} data-align-group="opsForm: left">
-            <span className={s.lab}>제목 ({TITLE_MAX}자까지)</span>
-            <input
-              className="inpField"
-              id="opsNewTitle"
-              autoComplete="off"
-              maxLength={TITLE_MAX}
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-            />
-          </label>
-          <div className={s.row} data-align-group="opsBtns: height">
-            <button className="ghostBtn" type="submit" id="opsNewCreate" disabled={!canCreate}>
-              만들기
-            </button>
-          </div>
-        </form>
       </div>
 
-      <p className={`msg${msg.kind ? ' ' + msg.kind : ''}`} id="opsFolderMsg" role="status">
-        {msg.text}
-      </p>
+      <p className={`msg ${listMsg.kind === 'ok' ? o.success : listMsg.kind}`} id="opsFolderMsg" role="status">{listMsg.text}</p>
 
-      {selected ? (
-        <div className={s.panel} id="opsEditor">
-          <div className={s.cardHead}>
-            <h3 className={o.edHead}>{folderTag(selected.folder)}</h3>
-            <span className={`${s.badge}${selected.folder.isPublic && !selected.folder.hidden ? ' ' + s.badgeOk : ''}`}>
-              {folderState(selected.folder)}
-            </span>
-          </div>
-          <label className={s.field} data-align-group="opsForm: left">
-            <span className={s.lab}>제목 ({TITLE_MAX}자까지)</span>
-            <input
-              className="inpField"
-              id="opsEdTitle"
-              autoComplete="off"
-              maxLength={TITLE_MAX}
-              value={edTitle}
-              onChange={(e) => setEdTitle(e.target.value)}
-            />
-          </label>
-          <label className={s.field} data-align-group="opsForm: left">
-            <span className={s.lab}>설명 ({DESC_MAX}자까지)</span>
-            <textarea className="inpField" id="opsEdDesc" maxLength={DESC_MAX} value={edDesc} onChange={(e) => setEdDesc(e.target.value)} />
-          </label>
-          <label className={s.field} data-align-group="opsForm: left">
-            <span className={s.lab}>순서 (작을수록 앞)</span>
-            <input
-              className={`inpField ${o.narrowInp}`}
-              id="opsEdSort"
-              inputMode="numeric"
-              value={edSort}
-              onChange={(e) => setEdSort(e.target.value)}
-            />
-          </label>
-          <div className={s.row} data-align-group="opsBtns: height">
-            <button className="ghostBtn" type="button" id="opsEdSave" disabled={!canWrite} onClick={() => void saveMeta()}>
-              정보 저장
-            </button>
-            <button className="ghostBtn" type="button" id="opsEdPublish" disabled={!canWrite} onClick={() => void togglePublic()}>
-              {selected.folder.isPublic ? '비공개로' : '공개하기'}
-            </button>
-            <button className="ghostBtn" type="button" id="opsEdDelete" disabled={!canWrite} onClick={() => void remove()}>
-              삭제
-            </button>
-          </div>
-
-          <div className={s.cardHead}>
-            <h4 className={o.h4}>곡</h4>
-            <span className="hint" id="opsItemCount">
-              {rows.length} / {max}곡
-            </span>
-          </div>
-          <ChannelGather key={selected.folder.id} channels={channels} open={open} rows={rows} busy={busy} atMax={atMax}
-            onApply={appendTracks} onError={fail} />
-          {catalog.error && <p className="msg err" role="status">{catalog.error}</p>}
-          <form className={o.group} id="opsManualLinksForm" data-align-group="opsForm:left" onSubmit={addManualLinks}>
-            <label className={s.field}>
-              <span className={s.lab}>수동 링크 여러 줄 추가</span>
-              <textarea id="opsManualLinks" className="inpField" value={manualLinks}
-                placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.youtube.com/playlist?list=…'}
-                disabled={busy} onChange={event => setManualLinks(event.target.value)} />
-            </label>
-            <div className={s.row} data-align-group="opsBtns:height">
-              <button className="ghostBtn" id="opsAddManualLinks" type="submit" disabled={busy || atMax || !manualLinks.trim()}>
-                링크 목록에 담기
-              </button>
-            </div>
-          </form>
-          {rows.length ? (
-            <ul className={o.itemList} id="opsItems">
-              {rows.map((r, i) => (
-                <li key={r.videoId} className={`opsItem ${o.item}`}>
-                  <img className={o.thumb} src={thumb(r.videoId)} alt="" loading="lazy" data-align-group="opsItem: top" />
-                  <div className={`opsItemTitle ${o.itemTitle}`} data-align-group="opsItem: top">
-                    <b>{r.title || '새 곡 · 저장하면 제목이 보여요'}</b>
-                    <span>{(r.artist ? r.artist + ' · ' : '') + r.videoId}</span>
-                    <div className={o.itemOrder}>
-                      <button
-                        className={`ghostBtn opsItemUp ${o.orderBtn}`}
-                        type="button"
-                        aria-label="위로"
-                        disabled={Boolean(manualRequest.current) || i === 0}
-                        onClick={() => moveRow(i, -1)}
-                      >
-                        ▲
-                      </button>
-                      <button
-                        className={`ghostBtn opsItemDown ${o.orderBtn}`}
-                        type="button"
-                        aria-label="아래로"
-                        disabled={Boolean(manualRequest.current) || i === rows.length - 1}
-                        onClick={() => moveRow(i, 1)}
-                      >
-                        ▼
-                      </button>
+      {modalMode && createPortal(
+        <div className={o.modalBackdrop} onClick={event => {
+          if (event.target === event.currentTarget) requestClose();
+        }}>
+          <div ref={dialogRef} className={o.modalShell} id="opsFolderDialog" role="dialog" aria-modal="true"
+            aria-labelledby="opsModalTitle">
+            <div className={o.sheetHandle} aria-hidden="true" />
+            <header className={o.modalHead}>
+              <div className={o.modalTitleWrap}>
+                <h3 ref={modalTitleRef} id="opsModalTitle" className={o.modalTitle} tabIndex={-1}
+                  data-align-group="opsModalHead: center-y">
+                  {selected ? folderTag(selected.folder) : '새 큐레이션·이달의 곡 만들기'}
+                </h3>
+                {selected?.folder.hidden && <span className={o.tagBad}>숨김</span>}
+              </div>
+              {selected && (
+                <button className={o.pubSwitch} id="opsEdPublish" type="button" role="switch"
+                  aria-checked={selected.folder.isPublic} disabled={!canWrite} onClick={() => void togglePublic()}
+                  data-align-group="opsModalHead: center-y">
+                  공개 <span className={o.switchTrack} aria-hidden="true" />
+                </button>
+              )}
+              <DialogCloseButton id="opsModalClose" label="닫기" disabled={busy} size={40} onClick={requestClose}
+                data-align-group="opsModalHead: center-y" />
+            </header>
+            <div ref={bodyRef} className={o.modalBody} id="opsModalBody">
+              <p className={`msg ${modalMsg.kind === 'ok' ? o.success : modalMsg.kind}`} id="opsModalMsg"
+                role={modalMsg.kind === 'err' ? 'alert' : 'status'}>{modalMsg.text}</p>
+              {modalMode === 'create' ? (
+                <form className={o.modalSec} id="opsCreateFields" onSubmit={event => {
+                  event.preventDefault();
+                  void create();
+                }}>
+                  <fieldset className={o.modalFields} disabled={busy}>
+                    <div className={o.pairRow}>
+                      <label className={s.field} data-align-group="opsModalForm: left">
+                        <span className={s.lab} id="opsNewKind-lab">종류</span>
+                        <AppSelect
+                          id="opsNewKind"
+                          value={newKind}
+                          ariaLabelledBy="opsNewKind-lab"
+                          options={[
+                            { value: 'curated', label: '큐레이션' },
+                            { value: 'monthly_pick', label: '이달의 곡' },
+                          ]}
+                          onChange={(v) => setNewKind(v as AdminFolderKind)}
+                        />
+                      </label>
+                      {newKind === 'monthly_pick' ? (
+                        <label className={s.field}>
+                          <span className={s.lab}>달 (만든 뒤 못 바꿔요)</span>
+                          <input className="inpField" id="opsNewMonth" type="month" value={newMonth} onChange={(e) => setNewMonth(e.target.value)} />
+                        </label>
+                      ) : null}
                     </div>
-                  </div>
-                  <div className={o.itemCtrls}>
-                    <label className={s.field}>
-                      <span className={s.lab}>시작</span>
+                    <label className={s.field} data-align-group="opsModalForm: left">
+                      <span className={s.lab}>제목 ({TITLE_MAX}자까지)</span>
                       <input
-                        className={`inpField opsItemA ${o.timeInp}`}
-                        placeholder="0:00"
+                        className="inpField"
+                        id="opsNewTitle"
+                        placeholder="예: 요루시카 기타 리프 모음"
+                        ref={newTitleRef}
                         autoComplete="off"
-                        value={r.a}
-                        onChange={(e) => setRow(i, { a: e.target.value })}
+                        maxLength={TITLE_MAX}
+                        value={newTitle}
+                        onChange={(e) => setNewTitle(e.target.value)}
                       />
                     </label>
-                    <label className={s.field}>
-                      <span className={s.lab}>끝</span>
-                      <input
-                        className={`inpField opsItemB ${o.timeInp}`}
-                        placeholder="끝까지"
-                        autoComplete="off"
-                        value={r.b}
-                        onChange={(e) => setRow(i, { b: e.target.value })}
-                      />
-                    </label>
-                    <label className={s.field}>
-                      <span className={s.lab}>배속</span>
-                      <input
-                        className={`inpField opsItemRate ${o.rateInp}`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        value={r.rate}
-                        onChange={(e) => setRow(i, { rate: e.target.value })}
-                      />
-                    </label>
-                    <button
-                      className={`ghostBtn opsItemDel ${o.smallBtn}`}
-                      type="button"
-                      aria-label={`${i + 1}번 곡 빼기`}
-                      disabled={Boolean(manualRequest.current)}
-                      onClick={() => removeRow(i)}
-                    >
-                      빼기
-                    </button>
-                  </div>
-                  <label className={`${s.field} ${o.itemNote}`}>
-                    <span className={s.lab}>곡 설명 ({NOTE_MAX}자까지)</span>
-                    <input
-                      className="inpField opsItemNote"
-                      autoComplete="off"
-                      maxLength={NOTE_MAX}
-                      value={r.note}
-                      onChange={(e) => setRow(i, { note: e.target.value })}
-                    />
-                  </label>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <form
-            className={s.field}
-            data-align-group="opsForm: left"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addItem();
-            }}
-          >
-            <label className={s.lab} htmlFor="opsAddVideo">
-              곡 추가 (유튜브 주소나 영상 ID)
-            </label>
-            <div className={o.searchRow}>
-              <input
-                className="inpField"
-                id="opsAddVideo"
-                autoComplete="off"
-                placeholder="https://www.youtube.com/watch?v=…"
-                value={addText}
-                onChange={(e) => setAddText(e.target.value)}
-              />
-              <button className="ghostBtn" type="submit" id="opsAddItem" disabled={atMax || Boolean(manualRequest.current) || !addText.trim()}>
-                추가
-              </button>
+                  </fieldset>
+                </form>
+              ) : selected && (
+                <>
+                  <section className={o.modalSec} id="opsSecInfo" aria-labelledby="opsInfoTitle">
+                    <div className={o.wrapRow}>
+                      <h4 className={o.h4} id="opsInfoTitle">정보</h4>
+                      <span className="hint">{kindLabel(selected.folder.kind)}</span>
+                    </div>
+                    <fieldset className={o.modalFields} disabled={busy}>
+                      <label className={s.field} data-align-group="opsModalForm: left">
+                        <span className={s.lab}>제목 ({TITLE_MAX}자까지)</span>
+                        <input
+                          className="inpField"
+                          id="opsEdTitle"
+                          autoComplete="off"
+                          maxLength={TITLE_MAX}
+                          value={edTitle}
+                          onChange={(e) => setEdTitle(e.target.value)}
+                        />
+                      </label>
+                      <label className={s.field} data-align-group="opsModalForm: left">
+                        <span className={s.lab}>설명 ({DESC_MAX}자까지)</span>
+                        <textarea className="inpField" id="opsEdDesc" maxLength={DESC_MAX} value={edDesc} onChange={(e) => setEdDesc(e.target.value)} />
+                      </label>
+                      <label className={s.field} data-align-group="opsModalForm: left">
+                        <span className={s.lab}>순서 (작을수록 앞)</span>
+                        <input
+                          className={`inpField ${o.narrowInp}`}
+                          id="opsEdSort"
+                          inputMode="numeric"
+                          value={edSort}
+                          onChange={(e) => setEdSort(e.target.value)}
+                        />
+                      </label>
+                    </fieldset>
+                  </section>
+                  <section className={o.modalSec} id="opsSecItems" aria-labelledby="opsItemsTitle">
+                    <div className={o.wrapRow}>
+                      <h4 className={o.h4} id="opsItemsTitle">곡</h4>
+                      <span className="hint" id="opsItemCount">{rows.length} / {max}곡</span>
+                    </div>
+                    <fieldset className={o.modalFields} disabled={busy}>
+                      {rows.length ? (
+                        <ul className={o.itemList} id="opsItems">
+                          {rows.map((r, i) => (
+                            <li key={r.videoId} className={`opsItem ${o.item}`}>
+                              <img className={o.thumb} src={thumb(r.videoId)} alt="" loading="lazy" data-align-group={`opsItemTop-${i}: top`} />
+                              <div className={`opsItemTitle ${o.itemTitle}`} data-align-group={`opsItemTop-${i}: top`}>
+                                <b>{r.title || '새 곡 · 저장하면 제목이 보여요'}</b>
+                                <span>{(r.artist ? r.artist + ' · ' : '') + r.videoId}</span>
+                              </div>
+                              <div className={o.itemOrder} data-align-group={`opsItemTop-${i}: top`}>
+                                <button
+                                  className={`opsItemUp ${o.iconAction}`}
+                                  type="button"
+                                  aria-label="위로" title="위로"
+                                  disabled={busy || i === 0}
+                                  onClick={() => moveRow(i, -1)}
+                                >
+                                  <span className={o.chevron} aria-hidden="true" />
+                                </button>
+                                <button
+                                  className={`opsItemDown ${o.iconAction}`}
+                                  type="button"
+                                  aria-label="아래로" title="아래로"
+                                  disabled={busy || i === rows.length - 1}
+                                  onClick={() => moveRow(i, 1)}
+                                >
+                                  <span className={o.chevron} aria-hidden="true" />
+                                </button>
+                              </div>
+                              <div className={o.itemCtrls}>
+                                <label className={s.field}>
+                                  <span className={s.lab}>시작</span>
+                                  <input
+                                    className={`inpField opsItemA ${o.timeInp}`}
+                                    placeholder="0:00"
+                                    autoComplete="off"
+                                    value={r.a}
+                                    onChange={(e) => setRow(i, { a: e.target.value })}
+                                  />
+                                </label>
+                                <label className={s.field}>
+                                  <span className={s.lab}>끝</span>
+                                  <input
+                                    className={`inpField opsItemB ${o.timeInp}`}
+                                    placeholder="끝까지"
+                                    autoComplete="off"
+                                    value={r.b}
+                                    onChange={(e) => setRow(i, { b: e.target.value })}
+                                  />
+                                </label>
+                                <label className={s.field}>
+                                  <span className={s.lab}>배속</span>
+                                  <input
+                                    className={`inpField opsItemRate ${o.rateInp}`}
+                                    inputMode="decimal"
+                                    autoComplete="off"
+                                    value={r.rate}
+                                    onChange={(e) => setRow(i, { rate: e.target.value })}
+                                  />
+                                </label>
+                                <button
+                                  className={`ghostBtn opsItemDel ${o.smallBtn}`}
+                                  type="button"
+                                  aria-label={`${i + 1}번 곡 빼기`}
+                                  disabled={busy}
+                                  onClick={() => removeRow(i)}
+                                >
+                                  빼기
+                                </button>
+                              </div>
+                              <label className={`${s.field} ${o.itemNote}`}>
+                                <span className={s.lab}>곡 설명 ({NOTE_MAX}자까지)</span>
+                                <input
+                                  className="inpField opsItemNote"
+                                  autoComplete="off"
+                                  maxLength={NOTE_MAX}
+                                  value={r.note}
+                                  onChange={(e) => setRow(i, { note: e.target.value })}
+                                />
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <form
+                        className={s.field}
+                        data-align-group="opsModalForm: left"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          addItem();
+                        }}
+                      >
+                        <label className={s.lab} htmlFor="opsAddVideo">
+                          곡 추가 (유튜브 주소나 영상 ID)
+                        </label>
+                        <div className={o.searchRow}>
+                          <input
+                            className="inpField"
+                            id="opsAddVideo"
+                            autoComplete="off"
+                            placeholder="https://www.youtube.com/watch?v=…"
+                            value={addText}
+                            onChange={(e) => setAddText(e.target.value)}
+                          />
+                          <button className="ghostBtn" type="submit" id="opsAddItem" disabled={atMax || busy || !addText.trim()}>
+                            추가
+                          </button>
+                        </div>
+                      </form>
+                      {atMax ? (
+                        <p className="hint" id="opsItemsMax">
+                          {kindLabel(selected.folder.kind)}은 {max}곡까지예요. 한 곡을 빼고 넣어 주세요.
+                        </p>
+                      ) : null}
+                    </fieldset>
+                  </section>
+                  <section className={o.modalSec} id="opsSecGather" aria-labelledby="opsChannelGatherTitle">
+                    <ChannelGather key={selected.folder.id} channels={channels} open={open && modalMode === 'edit'} rows={rows} busy={busy} atMax={atMax}
+                      onApply={appendTracks} onManageChannels={manageChannels} onError={failModal} />
+                    {catalog.error && <p className="msg err" role="status">{catalog.error}</p>}
+                    <form className={o.group} id="opsManualLinksForm" data-align-group="opsModalForm:left" onSubmit={addManualLinks}>
+                      <label className={s.field}>
+                        <span className={s.lab}>수동 링크 여러 줄 추가</span>
+                        <textarea id="opsManualLinks" className="inpField" value={manualLinks}
+                          placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.youtube.com/playlist?list=…'}
+                          disabled={busy} onChange={event => setManualLinks(event.target.value)} />
+                      </label>
+                      <div className={s.row} data-align-group="opsModalBtns:height">
+                        <button className="ghostBtn" id="opsAddManualLinks" type="submit" disabled={busy || atMax || !manualLinks.trim()}>
+                          목록에 담기
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                </>
+              )}
             </div>
-          </form>
-          {atMax ? (
-            <p className="hint" id="opsItemsMax">
-              {kindLabel(selected.folder.kind)}은 {max}곡까지예요. 한 곡을 빼고 넣어 주세요.
-            </p>
-          ) : null}
-          <div className={s.row} data-align-group="opsBtns: height">
-            <button className="pillBtn" type="button" id="opsItemsSave" disabled={!canWrite} onClick={() => void saveItems()}>
-              곡 저장
-            </button>
+            <footer className={o.modalFoot}>
+              {modalMode === 'create' ? (
+                <button className={o.fillBtn} id="opsNewCreate" data-primary-cta="true" type="submit" form="opsCreateFields" disabled={!canCreate}>
+                  만들기
+                </button>
+              ) : (
+                <>
+                  <button className={o.deleteBtn} id="opsEdDelete" type="button" disabled={!canWrite}
+                    data-align-group="opsModalFoot: center-y" onClick={() => void remove()}>삭제</button>
+                  <button className={o.fillBtn} id="opsEdSave" data-primary-cta="true" type="button" disabled={!canWrite}
+                    data-align-group="opsModalFoot: center-y" onClick={() => void saveAll()}>저장</button>
+                </>
+              )}
+            </footer>
           </div>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+      )}
     </>
   );
 }

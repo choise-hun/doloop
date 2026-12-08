@@ -153,11 +153,14 @@ function OwnedCommunityPage(): React.ReactElement | null {
         {ops ? (
           <section className={styles.opsPane} id="communityOpsPane" aria-labelledby="communityOpsHeading">
             <div className={styles.opsHeading}>
-              <button type="button" className="ghostBtn" id="communityOpsBack" onClick={() => {
-                switchTab('all');
-                ownerEntry.current?.focus();
-              }}>{t('community.opsBackBtn')}</button>
-              <h2 className={styles.sectionTitle} id="communityOpsHeading">{t('community.opsHeading')}</h2>
+              <IconButton id="communityOpsBack" icon="back" size={40} label={t('community.opsBackBtn')}
+                data-align-group="opsPaneHead: center-y" onClick={() => {
+                  switchTab('all');
+                  ownerEntry.current?.focus();
+                }} />
+              <h2 className={styles.sectionTitle} id="communityOpsHeading" data-align-group="opsPaneHead: center-y">
+                {t('community.opsHeading')}
+              </h2>
             </div>
             {opsForbidden ? <p className="msg err" id="opsForbidden" role="status">{FORBIDDEN_TEXT}</p>
               : <OpsFolders open onForbidden={onOpsForbidden} />}
