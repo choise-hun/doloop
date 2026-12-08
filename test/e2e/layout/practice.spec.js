@@ -1819,6 +1819,40 @@ test('PX1-O1 서랍 EDIT에서 옮긴 순서가 PLAYER 폴더 목록에도 보�
   await expect(page.locator('#lib [data-drag-id]')).toHaveCount(0);
 });
 
+for (const wide of [true, false]) {
+  test(`PX1-C1 ${wide ? '크게' : '기본'} 보기: 완료 오른쪽 끝 = 상자 오른쪽 끝${wide ? ', 카드 두 줄(칩·정보 한 줄), 곡 3개가 온전히 보임' : ''}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    if (wide) await page.addInitScript(() => localStorage.setItem('ulp:playerWide', '1'));
+    await mockApp(page, sl2Mock().mock);
+    await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+    await page.locator('#folderEditBtn').click();
+    await expect(page.locator('#folderList [data-drag-id]')).toHaveCount(3);
+    const m = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const list = r(document.getElementById('folderList'));
+      const cards = [...document.querySelectorAll('#folderList li')];
+      const badge = r(document.querySelector('#folderList [data-cat-badge]'));
+      const meta = r(document.querySelector('#folderList [data-cat-badge]').closest('button').querySelector('.m'));
+      return {
+        done: r(document.getElementById('folderEditBtn')).right,
+        sort: r(document.getElementById('folderSortSelect')).right,
+        card: r(cards[0]).right,
+        heights: cards.map((c) => Math.round(r(c).height)),
+        lastBottom: r(cards[2]).bottom - list.bottom,
+        center: Math.abs((badge.top + badge.bottom) / 2 - (meta.top + meta.bottom) / 2),
+        order: meta.left - badge.right,
+      };
+    });
+    expect(Math.abs(m.done - m.sort), JSON.stringify(m)).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.done - m.card)).toBeLessThanOrEqual(1);
+    if (!wide) return; // 좁은 카드에서는 칩이 많거나 구간이 있으면 정보가 다음 줄로 내려간다
+    expect(m.heights).toEqual([56, 56, 56]);
+    expect(m.center).toBeLessThanOrEqual(1);
+    expect(m.order).toBeGreaterThan(0);
+    expect(m.lastBottom).toBeLessThanOrEqual(0);
+  });
+}
+
 test('PX1-T1 제목 저장 실패: 입력을 유지하고 알린다, 바깥을 누르면 저장한다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   let fail = true;

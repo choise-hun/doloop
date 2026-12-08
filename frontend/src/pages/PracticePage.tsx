@@ -2365,14 +2365,16 @@ export function PracticePage(): React.ReactElement {
             }}
           >
             <span className={`t ${styles.ppSongTitle}`}>{it.title || matched?.title || it.videoId}</span>
-            {parts.length > 0 && <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>}
-            <span className={styles.songCatBadges}>
-              <span
-                className={`${styles.songCatBadge} ${matched ? '' : styles.refChipReadOnly}`}
-                data-ref-chip={matched ? 'library' : 'readonly'}
-              >
-                {matched ? t('practice.refInLibraryChip') : t('practice.refReadOnlyChip')}
+            <span className={styles.songInfo}>
+              <span className={styles.songCatBadges}>
+                <span
+                  className={`${styles.songCatBadge} ${matched ? '' : styles.refChipReadOnly}`}
+                  data-ref-chip={matched ? 'library' : 'readonly'}
+                >
+                  {matched ? t('practice.refInLibraryChip') : t('practice.refReadOnlyChip')}
+                </span>
               </span>
+              {parts.length > 0 && <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>}
             </span>
           </button>
         </div>
@@ -2623,21 +2625,23 @@ export function PracticePage(): React.ReactElement {
               }}
             >
               <span className={`t ${styles.ppSongTitle}`}>{s.title}</span>
-              <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>
-              {catNames.length > 0 && (
-                <span className={styles.songCatBadges} data-song-cats={catNames.length}>
-                  {catNames.slice(0, 2).map((name, i) => (
-                    <span key={i} className={styles.songCatBadge} data-cat-badge="">
-                      {name}
-                    </span>
-                  ))}
-                  {catNames.length > 2 && (
-                    <span className={`${styles.songCatBadge} ${styles.songCatBadgeMore}`} data-cat-badge-more="">
-                      +{catNames.length - 2}
-                    </span>
-                  )}
-                </span>
-              )}
+              <span className={styles.songInfo}>
+                {catNames.length > 0 && (
+                  <span className={styles.songCatBadges} data-song-cats={catNames.length}>
+                    {catNames.slice(0, 2).map((name, i) => (
+                      <span key={i} className={styles.songCatBadge} data-cat-badge="">
+                        {name}
+                      </span>
+                    ))}
+                    {catNames.length > 2 && (
+                      <span className={`${styles.songCatBadge} ${styles.songCatBadgeMore}`} data-cat-badge-more="">
+                        +{catNames.length - 2}
+                      </span>
+                    )}
+                  </span>
+                )}
+                <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>
+              </span>
             </button>
           )}
           {isCardEditing && (
@@ -3360,7 +3364,7 @@ export function PracticePage(): React.ReactElement {
               data-align-group={wide ? 'practice-wide:top,bottom@961' : 'practice-side:left,right@961'}
               data-editing={editingList || undefined}
             >
-              <div className={`pp-lab ${styles.ppLab}`}>
+              <div className={`pp-lab ${styles.ppLab} ${styles.folderLab}`}>
                 <span id="folderSelectLabel">
                   {t('practice.folderChange')}
                   {editingList && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
