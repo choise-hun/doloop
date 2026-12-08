@@ -109,6 +109,89 @@ test('UX1-3b composing and restoring the normalized title are silent until the n
   expect(patches(db).map(([, , patch]) => patch.title)).toEqual(['한글 입력']);
 });
 
+test('PR121 autosave resumes when a local field returns to its stored value', async ({ page }) => {
+  const timestamp = { type: 'timestamp', source: 'youtube', target: 'jNQXAC9IVRw', sec: 42 };
+  const db = { doc: blockDoc({ body: { version: 1, blocks: [
+    { type: 'paragraph', text: 'before' }, timestamp,
+  ] } }) };
+  await mockEditor(page, db);
+  const now = new Date('2026-12-08T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.goto(path);
+  const time = page.locator('[data-block-type="timestamp"] [data-field="time"]');
+  await expect(time).toHaveValue('0:42');
+  await page.clock.pauseAt(new Date(+now + 60_000));
+  await time.fill('invalid');
+  await textboxes(page).first().fill('pending text');
+  await page.clock.runFor(2500);
+  await expect(page.locator('#blockSaveError')).toHaveAttribute('data-error', 'invalid');
+  expect(patches(db)).toHaveLength(0);
+
+  await time.fill('0:42');
+  await page.clock.runFor(2500);
+  await expect(status(page)).toHaveAttribute('data-state', 'saved');
+  expect(patches(db).map(([, , payload]) => payload.body.blocks)).toEqual([
+    [{ type: 'paragraph', text: 'pending text' }, timestamp],
+  ]);
+});
+
+for (const [format, token, decoration] of [['bold', '**', 'bold'], ['highlight', '==', 'highlight']]) {
+  test(`PR121 ${format} formats each selected line and preserves empty lines on reopening`, async ({ page }) => {
+    const db = { doc: blockDoc({ body: paragraphBody('first line\n\nsecond line') }) };
+    await mockEditor(page, db);
+    await page.goto(path);
+    const field = textboxes(page).first();
+    await field.click();
+    await field.press('ControlOrMeta+a');
+    await openFormat(page);
+    await page.locator(`[data-insert="${format}"]`).click();
+    await page.locator('#blockSaveBtn').click();
+    await expect(status(page)).toHaveAttribute('data-state', 'saved');
+    expect(db.doc.body.blocks).toEqual([{
+      type: 'paragraph', text: `${token}first line${token}\n\n${token}second line${token}`, format: 'markdown',
+    }]);
+
+    await page.reload();
+    await expect(field.locator(`p span[class*="${decoration}"]`)).toHaveText(['first line', 'second line']);
+    await expect(field.locator('p')).toHaveCount(3);
+    await expect(field.locator('p').nth(1)).toHaveText('');
+  });
+}
+
+test('PR121 autosave preserves an uploaded photo until it can be placed', async ({ page }) => {
+  const db = { doc: blockDoc({ body: paragraphBody('photo note') }) };
+  await mockEditor(page, db);
+  const now = new Date('2026-12-08T00:00:00Z');
+  await page.clock.install({ time: now });
+  await page.goto(path);
+  const title = page.locator('#blockDocTitle');
+  await expect(title).toHaveValue(db.doc.title);
+  await page.clock.pauseAt(new Date(+now + 60_000));
+  await title.fill('Title while picking');
+  const picker = page.locator('#blockImagePicker');
+  await page.locator('#blockInsertTools [data-insert="image"]').click();
+  await page.locator('#blockImageUpload').click();
+  const uploadInput = page.locator('#noteUploadInput');
+  await uploadInput.setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
+  await uploadInput.dispatchEvent('cancel', { bubbles: true });
+  await expect(picker).toBeVisible();
+  await expect(page.locator('#noteUploadSubmit')).toBeEnabled();
+  await page.locator('#noteUploadSubmit').click();
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  const place = page.locator('#blockImagePlace');
+  await expect(place).toBeEnabled();
+
+  await page.clock.runFor(2500);
+  await expect(status(page)).toHaveAttribute('data-state', 'saved');
+  expect(patches(db)).toHaveLength(1);
+  await place.click();
+  await expect(page.locator('[data-block-type="image"] canvas')).toBeVisible();
+  await page.locator('#blockSaveBtn').click();
+  await expect(status(page)).toHaveAttribute('data-state', 'saved');
+  expect(db.doc.body.blocks).toContainEqual({ type: 'image', fileId: fileId(5), alt: '' });
+  expect(deletes(db)).toEqual([]);
+});
+
 for (const [code, error] of [[401, 'unauthorized'], [403, 'denied'], [404, 'docDeleted']]) {
   test(`UX1-3b save ${code} keeps the draft and stops later edits from writing`, async ({ page }) => {
     const db = { doc: blockDoc() };
@@ -172,40 +255,58 @@ test('UX1-3b continuous writing, drawing, photo gate and round trip', async ({ p
   if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: 'test-results/layout/ux1-3b-mobile-drawing.png', fullPage: true });
 });
 
-test('UX1-3b photo markup saves separately from the body', async ({ page }) => {
-  const file = imageFile(1);
-  const db = { doc: blockDoc({ files: [file], body: { version: 1, blocks: [
-    { type: 'image', fileId: file.id, alt: '' },
-  ] } }) };
-  await mockEditor(page, db);
-  const annotationCalls = [];
-  await page.route((url) => url.pathname.includes('/' + file.id + '/annotations'), (route) => {
-    const request = route.request();
-    if (request.method() === 'GET') return route.fulfill({ json: { pages: [] } });
-    const payload = request.postDataJSON();
-    annotationCalls.push(payload);
-    return route.fulfill({ json: { ...payload, page: 1, rev: 1 } });
-  });
-  await page.goto(path);
-  await page.getByRole('button', { name: '사진 위 필기' }).click();
-  await page.getByRole('button', { name: '형광', exact: true }).click();
-  const host = page.locator('[data-image-file]');
-  const layer = page.locator('[data-block-type="image"] svg[data-tool="hl"]');
-  expect(await layer.boundingBox()).toEqual(await host.boundingBox());
-  await layer.evaluate((svg) => {
-    const rect = svg.getBoundingClientRect();
-    for (const [event, x] of [['pointerdown', .15], ['pointerup', .7]]) {
-      svg.dispatchEvent(new PointerEvent(event, {
-        pointerType: 'mouse', pointerId: 1, clientX: rect.left + x * rect.width, clientY: rect.top + rect.height / 2,
-        button: 0, bubbles: true,
-      }));
+for (const [leave, scenario] of [
+  [false, 'UX1-3b photo markup saves separately from the body'],
+  [true, 'PR121 photo markup flushes on navigation before its debounce'],
+]) {
+  test(scenario, async ({ page }) => {
+    const file = imageFile(1);
+    const db = { doc: blockDoc({ files: [file], body: { version: 1, blocks: [
+      { type: 'image', fileId: file.id, alt: '' },
+    ] } }) };
+    await mockEditor(page, db);
+    const annotationCalls = [];
+    const now = new Date('2026-12-08T00:00:00Z');
+    await page.clock.install({ time: now });
+    await page.route((url) => url.pathname.includes('/' + file.id + '/annotations'), (route) => {
+      const request = route.request();
+      if (request.method() === 'GET') return route.fulfill({ json: { pages: [] } });
+      const payload = request.postDataJSON();
+      annotationCalls.push(payload);
+      return route.fulfill({ json: { ...payload, page: 1, rev: 1 } });
+    });
+    await page.goto(path);
+    await page.getByRole('button', { name: '사진 위 필기' }).click();
+    await page.getByRole('button', { name: '형광', exact: true }).click();
+    const host = page.locator('[data-image-file]');
+    const layer = page.locator('[data-block-type="image"] svg[data-tool="hl"]');
+    expect(await layer.boundingBox()).toEqual(await host.boundingBox());
+    await expect(page.locator('[data-block-type="image"] [role="status"]')).toHaveText('보기');
+    await page.clock.pauseAt(new Date(+now + 60_000));
+    await layer.evaluate((svg) => {
+      const rect = svg.getBoundingClientRect();
+      for (const [event, x] of [['pointerdown', .15], ['pointerup', .7]]) {
+        svg.dispatchEvent(new PointerEvent(event, {
+          pointerType: 'mouse', pointerId: 1, clientX: rect.left + x * rect.width, clientY: rect.top + rect.height / 2,
+          button: 0, bubbles: true,
+        }));
+      }
+    });
+    await expect(layer.locator('path')).toHaveCount(1);
+    await expect(status(page)).toHaveText('저장됨');
+    expect(annotationCalls).toHaveLength(0);
+    if (leave) {
+      await page.locator('#blockBackBtn').click();
+      await expect(page).toHaveURL(/\/notes\.html\?folder=none/);
+    } else {
+      await page.clock.runFor(1200);
+      await expect(page.locator('[data-block-type="image"] [role="status"]')).toHaveText('저장됨 · 방금');
     }
+    await expect.poll(() => annotationCalls.length).toBe(1);
+    expect(annotationCalls[0]).toMatchObject({ rev: 0, data: { strokes: [{ t: 'hl', c: 'yellow' }] } });
+    expect(patches(db)).toHaveLength(0);
   });
-  await expect.poll(() => annotationCalls.length).toBe(1);
-  expect(annotationCalls[0]).toMatchObject({ rev: 0, data: { strokes: [{ t: 'hl', c: 'yellow' }] } });
-  expect(patches(db)).toHaveLength(0);
-  await expect(status(page)).toHaveText('저장됨');
-});
+}
 
 test.describe('E1 생성·필터·호환', () => {
   test('E1 무료 계정도 블록 노트를 한 번만 만들고 빈 {} 문서는 열기만으로 PATCH 0건 · 종류 필터', async ({ page }) => {

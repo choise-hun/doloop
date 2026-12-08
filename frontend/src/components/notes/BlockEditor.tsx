@@ -182,6 +182,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [invalidKeys, setInvalidKeys] = useState<ReadonlySet<string>>(new Set());
   const invalidRef = useRef(invalidKeys);
+  const hasInvalidFields = invalidKeys.size > 0;
   const composingRef = useRef(0);
   const [composing, setComposing] = useState(false);
   const [cleanupFailed, setCleanupFailed] = useState<string[]>([]);
@@ -191,7 +192,8 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const [toolMenu, setToolMenu] = useState<'format' | 'music'>();
   const toolTrigger = useRef<HTMLButtonElement | null>(null);
   const [photoPro, setPhotoPro] = useState(false);
-  const [picker, setPicker] = useState<Picker | null>(null);
+  const [picker, setPickerState] = useState<Picker | null>(null);
+  const pickerOpenRef = useRef(false);
   const pickerTrigger = useRef<HTMLElement | null>(null);
   const [action, setAction] = useState<'move'>();
   const [field, setField] = useState('');
@@ -229,6 +231,10 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const folderName = folders.find((folder) => folder.id === meta.folderId)?.name ?? t('notes.ws.defaultFolder');
   const back = '/notes.html?folder=' + encodeURIComponent(meta.folderId ?? 'none');
 
+  const setPicker = (next: Picker | null) => {
+    pickerOpenRef.current = next !== null;
+    setPickerState(next);
+  };
   const setFiles = (next: NoteFileDto[] | ((current: NoteFileDto[]) => NoteFileDto[])) => {
     const value = typeof next === 'function' ? next(filesRef.current) : next;
     filesRef.current = value;
@@ -365,8 +371,11 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       const before = escape(block.text.slice(0, range.from));
       const middle = escape(block.text.slice(range.from, range.to));
       const after = escape(block.text.slice(range.to));
-      updateBlock(active.key, () => ({ ...block, text: before + token + middle + token + after, format: 'markdown' }));
-      setFocusRequest({ key: active.key, offset: before.length + token.length + (middle ? middle.length + token.length : 0) });
+      const formatted = middle
+        ? middle.split('\n').map((line) => line ? token + line + token : line).join('\n')
+        : token + token;
+      updateBlock(active.key, () => ({ ...block, text: before + formatted + after, format: 'markdown' }));
+      setFocusRequest({ key: active.key, offset: before.length + (middle ? formatted.length : token.length) });
     } else {
       const text = { text: block.text, ...(block.format ? { format: block.format } : {}) };
       updateBlock(active.key, () => type === 'check' ? {
@@ -436,6 +445,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     let removed = 0;
     for (const id of targets) {
       if (!live()) return;
+      if (pickerOpenRef.current && filesRef.current.some((file) => file.id === id && isImage(file))) continue;
       if (referencedFileIds(entriesRef.current.map((entry) => entry.block)).has(id)) continue; // 지우는 중에 실행 취소로 되살렸다
       try {
         await api.deleteNoteFile(id);
@@ -517,8 +527,13 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
     const draftTitle = titleDraft.current.trim();
     const title = draftTitle !== (replaceServerRev !== undefined ? conflict?.serverTitle.trim() : baseTitle.current) ? draftTitle : undefined;
     if (replaceServerRev === undefined && title === undefined && json(encoded) === json(baseBodyRef.current)) return;
+    // Local field errors can clear without changing the encoded draft.
+    if (invalidRef.current.size > 0) {
+      setSaveError('invalid');
+      return;
+    }
     lastFailure.current = json([draftTitle, json(encoded)]);
-    if (!draftTitle || draftTitle.length > NOTE_TITLE_MAX || invalidRef.current.size > 0 || invalidBlockIndex(current) >= 0) {
+    if (!draftTitle || draftTitle.length > NOTE_TITLE_MAX || invalidBlockIndex(current) >= 0) {
       setSaveError('invalid');
       return;
     }
@@ -526,7 +541,10 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
       setSaveError('tooLarge');
       return;
     }
-    const sentFiles = filesRef.current.map((file) => file.id);
+    // The picker can hold an uploaded image before the draft references it.
+    const sentFiles = filesRef.current
+      .filter((file) => !pickerOpenRef.current || !isImage(file))
+      .map((file) => file.id);
     const sent = { encoded, targetRev, title, draftTitle };
     lastSentRef.current = sent;
     setInFlight(true);
@@ -620,7 +638,7 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
         lastFailure.current === draftKey || leaveConfirmedRef.current) return;
     saveTimer.current = setTimeout(() => void save(), Math.max(0, lastEdit.current + AUTO_SAVE_MS - Date.now()));
     return () => clearTimeout(saveTimer.current);
-  }, [dirty, draftKey, inFlight, composing, conflict, writesBlocked, blocker.state, baseTick]);
+  }, [dirty, draftKey, hasInvalidFields, inFlight, composing, conflict, writesBlocked, blocker.state, baseTick]);
 
   useNativeNavigationBlock(hasUnsaved);
   useEffect(() => {
@@ -1296,7 +1314,7 @@ function ImageCanvas({ uid, file, label, readonly, onChangeImage }: {
   const penDown = useRef(false);
   const [markup, setMarkup] = useState(false);
   const annotation = useDocAnnotations(uid, markup && state === 'ready' ? file.id : undefined, 1,
-    () => setState('missing'), false);
+    () => setState('missing'));
   useEffect(() => {
     const controller = new AbortController();
     const canvas = document.createElement('canvas');
