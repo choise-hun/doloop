@@ -823,8 +823,12 @@ test('PF3-09 DELETE 성공 뒤 GET 실패: 원문 제거·임시 재게시 금�
   expect((await checkLayout(page)).fails).toEqual([]);
   if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: 'test-results/layout-shots/profile-pf3-withdrawn-error-390.png', fullPage: true });
   // 같은 캐시의 TRAILS 소비자: 재조회 전 canRepublish=false를 실제 버튼으로 관찰한다.
-  const session = { id: 's1', songId: 'song1', date: '2026-11-09', startedAt: '2026-11-09T00:00:00Z',
-    endedAt: '2026-11-09T00:10:00Z', seconds: 600, loops: 1, memo: '', songTitle: 'Song',
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const session = { id: 's1', songId: 'song1', date: today, startedAt: `${today}T00:00:00Z`,
+    endedAt: `${today}T00:10:00Z`, seconds: 600, loops: 1, memo: '', songTitle: 'Song',
     songArtist: '', videoId: 'abcdefghij1', takes: [], partStats: [] };
   deleted = false;
   let eligibility = false;
@@ -833,6 +837,7 @@ test('PF3-09 DELETE 성공 뒤 GET 실패: 원문 제거·임시 재게시 금�
   await page.route('**/api/v1/me', route => route.fulfill({ json: { ...USER_WITH_NAMES.me,
     tier: 'pro', limits: { ...USER_WITH_NAMES.me.limits, communityWrite: true } } }));
   await page.route(url => url.pathname === '/api/v1/sessions', route => route.fulfill({ json: {
+    summary: { thisWeekSeconds: 600, thisMonthSeconds: 600 },
     calendar: [{ date: session.date, totalSeconds: 600 }], sessions: [session] } }));
   await page.route('**/api/v1/community/me/episode-logs*', async route => {
     if (deleted) await eligibilityGate;
