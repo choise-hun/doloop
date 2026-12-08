@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SB-1 좌측 색 띠 제거 시안</title>
+<style>
+:root{--bg: #ECEEF0;
+--surface: #F1F4F7;
+--surface2: #DCE0E5;
+--ink: #1d1d1f;
+--ink-navy: #191265;
+--muted: #61656C;
+--line: #C7CCD3;
+--accent: #1d1d1f;
+--accent-ink: #F1F4F7;
+--blue-vivid: #1f3fc3;
+--blue-deep: #0b369a;
+--accent-text: #1f3fc3;
+--link: #1f3fc3;
+--root: #1f3fc3;
+--root-ink: #F1F4F7;
+--guide: #c9cfee;
+--guide-ink: #191265;
+--other: #e1e0d6;
+--other-line: #a3a196;
+--orange-vivid: #e64d01;
+--orange-terra: #e64d01;
+--now: #f3d3bf;
+--now-ink: #1d1d1f;
+--now-ring: #e64d01;
+--moved: #e64d01;
+--wood: #e6e5dc;
+--wood-line: #a9a79b;
+--string: #8c8a80;
+--good: #2f6b3a;
+--bad: #b3261e;
+--scrim: rgb(0 0 0 / 0.45);
+--media-bg: #000000;
+--font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+--font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+--font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+--radius-pill: 9999px;
+--radius-block: 3px;
+--radius-card: 0px;
+--card-shadow: 0 6px 18px var(--shadow-ambient);
+--container-max: 1120px;
+--page-narrow-max: 840px;
+--player-max: 1760px; /* WF-2: 플레이어 화면 틀 폭 상한 */
+--header-height: 48px;
+--paper: #F1F4F7;
+--cream: #EDF0F3;
+--surface3: #C7CCD3;
+--ink-strong: #1D1D1F;
+--fill1: #E64D01;
+--fill2: #7F93A8;
+--fill3: #8BA1A8;
+--panel-frosted: #EFF1F4;
+--anno-ink: #1D1D1F;
+--anno-red: #C62828;
+--anno-blue: #1F4FC3;
+--anno-green: #2E7D32;
+--anno-hl: #F5D90A;
+--page-paper: #FBFBF8;
+--seam-hairline: #CBCDCF;
+--seam-highlight: #F1F4F7BF;
+--relief-bottom-mid: #BCBFC4;
+--shadow-ambient: rgba(24, 28, 36, 0.11);
+--streak-done: #CDD7DC;
+--ref-ink: #38586B;}
+:root[data-theme="dark"]{--bg: #171716;
+--surface: #20201e;
+--surface2: #2b2a27;
+--ink: #ecece4;
+--ink-navy: #e2e5fb;
+--muted: #9c9a92;
+--line: #3a3935;
+--accent: #ecece4;
+--accent-ink: #171716;
+--blue-vivid: #5c74f0;
+--blue-deep: #3b52c4;
+--accent-text: #9aa8f5;
+--link: #9aa8f5;
+--root: #5c74f0;
+--root-ink: #141413;
+--guide: #2f3770;
+--guide-ink: #e2e5fb;
+--other: #2e2d2a;
+--other-line: #8c8a80;
+--orange-vivid: #ff6b2b;
+--orange-terra: #ff6b2b;
+--now: #f3d3bf;
+--now-ink: #1d1d1f;
+--now-ring: #ff6b2b;
+--moved: #ff6b2b;
+--wood: #1e1e1c;
+--wood-line: #55534d;
+--string: #8c8a80;
+--good: #6fbf7e;
+--bad: #f2867c;
+--scrim: rgb(0 0 0 / 0.6);
+--media-bg: #000000;
+--paper: #242422;
+--cream: #20201E;
+--surface3: #3A3935;
+--ink-strong: #ECECE4;
+--fill1: #FF6B2B;
+--fill2: #ECECE4;
+--fill3: #6C7D72;
+--panel-frosted: #1E1E1D;
+--anno-ink: #1D1D1F;
+--anno-red: #C62828;
+--anno-blue: #1F4FC3;
+--anno-green: #2E7D32;
+--anno-hl: #F5D90A;
+--page-paper: #FBFBF8;
+--seam-hairline: #30302E;
+--seam-highlight: #242422BF;
+--relief-bottom-mid: #444340;
+--shadow-ambient: rgba(0, 0, 0, 0.35);
+--streak-done: #3B403B;
+--ref-ink: #8CB4C9;
+color-scheme:dark}
+
+*{box-sizing:border-box}html{--tint:color-mix(in srgb,var(--fill2) 12%,transparent);--soft:color-mix(in srgb,var(--muted) 50%,transparent)}html[data-theme=dark]{--tint:color-mix(in srgb,var(--fill2) 7%,transparent)}.cap.rec~* .song.now small{color:var(--ink)}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font-body)}
+header.top{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+header.top h1{font-size:18px;margin:0}header.top div{display:flex;gap:4px}header.top button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:3px;min-height:36px;padding:0 12px;cursor:pointer}
+header.top button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+main{container-type:inline-size;margin:0 auto;padding:20px 16px 60px;max-width:1280px}
+.sec{margin:0 0 44px}.sec h2{font-size:24px;font-weight:300;margin:0}.sec h3{font-size:14px;margin:20px 0 8px}.desc{margin:4px 0 14px;max-width:70ch}
+.cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:20px;align-items:start}
+@container (max-width:820px){.cols{grid-auto-flow:row}.sec h2{font-size:18px}}
+.cap{margin:0 0 8px;font-size:13px;font-weight:700}.cap.old{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@container (max-width:420px){.grid{grid-template-columns:1fr}}
+.card{background:var(--paper);border:1px solid var(--seam-hairline);border-radius:3px;box-shadow:var(--card-shadow);padding:16px;min-width:0}.card h4{margin:0 0 8px;font-size:14px}.card p{margin:0;font-size:13px}
+.b1{border-left:3px solid var(--fill1)}.b2{border-left:3px solid var(--fill2)}.b3{border-left:3px solid var(--fill3)}
+ul{list-style:none;margin:0;padding:0}.flist{border-top:1px solid var(--seam-hairline)}.flist li{display:flex;justify-content:space-between;align-items:center;min-height:42px;padding:10px 2px;border-bottom:1px solid var(--seam-hairline)}
+.t{font-weight:700;font-size:13px}.m{font:700 12px var(--font-mono)}
+.flist .h0{padding:10px 14px 10px 10px;box-shadow:inset 4px 0 0 var(--fill2);background:color-mix(in srgb,var(--fill2) 12%,transparent)}
+.flist .ha{padding:10px 12px;background:var(--tint)}.flist .hb{padding:10px 12px;background:color-mix(in srgb,var(--fill2) 12%,transparent);box-shadow:inset 0 0 0 1px var(--ink)}
+.lab{display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px}.lab u{font-weight:700}.lab em{font-style:normal}.lab mark{background:var(--accent);color:var(--accent-ink);border-radius:3px;padding:2px 6px;font-size:12px;font-weight:700}
+.sel{display:flex;justify-content:space-between;align-items:center;min-height:44px;border:1px solid var(--seam-hairline);border-radius:3px;background:var(--bg);padding:0 12px;margin-bottom:8px}.sel i{width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg)}
+.songs{display:flex;flex-direction:column;gap:6px}.songs li{display:flex;gap:6px}.drag{flex:none;width:44px;display:grid;place-items:center;background:var(--cream);border:1px solid var(--seam-hairline);border-radius:3px;color:var(--muted)}
+.song{position:relative;flex:1;min-width:0;min-height:56px;padding:10px 42px 10px 12px;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--seam-hairline);border-radius:3px}.song small{font:12px var(--font-mono);color:var(--muted)}.x{position:absolute;right:14px;top:10px;color:var(--muted);font-weight:700}
+.song.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.song.e0{border-left:3px solid var(--fill1)}.song.ea:not(.now){border:1px dashed var(--soft)}.cap.rec~* .song.now{border-color:var(--soft);box-shadow:none;background:var(--tint)}
+.drawer{background:var(--surface);border:1px solid var(--seam-hairline);padding:16px}
+.copts{display:flex;flex-wrap:wrap;gap:6px}.copt{font:inherit;color:var(--ink);min-height:44px;padding:0 12px;background:var(--bg);border:1px solid var(--seam-hairline);border-radius:3px}
+.orange{--k:var(--fill1)}.slate{--k:var(--fill2)}.sage{--k:var(--fill3)}.none{--k:var(--seam-hairline)}
+.copt.on{font-weight:700;border-color:var(--ink)}.copt.c0{border-left:3px solid var(--k)}.copt.ca{display:inline-flex;align-items:center;gap:8px}.copt.ca::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--k);border:1px solid var(--k)}.copt.ca.none::before{background:transparent;border-color:var(--soft)}.copt.ca.on{border-color:var(--soft);background:var(--tint)}.copt.cb{border:2px solid var(--k)}
+.pop{padding:0}.o{min-height:44px;display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--seam-hairline)}.o:last-child{border:0}.hov{background:var(--cream)}.o.on{background:var(--tint);font-weight:700}.o.s0{background:var(--surface2);box-shadow:inset 3px 0 0 var(--ink)}
+.notice,.conflict,.nps,.callout{margin:0 0 10px;border-radius:3px;font-size:14px}.notice{padding:8px 12px;border:1px solid var(--line);background:var(--cream)}.conflict{padding:14px;border:1px solid var(--seam-hairline);background:var(--paper)}.conflict p{margin:0}
+.notice.old,.conflict.old{border-left:3px solid var(--fill1)}.notice.new,.conflict.new{border-color:var(--seam-hairline)}
+.para{margin:0 0 8px;font-size:16px}.callout{background:var(--cream);font-size:16px}.callout.old{border-left:3px solid var(--fill3);padding:4px 0;border-radius:0}.callout.new{border:1px solid var(--seam-hairline);padding:8px 10px}
+.nps{padding:6px 10px;background:var(--cream);font-size:13px}.nps b{display:block}.nps.old{border-left:3px solid var(--line);border-radius:0}.nps.new{border:1px solid var(--seam-hairline)}
+.ext{display:flex;align-items:center;gap:12px;background:#f6f6f1;color:#1d1d1f;border:1px solid #cfcec4;padding:12px}.sv{border:1px solid #1d1d1f;padding:6px 18px}.dirty{font-size:11px;font-weight:700}.dirty.old{padding-left:6px;border-left:3px solid #e64d01}.dirty.new::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#e64d01;margin-right:6px}
+</style></head><body>
+<header class="top"><h1>SB-1 좌측 색 띠 제거</h1>
+<div role="group" aria-label="테마"><button data-th="light" aria-pressed="true">라이트</button><button data-th="dark" aria-pressed="false">다크</button></div>
+<div role="group" aria-label="폭"><button data-w="1280" aria-pressed="true">1280</button><button data-w="1150" aria-pressed="false">1150</button><button data-w="768" aria-pressed="false">768</button><button data-w="390" aria-pressed="false">390</button></div></header>
+<main><section class="sec" id="s1"><h2>1. 일반 카드</h2><p class="desc">왼쪽 띠를 없애고 네 변을 같은 1px 선으로 맞춥니다. 곡률 3px, 그림자, 안쪽 여백은 그대로입니다.</p><div class="cols"><div class="col"><p class="cap old">현행</p><div class="grid"><section class="card b1 "><h4>WEEKLY</h4><p>이번 주 3일 · 40분</p></section><section class="card b2 "><h4>RECENT</h4><p>Autumn Leaves · 0:10–0:40</p></section><section class="card b1 "><h4>TRAILS · 곡</h4><p>연습 중 4곡</p></section><section class="card b3 "><h4>LEARN · 스케일</h4><p>C Ionian · 3NPS</p></section><section class="card b2 "><h4>코드 진행 · 취향</h4><p>ii–V–I 12회</p></section><section class="card b3 "><h4>프로필 · 개인정보</h4><p>계정 정보와 안내 문서</p></section></div></div><div class="col"><p class="cap rec">수정안</p><div class="grid"><section class="card  "><h4>WEEKLY</h4><p>이번 주 3일 · 40분</p></section><section class="card  "><h4>RECENT</h4><p>Autumn Leaves · 0:10–0:40</p></section><section class="card  "><h4>TRAILS · 곡</h4><p>연습 중 4곡</p></section><section class="card  "><h4>LEARN · 스케일</h4><p>C Ionian · 3NPS</p></section><section class="card  "><h4>코드 진행 · 취향</h4><p>ii–V–I 12회</p></section><section class="card  "><h4>프로필 · 개인정보</h4><p>계정 정보와 안내 문서</p></section></div></div></div></section><section class="sec" id="s2"><h2>2. 홈 · 마지막으로 연 항목 (D1 A 확정)</h2><p class="desc">띠만 없앱니다. 바탕색은 라이트에서 현행과 같고, 다크에서는 현행보다 조금 더 옅습니다. “이어서” 글자도 유지합니다.</p><div class="cols"><div class="col"><p class="cap old">현행 · 왼쪽 4px 띠</p><section class="card b2 "><h4>BETTER CHORDS</h4><ul class="flist"><li class=""><span class="t">1 · 스케일</span><span class="m"></span></li><li class=""><span class="t">2 · 코드톤</span><span class="m"></span></li><li class="cur h0"><span class="t">3 · 재해석</span><span class="m">이어서</span></li></ul></section></div><div class="col"><p class="cap rec">수정안 · 옅은 면만 남김</p><section class="card  "><h4>BETTER CHORDS</h4><ul class="flist"><li class=""><span class="t">1 · 스케일</span><span class="m"></span></li><li class=""><span class="t">2 · 코드톤</span><span class="m"></span></li><li class="cur ha"><span class="t">3 · 재해석</span><span class="m">이어서</span></li></ul></section></div></div></section><section class="sec" id="s3"><h2>3. PLAYER · 목록 편집 중 (D2 A 확정)</h2><p class="desc">첫 곡은 현재 재생 곡입니다. 굵은 검정 테두리 대신 옅은 면과 1px 실선으로 낮추고, 편집 중인 곡은 옅은 점선으로 구별합니다.</p><h3>폴더 카드</h3><div class="cols"><div class="col"><p class="cap old">현행 · 카드와 곡마다 주황 띠</p><section class="card b1"><div class="lab"><span>폴더 선택 <em>· 수정 중</em></span><u>완료</u></div><div class="sel">전체 · 3곡<i></i></div><ul class="songs"><li><span class="drag">⠿</span><div class="song e0 now"><b>Autumn Leaves</b><small>연습 중 · 0:10–0:40 · 0.8×</small><span class="x">✕</span></div></li><li><span class="drag">⠿</span><div class="song e0"><b>Blue Bossa</b><small>0:32–1:04 · 1×</small><span class="x">✕</span></div></li><li><span class="drag">⠿</span><div class="song e0"><b>Misty</b><small>12/05</small><span class="x">✕</span></div></li></ul></section></div><div class="col"><p class="cap rec">수정안 · 곡 카드 옅은 점선 + “수정 중”</p><section class="card "><div class="lab"><span>폴더 선택 <em>· 수정 중</em></span><u>완료</u></div><div class="sel">전체 · 3곡<i></i></div><ul class="songs"><li><span class="drag">⠿</span><div class="song ea now"><b>Autumn Leaves</b><small>연습 중 · 0:10–0:40 · 0.8×</small><span class="x">✕</span></div></li><li><span class="drag">⠿</span><div class="song ea"><b>Blue Bossa</b><small>0:32–1:04 · 1×</small><span class="x">✕</span></div></li><li><span class="drag">⠿</span><div class="song ea"><b>Misty</b><small>12/05</small><span class="x">✕</span></div></li></ul></section></div></div><h3>곡 목록 서랍</h3><div class="cols"><div class="col"><p class="cap old">현행 · “수정 중” 글자 없음</p><section class="drawer"><div class="lab"><b>연습 곡</b><u>완료</u></div><ul class="songs"><li><div class="song e0 now"><b>Autumn Leaves</b><small>연습 중 · 0:10–0:40 · 0.8×</small><span class="x">✕</span></div></li><li><div class="song e0"><b>Blue Bossa</b><small>0:32–1:04 · 1×</small><span class="x">✕</span></div></li><li><div class="song e0"><b>Misty</b><small>12/05</small><span class="x">✕</span></div></li></ul></section></div><div class="col"><p class="cap rec">수정안 · 옅은 점선 + “수정 중” 추가</p><section class="drawer"><div class="lab"><b>연습 곡 <em>· 수정 중</em></b><u>완료</u></div><ul class="songs"><li><div class="song ea now"><b>Autumn Leaves</b><small>연습 중 · 0:10–0:40 · 0.8×</small><span class="x">✕</span></div></li><li><div class="song ea"><b>Blue Bossa</b><small>0:32–1:04 · 1×</small><span class="x">✕</span></div></li><li><div class="song ea"><b>Misty</b><small>12/05</small><span class="x">✕</span></div></li></ul></section></div></div><h3>편집하지 않을 때</h3><div class="cols"><div class="col"><p class="cap old">현행</p><section class="card b2"><div class="lab"><span>폴더 선택</span><u>EDIT</u></div><div class="sel">전체 · 3곡<i></i></div><ul class="songs"><li><div class="song  now"><b>Autumn Leaves</b><small>연습 중 · 0:10–0:40 · 0.8×</small></div></li><li><div class="song "><b>Blue Bossa</b><small>0:32–1:04 · 1×</small></div></li><li><div class="song "><b>Misty</b><small>12/05</small></div></li></ul></section></div><div class="col"><p class="cap rec">수정안</p><section class="card "><div class="lab"><span>폴더 선택</span><u>EDIT</u></div><div class="sel">전체 · 3곡<i></i></div><ul class="songs"><li><div class="song  now"><b>Autumn Leaves</b><small>연습 중 · 0:10–0:40 · 0.8×</small></div></li><li><div class="song "><b>Blue Bossa</b><small>0:32–1:04 · 1×</small></div></li><li><div class="song "><b>Misty</b><small>12/05</small></div></li></ul></section></div></div></section><section class="sec" id="s4"><h2>4. 노트북 색 고르기 (D3 A 확정)</h2><p class="desc">여기서는 띠가 색 견본 역할을 하므로 다른 견본이 필요합니다. 예시는 “청회”를 고른 상태입니다.</p><div class="cols"><div class="col"><p class="cap old">현행 · 왼쪽 띠가 견본</p><section class="card"><h4>노트북 색</h4><div class="copts"><button type="button" class="copt c0 none">없음</button><button type="button" class="copt c0 orange">주황</button><button type="button" class="copt c0 slate on">청회</button><button type="button" class="copt c0 sage">세이지</button></div></section></div><div class="col"><p class="cap rec">수정안 · 글자 앞 원형 견본</p><section class="card"><h4>노트북 색</h4><div class="copts"><button type="button" class="copt ca none">없음</button><button type="button" class="copt ca orange">주황</button><button type="button" class="copt ca slate on">청회</button><button type="button" class="copt ca sage">세이지</button></div></section></div></div></section><section class="sec" id="s5"><h2>5. 공용 선택 목록</h2><p class="desc">모든 화면과 모달의 드롭다운에 적용됩니다. 선택 항목은 홈과 같은 옅은 면과 굵은 글자로 구별합니다.</p><div class="cols"><div class="col"><p class="cap old">현행</p><section class="card pop"><div class="o">합산</div><div class="o hov">레퍼런스 <small>(키보드 위치)</small></div><div class="o on s0">분석 <small>(선택됨)</small></div></section></div><div class="col"><p class="cap rec">수정안</p><section class="card pop"><div class="o">합산</div><div class="o hov">레퍼런스 <small>(키보드 위치)</small></div><div class="o on ">분석 <small>(선택됨)</small></div></section></div></div></section><section class="sec" id="s6"><h2>6. 노트 편집기와 운지 안내</h2><p class="desc">모든 안내 상자를 일반 카드와 같은 옅은 1px 선으로 통일합니다.</p><div class="cols"><div class="col"><p class="cap old">현행</p><div class="notice old">저장하지 못했습니다. 연결을 확인하고 다시 저장해 주세요. <u>다시 저장</u></div><div class="conflict old"><b>다른 기기에서 먼저 저장했습니다</b><p>두 버전을 비교해 선택하세요.</p></div><p class="para">일반 문단입니다. 강조 메모와 구별됩니다.</p><div class="callout old">메트로놈 2·4박 클릭 고정</div><div class="nps old"><b>넓은 운지 · 손 이동 필요</b>어려우면 줄을 넘어갈 때 손을 옮겨 치세요.</div></div><div class="col"><p class="cap rec">수정안</p><div class="notice new">저장하지 못했습니다. 연결을 확인하고 다시 저장해 주세요. <u>다시 저장</u></div><div class="conflict new"><b>다른 기기에서 먼저 저장했습니다</b><p>두 버전을 비교해 선택하세요.</p></div><p class="para">일반 문단입니다. 강조 메모와 구별됩니다.</p><div class="callout new">메트로놈 2·4박 클릭 고정</div><div class="nps new"><b>넓은 운지 · 손 이동 필요</b>어려우면 줄을 넘어갈 때 손을 옮겨 치세요.</div></div></div></section><section class="sec" id="s7"><h2>7. 크롬 확장 · 저장 안 됨 표시 (D4 A 확정)</h2><p class="desc">유튜브 위에 뜨는 패널이며 앱과 따로 배포합니다. 다크 값이 없어 항상 밝게 보입니다.</p><div class="cols"><div class="col"><p class="cap old">현행</p><div class="ext"><span class="sv">저장</span><span class="dirty old">저장 안 됨</span></div></div><div class="col"><p class="cap rec">확정 · 원형 점</p><div class="ext"><span class="sv">저장</span><span class="dirty new">저장 안 됨</span></div></div></div></section></main>
+<script>
+document.querySelectorAll('header button').forEach(function(b){b.onclick=function(){
+b.parentNode.querySelectorAll('button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});
+if(b.dataset.th)document.documentElement.dataset.theme=b.dataset.th;else document.querySelector('main').style.maxWidth=b.dataset.w+'px';}});
+</script></body></html>

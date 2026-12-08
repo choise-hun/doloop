@@ -69,6 +69,8 @@
 | 대기 타이머 (`#btnWaitTimer`) | 토글 버튼 (`대기` / `3s` / `-Ns`) | `PLAYER` `.ppLoopRow` | L0 (기존 `PracticePage.tsx:3236-3267`) |
 | 구간 지우기 (`#clearBtn`) | 아이콘 버튼 (`✕`) | `PLAYER` `.ppLoopRow` 맨 오른쪽 | L0 (기존 `PracticePage.tsx:3268-3277`) |
 | 상태 안내 (`#syncState`) | `role="status"` `aria-live="polite"` 1줄 상태 문구 | `PLAYER` 헤더 제목 아래 (GR-1 ≤ 1줄 준수) | L0 (기존 `PracticePage.tsx:2691-2697`) · L2 `S-15` `S-16` |
+| 목록 편집 중 표시 (폴더 카드 `#ppFolderPanel` · 곡 목록 서랍 `#lib`) | 제목 옆 `· 수정 중` + 현재 곡을 뺀 곡 카드 `1px` 옅은 점선(`--select-line`) | 폴더 카드 · 서랍 | L0 (SB-1 D2-A, [화면계약_좌측색띠제거](화면계약_좌측색띠제거.md) §2) |
+| 현재 재생 곡 (`aria-current="true"`) | 옅은 면(`--select-bg`) + 옅은 `1px` 실선. 편집 중에도 실선 유지 | 폴더 카드 · 서랍 · 참조 폴더 목록 | L0 (SB-1) |
 
 ## 3. 기능 배치 표
 
