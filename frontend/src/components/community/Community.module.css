@@ -151,9 +151,6 @@
 .railArrow[data-rail-prev] { left: 0; }
 .railArrow[data-rail-next] { right: 0; }
 
-.rowSection[data-row-appearance='home'][data-row='curated'] { border-inline-start: var(--spine-width) solid var(--fill1); }
-.rowSection[data-row-appearance='home'][data-row='monthly'] { border-inline-start: var(--spine-width) solid var(--fill2); }
-
 .rowSubtitle {
   margin: 0;
   color: var(--muted);

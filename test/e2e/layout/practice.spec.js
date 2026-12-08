@@ -401,7 +401,8 @@ async function ds23Tokens(page) {
       return out;
     };
     return {
-      fill2: read('color', 'var(--fill2)'),
+      selectBg: read('backgroundColor', 'var(--select-bg)'),
+      selectLine: read('color', 'var(--select-line)'),
       seamHairline: read('color', 'var(--seam-hairline)'),
       reliefBottomMid: read('color', 'var(--relief-bottom-mid)'),
       shadowAmbient: read('color', 'var(--shadow-ambient)'),
@@ -413,12 +414,13 @@ const ds23Box = (el) => {
   const s = window.getComputedStyle(el);
   return {
     left: s.borderLeftWidth, leftColor: s.borderLeftColor, top: s.borderTopWidth, topColor: s.borderTopColor,
+    widths: s.borderWidth, colors: s.borderColor,
     radius: s.borderTopLeftRadius, shadow: s.boxShadow, bgImage: s.backgroundImage, bg: s.backgroundColor,
     border: s.borderTopStyle,
   };
 };
 
-test('DS23-P1 스파인 카드: 재생·구간·폴더·곡 기록 fill2 3px(UF-1), 머리 막대·영상 제외 (1280)', async ({ page }) => {
+test('DS23-P1 카드: 재생·구간·폴더·곡 기록 네 변 1px(SB-1) (1280)', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
@@ -427,10 +429,8 @@ test('DS23-P1 스파인 카드: 재생·구간·폴더·곡 기록 fill2 3px(UF-
   const tk = await ds23Tokens(page);
   for (const sel of ['#ppPlayCard', '#ppCtl', '#ppFolderPanel', '#songRecord .panel:visible']) {
     const b = await page.locator(sel).first().evaluate(ds23Box);
-    expect(b.left, sel).toBe('3px');
-    expect(b.leftColor, sel).toBe(tk.fill2);
-    expect(b.top, sel).toBe('1px');
-    expect(b.topColor, sel).toBe(tk.seamHairline);
+    expect(b.widths, sel).toBe('1px');
+    expect(b.colors, sel).toBe(tk.seamHairline);
     expect(b.radius, sel).toBe('3px');
     expect(b.shadow, sel).toContain(tk.shadowAmbient);
     expect(b.shadow, sel).not.toContain(tk.reliefBottomMid);
@@ -519,14 +519,15 @@ test('DS23-P3 영상 없음: #urlForm 열기만 필, 서랍 열기는 3px, 입�
   expect(tNow.transform).toBe('uppercase');
 });
 
-test('DS23-P4 다크: 스파인 fill2 다크 값(UF-1 화이트)·평면 배경 (1280)', async ({ page }) => {
+test('DS23-P4 다크: 네 변 1px 줄눈(SB-1)·평면 배경 (1280)', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const ctl = await page.locator('#ppCtl').evaluate(ds23Box);
-  expect(ctl.leftColor).toBe('rgb(236, 236, 228)');
+  expect(ctl.widths).toBe('1px');
+  expect(ctl.colors).toBe('rgb(48, 48, 46)');
   const play = await page.locator('#ppPlayCard').evaluate(ds23Box);
   expect(play.bgImage).toBe('none'); // UF-1 D1: 그라데이션 두께감 제거
 });
@@ -1465,6 +1466,48 @@ test('SL1-01 1280: ①버튼 크기 ②라벨 13px ④⑦폴더 박스·목록 �
   await expect(page.locator('#syncState')).not.toContainText('계정 연결됨');
 });
 
+// SB-1 D2-A: 현재 곡 1개 = 옅은 면 + 1px 실선(편집 중에도 그대로), 나머지 = 편집 중에만 1px 점선
+async function expectSongCards(cards, tk, { editing }) {
+  const got = await cards.evaluateAll((els) => els.map((el) => {
+    const s = getComputedStyle(el);
+    return {
+      current: el.getAttribute('aria-current') === 'true',
+      border: [s.borderWidth, s.borderStyle, s.borderColor].join(' '), bg: s.backgroundColor, shadow: s.boxShadow,
+    };
+  }));
+  expect(got.filter((c) => c.current)).toEqual([
+    { current: true, border: `1px solid ${tk.selectLine}`, bg: tk.selectBg, shadow: 'none' },
+  ]);
+  const others = got.filter((c) => !c.current);
+  expect(others.length).toBeGreaterThan(0);
+  for (const c of others) {
+    expect(c.border).toBe(editing ? `1px dashed ${tk.selectLine}` : `1px solid ${tk.seamHairline}`);
+    expect(c.bg).not.toBe(tk.selectBg);
+  }
+}
+
+test('SB1-P1 곡 목록 서랍 편집 중: 제목 옆 수정 중·곡 카드 점선, 완료하면 원복', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApp(page, ux3Mock());
+  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await expect(page.locator('#folderList li button')).toHaveCount(3);
+  await page.locator('#libBtn').click();
+  const lib = page.locator('#lib');
+  await expect(lib).toBeVisible();
+  const tk = await ds23Tokens(page);
+  const title = lib.locator('.pp-lib-head b');
+  const folder = lib.locator('[data-folder]').filter({ has: page.locator('[aria-current="true"]') }).first();
+  const cards = folder.locator('li button:not([data-card-del])');
+  await expect(title).toHaveText('연습 곡');
+  await expectSongCards(cards, tk, { editing: false });
+  await page.locator('#libEditBtn').click();
+  await expect(title).toHaveText('연습 곡 · 수정 중');
+  await expectSongCards(cards, tk, { editing: true });
+  await page.locator('#libEditBtn').click();
+  await expect(title).toHaveText('연습 곡');
+  await expectSongCards(cards, tk, { editing: false });
+});
+
 test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT 추가/이름 변경/삭제', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const mock = ux3Mock();
@@ -1532,14 +1575,18 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   ]);
   await expect(page.locator('#folderList li button').first()).toContainText('새 제목');
 
-  // ⑧ 목록 EDIT: 수정 중 표시(스파인 색 변경·라벨), 카드 누르면 곡 전환 대신 수정 창
+  // ⑧ 목록 EDIT: 수정 중 표시(라벨·곡 카드 점선, SB-1 D2-A), 카드 누르면 곡 전환 대신 수정 창
   const panel = page.locator('#ppFolderPanel');
-  const spineBefore = await panel.evaluate((el) => getComputedStyle(el).borderLeftColor);
+  const tk = await ds23Tokens(page);
+  const songCards = page.locator('#folderList li button:not([data-drag-id]):not([data-card-del])');
+  await expectSongCards(songCards, tk, { editing: false });
   await page.locator('#folderEditBtn').click();
   await expect(panel).toHaveAttribute('data-editing', 'true');
   await expect(page.locator('#folderSelectLabel')).toContainText('수정 중');
   await expect(page.locator('#folderEditBtn')).toHaveText('완료');
-  expect(await panel.evaluate((el) => getComputedStyle(el).borderLeftColor)).not.toBe(spineBefore);
+  await expect(panel).toHaveCSS('border-color', tk.seamHairline);
+  await expect(panel).toHaveCSS('border-width', '1px');
+  await expectSongCards(songCards, tk, { editing: true });
   await page.locator('#folderList li button', { hasText: 'Song 2' }).click();
   const dlg = page.locator('#songEditDialog');
   await expect(dlg).toBeVisible();
@@ -1554,6 +1601,8 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   await expect(page.locator('#folderList li button:not([data-drag-id]):not([data-card-del])')).toHaveText([/새 제목/, /Song 2/]);
   await page.locator('#folderEditBtn').click();
   await expect(panel).not.toHaveAttribute('data-editing', /.*/);
+  await expect(page.locator('#folderSelectLabel')).not.toContainText('수정 중');
+  await expectSongCards(songCards, tk, { editing: false });
 
   // ③ 분류 EDIT: 체크박스 대신 이름 버튼 + 새 분류 입력 줄
   await page.locator('#songCatBtn').click();

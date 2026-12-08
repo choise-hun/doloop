@@ -1,9 +1,7 @@
 /* frontend/src/components/songRecord/SongRecordParts.module.css */
 .panel {
-  /* DS2-3 D5: 스파인 카드(--section-spine은 Practice .playerWrap에서 상속 = fill2) */
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 20px;

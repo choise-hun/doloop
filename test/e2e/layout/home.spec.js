@@ -138,7 +138,7 @@ test('UIUX-R T1 홈 분할 대시보드 검증: splitFrames 그리드 16px 간�
   const horizontalGap = vaultBox.x - (betterBox.x + betterBox.width);
   expect(Math.abs(horizontalGap - 16)).toBeLessThanOrEqual(1);
 
-  // 개별 프레임 카드의 테두리 독립 분리 검증 (UF-1 D1: 왼쪽 3px 스파인, 나머지 세 변 1px)
+  // 개별 프레임 카드의 테두리 독립 분리 검증 (SB-1: 네 변 1px)
   const betterSides = await better.evaluate((el) => {
     const s = window.getComputedStyle(el);
     return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
@@ -147,8 +147,8 @@ test('UIUX-R T1 홈 분할 대시보드 검증: splitFrames 그리드 16px 간�
     const s = window.getComputedStyle(el);
     return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
   });
-  expect(betterSides).toEqual(['1px', '1px', '1px', '3px']);
-  expect(vaultSides).toEqual(['1px', '1px', '1px', '3px']);
+  expect(betterSides).toEqual(['1px', '1px', '1px', '1px']);
+  expect(vaultSides).toEqual(['1px', '1px', '1px', '1px']);
 });
 
 async function resolveTokenColors(page) {
@@ -177,39 +177,32 @@ async function resolveTokenColors(page) {
       paper: readColor('backgroundColor', 'var(--paper)'),
       reliefBottomMid: readColor('color', 'var(--relief-bottom-mid)'),
       shadowAmbient: readColor('color', 'var(--shadow-ambient)'),
-      fill2Tint: readColor('backgroundColor', 'color-mix(in srgb, var(--fill2) 12%, transparent)'),
+      selectBg: readColor('backgroundColor', 'var(--select-bg)'),
     };
   });
 }
 
-// UF-1(2026-11-20 승인, 시안 UF D1=C): 왼쪽 3px 스파인 + 3px 블록 + 그림자 1겹(두께 릴리프 없음). WEEKLY만 fill1, 나머지 fill2
+// SB-1: 네 변 1px 줄눈 + 3px 블록 + 그림자 1겹(UF-1, 두께 릴리프 없음)
 const rgbOf = (c) => (c.match(/\d+(?:\.\d+)?/g) || []).slice(0, 3).map(Number).join(',');
 
-test('DS22-1 스파인·블록 (1280)', async ({ page }) => {
+test('DS22-1 네 변 1px 카드·블록 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/index.html', { waitUntil: 'load' });
   await page.locator('#weeklyStreakCard').waitFor();
 
   const colors = await resolveTokenColors(page);
-  for (const [sel, spine] of [
-    ['#weeklyStreakCard', colors.fill1],
-    ['#recentSongCard', colors.fill2],
-    ['#betterFrame', colors.fill2],
-    ['#vaultFrame', colors.fill2],
-  ]) {
+  for (const sel of ['#weeklyStreakCard', '#recentSongCard', '#betterFrame', '#vaultFrame']) {
     const b = await page.locator(sel).evaluate((el) => {
       const s = window.getComputedStyle(el);
       return {
-        leftW: s.borderLeftWidth, leftC: s.borderLeftColor,
-        topW: s.borderTopWidth, topC: s.borderTopColor,
+        widths: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth],
+        colors: [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor],
         radius: s.borderTopLeftRadius, shadow: s.boxShadow,
       };
     });
-    expect(b.leftW, `${sel} borderLeftWidth`).toBe('3px');
-    expect(b.leftC, `${sel} borderLeftColor`).toBe(spine);
-    expect(b.topW, `${sel} borderTopWidth`).toBe('1px');
-    expect(b.topC, `${sel} borderTopColor`).toBe(colors.seamHairline);
+    expect(b.widths, `${sel} 네 변 굵기`).toEqual(Array(4).fill('1px'));
+    expect(b.colors, `${sel} 네 변 색`).toEqual(Array(4).fill(colors.seamHairline));
     expect(b.radius, `${sel} radius`).toBe('3px');
     const shadowRgbs = (b.shadow.match(/rgba?\([^)]*\)|color\([^)]*\)/g) || []).map(rgbOf);
     expect(shadowRgbs, `${sel} box-shadow 그림자`).toContain(rgbOf(colors.shadowAmbient));
@@ -360,14 +353,15 @@ test('DS22-5 이어서 줄', async ({ page }) => {
     const s = window.getComputedStyle(el);
     return { shadow: s.boxShadow, bg: s.backgroundColor };
   });
-  expect(cur.shadow).toContain('inset');
-  expect(cur.shadow).toContain(colors.fill2);
-  expect(cur.bg).toBe(colors.fill2Tint);
+  // SB-1 D1-A: 띠 없이 옅은 면 + '이어서' 글자
+  expect(cur.shadow).toBe('none');
+  expect(cur.bg).toBe(colors.selectBg);
+  await expect(curItem).toContainText('이어서');
 
   const curPadLeft = await curItem.locator('a').evaluate((el) => window.getComputedStyle(el).paddingLeft);
-  expect(curPadLeft).toBe('10px');
+  expect(curPadLeft).toBe('12px');
   // UF-1: '이어서'가 오른쪽 끝에 붙지 않는다
-  expect(await curItem.locator('a').evaluate((el) => window.getComputedStyle(el).paddingRight)).toBe('14px');
+  expect(await curItem.locator('a').evaluate((el) => window.getComputedStyle(el).paddingRight)).toBe('12px');
 
   const otherShadows = await page
     .locator('#modes li:not(.cur)')
@@ -573,11 +567,11 @@ test('DS22-8 다크 (1280)', async ({ page }) => {
   await page.locator('#weeklyStreakCard').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
 
-  const leftC = (sel) => page.locator(sel).evaluate((el) => window.getComputedStyle(el).borderLeftColor);
-  expect(await leftC('#weeklyStreakCard')).toBe('rgb(255, 107, 43)');
-  // UF-1: 다크 회색 띠는 노랑 → 화이트(#ECECE4), BETTER도 같은 색
-  expect(await leftC('#vaultFrame')).toBe('rgb(236, 236, 228)');
-  expect(await leftC('#betterFrame')).toBe('rgb(236, 236, 228)');
+  // SB-1: 다크도 띠 없이 네 변 --seam-hairline
+  for (const sel of ['#weeklyStreakCard', '#vaultFrame', '#betterFrame']) {
+    await expect(page.locator(sel)).toHaveCSS('border-color', 'rgb(48, 48, 46)');
+    await expect(page.locator(sel)).toHaveCSS('border-width', '1px');
+  }
   expect(await page.locator('#progScope [data-scope="all"]').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(36, 36, 34)');
 });
 

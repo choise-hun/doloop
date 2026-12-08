@@ -98,8 +98,7 @@
 
 .option[aria-selected="true"] {
   font-weight: 700;
-  background: var(--surface2);
-  box-shadow: inset 3px 0 0 var(--ink);
+  background: var(--select-bg);
 }
 
 .optLabel {
@@ -136,7 +135,7 @@
   color: var(--ref-ink);
 }
 
-/* --surface2 면 위 글자는 --ink (frontend-design §1) */
+/* --select-bg 면 위 보조 글자는 --ink (frontend-design §2) */
 .option[aria-selected="true"] .optMeta {
   color: var(--ink);
 }

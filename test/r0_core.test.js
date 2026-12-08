@@ -31,7 +31,7 @@ const REQUIRED_TOKENS = [
   '--font-body', '--font-mono', '--font-display',
   '--radius-pill', '--radius-block', '--radius-card',
   '--paper', '--cream', '--surface3', '--ink-strong', '--fill1', '--fill2', '--fill3',
-  '--section-spine', '--panel-frosted', '--seam-hairline', '--seam-highlight',
+  '--select-bg', '--select-line', '--panel-frosted', '--seam-hairline', '--seam-highlight',
   '--relief-bottom-mid', '--shadow-ambient',
   '--container-max', '--page-narrow-max', '--player-max', '--header-height',
 ];

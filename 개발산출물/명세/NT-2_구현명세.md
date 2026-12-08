@@ -1,5 +1,7 @@
 # NT-2 구현 명세 — GoodNotes형 학습 노트 화면(노트북 목록 · 자료 업로드 · PDF/이미지 뷰어 · 주석 · 기기 캐시 · CSP)
 
+> 최신 기준: 이 문서의 왼쪽 색 띠(스파인)는 SB-1에서 폐지됐다. `SB-1_구현명세.md` §2.1을 따른다.
+
 > 작업: NT-2 (1단계 시니어 명세) | 진행 파일: [진행_NT_학습노트.md](../완료/진행_NT_학습노트.md) Step 표 NT-2a·NT-2b 행
 > 입력: [NT-1 명세](NT-1_구현명세.md) §5 API·§6 한도·§14 · [결과/NT-1](../결과/NT-1.md) · [기능확장.md](../../기능확장.md) §3.1·§3.3·§4.1·§4.3·§6 D4·D5·D8 · [시안](NT-2_시안.html) · `.team_docs/rules/frontend-design.md`·`frontend-layout.md`·`frontend-state.md`
 > 기준: `feat/NT-1-note-workspace` `5779a3b`(PR #73 **미머지** — 이 명세의 서버 전제는 그 브랜치 기준. 머지 커밋이 달라지면 구현 착수 때 줄 번호만 다시 맞춘다) | 작성 2026-11-26 Mac Claude 시니어

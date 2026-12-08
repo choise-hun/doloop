@@ -23,10 +23,8 @@
 }
 
 .setSec {
-  --section-spine: var(--fill3);
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 24px;
@@ -35,11 +33,10 @@
   gap: 16px;
 }
 
-/* UF-3: 접이식 섹션은 옛 위쪽 목록 카드 모양(1px 테두리·표면색, 띠·그림자 없음)으로 남긴다 */
+/* UF-3: 접이식 섹션은 옛 위쪽 목록 카드 모양(1px 테두리·표면색, 그림자 없음)으로 남긴다 */
 .serviceSection {
   padding: 0 16px;
   background: var(--paper);
-  border-left: 1px solid var(--seam-hairline);
   box-shadow: none;
 }
 

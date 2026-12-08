@@ -166,7 +166,7 @@ for (const state of ['unsupported', 'circle', 'nps', 'nps-wide']) {
   });
 }
 
-// DS2-3: Chords 4:6 전환 — 스파인 fill3·T1 제목·탭 종이+밑줄·패널 필 1개(.playbtn)
+// DS2-3: Chords 4:6 전환 — 네 변 1px 카드(SB-1)·T1 제목·탭 종이+밑줄·패널 필 1개(.playbtn)
 async function chTokens(page) {
   return page.evaluate(() => {
     const read = (prop, val) => {
@@ -178,7 +178,7 @@ async function chTokens(page) {
       return out;
     };
     return {
-      fill3: read('color', 'var(--fill3)'),
+      seamHairline: read('color', 'var(--seam-hairline)'),
       paper: read('backgroundColor', 'var(--paper)'),
       cream: read('backgroundColor', 'var(--cream)'),
       inkStrong: read('color', 'var(--ink-strong)'),
@@ -194,28 +194,30 @@ async function chPills(page, scope) {
     return r.width > 0 && r.height > 0 && window.getComputedStyle(el).borderTopLeftRadius === '9999px';
   }).map((el) => el.id || el.textContent.trim().slice(0, 20)));
 }
-// 요소의 가장 가까운 스파인 카드 조상(왼쪽 테두리 3px, UF-1)
+// 요소의 가장 가까운 카드 조상(3px 곡률 + 1px 테두리, SB-1)
 async function chCardOf(page, sel) {
   return page.locator(sel).first().evaluate((el) => {
     let n = el.parentElement;
     while (n && n.tagName !== 'SECTION') {
-      if (parseFloat(window.getComputedStyle(n).borderLeftWidth) > 1) break;
+      const c = window.getComputedStyle(n);
+      if (c.borderTopLeftRadius === '3px' && c.borderTopWidth === '1px') break;
       n = n.parentElement;
     }
     const s = window.getComputedStyle(n);
-    return { tag: n.tagName, left: s.borderLeftWidth, leftColor: s.borderLeftColor, radius: s.borderTopLeftRadius };
+    return { tag: n.tagName, widths: s.borderWidth, colors: s.borderColor, radius: s.borderTopLeftRadius, shadow: s.boxShadow };
   });
 }
 
-test('DS23-C1 스파인·T1 제목 (1280)', async ({ page }) => {
+test('DS23-C1 네 변 1px 카드·T1 제목 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/chords.html#scale');
   await expect(page.locator('#sc-board svg')).toBeVisible();
   const tk = await chTokens(page);
   const card = await chCardOf(page, '#sc-board');
-  expect(card.left).toBe('3px'); // UF-1 D1
-  expect(card.leftColor).toBe(tk.fill3);
+  expect(card.widths).toBe('1px');
+  expect(card.colors).toBe(tk.seamHairline);
+  expect(card.shadow, '패널 카드를 찾았는지').not.toBe('none');
   expect(card.radius).toBe('3px');
   const h1 = await page.locator('h1').first().evaluate((el) => ({ w: getComputedStyle(el).fontWeight, f: getComputedStyle(el).fontSize }));
   expect(h1).toEqual({ w: '300', f: '24px' });
@@ -287,14 +289,15 @@ test('DS23-C3 재해석·찾기·진행 패널마다 필 1개, .btn 사각 (1280
   expect(await chPills(page, '#pane-reint')).toHaveLength(1);
 });
 
-test('DS23-C4 다크: 스파인 fill3 다크 값, 지판 나무 토큰 그대로 (1280)', async ({ page }) => {
+test('DS23-C4 다크: 네 변 1px 줄눈, 지판 나무 토큰 그대로 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/chords.html#scale');
   await expect(page.locator('#sc-board svg')).toBeVisible();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const card = await chCardOf(page, '#sc-board');
-  expect(card.leftColor).toBe('rgb(108, 125, 114)');
+  expect(card.widths).toBe('1px');
+  expect(card.colors).toBe('rgb(48, 48, 46)');
   const tk = await chTokens(page);
   const wood = await page.locator('#sc-board svg.fb .wood').first().evaluate((el) => getComputedStyle(el).fill);
   expect(wood).toBe(tk.wood);
