@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { SafeLink } from '../common/SafeLink';
 import type { NoteDocSummaryDto, NoteFolderDto, NoteSummaryDto } from '../../lib/apiClient';
-import { thumb } from '../../lib/security';
 import { t } from '../../lib/i18n.mts';
 import { foldKey, noteFileLabel, NOTE_TITLE_MAX, type FolderPick } from '../../lib/noteWorkspace.mts';
 import styles from './notes.module.css';
@@ -64,9 +63,6 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
       data-note-id={id}
       data-align-group="noteCards:top,bottom"
     >
-      <div className={styles.thumb} aria-hidden="true">
-        {isAi && item.note.videoId ? <img src={thumb(item.note.videoId)} alt="" loading="lazy" /> : ((fmt || isAi) && <span>{fmt || '—'}</span>)}
-      </div>
       <div className={styles.body}>
         <div className={styles.head}>
           <h3 className={`note-card-title ${styles.title}`}>
@@ -90,7 +86,7 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
           <span className={styles.tag}>{kindLabel}</span>
           {isAi && item.note.channel && <span className={styles.meta}>{item.note.channel}</span>}
           {isAi && Array.isArray(item.note.tags) && item.note.tags.map((tag) => <span key={tag} className={styles.tag}>{tagLabel(tag)}</span>)}
-          {!isAi && <span className={styles.meta}>{t('notes.ws.files', { n: item.doc.fileCount })}</span>}
+          {!isAi && <span className={styles.meta}>{fmt && `${fmt} · `}{t('notes.ws.files', { n: item.doc.fileCount })}</span>}
         </div>
         {isAi && item.note.headline && <p className={`note-card-desc ${styles.desc}`}>{item.note.headline}</p>}
         {timeText && <span className={styles.meta}>{timeText}</span>}

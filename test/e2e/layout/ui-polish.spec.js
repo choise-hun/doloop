@@ -199,15 +199,17 @@ test('DS24-N1 Notes: 폼 스파인 fill2 · 대표 채움은 #noteUploadBtn 1개
   await page.goto('/notes.html', { waitUntil: 'load' });
   await page.locator('.note-card').first().waitFor();
   const colors = await ds24Colors(page);
+  expect(await visiblePills(page)).toEqual(['noteUploadBtn']);
+  await page.locator('#noteAiBtn').click();
+  await page.locator('#noteAiCreate').click();
   await expectSpine(page.locator('#form'), colors.fill2, colors, '#form');
-  expect(await visiblePills(page)).toEqual([]);
   expect(await page.locator('main [data-primary-cta="true"]').evaluateAll((els) => els.map((el) => el.id))).toEqual(['noteUploadBtn']);
-  expect(await page.locator('#noteUploadBtn').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+  expect(await page.locator('#noteUploadBtn').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
   expect(await page.locator('#tags button').evaluateAll((els) => [...new Set(els.map((el) => window.getComputedStyle(el).borderTopLeftRadius))])).toEqual(['3px']);
   const card = await ds24Box(page.locator('.note-card').first());
-  expect(card.leftW).toBe('3px');
-  expect(card.radius).toBe('3px');
-  expect(card.bg).toBe(colors.paper);
+  expect(card.leftW).toBe('0px');
+  expect(card.radius).toBe('0px');
+  expect(card.bg).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('DS24-N2 NoteDetail: 카드 스파인 fill2 · 필은 #notePracticeLink 1개 (1280)', async ({ page }) => {
@@ -352,7 +354,8 @@ test('DS24-D1 다크: 스파인·본체 값 (1280)', async ({ page }) => {
 
   await mockApp(page, { ...STATES.userData, community: false });
   await page.goto('/notes.html', { waitUntil: 'load' });
-  await page.locator('#form').waitFor({ state: 'attached' }); // NT-2a: 노트가 있으면 AI 상자가 접혀 있다(계산된 색만 본다)
+  await page.locator('#noteAiBtn').click();
+  await page.locator('#noteAiCreate').click();
   await dark();
   expect(await leftC('#form')).toBe('rgb(236, 236, 228)'); // UF-1: 다크 fill2 화이트
 

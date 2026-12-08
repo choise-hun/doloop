@@ -199,7 +199,7 @@ describe('CH-5-5: 목록·링크·시드', () => {
 
 describe('CH-5-6: 메뉴·라우트·API 연결', () => {
   test('NOTES의 코드 진행 링크와 progressions.html 라우트가 있다', () => {
-    assert.match(read('frontend/src/components/notes/NoteFolderNav.tsx'), /href="progressions\.html"/);
+    assert.match(read('frontend/src/components/notes/NotesHeader.tsx'), /href="progressions\.html"/);
     assert.match(read('frontend/src/App.tsx'), /path="\/progressions\.html" element={<ProgressionsPage \/>}/);
   });
   test('apiClient가 설계 §3 경로를 쓴다', () => {

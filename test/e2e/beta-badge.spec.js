@@ -22,6 +22,8 @@ test('B1 1280 notes: 위 메뉴 NOTES·제목 옆 BETA, 버튼 아래 안내', a
   await expect(navBadge).toBeVisible();
   await expect(navBadge).toHaveText('BETA');
   await expect(page.locator('h1.page-title + [data-beta]')).toHaveText('BETA');
+  await page.locator('#noteAiBtn').click();
+  await page.locator('#noteAiCreate').click();
   await expect(page.locator('#notesBetaNotice')).toContainText(NOTICE_HEAD);
   // 다른 메뉴에는 배지가 없다
   await expect(page.locator('nav[aria-label="사이트"] [data-beta]')).toHaveCount(1);
@@ -31,6 +33,8 @@ test('B2 390 notes: 탭 바에는 배지 없음, 제목 배지·안내는 보임
   test.skip(!(await open(page, '/notes.html', 390, STATES.guest)), 'legacy 모드: React 화면 아님');
   await expect(page.locator('[data-tabbar] [data-beta]')).toHaveCount(0);
   await expect(page.locator('h1.page-title + [data-beta]')).toBeVisible();
+  await page.locator('#noteAiBtn').click();
+  await page.locator('#noteAiCreate').click();
   await expect(page.locator('#notesBetaNotice')).toBeVisible();
   // 안내는 버튼 아래·메시지 위
   const submit = await page.locator('#submit').boundingBox();

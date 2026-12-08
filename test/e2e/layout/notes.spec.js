@@ -87,12 +87,15 @@ async function notesReady(page, state) {
   await page.locator('#notesList').waitFor({ state: 'attached' });
   if (state === 'userData') await expect(page.locator('#notesList a').first()).toBeVisible();
   if (state === 'pro') {
+    await page.locator('#noteAiBtn').click();
+    await page.locator('#noteAiCreate').click();
     await page.locator('#url').fill('https://www.youtube.com/watch?v=jNQXAC9IVRw');
     await expect(page.locator('#noteEstimate')).toHaveText('예상 4크레딧 · 남은 30');
   }
   if (state === 'ws') await expect(page.locator('#notesList .note-card')).toHaveCount(5);
-  if (state === 'free') await expect(page.locator('#noteFreeNotice')).toBeVisible();
+  if (state === 'free') await expect(page.locator('#noteUploadItem')).toHaveAttribute('data-locked', 'true');
   if (state === 'retry') {
+    await page.locator('#noteAiBtn').click();
     await page.locator('[data-job-retry]').click();
     await expect(page.locator('#noteStart')).toHaveValue('1:00');
     await expect(page.locator('#noteEstimate')).toHaveText('예상 4크레딧 · 남은 30');
@@ -108,39 +111,44 @@ layoutSuite({
   dark: 'ws',
 });
 
-// NT2A-L1: 대표 주 행동은 `＋ 자료 올리기` 하나(Q1), 961 이상 왼쪽 노트북 목록 · 960 이하 위 칩 줄
-// NT-3 안 1(2026-11-30): 헤더 액션 그룹은 3px 통일 — 대표 채움(data-primary-cta) 1개, 같은 그룹 필·사각 혼용 0건
-for (const width of [390, 768, 1150, 1280]) {
-  test(`NT2A-L1 notes ws ${width}px 대표 채움 1개 · 노트북 목록/칩 줄 전환`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
+for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280]) {
+  test(`UX13A V1 NOTES views, responsive folders and UPLOAD at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 768 ? 600 : 900 });
     await mockApp(page, WS.mock);
-    await page.goto('/notes.html', { waitUntil: 'load' });
-    test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
+    await page.goto('/notes.html');
     await notesReady(page, 'ws');
-    const primary = await page.locator('main [data-primary-cta="true"]').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 0).map((el) => el.id));
-    expect(primary).toEqual(['noteUploadBtn']);
-    const radii = await page.locator('#noteFolderAddBtn, #noteBlockAddBtn, #noteUploadBtn').evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopLeftRadius));
-    expect(radii).toEqual(['3px', '3px', '3px']);
-    await expect(page.locator('#aiNoteBox')).not.toHaveAttribute('open', ''); // 노트가 있으면 AI 상자는 접힘(V2 B)
-    if (width >= 961) {
-      await expect(page.locator('#noteFolders')).toBeVisible();
-      await expect(page.locator('#noteFolderChips')).toBeHidden();
-    } else {
-      await expect(page.locator('#noteFolders')).toBeHidden();
-      await expect(page.locator('#noteFolderChips')).toBeVisible();
-    }
-    const progressions = page.getByRole('link', { name: '코드 진행 →' });
-    await expect(progressions).toHaveAttribute('href', 'progressions.html');
+    const header = page.locator('#notesViews');
+    await expect(header.getByRole('link')).toHaveCount(2);
+    await expect(header.locator('[aria-current="page"]')).toHaveText('노트북');
+    await expect(page.getByRole('button', { name: '노트북 추가', exact: true })).toHaveCount(1);
+    await expect(page.locator('#noteFolders')).toBeVisible({ visible: width >= 961 });
+    await expect(page.locator('#noteFolderChips')).toBeVisible({ visible: width < 961 });
+    await expect(page.locator('main [data-primary-cta]')).toHaveAttribute('id', 'noteUploadBtn');
+    const pageSize = await page.locator('html').evaluate(el => [el.scrollWidth, el.clientWidth]);
+    expect(pageSize[0]).toBe(pageSize[1]);
     if (width < 961) {
       const chips = await page.locator('#noteFolderChips').boundingBox();
-      const link = await progressions.boundingBox();
-      expect(link.x).toBeGreaterThanOrEqual(chips.x + chips.width);
-      expect(link.height).toBeGreaterThanOrEqual(44);
+      const title = await page.locator('.note-card-title').first().boundingBox();
+      expect(Math.abs(chips.x - title.x)).toBeLessThanOrEqual(1);
     }
-    await progressions.click();
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('notes.png') });
+    const upload = page.locator('#noteUploadBtn');
+    await upload.click();
+    await expect(page.locator('#noteUploadMenu button')).toHaveText(['노트 작성', '자료 업로드']);
+    await expect(page.locator('#noteBlockAddBtn')).toBeFocused();
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('upload-menu.png') });
+    await page.keyboard.press('Escape');
+    await expect(upload).toBeFocused();
+    await expect(page.locator('#noteUploadMenu')).toBeHidden();
+    await header.getByRole('link', { name: '코드 진행' }).click();
     await expect(page).toHaveURL(/\/progressions\.html$/);
     const nav = width >= 961 ? '.site-nav' : '[data-tabbar]';
     await expect(page.locator(`${nav} [aria-current="page"]`)).toContainText('NOTES');
+    await expect(header.locator('[aria-current="page"]')).toHaveText('코드 진행');
+    const positions = await Promise.all(['main h1', '#notesViews a:first-child', '#progScope', '#progList']
+      .map(selector => page.locator(selector).boundingBox()));
+    expect(Math.max(...positions.map(({ x }) => x)) - Math.min(...positions.map(({ x }) => x))).toBeLessThanOrEqual(1);
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('progressions.png') });
   });
 }
 
@@ -149,7 +157,7 @@ test('UX11 비로그인 NOTES에서도 코드 진행으로 이동', async ({ pag
   await mockApp(page, STATES.guest);
   await page.goto('/notes.html');
   await expect(page.locator('#noteFolders')).toHaveCount(0);
-  await page.getByRole('link', { name: '코드 진행 →' }).click();
+  await page.getByRole('link', { name: '코드 진행' }).click();
   await expect(page).toHaveURL(/\/progressions\.html$/);
   await expect(page.locator('[data-tabbar] [aria-current="page"]')).toHaveText('NOTES');
 });
@@ -214,21 +222,16 @@ for (const width of [390, 768, 1150, 1280]) {
     await page.goto('/notes.html');
     const trigger = page.locator('#noteUploadBtn');
     await trigger.click();
+    await page.locator('#noteUploadItem').click();
     const dialog = page.locator('#noteUploadDialog');
     const summary = dialog.getByText('지원 형식 보기');
     await expect(dialog.locator('details')).not.toHaveAttribute('open', '');
     await summary.focus();
     await page.keyboard.press('Enter');
     await expect(dialog.getByText(/PDF, PNG, JPG/)).toBeVisible();
-    const controls = await dialog.locator('#noteUploadCancel, #noteUploadSubmit').evaluateAll((buttons) => buttons.map((button) => {
-      const style = getComputedStyle(button);
-      const { y, height } = button.getBoundingClientRect();
-      return { radius: style.borderTopLeftRadius, font: style.fontSize, y, height };
-    }));
-    expect(controls).toHaveLength(2);
-    expect(controls[0]).toEqual(controls[1]);
-    expect(controls[0]).toMatchObject({ radius: '3px', font: '15px' });
-    expect(controls[0].height).toBeGreaterThanOrEqual(44);
+    const close = await dialog.locator('#noteUploadCancel').boundingBox();
+    expect(close).toMatchObject({ width: 40, height: 40 });
+    expect((await dialog.locator('#noteUploadSubmit').boundingBox()).height).toBeGreaterThanOrEqual(44);
     expect(await dialog.evaluate((el) => el.scrollWidth)).toBe(await dialog.evaluate((el) => el.clientWidth));
     if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('nf1-upload.png') });
     await page.keyboard.press('Escape');
@@ -244,19 +247,15 @@ for (const [width, dark] of [[390, false], [390, true], [768, false], [1150, fal
     await page.goto('/notes.html');
     const trigger = page.locator('#noteUploadBtn');
     await trigger.click();
+    await page.locator('#noteUploadItem').click();
     const dialog = page.locator('#noteUploadDialog');
     await expect(dialog.locator('#noteUploadInput')).toHaveAttribute('accept', /\.zip/);
     await expect(dialog.locator('#noteUploadPick')).toHaveText('파일 또는 ZIP 선택');
+    await expect(dialog.getByText(/ZIP 최대 100 MiB/)).toBeHidden();
+    await dialog.locator('summary').click();
     await expect(dialog.getByText(/ZIP 최대 100 MiB/)).toBeVisible();
-    const controls = await dialog.locator('[data-align-group="noteUploadActs:center-y"]').evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const { y, height } = button.getBoundingClientRect();
-        return { y, height, radius: getComputedStyle(button).borderTopLeftRadius };
-      }));
-    expect(controls).toHaveLength(2);
-    expect(controls[0]).toEqual(controls[1]);
-    expect(controls[0].height).toBeGreaterThanOrEqual(44);
-    expect(controls[0].radius).toBe('3px');
+    await expect(dialog.getByText(/RE:DO 파일당 20 MiB/)).toBeVisible();
+    await dialog.locator('summary').click();
     expect(await dialog.evaluate((el) => el.scrollWidth)).toBe(await dialog.evaluate((el) => el.clientWidth));
     const evidence = resolve('test-results/nf2-review', `${width}-${dark ? 'dark' : 'light'}`);
     if (process.env.LAYOUT_SHOTS) {
@@ -314,7 +313,46 @@ for (const [width, dark] of [[390, false], [390, true], [768, false], [1150, fal
       }
       await preview.close();
     }
+    page.once('dialog', confirmation => confirmation.accept());
     await page.locator('#noteUploadCancel').click();
     await expect(trigger).toBeFocused();
   });
 }
+
+test('UX13A V1 aligns the NOTES title and first view link', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.goto('/notes.html');
+  const views = page.locator('#notesViews');
+  await expect(views.getByRole('link')).toHaveCount(2, { timeout: 2000 });
+  const title = await page.locator('main h1').boundingBox();
+  const first = await views.getByRole('link').first().boundingBox();
+  expect(Math.abs(title.x - first.x)).toBeLessThanOrEqual(1);
+});
+
+test('UX13A V4 file chooser cancel keeps the upload and the selected files', async ({ page }) => {
+  await mockApp(page, WS.mock);
+  await page.goto('/notes.html');
+  await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
+  const dialog = page.locator('#noteUploadDialog');
+  const input = dialog.locator('#noteUploadInput');
+  await input.setInputFiles(['one.txt', 'two.txt'].map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })));
+  await dialog.locator('#noteUploadDocTitle').fill('보존할 제목');
+  await dialog.locator('#noteUploadFolder').selectOption(FID(2));
+  await dialog.locator('input[name="noteStorage"][value="supabase"]').check();
+  const writes = [];
+  page.on('request', req => { if (/\/api\/v1\/note-docs/.test(req.url()) && req.method() === 'POST') writes.push(req); });
+  await dialog.locator('summary').click();
+  await input.dispatchEvent('cancel', { bubbles: true });
+  await expect(dialog).toHaveJSProperty('open', true, { timeout: 2000 });
+  await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.txt/, /two.txt/]);
+  await expect(dialog.locator('details')).toHaveJSProperty('open', true);
+  await expect(dialog.locator('#noteUploadPick')).toBeFocused();
+  await expect(dialog.locator('#noteUploadDocTitle')).toHaveValue('보존할 제목');
+  await expect(dialog.locator('#noteUploadFolder')).toHaveValue(FID(2));
+  await expect(dialog.locator('input[name="noteStorage"][value="supabase"]')).toBeChecked();
+  await expect(input).toHaveValue('');
+  await input.setInputFiles({ name: 'three.txt', mimeType: 'text/plain', buffer: Buffer.from('third') });
+  await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.txt/, /two.txt/, /three.txt/]);
+  expect(writes).toHaveLength(0);
+});

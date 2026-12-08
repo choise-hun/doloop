@@ -3,6 +3,8 @@
 // 프레임: 개발산출물/결과/CH-1a_프레임.md §2, 데이터: 결과/CH-1b_설계.md §3·§8
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
+import { NotesHeader } from '../components/notes/NotesHeader';
+import { useNotesSession } from '../lib/useNotesSession';
 import { SafeLink } from '../components/common/SafeLink';
 import { ProgressionEditor } from '../components/progressions/ProgressionEditor';
 import { ProgressionRow } from '../components/progressions/ProgressionRow';
@@ -55,12 +57,22 @@ function initialFocusId(): string {
 const isActive = (j: AnalysisJobDto) => j.status === 'queued' || j.status === 'running';
 
 export function ProgressionsPage(): React.ReactElement {
+  const authState = useAuth();
+  const generation = auth.getSessionGeneration();
+  return (
+    <AppShell variant="narrow" activeNav="notes">
+      <ProgressionsWorkspace key={`${authState.user?.id ?? ''}:${generation}`} authState={authState} generation={generation} />
+    </AppShell>
+  );
+}
+
+function ProgressionsWorkspace({ authState, generation }: { authState: ReturnType<typeof useAuth>; generation: number }) {
   useEffect(() => {
     document.title = t('prog.pageTitle');
   }, []);
 
-  const authState = useAuth();
   const activeUid = authState.user?.id ?? null;
+  const sessionIsCurrent = useNotesSession(activeUid, generation);
   const loggedIn = Boolean(activeUid && apiClient.isLoggedIn());
 
   const [scope, setScope] = useState<ProgressionScope>(initialScope);
@@ -77,6 +89,7 @@ export function ProgressionsPage(): React.ReactElement {
   const [tasteFilter, setTasteFilter] = useState(''); // 취향 통계 줄(묶음·이동)로 목록 거르기
 
   const listSeqRef = useRef(0);
+  const jobsSeqRef = useRef(0);
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const trackedRef = useRef<Set<string>>(new Set());
 
@@ -93,18 +106,20 @@ export function ProgressionsPage(): React.ReactElement {
     setLoadMsg(t('prog.loading'));
     try {
       const list = await apiClient.progressions.list();
-      if (mySeq !== listSeqRef.current || auth.getUser()?.id !== uid) return;
+      if (mySeq !== listSeqRef.current || !sessionIsCurrent()) return;
       setItems(list);
       setLoadMsg('');
     } catch (err: any) {
-      if (mySeq !== listSeqRef.current) return;
+      if (mySeq !== listSeqRef.current || !sessionIsCurrent()) return;
       setLoadMsg((err && err.message) || t('prog.loadFailed'));
     }
-  }, []);
+  }, [sessionIsCurrent]);
 
   // 코드 진행 영상 작업: 진행 작업(kind=progression) 중 진행 중인 것 + 이 화면에서 지켜본 것
   const refreshJobs = useCallback(
     async (uid: string | null) => {
+      if (!sessionIsCurrent()) return;
+      const seq = ++jobsSeqRef.current;
       if (pollRef.current) {
         clearTimeout(pollRef.current);
         pollRef.current = null;
@@ -115,7 +130,7 @@ export function ProgressionsPage(): React.ReactElement {
       }
       try {
         const all = await apiClient.notes.listJobs();
-        if (auth.getUser()?.id !== uid) return;
+        if (!sessionIsCurrent() || seq !== jobsSeqRef.current) return;
         const mine = all.filter((j) => j && j.kind === 'progression');
         const finishedNow = mine.some((j) => !isActive(j) && trackedRef.current.has(j.id) && j.status === 'done');
         for (const j of mine) if (isActive(j)) trackedRef.current.add(j.id);
@@ -129,7 +144,7 @@ export function ProgressionsPage(): React.ReactElement {
         /* 배경 갱신 실패는 무시 */
       }
     },
-    [loadList]
+    [loadList, sessionIsCurrent]
   );
 
   useEffect(() => {
@@ -138,6 +153,8 @@ export function ProgressionsPage(): React.ReactElement {
     void loadList(activeUid);
     void refreshJobs(activeUid);
     return () => {
+      ++listSeqRef.current;
+      ++jobsSeqRef.current;
       if (pollRef.current) clearTimeout(pollRef.current);
     };
   }, [activeUid, loadList, refreshJobs]);
@@ -146,6 +163,9 @@ export function ProgressionsPage(): React.ReactElement {
   const inScope = useMemo(() => filterScope(source, scope), [source, scope]);
   const tasteMatched = useMemo(() => (tasteFilter ? inScope.filter((p) => hasSequence(p, tasteFilter)) : inScope), [inScope, tasteFilter]);
   const shown = useMemo(() => sortProgressions(searchProgressions(tasteMatched, query), sortBy), [tasteMatched, query, sortBy]);
+  useEffect(() => {
+    if (window.location.hash === '#progTaste') document.getElementById('progTaste')?.scrollIntoView({ block: 'start' });
+  }, []);
   const counts = useMemo(
     () => ({ reference: filterScope(source, 'reference').length, analysis: filterScope(source, 'analysis').length, all: source.length }),
     [source]
@@ -162,11 +182,12 @@ export function ProgressionsPage(): React.ReactElement {
     const url = new URL(window.location.href);
     if (s === 'all') url.searchParams.delete('scope');
     else url.searchParams.set('scope', s);
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   };
 
   const handleCreate = async (body: ProgressionInput) => {
     const created = await apiClient.progressions.create(body);
+    if (!sessionIsCurrent()) return;
     if (!created) throw new Error(t('prog.saveResponseEmpty'));
     setItems((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
     setJustSaved(created);
@@ -176,11 +197,12 @@ export function ProgressionsPage(): React.ReactElement {
 
   const handleUpdate = async (id: string, patch: ProgressionInput) => {
     const updated = await apiClient.progressions.update(id, patch);
-    if (updated) setItems((prev) => prev.map((x) => (x.id === id ? updated : x)));
+    if (sessionIsCurrent() && updated) setItems((prev) => prev.map((x) => (x.id === id ? updated : x)));
   };
 
   const handleRemove = async (id: string) => {
     await apiClient.progressions.remove(id);
+    if (!sessionIsCurrent()) return;
     setItems((prev) => prev.filter((x) => x.id !== id));
     if (justSaved && justSaved.id === id) setJustSaved(null);
   };
@@ -230,14 +252,10 @@ export function ProgressionsPage(): React.ReactElement {
   };
 
   return (
-    <AppShell variant="default" activeNav="chords">
-      <div className={styles.header}>
-        <div>
-          <h1 className={styles.pageTitle}>Chords</h1>
-          <p className={styles.pageSub}>{t('prog.pageSub')}</p>
-        </div>
+    <>
+      <NotesHeader view="progressions" />
         <div className={styles.headActs}>
-          <div className={styles.scope} role="group" aria-label={t('prog.scopeGroupAria')} id="progScope">
+          <div className={styles.scope} role="group" aria-label={t('prog.scopeGroupAria')} id="progScope" data-align-group="notesViews:left">
             {SCOPES.map(([s, labelKey]) => (
               <button key={s} type="button" aria-pressed={scope === s} data-scope={s} onClick={() => pickScope(s)}>
                 {t(labelKey)} <span className={styles.count}>{counts[s]}</span>
@@ -255,7 +273,6 @@ export function ProgressionsPage(): React.ReactElement {
             {addOpen ? t('prog.btnClose') : t('prog.btnAddProg')}
           </button>
         </div>
-      </div>
 
       {addOpen && (
         <section className={styles.addPanel} id="progAddPanel" aria-label={t('prog.addPanelAria')}>
@@ -287,6 +304,7 @@ export function ProgressionsPage(): React.ReactElement {
                     aiAllowed={aiAllowed}
                     busy={jobs.some(isActive)}
                     onRequested={(jobId) => {
+                      if (!sessionIsCurrent()) return;
                       trackedRef.current.add(jobId);
                       if (scope === 'reference') pickScope('analysis');
                       void refreshJobs(activeUid);
@@ -427,7 +445,7 @@ export function ProgressionsPage(): React.ReactElement {
               )}
             </div>
           )}
-          <ul className={styles.list} id="progList">
+          <ul className={styles.list} id="progList" data-align-group="notesViews:left">
             {shown.map((p) => (
               <ProgressionRow
                 key={p.id}
@@ -447,7 +465,7 @@ export function ProgressionsPage(): React.ReactElement {
         </aside>
       </div>
 
-    </AppShell>
+    </>
   );
 }
 

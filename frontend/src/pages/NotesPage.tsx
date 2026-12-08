@@ -1,16 +1,19 @@
 // frontend/src/pages/NotesPage.tsx
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { auth, canUseAi, useAuth } from '../lib/auth';
 import { AnalysisJobDto, apiClient, CreditEstimateDto, NoteDocSummaryDto, NoteFolderDto, NoteSummaryDto } from '../lib/apiClient';
-import { raw, safeUrl, thumb, videoIdFrom } from '../lib/security';
+import { thumb, videoIdFrom } from '../lib/security';
 import { describeAnalyzeRequestError, describeJobError } from '../lib/jobError.mts';
 import { checkNoteRange, ESTIMATE_DEBOUNCE_MS, jobStage, rangeBody, retryDraft } from '../lib/noteForm.mts';
 import type { NoteRangeError } from '../lib/noteForm.mts';
 import { t, type I18nKey } from '../lib/i18n.mts';
-import { BetaBadge } from '../components/common/BetaBadge';
+import { DialogCloseButton } from '../components/common/IconButton';
+import iconStyles from '../components/common/IconButton.module.css';
+import { NotesHeader } from '../components/notes/NotesHeader';
+import { useNotesSession } from '../lib/useNotesSession';
 import { NoteCard } from '../components/notes/NoteCard';
 import { FolderDialog, NoteFolderNav, ProDialog } from '../components/notes/NoteFolderNav';
 import { NoteUploadDialog } from '../components/notes/NoteUploadDialog';
@@ -75,15 +78,58 @@ function formatAgo(iso?: string | null): string {
   return new Date(iso).toLocaleDateString('ko-KR');
 }
 
-export function NotesPage(): React.ReactElement {
-  const navigate = useNavigate();
-  const { search } = useLocation();
-  useEffect(() => {
-    document.title = '학습 노트 · RE:DO'; // i18n-keep: RZ3-4 소스 문자열 단언
-  }, []);
+type WorkspaceDialog =
+  | { kind: 'ai'; view: 'jobs' | 'create' }
+  | { kind: 'block' | 'upload'; trigger: HTMLElement | null }
+  | { kind: 'folder'; mode: 'create' | 'rename' | 'color'; folder?: NoteFolderDto; trigger: HTMLElement }
+  | { kind: 'pro'; feature: 'folders' | 'upload'; trigger: HTMLElement };
 
+type ReadState = 'loading' | 'ready' | 'error';
+
+export function NotesPage(): React.ReactElement {
   const authState = useAuth();
+  const generation = auth.getSessionGeneration();
+  useEffect(() => {
+    document.title = '학습 노트 · RE:DO'; // i18n-keep: RZ3-4
+  }, []);
+  return (
+    <AppShell variant="narrow" activeNav="notes">
+      <NotesWorkspace key={`${authState.user?.id ?? ''}:${generation}`} authState={authState} generation={generation} />
+    </AppShell>
+  );
+}
+
+function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeof useAuth>; generation: number }) {
+  const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
   const activeUid = authState.user?.id ?? null;
+  const sessionIsCurrent = useNotesSession(activeUid, generation);
+  const [modal, setModal] = useState<WorkspaceDialog | null>(null);
+  const aiView = modal?.kind === 'ai' ? modal.view : null;
+  const aiDialog = useRef<HTMLDialogElement>(null);
+  const aiDiscardDialog = useRef<HTMLDialogElement>(null);
+  const aiResumeFocus = useRef<HTMLElement | null>(null);
+  const [aiDiscard, setAiDiscard] = useState(false);
+  const aiTrigger = useRef<HTMLButtonElement>(null);
+  const uploadTrigger = useRef<HTMLButtonElement>(null);
+  const uploadMenu = useRef<HTMLDivElement>(null);
+  const jobReturnId = useRef('noteAiCreate');
+  const draftBaseline = useRef('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [receipt, setReceipt] = useState('');
+  const [jobsState, setJobsState] = useState<ReadState>('loading');
+
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    uploadMenu.current?.querySelector('button')?.focus();
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !uploadMenu.current?.contains(event.target) && !uploadTrigger.current?.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, [menuOpen]);
 
   const [urlVal, setUrlVal] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>(() => [...DEFAULT_FORM_TAGS]);
@@ -95,7 +141,6 @@ export function NotesPage(): React.ReactElement {
   const range = checkNoteRange(startText, endText);
   const optFilled = Boolean(memoVal.trim() || startText.trim() || endText.trim());
   const startInputRef = useRef<HTMLInputElement>(null);
-  const [focusStartTick, setFocusStartTick] = useState(0); // 재시도 뒤 패널이 열린 다음 시작 칸으로
   const [formMsg, setFormMsg] = useState<{ text: string; kind: '' | 'ok' | 'err' }>({ text: '', kind: '' });
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false); // state 반영 전 같은 순간의 두 번째 제출 막기(VideoAnalyzeForm GA-4와 같은 방식)
@@ -111,31 +156,29 @@ export function NotesPage(): React.ReactElement {
   const jobsReqSeqRef = useRef(0);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeJobIdsRef = useRef<Set<string>>(new Set());
+  const acceptedJobs = useRef(new Map<string, AnalysisJobDto>());
 
   // NT-2a: 워크스페이스(노트북·자료 노트). 목록은 한 번에 받고 노트북·종류는 클라이언트에서 거른다(명세/NT-2 §4.2)
   const [folders, setFolders] = useState<NoteFolderDto[]>([]);
   const [docs, setDocs] = useState<NoteDocSummaryDto[]>([]);
-  const [wsLoadedFor, setWsLoadedFor] = useState<string | null>(null);
-  const [notesLoadedFor, setNotesLoadedFor] = useState<string | null>(null);
+  const [folderState, setFolderState] = useState<ReadState>('loading');
+  const [docsState, setDocsState] = useState<ReadState>('loading');
+  const [notesState, setNotesState] = useState<ReadState>('loading');
   const wsSeqRef = useRef(0);
   const foldersSeqRef = useRef(0);
+  const workspaceRead = useRef<AbortController | null>(null);
+  const folderRead = useRef<AbortController | null>(null);
+  const writePending = useRef(false);
   const pick = folderFromSearch(search);
   const [kind, setKind] = useState<NoteKindFilter>('all');
-  const [aiOpenChoice, setAiOpenChoice] = useState<boolean | null>(null);
-  const aiOpenRef = useRef(false);
-  const [jobsFocusTick, setJobsFocusTick] = useState(0);
-  const [uploadTrigger, setUploadTrigger] = useState<HTMLElement | null | false>(false); // false = 닫힘
-  const [folderDialog, setFolderDialog] = useState<{ mode: 'create' | 'rename' | 'color'; folder?: NoteFolderDto; trigger: HTMLElement | null } | null>(null);
-  const [proDialog, setProDialog] = useState<{ kind: 'folders' | 'upload'; trigger: HTMLElement | null } | null>(null);
-  const [blockTrigger, setBlockTrigger] = useState<HTMLElement | null | false>(false); // NT-3 블록 노트 만들기(false = 닫힘)
   const [wsBusy, setWsBusy] = useState(false);
   const [wsMsg, setWsMsg] = useState('');
 
   const loggedIn = Boolean(activeUid && apiClient.isLoggedIn());
   // M1-3c: 분석 가능 여부는 /me limits.ai(무료 false). /me를 받기 전에는 막지 않는다(서버가 403으로 판단)
+  const permissionsPending = loggedIn && authState.me === null;
   const tierBlocked = loggedIn && Boolean(authState.me) && !canUseAi(authState.me);
   const pickedVideoId = videoIdFrom(urlVal);
-  const notionLinkUrl = safeUrl(raw.get('ulp:notion-notes'));
 
   // M2-1b: 예상 크레딧은 /me를 받았고 AI를 쓸 수 있을 때만 묻는다. 잔액 = 월 지급 + 구매
   const aiReady = loggedIn && Boolean(authState.me) && canUseAi(authState.me);
@@ -154,7 +197,7 @@ export function NotesPage(): React.ReactElement {
     const mySeq = ++estimateSeqRef.current; // 이전 요청 무효화
     const vid = pickedVideoId;
     const uid = activeUid;
-    if (!vid || !uid || !aiReady || rangeInvalid) {
+    if (aiView !== 'create' || !vid || !uid || !aiReady || rangeInvalid) {
       setEstimate({ kind: 'idle' });
       return;
     }
@@ -169,17 +212,17 @@ export function NotesPage(): React.ReactElement {
     const timer = setTimeout(async () => {
       try {
         const r = await apiClient.credits.estimate({ kind: 'note', url: `https://www.youtube.com/watch?v=${vid}`, ...span });
-        if (mySeq !== estimateSeqRef.current || auth.getUser()?.id !== uid) return; // 무효화된 응답 버림
+        if (mySeq !== estimateSeqRef.current || !sessionIsCurrent()) return; // 무효화된 응답 버림
         if (!r || !Number.isFinite(r.estimatedCredits) || !Number.isFinite(r.reserveCredits)) throw new Error('bad estimate');
         estimateCacheRef.current.set(cacheKey, r);
         setEstimate({ kind: 'ok', estimated: r.estimatedCredits, reserve: r.reserveCredits });
       } catch {
-        if (mySeq !== estimateSeqRef.current || auth.getUser()?.id !== uid) return;
+        if (mySeq !== estimateSeqRef.current || !sessionIsCurrent()) return;
         setEstimate({ kind: 'error' }); // 배지만 바꾼다. 요청 버튼은 막지 않는다(서버가 판단)
       }
     }, ESTIMATE_DEBOUNCE_MS);
-    return () => clearTimeout(timer); // 입력이 또 바뀌면 아직 안 보낸 요청 취소
-  }, [pickedVideoId, aiReady, activeUid, estStart, estEnd, rangeInvalid]);
+    return () => { ++estimateSeqRef.current; clearTimeout(timer); }; // 입력이 또 바뀌면 아직 안 보낸 요청 취소
+  }, [aiView, pickedVideoId, aiReady, activeUid, estStart, estEnd, rangeInvalid]);
 
   // M2-1b: 진행 중 작업의 경과 시간 — 진행 중 작업이 있을 때만 1초마다 다시 그린다
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -191,136 +234,168 @@ export function NotesPage(): React.ReactElement {
     return () => clearInterval(id);
   }, [hasActiveJob]);
 
-  // 초기 URL 파라미터(?url=...) 복원
+  const draftKey = JSON.stringify([urlVal, [...selectedTags].sort(), memoVal, startText, endText]);
+  const openCreate = (url = '') => {
+    setUrlVal(url);
+    setSelectedTags([...DEFAULT_FORM_TAGS]);
+    setMemoVal('');
+    setStartText('');
+    setEndText('');
+    setOptOpen(false);
+    setFormMsg({ text: '', kind: '' });
+    draftBaseline.current = JSON.stringify([url, [...DEFAULT_FORM_TAGS].sort(), '', '', '']);
+    jobReturnId.current = 'noteAiCreate';
+    setModal({ kind: 'ai', view: 'create' });
+  };
+
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const initialUrl = q.get('url');
-    if (initialUrl) {
-      setUrlVal(initialUrl);
-      q.delete('url'); // NT-2a: ?folder=는 남긴다
-      navigate({ pathname: window.location.pathname, search: q.toString() }, { replace: true });
+    const q = new URLSearchParams(search);
+    if (!authState.restored || !q.has('url')) return;
+    openCreate(q.get('url') ?? '');
+    q.delete('url');
+    navigate({ pathname, search: q.toString(), hash }, { replace: true });
+  }, [authState.restored, pathname, search, hash, navigate]);
+
+  const aiOpen = aiView !== null;
+  useLayoutEffect(() => {
+    if (!aiOpen) return;
+    const el = aiDialog.current;
+    el?.showModal();
+    return () => {
+      el?.close();
+      if (aiTrigger.current?.isConnected && generation === auth.getSessionGeneration()) aiTrigger.current.focus();
+    };
+  }, [aiOpen]);
+  useLayoutEffect(() => {
+    if (aiView === 'create') {
+      if (jobReturnId.current !== 'noteAiCreate') startInputRef.current?.focus();
+      else aiDialog.current?.querySelector<HTMLInputElement>('#url')?.focus();
+    } else if (aiView === 'jobs') {
+      const frame = requestAnimationFrame(() => {
+        const element = aiDialog.current;
+        if (!sessionIsCurrent() || !element?.open) return;
+        const previous = document.getElementById(jobReturnId.current);
+        (previous ?? element.querySelector<HTMLElement>('#noteAiTitle'))?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
     }
-  }, [navigate]);
+  }, [aiView]);
+
+  useLayoutEffect(() => {
+    if (aiDiscard) aiDiscardDialog.current?.showModal();
+  }, [aiDiscard]);
+
+  const showJobs = () => {
+    ++estimateSeqRef.current;
+    setEstimate({ kind: 'idle' });
+    setModal({ kind: 'ai', view: 'jobs' });
+  };
+
+  const closeAi = () => {
+    if (submittingRef.current) return;
+    if (aiView === 'jobs') {
+      setModal(null);
+    } else if (draftKey === draftBaseline.current) {
+      showJobs();
+    } else {
+      aiResumeFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setAiDiscard(true);
+    }
+  };
+
+  const finishAiDiscard = (discard: boolean) => {
+    aiDiscardDialog.current?.close();
+    setAiDiscard(false);
+    if (discard) showJobs();
+    else aiResumeFocus.current?.focus();
+    aiResumeFocus.current = null;
+  };
 
   const loadNotesOnly = async (tag: string, uid: string | null) => {
-    if (!uid || !apiClient.isLoggedIn()) {
-      setNotes([]);
-      return;
-    }
+    if (!uid || !apiClient.isLoggedIn() || !sessionIsCurrent()) return;
     const mySeq = ++notesReqSeqRef.current;
+    setNotesState((state) => state === 'error' ? 'loading' : state);
     try {
       const list = await apiClient.notes.list(tag);
-      if (mySeq !== notesReqSeqRef.current || auth.getUser()?.id !== uid) return;
-      setNotes(Array.isArray(list) ? list : []);
-      setNotesLoadedFor(uid);
+      if (mySeq !== notesReqSeqRef.current || !sessionIsCurrent()) return;
+      setNotes(list);
+      setNotesState('ready');
     } catch {
-      /* ignore background error */
-      if (mySeq === notesReqSeqRef.current && auth.getUser()?.id === uid) setNotesLoadedFor(uid);
+      if (mySeq === notesReqSeqRef.current && sessionIsCurrent()) setNotesState('error');
     }
   };
 
-  // NT-2a: 노트북·자료 노트. 지연 응답·다른 계정 응답은 버린다(frontend-state §1)
-  const loadWorkspace = async (uid: string | null) => {
-    const mySeq = ++wsSeqRef.current;
-    ++foldersSeqRef.current;
-    if (!uid || !apiClient.isLoggedIn()) {
-      setFolders([]);
-      setDocs([]);
-      return;
-    }
-    // 조회 중 쓰기(업로드·노트북 변경 → reloadFolders가 foldersSeqRef를 올림)가 끝났다면 옛 스냅샷이므로 다시 받는다
-    let f: NoteFolderDto[] | null = null;
-    let d: NoteDocSummaryDto[] | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const writeMark = foldersSeqRef.current;
-      [f, d] = await Promise.all([
-        apiClient.noteWorkspace.listNoteFolders().catch(() => null),
-        apiClient.noteWorkspace.listNoteDocs().catch(() => null),
-      ]);
-      if (mySeq !== wsSeqRef.current || auth.getUser()?.id !== uid) return;
-      if (writeMark === foldersSeqRef.current) break;
-    }
-    if (mySeq !== wsSeqRef.current || auth.getUser()?.id !== uid) return;
-    if (f) setFolders(f);
-    if (d) setDocs(d);
-    setWsLoadedFor(uid);
-  };
-
-  /** 쓰기 뒤 노트북 개수는 서버가 센다 — 목록만 다시 받는다(§4.2) */
   const reloadFolders = async (uid: string | null) => {
-    if (!uid) return;
-    const mySeq = ++foldersSeqRef.current;
-    const wsSeq = wsSeqRef.current;
+    if (!uid || !sessionIsCurrent()) return;
+    folderRead.current?.abort();
+    const controller = new AbortController();
+    folderRead.current = controller;
+    const seq = ++foldersSeqRef.current;
     try {
-      const f = await apiClient.noteWorkspace.listNoteFolders();
-      if (mySeq !== foldersSeqRef.current || wsSeq !== wsSeqRef.current || auth.getUser()?.id !== uid) return;
-      setFolders(f);
+      const list = await apiClient.noteWorkspace.listNoteFolders(controller.signal);
+      if (!sessionIsCurrent() || seq !== foldersSeqRef.current) return;
+      setFolders(list);
+      setFolderState('ready');
     } catch {
-      /* 개수만 늦게 맞는다 */
+      if (!controller.signal.aborted && sessionIsCurrent() && seq === foldersSeqRef.current) setFolderState('error');
+    }
+  };
+
+  const loadWorkspace = async (uid: string | null) => {
+    if (!uid || !sessionIsCurrent()) return;
+    workspaceRead.current?.abort();
+    const controller = new AbortController();
+    workspaceRead.current = controller;
+    const seq = ++wsSeqRef.current;
+    setDocsState((state) => state === 'error' ? 'loading' : state);
+    setFolderState((state) => state === 'error' ? 'loading' : state);
+    void reloadFolders(uid);
+    try {
+      const list = await apiClient.noteWorkspace.listNoteDocs(undefined, controller.signal);
+      if (!sessionIsCurrent() || seq !== wsSeqRef.current) return;
+      setDocs(list);
+      setDocsState('ready');
+    } catch {
+      if (!controller.signal.aborted && sessionIsCurrent() && seq === wsSeqRef.current) setDocsState('error');
     }
   };
 
   const refreshJobsAndNotes = async (uid: string | null) => {
+    if (!uid || !apiClient.isLoggedIn() || !sessionIsCurrent()) return;
     if (pollTimerRef.current) {
       clearTimeout(pollTimerRef.current);
       pollTimerRef.current = null;
     }
-    if (!uid || !apiClient.isLoggedIn()) {
-      setJobs([]);
-      setNotes([]);
-      return;
-    }
-
     const mySeq = ++jobsReqSeqRef.current;
     try {
       const fetchedJobs = await apiClient.notes.listJobs();
-      if (mySeq !== jobsReqSeqRef.current || auth.getUser()?.id !== uid) return;
-
-      const safeJobs = Array.isArray(fetchedJobs) ? fetchedJobs : [];
-      setJobs(safeJobs);
-
-      const hasActive = safeJobs.some((j) => j && (j.status === 'queued' || j.status === 'running'));
-      const newlyFinished = safeJobs.some((j) => j && j.status === 'done' && activeJobIdsRef.current.has(j.id));
-      activeJobIdsRef.current = new Set(
-        safeJobs.filter((j) => j && (j.status === 'queued' || j.status === 'running')).map((j) => j.id)
-      );
-
-      if (newlyFinished || !safeJobs.some((j) => activeJobIdsRef.current.has(j.id))) {
-        void loadNotesOnly(filterTagRef.current, uid);
-      }
-
-      if (hasActive) {
-        pollTimerRef.current = setTimeout(() => {
-          void refreshJobsAndNotes(uid);
-        }, 5000);
-      }
+      if (mySeq !== jobsReqSeqRef.current || !sessionIsCurrent()) return;
+      for (const job of fetchedJobs) acceptedJobs.current.delete(job.id);
+      const visibleJobs = [...acceptedJobs.current.values(), ...fetchedJobs];
+      setJobs(visibleJobs);
+      setJobsState('ready');
+      const newlyFinished = fetchedJobs.some((job) => job.status === 'done' && activeJobIdsRef.current.has(job.id));
+      activeJobIdsRef.current = new Set(visibleJobs.filter((job) => job.status === 'queued' || job.status === 'running').map((job) => job.id));
+      if (newlyFinished) void loadNotesOnly(filterTagRef.current, uid);
     } catch {
-      /* ignore background error */
+      if (mySeq === jobsReqSeqRef.current && sessionIsCurrent()) setJobsState('error');
+    } finally {
+      if (mySeq === jobsReqSeqRef.current && sessionIsCurrent() && activeJobIdsRef.current.size > 0) {
+        pollTimerRef.current = setTimeout(() => void refreshJobsAndNotes(uid), 5000);
+      }
     }
   };
 
   useEffect(() => {
-    activeJobIdsRef.current.clear();
-    // NT-2a: 사용자 변경 — 목록·열린 대화상자·펼침 선택을 비우고 시퀀스를 올린다(frontend-state §4)
-    setNotes([]);
-    setFolders([]);
-    setDocs([]);
-    setWsLoadedFor(null);
-    setNotesLoadedFor(null);
-    setUploadTrigger(false);
-    setBlockTrigger(false);
-    setFolderDialog(null);
-    setProDialog(null);
-    setAiOpenChoice(null);
-    setWsMsg('');
-    setWsBusy(false);
     void loadWorkspace(activeUid);
     void refreshJobsAndNotes(activeUid);
     void loadNotesOnly(filterTagRef.current, activeUid);
     return () => {
-      if (pollTimerRef.current) {
-        clearTimeout(pollTimerRef.current);
-      }
+      ++notesReqSeqRef.current;
+      ++jobsReqSeqRef.current;
+      workspaceRead.current?.abort();
+      folderRead.current?.abort();
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
     };
   }, [activeUid]);
 
@@ -331,6 +406,7 @@ export function NotesPage(): React.ReactElement {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submittingRef.current) return;
+    if (aiView !== 'create' || !sessionIsCurrent() || permissionsPending) return;
     if (!pickedVideoId) {
       setFormMsg({ text: t('notes.errNotYoutubeUrl'), kind: 'err' });
       return;
@@ -364,28 +440,41 @@ export function NotesPage(): React.ReactElement {
         memo: memoVal.trim(),
         ...rangeBody(range),
       });
+      if (!sessionIsCurrent()) return;
+      if (r.jobId) {
+        activeJobIdsRef.current.add(r.jobId);
+        const job: AnalysisJobDto = {
+          id: r.jobId,
+          kind: 'note',
+          url: `https://www.youtube.com/watch?v=${pickedVideoId}`,
+          tags: orderedTags,
+          status: r.status,
+          reservedCredits: r.reservedCredits,
+          createdAt: new Date().toISOString(),
+        };
+        acceptedJobs.current.set(job.id, job);
+        setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)]);
+      }
       const reserved = typeof r.reservedCredits === 'number' ? t('notes.reservedCredits', { n: r.reservedCredits }) : '';
-      setFormMsg({ text: t('notes.analyzeRequested', { reserved }), kind: 'ok' });
-      setUrlVal('');
-      setMemoVal('');
-      setStartText('');
-      setEndText('');
-      setOptOpen(false);
-      void auth.fetchMe(); // 예약으로 줄어든 잔액을 다시 받는다
+      setReceipt(t('notes.analyzeRequested', { reserved }));
+      setModal({ kind: 'ai', view: 'jobs' });
+      void auth.fetchMe();
       void refreshJobsAndNotes(activeUid);
-    } catch (err: any) {
-      setFormMsg({ text: describeAnalyzeRequestError(err), kind: 'err' });
+    } catch (err) {
+      if (sessionIsCurrent()) setFormMsg({ text: describeAnalyzeRequestError(err), kind: 'err' });
     } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      if (sessionIsCurrent()) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   };
 
-  // M2-1c: 실패 작업 원탭 재시도 — 링크·태그·메모·구간을 폼에 채우고 시작 칸으로 간다.
-  // 요청은 보내지 않는다(같은 구간이면 같은 이유로 다시 실패하고 크레딧을 또 예약한다). 사용자가 고친 뒤 분석 요청
   const handleRetry = (job: AnalysisJobDto) => {
     if (submittingRef.current) return;
     const d = retryDraft(job, NOTE_FORM_TAGS, DEFAULT_FORM_TAGS);
+    jobReturnId.current = `noteRetry-${job.id}`;
+    draftBaseline.current = JSON.stringify([d.url, [...d.tags].sort(), d.memo, d.startText, d.endText]);
     setUrlVal(d.url);
     setSelectedTags(d.tags);
     setMemoVal(d.memo);
@@ -393,25 +482,18 @@ export function NotesPage(): React.ReactElement {
     setEndText(d.endText);
     setOptOpen(true);
     setFormMsg({ text: t('notes.retry.filled'), kind: '' });
-    setFocusStartTick((n) => n + 1);
+    setModal({ kind: 'ai', view: 'create' });
   };
-  useEffect(() => {
-    if (focusStartTick > 0) startInputRef.current?.focus(); // 패널이 열린 렌더 뒤 — 포커스가 폼까지 스크롤한다
-  }, [focusStartTick]);
-  useEffect(() => {
-    if (jobsFocusTick > 0) document.getElementById('jobs')?.scrollIntoView({ block: 'start' });
-  }, [jobsFocusTick]);
 
   // ---- NT-2a 워크스페이스 파생 값(렌더 때 계산 — frontend-state §2) ----
   const me = authState.me;
   const limits = me?.limits;
   const uploadLocked = loggedIn && limits?.noteFiles === false; // 무료: 자료 노트·첨부 업로드 불가(N2·N6)
   const folderLocked = loggedIn && limits?.noteFolders === 0; // 무료: 노트북 만들기 불가
-  const wsReady = loggedIn && wsLoadedFor === activeUid;
-  const listsReady = loggedIn && notesLoadedFor === activeUid;
-  // 없어진 노트북 id가 주소에 남아 있으면 전체로 본다
+  const listsLoading = [folderState, docsState, notesState].includes('loading');
+  const listsFailed = [folderState, docsState, notesState].includes('error');
   const effectivePick: FolderPick =
-    pick !== 'all' && pick !== 'none' && wsReady && !folders.some((f) => f.id === pick) ? 'all' : pick;
+    pick !== 'all' && pick !== 'none' && folderState === 'ready' && !folders.some((f) => f.id === pick) ? 'all' : pick;
   const selectedFolder = effectivePick !== 'all' && effectivePick !== 'none' ? folders.find((f) => f.id === effectivePick) : undefined;
   const items = workspaceItems(notes, docs, effectivePick, kind);
   const allCount = notes.length + docs.length;
@@ -420,12 +502,8 @@ export function NotesPage(): React.ReactElement {
     loggedIn && typeof me?.usage?.fileBytes === 'number'
       ? { used: me.usage.fileBytes, limit: typeof limits?.fileBytes === 'number' ? limits.fileBytes : null }
       : null;
-  // V2 B: 노트가 0개면 AI 상자를 펼치고, 1개 이상이면 접는다. 사용자가 직접 열고 닫으면 그 선택을 따른다
-  const aiAutoOpen = !loggedIn || (listsReady && wsReady && allCount === 0);
-  const aiOpen = aiOpenChoice ?? aiAutoOpen;
-  aiOpenRef.current = aiOpen;
-  const activeJobs = jobs.filter((j) => j && (j.status === 'queued' || j.status === 'running')).length;
-  const failedJobs = jobs.filter((j) => j && j.status === 'failed').length;
+  const attentionJobs = jobs.filter((job) => job.status !== 'done').length;
+  const aiLabel = t('notes.ws.aiJobs');
 
   const choosePick = (next: FolderPick) => {
     if (next === effectivePick) return;
@@ -434,7 +512,7 @@ export function NotesPage(): React.ReactElement {
     if (v) q.set('folder', v);
     else q.delete('folder');
     // Create a router history entry so BlockEditor can block back navigation to this folder.
-    navigate({ pathname: window.location.pathname, search: q.toString() });
+    navigate({ pathname, search: q.toString(), hash });
   };
 
   const chooseKind = (next: NoteKindFilter) => {
@@ -450,21 +528,26 @@ export function NotesPage(): React.ReactElement {
 
   /** 쓰기 공통: 같은 계정일 때만 결과를 반영한다. 실패는 문구로 던진다 */
   const wsWrite = async <T,>(fn: () => Promise<T>, apply: (r: T) => void): Promise<void> => {
-    const uid = activeUid;
-    const seq = wsSeqRef.current;
+    if (!sessionIsCurrent()) return;
+    if (writePending.current) throw new Error(t('notes.ws.actionError'));
+    writePending.current = true;
     setWsBusy(true);
     setWsMsg('');
     try {
-      const r = await fn();
-      if (uid !== auth.getUser()?.id || seq !== wsSeqRef.current) return;
-      apply(r);
-      void reloadFolders(uid);
+      const result = await fn();
+      if (!sessionIsCurrent()) return;
+      apply(result);
+      void loadWorkspace(activeUid);
+      void loadNotesOnly(filterTagRef.current, activeUid);
     } catch (err) {
-      if (uid !== auth.getUser()?.id || seq !== wsSeqRef.current) return;
+      if (!sessionIsCurrent()) return;
       const e = err as { code?: string; status?: number; data?: unknown };
       throw new Error(e && (e.code || e.status) ? describeUploadError(e).text : t('notes.ws.actionError'));
     } finally {
-      if (uid === auth.getUser()?.id) setWsBusy(false);
+      if (sessionIsCurrent()) {
+        writePending.current = false;
+        setWsBusy(false);
+      }
     }
   };
 
@@ -487,13 +570,15 @@ export function NotesPage(): React.ReactElement {
     }).catch((err: Error) => setWsMsg(err.message));
   };
 
-  const openUpload = (el: HTMLElement) => {
-    if (uploadLocked) setProDialog({ kind: 'upload', trigger: el });
-    else setUploadTrigger(el);
+  const openUploadItem = (kind: 'block' | 'upload') => {
+    setMenuOpen(false);
+    const trigger = uploadTrigger.current;
+    if (kind === 'upload' && uploadLocked && trigger) setModal({ kind: 'pro', feature: 'upload', trigger });
+    else setModal({ kind, trigger });
   };
-  const openFolderCreate = (el: HTMLElement) => {
-    if (folderLocked) setProDialog({ kind: 'folders', trigger: el });
-    else setFolderDialog({ mode: 'create', trigger: el });
+  const openFolderCreate = (trigger: HTMLElement) => {
+    if (folderLocked) setModal({ kind: 'pro', feature: 'folders', trigger });
+    else setModal({ kind: 'folder', mode: 'create', trigger });
   };
 
   const keyGateVisible = !loggedIn || tierBlocked;
@@ -504,350 +589,343 @@ export function NotesPage(): React.ReactElement {
   const folderTitle = selectedFolder ? selectedFolder.name : effectivePick === 'none' ? t('notes.ws.defaultFolder') : t('notes.ws.all');
 
   return (
-    <AppShell variant="narrow" activeNav="notes">
-      <div className={styles.headerBlock}>
-        <div className={styles.titleRow}>
-          <h1 className={`page-title ${styles.pageTitle}`} data-align-group="notesTitle:center-y">
-            Notes
-          </h1>
-          <BetaBadge alignGroup="notesTitle:center-y" />
-          {loggedIn && (
-            <div className={styles.headActions}>
-              <button
-                type="button"
-                className={`ghostBtn ${styles.headBtn}`}
-                id="noteFolderAddBtn"
-                data-align-group="notesActions:center-y"
-                data-locked={folderLocked || undefined}
-                onClick={(e) => openFolderCreate(e.currentTarget)}
-              >
-                {t('notes.ws.addFolder')}
-                {folderLocked && <span className={styles.proMark}> · PRO</span>}
-              </button>
-              <button
-                type="button"
-                className={`ghostBtn ${styles.headBtn}`}
-                id="noteBlockAddBtn"
-                data-align-group="notesActions:center-y"
-                onClick={(e) => setBlockTrigger(e.currentTarget)}
-              >
-                {t('notes.block.create')}
-              </button>
-              <button
-                type="button"
-                className={`ghostBtn ${styles.headBtn} ${styles.primaryBtn}`}
-                id="noteUploadBtn"
-                data-primary-cta="true"
-                data-align-group="notesActions:center-y"
-                data-locked={uploadLocked || undefined}
-                onClick={(e) => openUpload(e.currentTarget)}
-              >
-                {t('notes.ws.upload')}
-                {uploadLocked && <span className={styles.proMark}> · PRO</span>}
+    <>
+      <NotesHeader view="notebooks">
+        <div className={styles.headActions}>
+          <button ref={aiTrigger} type="button" id="noteAiBtn" className={`${iconStyles.iconBtn} ${iconStyles.size40} ${styles.star}`}
+            title={aiLabel} aria-label={aiLabel} aria-haspopup="dialog" data-align-group="notesActions:center-y"
+            onClick={() => { jobReturnId.current = ''; setMenuOpen(false); setModal({ kind: 'ai', view: 'jobs' }); }}>
+            <span aria-hidden="true">✦</span>
+            {attentionJobs > 0 && <span className={styles.jobCount} aria-hidden="true">{attentionJobs}</span>}
+          </button>
+          {loggedIn && <div className={styles.uploadControl}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false); }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !menuOpen) return;
+              event.preventDefault();
+              setMenuOpen(false);
+              uploadTrigger.current?.focus();
+            }}>
+            <button ref={uploadTrigger} type="button" className={`pillBtn ${styles.uploadPill}`} id="noteUploadBtn"
+              aria-expanded={menuOpen} aria-controls="noteUploadMenu" data-primary-cta="true"
+              data-align-group="notesActions:center-y" onClick={() => setMenuOpen((open) => !open)}>UPLOAD</button>
+            <div ref={uploadMenu} className={styles.uploadMenu} id="noteUploadMenu" hidden={!menuOpen}>
+              <button type="button" id="noteBlockAddBtn" onClick={() => openUploadItem('block')}>{t('notes.block.create')}</button>
+              <button type="button" id="noteUploadItem" disabled={permissionsPending} data-locked={uploadLocked || undefined} onClick={() => openUploadItem('upload')}>
+                {t('notes.ws.upload')}{uploadLocked && <span>PRO</span>}
               </button>
             </div>
-          )}
+          </div>}
         </div>
-        <p className={`page-sub ${styles.pageSub}`}>
-          {t('notes.pageSub')}{' '}
-          <SafeLink id="notionLink" href={notionLinkUrl} external hidden={!notionLinkUrl}>
-            {t('notes.viewInNotion')}
-          </SafeLink>
-        </p>
-      </div>
+      </NotesHeader>
 
-      <details
-        className={styles.aiBox}
-        id="aiNoteBox"
-        open={aiOpen}
-        onToggle={(e) => {
-          const open = (e.currentTarget as HTMLDetailsElement).open;
-          if (open !== aiOpenRef.current) setAiOpenChoice(open); // 화면이 바꾼 열림은 무시하고 사용자 조작만 기억한다
+      {aiOpen && <dialog ref={aiDialog} id="noteAiDialog" className={`${noteStyles.dialog} ${noteStyles.sheet} ${styles.aiDialog}`}
+        aria-labelledby="noteAiTitle"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          event.preventDefault();
+          if (aiDiscard) finishAiDiscard(false);
+          else closeAi();
         }}
-      >
-        <summary className={styles.aiSummary}>
-          <span>{t('notes.ws.aiBox')}</span>
-          <span className={styles.metaLine}>{t('notes.ws.aiBoxHint')}</span>
-        </summary>
+        onCancel={(event) => {
+          if (event.target !== event.currentTarget) return;
+          event.stopPropagation();
+          event.preventDefault();
+          closeAi();
+        }}>
         <div className={styles.aiBody}>
-      <div className={`card key-gate-box ${styles.keyGateBox}`} id="keyGateBox" hidden={!keyGateVisible}>
-        <p id="keyGateMsg">{keyGateText}</p>
-        <div className={styles.keyGateActions}>
-          {loggedIn ? (
-            <SafeLink href="settings.html#credits">{t('notes.linkSettingsCredits')}</SafeLink>
-          ) : (
-            <SafeLink href="settings.html#account">{t('notes.linkLogin')}</SafeLink>
-          )}
-        </div>
-      </div>
-
-      <form className={`note-form ${styles.noteForm}`} id="form" onSubmit={handleSubmit}>
-        <label className={styles.field}>
-          <span className={styles.lab}>{t('notes.labYoutubeUrl')}</span>
-          <input
-            className="inpField"
-            id="url"
-            type="url"
-            placeholder="https://www.youtube.com/watch?v=..."
-            autoComplete="off"
-            required
-            value={urlVal}
-            onChange={(e) => setUrlVal(e.target.value)}
-          />
-          <span
-            className={`preview ${styles.preview} ${pickedVideoId ? `show ${styles.previewShow}` : ''}`}
-            id="preview"
-          >
-            <img src={pickedVideoId ? thumb(pickedVideoId) : undefined} alt="" />
-            <span className="hint">{t('notes.hintVideoConfirmed')}</span>
-          </span>
-        </label>
-
-        <div className={styles.field}>
-          <span className={styles.lab}>{t('notes.labTags')}</span>
-          <div className={`tags ${styles.tags}`} id="tags" role="group" aria-label={t('notes.ariaTags')}>
-            {NOTE_FORM_TAGS.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                className={styles.tagBtn}
-                aria-pressed={selectedTags.includes(tag)}
-                onClick={() => toggleFormTag(tag)}
-              >
-                {noteTagLabel(tag)}
-              </button>
-            ))}
+          <div className={noteStyles.dialogHead}>
+            <h2 id="noteAiTitle" tabIndex={-1}>{t(aiView === 'create' ? 'notes.ws.newVideo' : 'notes.titleJobs')}</h2>
+            <DialogCloseButton size={40} label={t('notes.ws.close')} onClick={closeAi} disabled={submitting} />
           </div>
-          <span className="hint">{t('notes.hintTags')}</span>
-        </div>
-
-        <div className={styles.optBlock}>
-          <button
-            type="button"
-            className={`ghostBtn ${styles.optToggle}`}
-            id="noteOptToggle"
-            aria-expanded={optOpen}
-            aria-controls="noteOptPanel"
-            onClick={() => setOptOpen((v) => !v)}
-          >
-            {optOpen ? t('notes.opt.close') : optFilled ? t('notes.opt.openFilled') : t('notes.opt.open')}
-          </button>
-          <div id="noteOptPanel" className={styles.optPanel} hidden={!optOpen}>
-            <div className={styles.field}>
-              <div className={styles.rangeRow}>
-                <label className={styles.field}>
-                  <span className={styles.lab}>
-                    {t('notes.range.start')} <span className="hint">{t('notes.range.optional')}</span>
-                  </span>
-                  <input
-                    ref={startInputRef}
-                    className="inpField"
-                    id="noteStart"
-                    type="text"
-                    placeholder={t('notes.range.startPh')}
-                    autoComplete="off"
-                    value={startText}
-                    aria-invalid={range.error ? true : undefined}
-                    aria-describedby="noteRangeHelp"
-                    data-align-group="noteRange:top,height@390"
-                    onChange={(e) => setStartText(e.target.value)}
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span className={styles.lab}>
-                    {t('notes.range.end')} <span className="hint">{t('notes.range.optional')}</span>
-                  </span>
-                  <input
-                    className="inpField"
-                    id="noteEnd"
-                    type="text"
-                    placeholder={t('notes.range.endPh')}
-                    autoComplete="off"
-                    value={endText}
-                    aria-invalid={range.error ? true : undefined}
-                    aria-describedby="noteRangeHelp"
-                    data-align-group="noteRange:top,height@390"
-                    onChange={(e) => setEndText(e.target.value)}
-                  />
-                </label>
+          <div className={styles.aiContent}>
+          {aiView === 'create' ? <>
+              <div className={`card key-gate-box ${styles.keyGateBox}`} id="keyGateBox" hidden={!keyGateVisible}>
+                <p id="keyGateMsg">{keyGateText}</p>
+                <div className={styles.keyGateActions}>
+                  {loggedIn ? (
+                    <SafeLink href="settings.html#credits">{t('notes.linkSettingsCredits')}</SafeLink>
+                  ) : (
+                    <SafeLink href="settings.html#account">{t('notes.linkLogin')}</SafeLink>
+                  )}
+                </div>
               </div>
-              <span id="noteRangeHelp">
-                {range.error ? (
-                  <span className={styles.rangeErr} id="noteRangeErr">
-                    {rangeErrorText(range.error)}
-                  </span>
-                ) : (
-                  <span className="hint">{t('notes.range.hint')}</span>
-                )}
-              </span>
-            </div>
-            <label className={styles.field}>
-              <span className={styles.lab}>
-                {t('notes.labMemo')} <span className="hint">{t('notes.range.optional')}</span>
-              </span>
-              <textarea
-                className="inpField"
-                id="memo"
-                placeholder={t('notes.phMemo')}
-                value={memoVal}
-                onChange={(e) => setMemoVal(e.target.value)}
-              />
-            </label>
-          </div>
-        </div>
 
-        <div className={styles.submitRow}>
-          <button
-            className={`ghostBtn ${styles.submitBtn}`}
-            id="submit"
-            type="submit"
-            data-align-group="submitRow:center-y"
-            disabled={submitting || keyGateVisible}
-          >
-            {t('notes.btnAnalyze')}
-          </button>
-          {estimate.kind !== 'idle' && (
-            <span
-              className={styles.estimate}
-              id="noteEstimate"
-              data-estimate={estimate.kind}
-              data-align-group="submitRow:center-y"
-              aria-live="polite"
-            >
-              {estimate.kind === 'loading'
-                ? t('notes.estimate.loading')
-                : estimate.kind === 'ok'
-                  ? t('notes.estimate.ok', { n: estimate.estimated, balance: balance ?? 0 })
-                  : t('notes.estimate.error')}
-            </span>
-          )}
-        </div>
-        {estimate.kind === 'ok' && balance !== null && balance < estimate.reserve && (
-          <p className={styles.creditWarn} id="noteCreditWarn">
-            {t('notes.estimate.low', { reserve: estimate.reserve, balance })}{' '}
-            <SafeLink href="settings.html#credits">{t('notes.estimate.creditsLink')}</SafeLink>
-          </p>
-        )}
-        <p className={styles.betaNotice} id="notesBetaNotice">
-          {t('beta.notice')}
-        </p>
-        <p className={`msg${formMsg.kind ? ' ' + formMsg.kind : ''}`} id="msg" role="status">
-          {formMsg.text}
-        </p>
-      </form>
-
-      <h2 className={styles.sectionTitle}>{t('notes.titleJobs')}</h2>
-      <ul className={`runs ${styles.runs}`} id="jobs">
-        {jobs.length === 0 ? (
-          <li className={`empty ${styles.empty}`}>{t('notes.emptyJobs')}</li>
-        ) : (
-          jobs.map((job) => {
-            const vid = videoIdFrom(job.url || '');
-            const tagStr = Array.isArray(job.tags) && job.tags.length > 0 ? job.tags.map(noteTagLabel).join(', ') : t('notes.noTags');
-            const timeStr = formatAgo(job.createdAt);
-            const why = job.status === 'failed' ? describeJobError(job.error) : null;
-            const stage = jobStage(job, nowMs); // 대기·분석 중이면 경과 시간 배지·안내, 끝났으면 null
-            const canRetry = job.status === 'failed' && job.kind !== 'progression'; // 코드 진행 작업은 CHORDS 폼에서
-            return (
-              <li key={job.id} className={`run ${styles.runItem}`}>
-                {vid ? (
-                  <SafeLink href={`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`} external>
-                    <img src={thumb(vid)} alt={t('notes.altThumb')} />
-                  </SafeLink>
-                ) : (
-                  <span />
-                )}
-                <div data-align-group={canRetry ? 'jobRetry:left' : undefined}>
-                  <div className={`t ${styles.runTitle}`}>{tagStr}</div>
-                  <div
-                    className={`sub ${styles.runSub}`}
-                    data-layout-ignore="G3: 작업 줄 URL은 한 줄 말줄임(줄 높이 고정)" // i18n-keep: G3 레이아웃 무시 속성(D5-3)
-                  >
-                    {(timeStr ? `${timeStr} · ` : '') + (job.url || '')}
-                  </div>
-                  {why && (
-                    <div className={styles.runHint} data-error-code={why.code} title={why.detail || undefined}>
-                      {why.hint}
-                    </div>
-                  )}
-                  {stage && (
-                    <div className={styles.runHint} data-job-stage={stage.stage}>
-                      {stage.hint}
-                    </div>
-                  )}
-                </div>
-                <div className={`acts ${styles.runActs}`}>
-                  {job.status === 'done' && job.noteId && (
-                    <SafeLink
-                      className={`badge ok ${styles.badge} ${styles.badgeOk}`}
-                      href={`note.html?id=${encodeURIComponent(job.noteId)}`}
-                    >
-                      {t('notes.btnViewNote')}
-                    </SafeLink>
-                  )}
+              <form className={`note-form ${styles.noteForm}`} id="form" onSubmit={handleSubmit}>
+                <label className={styles.field}>
+                  <span className={styles.lab}>{t('notes.labYoutubeUrl')}</span>
+                  <input
+                    className="inpField"
+                    id="url"
+                    type="url"
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    autoComplete="off"
+                    required
+                    value={urlVal}
+                    onChange={(e) => setUrlVal(e.target.value)}
+                  />
                   <span
-                    className={`badge ${styles.badge} ${
-                      job.status === 'done'
-                        ? `ok ${styles.badgeOk}`
-                        : job.status === 'failed'
-                          ? `fail ${styles.badgeFail}`
-                          : ''
-                    }`}
+                    className={`preview ${styles.preview} ${pickedVideoId ? `show ${styles.previewShow}` : ''}`}
+                    id="preview"
                   >
-                    {stage
-                      ? stage.label
-                      : job.status === 'done'
-                        ? t('notes.statusDone')
-                        : why
-                          ? why.title
-                          : t('notes.statusFailed')}
+                    <img src={pickedVideoId ? thumb(pickedVideoId) : undefined} alt="" />
+                    <span className="hint">{t('notes.hintVideoConfirmed')}</span>
                   </span>
+                </label>
+
+                <div className={styles.field}>
+                  <span className={styles.lab}>{t('notes.labTags')}</span>
+                  <div className={`tags ${styles.tags}`} id="tags" role="group" aria-label={t('notes.ariaTags')}>
+                    {NOTE_FORM_TAGS.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        className={styles.tagBtn}
+                        aria-pressed={selectedTags.includes(tag)}
+                        onClick={() => toggleFormTag(tag)}
+                      >
+                        {noteTagLabel(tag)}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="hint">{t('notes.hintTags')}</span>
                 </div>
-                {canRetry && (
+
+                <div className={styles.optBlock}>
                   <button
                     type="button"
-                    className={`ghostBtn ${styles.retryBtn}`}
-                    data-job-retry={job.id}
-                    data-align-group="jobRetry:left"
-                    disabled={submitting}
-                    onClick={() => handleRetry(job)}
+                    className={`ghostBtn ${styles.optToggle}`}
+                    id="noteOptToggle"
+                    aria-expanded={optOpen}
+                    aria-controls="noteOptPanel"
+                    onClick={() => setOptOpen((v) => !v)}
                   >
-                    {why?.code === 'GEMINI_MAX_TOKENS' ? t('notes.retry.shorten') : t('notes.retry.again')}
+                    {optOpen ? t('notes.opt.close') : optFilled ? t('notes.opt.openFilled') : t('notes.opt.open')}
                   </button>
+                  <div id="noteOptPanel" className={styles.optPanel} hidden={!optOpen}>
+                    <div className={styles.field}>
+                      <div className={styles.rangeRow}>
+                        <label className={styles.field}>
+                          <span className={styles.lab}>
+                            {t('notes.range.start')} <span className="hint">{t('notes.range.optional')}</span>
+                          </span>
+                          <input
+                            ref={startInputRef}
+                            className="inpField"
+                            id="noteStart"
+                            type="text"
+                            placeholder={t('notes.range.startPh')}
+                            autoComplete="off"
+                            value={startText}
+                            aria-invalid={range.error ? true : undefined}
+                            aria-describedby="noteRangeHelp"
+                            data-align-group="noteRange:top,height@390"
+                            onChange={(e) => setStartText(e.target.value)}
+                          />
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.lab}>
+                            {t('notes.range.end')} <span className="hint">{t('notes.range.optional')}</span>
+                          </span>
+                          <input
+                            className="inpField"
+                            id="noteEnd"
+                            type="text"
+                            placeholder={t('notes.range.endPh')}
+                            autoComplete="off"
+                            value={endText}
+                            aria-invalid={range.error ? true : undefined}
+                            aria-describedby="noteRangeHelp"
+                            data-align-group="noteRange:top,height@390"
+                            onChange={(e) => setEndText(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      <span id="noteRangeHelp">
+                        {range.error ? (
+                          <span className={styles.rangeErr} id="noteRangeErr">
+                            {rangeErrorText(range.error)}
+                          </span>
+                        ) : (
+                          <span className="hint">{t('notes.range.hint')}</span>
+                        )}
+                      </span>
+                    </div>
+                    <label className={styles.field}>
+                      <span className={styles.lab}>
+                        {t('notes.labMemo')} <span className="hint">{t('notes.range.optional')}</span>
+                      </span>
+                      <textarea
+                        className="inpField"
+                        id="memo"
+                        placeholder={t('notes.phMemo')}
+                        value={memoVal}
+                        maxLength={2000}
+                        onChange={(e) => setMemoVal(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className={styles.submitRow}>
+                  <button
+                    className={`ghostBtn ${styles.submitBtn}`}
+                    id="submit"
+                    type="submit"
+                    data-align-group="submitRow:center-y"
+                    disabled={submitting || permissionsPending || keyGateVisible}
+                  >
+                    {t('notes.btnAnalyze')}
+                  </button>
+                  {estimate.kind !== 'idle' && (
+                    <span
+                      className={styles.estimate}
+                      id="noteEstimate"
+                      data-estimate={estimate.kind}
+                      data-align-group="submitRow:center-y"
+                      aria-live="polite"
+                    >
+                      {estimate.kind === 'loading'
+                        ? t('notes.estimate.loading')
+                        : estimate.kind === 'ok'
+                          ? t('notes.estimate.ok', { n: estimate.estimated, balance: balance ?? 0 })
+                          : t('notes.estimate.error')}
+                    </span>
+                  )}
+                </div>
+                {estimate.kind === 'ok' && balance !== null && balance < estimate.reserve && (
+                  <p className={styles.creditWarn} id="noteCreditWarn">
+                    {t('notes.estimate.low', { reserve: estimate.reserve, balance })}{' '}
+                    <SafeLink href="settings.html#credits">{t('notes.estimate.creditsLink')}</SafeLink>
+                  </p>
                 )}
-              </li>
-            );
-          })
+                <p className={styles.betaNotice} id="notesBetaNotice">
+                  {t('beta.notice')}
+                </p>
+                <p className={`msg${formMsg.kind ? ' ' + formMsg.kind : ''}`} id="msg" role="status">
+                  {formMsg.text}
+                </p>
+              </form>
+
+          </> : <>
+              <button className="pillBtn" id="noteAiCreate" type="button" onClick={() => openCreate()}>{t('notes.ws.newVideo')}</button>
+              {receipt && <p id="noteAiReceipt" role="status">{receipt}</p>}
+              {loggedIn && jobsState === 'error' && <p role="alert">{t('notes.ws.loadError')}{' '}
+                <button type="button" className={styles.textBtn} onClick={() => void refreshJobsAndNotes(activeUid)}>{t('notes.ws.reload')}</button>
+              </p>}
+              <ul className={`runs ${styles.runs}`} id="jobs">
+                {!loggedIn ? (
+                  <li>{t('notes.errLoginRequired')}</li>
+                ) : jobs.length === 0 ? (
+                  jobsState !== 'error' && <li className={`empty ${styles.empty}`}>{t(jobsState === 'loading' ? 'notes.ws.loading' : 'notes.emptyJobs')}</li>
+                ) : (
+                  jobs.map((job) => {
+                    const vid = videoIdFrom(job.url || '');
+                    const tagStr = Array.isArray(job.tags) && job.tags.length > 0 ? job.tags.map(noteTagLabel).join(', ') : t('notes.noTags');
+                    const timeStr = formatAgo(job.createdAt);
+                    const title = job.kind === 'progression' ? t('notes.ws.progressionJob') : tagStr;
+                    const why = job.status === 'failed' ? describeJobError(job.error) : null;
+                    const stage = jobStage(job, nowMs); // 대기·분석 중이면 경과 시간 배지·안내, 끝났으면 null
+                    const canRetry = job.status === 'failed' && job.kind !== 'progression'; // 코드 진행 작업은 CHORDS 폼에서
+                    return (
+                      <li key={job.id} className={`run ${styles.runItem}`}>
+                        <div data-align-group={canRetry ? 'jobRetry:left' : undefined}>
+                          <div className={`t ${styles.runTitle}`}>
+                            {vid ? (
+                              <SafeLink href={`https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`} external>
+                                {title}
+                              </SafeLink>
+                            ) : title}
+                          </div>
+                          <div
+                            className={`sub ${styles.runSub}`}
+                            data-layout-ignore="G3: 작업 줄 URL은 한 줄 말줄임(줄 높이 고정)" // i18n-keep: G3 레이아웃 무시 속성(D5-3)
+                          >
+                            {(timeStr ? `${timeStr} · ` : '') + (job.url || '')}
+                          </div>
+                          {why && (
+                            <div className={styles.runHint} data-error-code={why.code} title={why.detail || undefined}>
+                              {why.hint}
+                            </div>
+                          )}
+                          {stage && (
+                            <div className={styles.runHint} data-job-stage={stage.stage}>
+                              {stage.hint}
+                            </div>
+                          )}
+                        </div>
+                        <div className={`acts ${styles.runActs}`}>
+                          {job.status === 'done' && job.noteId && (
+                            <SafeLink
+                              className={`badge ok ${styles.badge} ${styles.badgeOk}`}
+                              href={`note.html?id=${encodeURIComponent(job.noteId)}`}
+                            >
+                              {t('notes.btnViewNote')}
+                            </SafeLink>
+                          )}
+                          <span
+                            className={`badge ${styles.badge} ${
+                              job.status === 'done'
+                                ? `ok ${styles.badgeOk}`
+                                : job.status === 'failed'
+                                  ? `fail ${styles.badgeFail}`
+                                  : ''
+                            }`}
+                          >
+                            {stage
+                              ? stage.label
+                              : job.status === 'done'
+                                ? t('notes.statusDone')
+                                : why
+                                  ? why.title
+                                  : t('notes.statusFailed')}
+                          </span>
+                        </div>
+                        {canRetry && (
+                          <button
+                            type="button"
+                            className={`ghostBtn ${styles.retryBtn}`}
+                            id={`noteRetry-${job.id}`}
+                            data-job-retry={job.id}
+                            data-align-group="jobRetry:left"
+                            disabled={submitting}
+                            onClick={() => handleRetry(job)}
+                          >
+                            {why?.code === 'GEMINI_MAX_TOKENS' ? t('notes.retry.shorten') : t('notes.retry.again')}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+
+          </>}
+          </div>
+        </div>
+        {aiDiscard && (
+          <dialog ref={aiDiscardDialog} className={noteStyles.dialog} role="alertdialog" aria-labelledby="noteAiDiscardTitle"
+            onCancel={(event) => {
+              if (event.target !== event.currentTarget) return;
+              event.stopPropagation();
+              event.preventDefault();
+              finishAiDiscard(false);
+            }}>
+            <div className={noteStyles.dialogForm}>
+              <h2 id="noteAiDiscardTitle">{t('notes.ws.discard')}</h2>
+              <div className={noteStyles.dialogActs}>
+                <button type="button" className="ghostBtn" autoFocus onClick={() => finishAiDiscard(false)}>{t('notes.ws.keepEditing')}</button>
+                <button type="button" className="ghostBtn" onClick={() => finishAiDiscard(true)}>{t('notes.ws.discardAction')}</button>
+              </div>
+            </div>
+          </dialog>
         )}
-      </ul>
+      </dialog>}
 
-        </div>
-      </details>
-
-      {!aiOpen && activeJobs + failedJobs > 0 && (
-        <div className={styles.jobsStrip} id="noteJobsStrip">
-          {activeJobs > 0 && <span className={styles.metaLine}>{t('notes.ws.jobsActive', { n: activeJobs })}</span>}
-          {failedJobs > 0 && <span className={styles.metaLine}>{t('notes.ws.jobsFailed', { n: failedJobs })}</span>}
-          <button
-            type="button"
-            className={styles.textBtn}
-            id="noteJobsShow"
-            onClick={() => {
-              setAiOpenChoice(true);
-              setJobsFocusTick((n) => n + 1);
-            }}
-          >
-            {t('notes.ws.jobsShow')}
-          </button>
-        </div>
-      )}
-
-      {uploadLocked && (
-        <div className={styles.freeNotice} id="noteFreeNotice">
-          <span>{t('notes.ws.freeNote')}</span>{' '}
-          <SafeLink href="settings.html#credits">{t('notes.ws.planLink')}</SafeLink>
-        </div>
-      )}
+      {!loggedIn && <p className={styles.workspaceLogin}>
+        {t('notes.errLoginRequired')}{' '}<SafeLink href="settings.html#account">{t('notes.linkLogin')}</SafeLink>
+      </p>}
 
       <div className={styles.ws} data-ws={loggedIn ? 'nav' : 'plain'}>
         {loggedIn && (
@@ -858,25 +936,22 @@ export function NotesPage(): React.ReactElement {
             noneCount={noneCount}
             folderLimit={limits?.noteFolders}
             quota={quota}
-            busy={wsBusy}
+            busy={wsBusy || permissionsPending}
+            locked={folderLocked}
+            onAdd={openFolderCreate}
             onPick={choosePick}
             onMove={moveFolder}
           />
         )}
-        <div className={styles.wsMain}>
-          <div className={styles.folderHead} id="noteFolderHead" data-align-group="notesWs:top@961">
-            <h2 className={styles.folderTitle}>{folderTitle}</h2>
-            {!loggedIn && (
-              <a href="progressions.html" className={noteStyles.progressionsLink}>{t('notes.progressionsLink')}</a>
-            )}
+        <div className={styles.wsMain} id="noteFolderHead" data-align-group="notesWs:top@961">
             {selectedFolder && (
               <div className={styles.folderActs}>
                 <button type="button" className={styles.textBtn} id="noteFolderRename" disabled={wsBusy}
-                  onClick={(e) => setFolderDialog({ mode: 'rename', folder: selectedFolder, trigger: e.currentTarget })}>
+                  onClick={(e) => setModal({ kind: 'folder', mode: 'rename', folder: selectedFolder, trigger: e.currentTarget })}>
                   {t('notes.ws.rename')}
                 </button>
                 <button type="button" className={styles.textBtn} id="noteFolderColor" disabled={wsBusy}
-                  onClick={(e) => setFolderDialog({ mode: 'color', folder: selectedFolder, trigger: e.currentTarget })}>
+                  onClick={(e) => setModal({ kind: 'folder', mode: 'color', folder: selectedFolder, trigger: e.currentTarget })}>
                   {t('notes.ws.color')}
                 </button>
                 <button type="button" className={styles.textBtn} id="noteFolderDelete" disabled={wsBusy} onClick={() => deleteFolder(selectedFolder)}>
@@ -884,7 +959,6 @@ export function NotesPage(): React.ReactElement {
                 </button>
               </div>
             )}
-          </div>
           {wsMsg && <p className="msg err" id="noteWsMsg" role="alert">{wsMsg}</p>}
           <div className={styles.filterTags} id="noteKindFilter" role="group" aria-label={t('notes.ws.ariaKind')}>
             {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc'], ['block', 'notes.ws.kindBlock']] as const).map(([k, key]) => (
@@ -893,119 +967,126 @@ export function NotesPage(): React.ReactElement {
               </button>
             ))}
           </div>
-      <div className={`tags filter-tags ${styles.filterTags}`} id="noteTagFilter" role="group" aria-label={t('notes.ariaTagFilter')} hidden={kind !== 'ai'}>
-        {NOTE_FILTER_TAGS.map((tag) => (
-          <button
-            key={tag || 'all'}
-            type="button"
-            className={styles.filterBtn}
-            aria-pressed={filterTag === tag}
-            onClick={() => {
-              if (filterTag === tag) return;
-              setFilterTag(tag);
-              filterTagRef.current = tag;
-              void loadNotesOnly(tag, activeUid);
-            }}
-          >
-            {tag ? noteTagLabel(tag) : t('notes.tagAll')}
-          </button>
-        ))}
-      </div>
-
-      <div className={`notes-list ${styles.notesList}`} id="notesList" aria-label={t('notes.titleNotes')}>
-        {items.length === 0 ? (
-          <div className={`empty ${styles.empty}`}>
-            {filterTag && kind === 'ai' ? (
-              <p>{t('notes.emptyFilteredNotes', { tag: noteTagLabel(filterTag) })}</p>
-            ) : allCount > 0 ? (
-              <p>{t('notes.ws.emptyFolder')}</p>
-            ) : (
-              <>
-                <p>{t('notes.emptyNotes')}</p>
-                {loggedIn && <p>{t('notes.ws.emptyHint')}</p>}
-              </>
-            )}
+          <div className={`tags filter-tags ${styles.filterTags}`} id="noteTagFilter" role="group" aria-label={t('notes.ariaTagFilter')} hidden={kind !== 'ai'}>
+            {NOTE_FILTER_TAGS.map((tag) => (
+              <button
+                key={tag || 'all'}
+                type="button"
+                className={styles.filterBtn}
+                aria-pressed={filterTag === tag}
+                onClick={() => {
+                  if (filterTag === tag) return;
+                  setFilterTag(tag);
+                  filterTagRef.current = tag;
+                  void loadNotesOnly(tag, activeUid);
+                }}
+              >
+                {tag ? noteTagLabel(tag) : t('notes.tagAll')}
+              </button>
+            ))}
           </div>
-        ) : (
-          items.map((it) =>
-            it.type === 'ai' ? (
-              <NoteCard
-                key={it.key}
-                item={{ type: 'ai', note: it.note }}
-                folders={folders}
-                canMove={folders.length > 0 || Boolean(it.note.folderId)}
-                timeText={formatAgo(it.note.createdAt)}
-                tagLabel={noteTagLabel}
-                onMove={(folderId) =>
-                  wsWrite(() => apiClient.notes.setFolder(it.note.id, folderId), () =>
-                    setNotes((list) => list.map((n) => (n.id === it.note.id ? { ...n, folderId } : n))),
-                  )
-                }
-                onRename={(title) =>
-                  wsWrite(() => apiClient.notes.update(it.note.id, { title }), (r) =>
-                    setNotes((list) => list.map((n) => (n.id === it.note.id ? { ...n, title: r?.title ?? title } : n))),
-                  )
-                }
-                onDelete={() =>
-                  wsWrite(() => apiClient.notes.remove(it.note.id), () => setNotes((list) => list.filter((n) => n.id !== it.note.id)))
-                }
-              />
+
+          <section className={`notes-list ${styles.notesList}`} id="notesList" aria-label={folderTitle}>
+            {loggedIn && listsFailed && <p role="alert">{t('notes.ws.loadError')}{' '}
+              <button type="button" className={styles.textBtn} onClick={() => {
+                void loadWorkspace(activeUid);
+                void loadNotesOnly(filterTagRef.current, activeUid);
+              }}>{t('notes.ws.reload')}</button>
+            </p>}
+            {loggedIn && listsLoading && !listsFailed && <p role="status">{t('notes.ws.loading')}</p>}
+            {items.length === 0 ? (
+              loggedIn && !listsLoading && !listsFailed && <div className={`empty ${styles.empty}`}>
+                {filterTag && kind === 'ai' ? (
+                  <p>{t('notes.emptyFilteredNotes', { tag: noteTagLabel(filterTag) })}</p>
+                ) : allCount > 0 ? (
+                  <p>{t('notes.ws.emptyFolder')}</p>
+                ) : (
+                  <>
+                    <p>{t('notes.emptyNotes')}</p>
+                    {loggedIn && <p>{t('notes.ws.emptyHint')}</p>}
+                  </>
+                )}
+              </div>
             ) : (
-              <NoteCard
-                key={it.key}
-                item={{ type: 'doc', doc: it.doc }}
-                folders={folders}
-                canMove={folders.length > 0 || Boolean(it.doc.folderId)}
-                timeText={formatAgo(it.doc.updatedAt)}
-                tagLabel={noteTagLabel}
-                onMove={(folderId) =>
-                  wsWrite(() => apiClient.noteWorkspace.updateNoteDoc(it.doc.id, { folderId }), (r) =>
-                    setDocs((list) => list.map((d) => (d.id === it.doc.id ? { ...d, ...(r ?? {}), folderId } : d))),
-                  )
-                }
-                onRename={(title) =>
-                  wsWrite(() => apiClient.noteWorkspace.updateNoteDoc(it.doc.id, { title }), (r) =>
-                    setDocs((list) => list.map((d) => (d.id === it.doc.id ? { ...d, ...(r ?? {}), title: r?.title ?? title } : d))),
-                  )
-                }
-                onDelete={() =>
-                  wsWrite(() => apiClient.noteWorkspace.deleteNoteDoc(it.doc.id), () => {
-                    setDocs((list) => list.filter((d) => d.id !== it.doc.id));
-                    void auth.fetchMe(); // 지운 첨부만큼 사용량이 준다
-                  })
-                }
-              />
-            ),
-          )
-        )}
-      </div>
+              items.map((it) =>
+                it.type === 'ai' ? (
+                  <NoteCard
+                    key={it.key}
+                    item={{ type: 'ai', note: it.note }}
+                    folders={folders}
+                    canMove={folders.length > 0 || Boolean(it.note.folderId)}
+                    timeText={formatAgo(it.note.createdAt)}
+                    tagLabel={noteTagLabel}
+                    onMove={(folderId) =>
+                      wsWrite(() => apiClient.notes.setFolder(it.note.id, folderId), () =>
+                        setNotes((list) => list.map((n) => (n.id === it.note.id ? { ...n, folderId } : n))),
+                      )
+                    }
+                    onRename={(title) =>
+                      wsWrite(() => apiClient.notes.update(it.note.id, { title }), (r) =>
+                        setNotes((list) => list.map((n) => (n.id === it.note.id ? { ...n, title: r?.title ?? title } : n))),
+                      )
+                    }
+                    onDelete={() =>
+                      wsWrite(() => apiClient.notes.remove(it.note.id), () => setNotes((list) => list.filter((n) => n.id !== it.note.id)))
+                    }
+                  />
+                ) : (
+                  <NoteCard
+                    key={it.key}
+                    item={{ type: 'doc', doc: it.doc }}
+                    folders={folders}
+                    canMove={folders.length > 0 || Boolean(it.doc.folderId)}
+                    timeText={formatAgo(it.doc.updatedAt)}
+                    tagLabel={noteTagLabel}
+                    onMove={(folderId) =>
+                      wsWrite(() => apiClient.noteWorkspace.updateNoteDoc(it.doc.id, { folderId }), (r) =>
+                        setDocs((list) => list.map((d) => (d.id === it.doc.id ? { ...d, ...(r ?? {}), folderId } : d))),
+                      )
+                    }
+                    onRename={(title) =>
+                      wsWrite(() => apiClient.noteWorkspace.updateNoteDoc(it.doc.id, { title }), (r) =>
+                        setDocs((list) => list.map((d) => (d.id === it.doc.id ? { ...d, ...(r ?? {}), title: r?.title ?? title } : d))),
+                      )
+                    }
+                    onDelete={() =>
+                      wsWrite(() => apiClient.noteWorkspace.deleteNoteDoc(it.doc.id), () => {
+                        setDocs((list) => list.filter((d) => d.id !== it.doc.id));
+                        void auth.fetchMe(); // 지운 첨부만큼 사용량이 준다
+                      })
+                    }
+                  />
+                ),
+              )
+            )}
+          </section>
         </div>
       </div>
 
-      {uploadTrigger !== false && activeUid && (
+      {modal?.kind === 'upload' && activeUid && (
         <NoteUploadDialog
           uid={activeUid}
           me={me}
           folders={folders}
           folder={effectivePick}
-          trigger={uploadTrigger}
-          onClose={() => setUploadTrigger(false)}
+          trigger={modal.trigger}
+          onClose={() => setModal(null)}
           onUploaded={(doc) => {
             const { body: _body, files: _files, ...summary } = doc;
             setDocs((list) => [summary, ...list.filter((d) => d.id !== doc.id)]);
-            void reloadFolders(activeUid);
+            void loadWorkspace(activeUid);
             void auth.fetchMe(); // 사용량 막대(§4.3-8)
           }}
         />
       )}
-      {folderDialog && (
+      {modal?.kind === 'folder' && (
         <FolderDialog
-          mode={folderDialog.mode}
-          folder={folderDialog.folder}
-          trigger={folderDialog.trigger}
-          onClose={() => setFolderDialog(null)}
+          mode={modal.mode}
+          folder={modal.folder}
+          trigger={modal.trigger}
+          onClose={() => setModal(null)}
           onSubmit={(input) => {
-            const target = folderDialog.folder;
+            const target = modal.folder;
             if (!target) {
               return wsWrite(() => apiClient.noteWorkspace.createNoteFolder({ name: input.name ?? '', color: input.color }), (f) => {
                 if (f) setFolders((list) => [...list, f]);
@@ -1017,24 +1098,26 @@ export function NotesPage(): React.ReactElement {
           }}
         />
       )}
-      {proDialog && <ProDialog kind={proDialog.kind} trigger={proDialog.trigger} onClose={() => setProDialog(null)} />}
-      {blockTrigger !== false && activeUid && (
+      {modal?.kind === 'pro' && <ProDialog kind={modal.feature} trigger={modal.trigger} onClose={() => setModal(null)} />}
+      {modal?.kind === 'block' && activeUid && (
         <BlockCreateDialog
           uid={activeUid}
+          generation={generation}
           folders={folders}
           folder={effectivePick}
-          trigger={blockTrigger}
-          onClose={() => setBlockTrigger(false)}
+          trigger={modal.trigger}
+          onClose={() => setModal(null)}
           onFolderMissing={() => void reloadFolders(activeUid)}
         />
       )}
-    </AppShell>
+    </>
   );
 }
 
 /** NT-3: 블록 노트 만들기(무료도 30개까지 — 잠금 없음). 만들면 에디터(note.html?doc=)로 간다. 명세/NT-3 §5 */
-function BlockCreateDialog({ uid, folders, folder, trigger, onClose, onFolderMissing }: {
+function BlockCreateDialog({ uid, generation, folders, folder, trigger, onClose, onFolderMissing }: {
   uid: string;
+  generation: number;
   folders: ReadonlyArray<NoteFolderDto>;
   folder: FolderPick;
   trigger: HTMLElement | null;
@@ -1048,20 +1131,25 @@ function BlockCreateDialog({ uid, folders, folder, trigger, onClose, onFolderMis
   const [folderId, setFolderId] = useState(folder === 'all' ? 'none' : folder);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const live = useNotesSession(uid, generation);
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open && typeof el.showModal === 'function') el.showModal();
+    el?.showModal();
     return () => {
-      if (trigger && trigger.isConnected) trigger.focus();
+      el?.close();
+      if (generation === auth.getSessionGeneration() && trigger?.isConnected) trigger.focus();
     };
-  }, [trigger]);
+  }, [generation, trigger]);
+  const requestClose = () => {
+    if (sending.current) return;
+    if ((title || folderId !== (folder === 'all' ? 'none' : folder)) && !window.confirm(t('notes.ws.discard'))) return;
+    onClose();
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = title.trim().slice(0, NOTE_TITLE_MAX);
     if (!name || sending.current) return; // 생성 중 두 번 눌러도 한 번만 보낸다
     sending.current = true;
-    const generation = auth.getSessionGeneration();
-    const live = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
     setBusy(true);
     setError('');
     try {
@@ -1084,11 +1172,17 @@ function BlockCreateDialog({ uid, folders, folder, trigger, onClose, onFolderMis
     }
   };
   return (
-    <dialog ref={dialog} className={noteStyles.dialog} id="noteBlockDialog" aria-labelledby="noteBlockDialogTitle"
-      onCancel={(e) => { e.preventDefault(); onClose(); }}>
+    <dialog ref={dialog} className={`${noteStyles.dialog} ${noteStyles.sheet}`} id="noteBlockDialog" aria-labelledby="noteBlockDialogTitle"
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.stopPropagation();
+        event.preventDefault();
+        requestClose();
+      }}>
       <form className={noteStyles.dialogForm} onSubmit={(e) => void submit(e)}>
         <div className={noteStyles.dialogHead}>
           <h2 id="noteBlockDialogTitle">{t('notes.block.createTitle')}</h2>
+          <DialogCloseButton size={40} id="noteBlockCancel" label={t('notes.ws.close')} onClick={requestClose} disabled={busy} />
         </div>
         <label>
           {t('notes.upload.labTitle')}
@@ -1106,7 +1200,6 @@ function BlockCreateDialog({ uid, folders, folder, trigger, onClose, onFolderMis
         )}
         {error && <p className={noteStyles.error} id="noteBlockError" role="alert">{error}</p>}
         <div className={noteStyles.dialogActs}>
-          <button type="button" className="ghostBtn" id="noteBlockCancel" onClick={onClose}>{t('notes.ws.cancel')}</button>
           <button type="submit" className="ghostBtn" id="noteBlockSubmit" disabled={busy || !title.trim()}>{t('notes.block.createSubmit')}</button>
         </div>
       </form>

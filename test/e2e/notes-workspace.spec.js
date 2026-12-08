@@ -75,7 +75,7 @@ function workspaceRoutes(db, calls, opts = {}) {
       calls.push([req.method(), p, body ?? (req.method() === 'POST' ? 'multipart' : null)]);
       if (req.method() === 'GET' && p === '/api/v1/note-docs') {
         if (opts.holdDocs) await opts.holdDocs(req);
-        return json(route, { docs: opts.docsFor ? opts.docsFor() : db.docs });
+        return json(route, { docs: opts.docsFor ? opts.docsFor(req) : db.docs });
       }
       if (req.method() === 'POST' && p === '/api/v1/note-docs') {
         const d = doc(db.docs.length + 5, body.folderId, { title: body.title, fileCount: 0, firstFile: null, updatedAt: '2026-11-30T00:00:00Z' });
@@ -149,6 +149,7 @@ test('NF2-V1/V4 preserves regular uploads and retries on the same document in or
     if (name === 'page3.png') return { code: 'INVALID_NOTE_FILE', status: 400 };
   } } });
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', regular);
   await page.setInputFiles('#noteUploadInput', [regular, archive([{ name: 'mixed.png' }])]);
   await expect(page.locator('#noteZipError')).toContainText('ZIP은 한 개만');
@@ -195,6 +196,7 @@ test('NF2-V2/V3 cancels a slow browser read and ignores it after immediate resel
   const calls = [];
   await open(page, { calls });
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', regular);
   await page.locator('#noteUploadDocTitle').fill('유지할 제목');
   await page.setInputFiles('#noteUploadInput', archive([{ name: 'slow.png' }], 'slow.ZIP'));
@@ -223,6 +225,7 @@ test('NF2-V3 Escape waits for the current response and stops with confirmed succ
     await release.promise;
   } } });
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', archive([{ name: 'page1.png' }, { name: 'page2.png' }]));
   await page.locator('#noteUploadSubmit').click();
   await started.promise;
@@ -251,6 +254,7 @@ test('NF2-V3 account change abandons a held registration and suppresses subseque
     extraRoutes: [[(url) => url.pathname === '/api/v1/me', (route) => json(route, { ...DEFAULT_ME, ...PRO_ME, id: changed ? id : DEFAULT_ME.id })]],
   });
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', archive([{ name: 'a1.png' }, { name: 'a2.png' }]));
   await page.locator('#noteUploadSubmit').click();
   await started.promise;
@@ -294,6 +298,7 @@ test('NF2-V4 Drive registers only individual images and keeps an unconfirmed obj
     opts: { zipUpload: (name) => name === 'page2.png' ? 'lost' : undefined },
   });
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', archive([{ name: 'page3.png' }, { name: 'page2.png' }, { name: 'page1.png' }]));
   await page.locator('#noteUploadSubmit').click();
   await expect(page.locator('#noteUploadError')).toContainText('올리기 결과를 확인하지 못했습니다');
@@ -323,6 +328,7 @@ test('NF2-V3 30 second stop deadline abandons an unconfirmed note creation', asy
   await page.clock.install();
   await open(page, { calls, extraRoutes: [holdCreation] });
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', archive([{ name: 'late.png' }]));
   await page.locator('#noteUploadSubmit').click();
   await started.promise;
@@ -345,7 +351,7 @@ test('NT2A-W1 ★ 전체 5개 · 노트북 선택 · ?folder=none · 뒤로 가�
   await page.locator(`#noteFolders [data-folder-pick="${FID(1)}"]`).click();
   await expect(cards(page)).toHaveCount(3);
   await expect(page).toHaveURL(new RegExp(`folder=${FID(1)}`));
-  await expect(page.locator('#noteFolderHead h2')).toHaveText('재즈 화성');
+  await expect(page.locator('#notesList')).toHaveAttribute('aria-label', '재즈 화성');
   await expect(page.locator(`#noteFolders [data-folder-pick="${FID(1)}"]`)).toContainText('3'); // docCount 2 + aiNoteCount 1
   await page.locator('#noteFolders [data-folder-pick="none"]').click();
   await expect(page).toHaveURL(/folder=none/);
@@ -415,6 +421,7 @@ test('NT2A-U1 ★ 업로드: 노트 생성 → 파일 2개 multipart → 그리�
   await expect(cards(page)).toHaveCount(5);
   await page.locator(`#noteFolders [data-folder-pick="${FID(2)}"]`).click();
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await expect(page.locator('#noteUploadDialog')).toBeVisible();
   await page.setInputFiles('#noteUploadInput', [PDF('ii-V-I 발췌.pdf'), PDF('보이싱.pdf')]);
   await expect(page.locator('#noteUploadDocTitle')).toHaveValue('ii-V-I 발췌');
@@ -435,12 +442,14 @@ test('NT2A-U1 ★ 업로드 보상: 첫 파일부터 실패하면 방금 만든 
   test.skip(!(await open(page, { calls, opts: { failUpload: true } })), 'legacy 모드: React 화면 아님');
   await expect(cards(page)).toHaveCount(5);
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', [PDF('실패.pdf')]);
   await page.locator('#noteUploadSubmit').click();
   await expect(page.locator('#noteUploadError')).toHaveText('지금 파일을 저장할 수 없습니다. 잠시 뒤 다시 시도하세요.');
   const created = calls.find((c) => c[0] === 'POST' && c[1] === '/api/v1/note-docs');
   expect(created).toBeTruthy();
   await expect.poll(() => calls.some((c) => c[0] === 'DELETE' && c[1].startsWith('/api/v1/note-docs/'))).toBe(true);
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('#noteUploadCancel').click();
   await expect(cards(page)).toHaveCount(5); // 빈 노트가 그리드에 남지 않는다
 });
@@ -451,11 +460,11 @@ test('NT2A-T1 ★ 무료: 필·노트북 버튼 · PRO, 누르면 안내(요청 
   const FREE_ME = { limits: { ...DEFAULT_ME.limits, noteFolders: 0, noteDocs: 30, noteFiles: false, fileBytes: 20971520 }, usage: { songs: 0, categories: 0, takeBytes: 0, takeSongs: 0, fileBytes: 0 } };
   test.skip(!(await open(page, { me: FREE_ME, db, calls })), 'legacy 모드: React 화면 아님');
   await expect(cards(page)).toHaveCount(1);
-  await expect(page.locator('#noteUploadBtn')).toContainText('· PRO');
-  await expect(page.locator('#noteFolderAddBtn')).toContainText('· PRO');
-  await expect(page.locator('#noteFreeNotice')).toBeVisible();
+  await expect(page.locator('#noteUploadItem')).toHaveAttribute('data-locked', 'true');
+  await expect(page.locator('#noteFolderAddBtn')).toHaveAttribute('data-locked', 'true');
   await expect(page.locator('#noteFolders [data-folder-pick]')).toHaveCount(2);
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await expect(page.locator('#noteProDialog')).toContainText('PDF·이미지 자료 노트는 PRO부터');
   await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
   await page.locator('#noteProDialog button').click();
@@ -471,8 +480,8 @@ test('NT2A-T1 ★ 관리자(한도 null): · PRO·한도 문구 없음, 사용�
   };
   test.skip(!(await open(page, { me: OWNER_ME })), 'legacy 모드: React 화면 아님');
   await expect(cards(page)).toHaveCount(5);
-  await expect(page.locator('#noteUploadBtn')).not.toContainText('PRO');
-  await expect(page.locator('#noteFolderAddBtn')).not.toContainText('PRO');
+  await expect(page.locator('#noteUploadItem')).not.toHaveAttribute('data-locked', 'true');
+  await expect(page.locator('#noteFolderAddBtn')).not.toHaveAttribute('data-locked', 'true');
   await expect(page.locator('#noteQuota')).toContainText('파일 저장 700MB');
   await expect(page.locator('#noteQuota')).not.toContainText('/');
   await expect(page.locator('#noteQuota [role="img"]')).toHaveCount(0);
@@ -501,7 +510,17 @@ test('NT2A-R1 ★ 계정 A→B: 붙잡힌 A 목록 응답은 버리고 B 목록�
   test.skip(!(await open(page, { db, opts, extraRoutes: [meRoute, bNotes] })), 'legacy 모드: React 화면 아님');
   await expect(cards(page)).toHaveCount(2); // A의 AI 노트만(자료 목록 응답은 붙잡혀 있다)
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await expect(page.locator('#noteUploadDialog')).toBeVisible();
+
+  // 이제 A의 늦은 응답(자료 3개)을 푼다 → 응답이 브라우저에 도착한 뒤에도 화면에 반영되지 않는다
+  const aFinished = new Promise((resolve) => {
+    const done = (r) => {
+      if (new URL(r.url()).pathname === '/api/v1/note-docs' && (r.headers().authorization || '').includes('fake-jwt-token')) resolve();
+    };
+    page.on('requestfinished', done);
+    page.on('requestfailed', done);
+  });
 
   account = 'B';
   await page.evaluate((id) => {
@@ -513,14 +532,6 @@ test('NT2A-R1 ★ 계정 A→B: 붙잡힌 A 목록 응답은 버리고 B 목록�
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page).first()).toContainText('B 자료');
 
-  // 이제 A의 늦은 응답(자료 3개)을 푼다 → 응답이 브라우저에 도착한 뒤에도 화면에 반영되지 않는다
-  const aFinished = new Promise((resolve) => {
-    const done = (r) => {
-      if (new URL(r.url()).pathname === '/api/v1/note-docs' && (r.headers().authorization || '').includes('fake-jwt-token')) resolve();
-    };
-    page.on('requestfinished', done);
-    page.on('requestfailed', done);
-  });
   releaseA();
   await aFinished;
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // 응답 처리 뒤 렌더 두 번
@@ -534,23 +545,22 @@ test('NT2A-R2 ★ 느린 첫 목록 조회 중 끝난 업로드를 옛 스냅샷
   const held = new Promise((resolve) => { release = resolve; });
   let heldOnce = false;
   let stale = null;
-  let staleServed = false;
+  let staleRequest;
   const opts = {
-    holdDocs: async () => {
+    holdDocs: async (request) => {
       if (!heldOnce) {
+        staleRequest = request;
         heldOnce = true;
         stale = db.docs.slice(); // 업로드 전 옛 스냅샷
         await held;
       }
     },
-    docsFor: () => {
-      if (stale && !staleServed) { staleServed = true; return stale; } // 붙잡힌 첫 응답만 옛 스냅샷
-      return db.docs;
-    },
+    docsFor: (request) => request === staleRequest ? stale : db.docs,
   };
   test.skip(!(await open(page, { db, opts })), 'legacy 모드: React 화면 아님');
   await expect(cards(page)).toHaveCount(2); // 자료 목록은 붙잡혀 있다
   await page.locator('#noteUploadBtn').click();
+  await page.locator('#noteUploadItem').click();
   await page.setInputFiles('#noteUploadInput', [PDF('늦은 경합.pdf')]);
   await page.locator('#noteUploadSubmit').click();
   await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
@@ -618,6 +628,7 @@ for (const [scenario, ambiguous, oldWebView] of [
     await open(page, { me: { ...PRO_ME, storageProvider: 'drive', limits: { ...PRO_LIMITS, drive: true } },
       db, calls, extraRoutes: [routeRegistration] });
     await page.locator('#noteUploadBtn').click();
+    await page.locator('#noteUploadItem').click();
     await page.setInputFiles('#noteUploadInput', [...bad, { ...good, mimeType: 'application/octet-stream' }]);
     await page.locator('#noteUploadSubmit').click();
     await expect(page.locator('#noteUploadError')).toBeVisible();
@@ -636,3 +647,21 @@ for (const [scenario, ambiguous, oldWebView] of [
     }
   });
 }
+
+test('UX13A V2 one failed read leaves successful notes visible and retries an unresolved folder', async ({ page }) => {
+  const db = fixture();
+  let failFolders = true;
+  const routes = [[url => url.pathname === '/api/v1/note-folders', route => {
+    if (failFolders) return json(route, { code: 'SERVICE_UNAVAILABLE' }, 503);
+    return json(route, { folders: db.folders });
+  }]];
+  await open(page, { db, extraRoutes: routes, path: '/notes.html?folder=' + FID(1) });
+  await expect(page.locator('#notesList [role="alert"]')).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+  await expect(page).toHaveURL(new RegExp('folder=' + FID(1)));
+  failFolders = false;
+  await page.getByRole('button', { name: '다시 불러오기' }).click();
+  await expect(page.locator('#notesList [role="alert"]')).toHaveCount(0);
+  await expect(page.locator('#notesList')).toHaveAttribute('aria-label', '재즈 화성');
+  await expect(cards(page)).toHaveCount(3);
+});
