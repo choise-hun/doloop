@@ -58,14 +58,16 @@ export function CoverArt({
 function QuickAddShell({
   title,
   onQuickAdd,
+  appearance,
   children,
 }: {
   title: string;
   onQuickAdd: () => void;
+  appearance: 'feed' | 'home';
   children: React.ReactNode;
 }) {
   return (
-    <div className={styles.cardShell}>
+    <div className={styles.cardShell} data-card-shell={appearance}>
       {children}
       <button
         type="button"
@@ -86,13 +88,20 @@ function QuickAddShell({
 export interface FolderCardProps {
   folder: PublicFolderDto;
   rowKey: string;
+  coverStyle?: 'pattern' | 'thumb';
+  appearance?: 'feed' | 'home';
   match?: PublicFolderSearchResponse['results'][number];
   onOpen: (folderId: string) => void;
   onQuickAdd?: (target: QuickAddTarget) => void;
 }
 
-export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd }: FolderCardProps) {
+export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd,
+  appearance = 'feed', coverStyle = rowKey === 'curated' || rowKey === 'search' ? 'pattern' : 'thumb',
+}: FolderCardProps) {
   const title = folderTitle(folder);
+  const coverId = folder.coverVideoId?.trim() || coverIds(folder.coverVideoIds)[0];
+  const patterned = appearance === 'feed' && (coverStyle === 'pattern' || !coverId);
+  const pattern = Array.from(folder.id).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
   const sub = folderSubtitle(folder.artists, folder.itemCount);
   const isCreator = Boolean(folder.owner?.isCreator);
   const badgeText = folder.owner?.creatorBadge || t('folder.creator');
@@ -103,13 +112,21 @@ export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd }: Folder
     <button
       type="button"
       className={styles.folderCard}
+      data-card-appearance={appearance}
       data-folder-id={folder.id}
       data-align-group={`railCards-${rowKey}:top`}
       onClick={() => onOpen(folder.id)}
       {...(onQuickAdd ? press : null)}
     >
       <div className={styles.cardCoverWrap}>
-        <CoverArt coverVideoId={folder.coverVideoId} coverVideoIds={folder.coverVideoIds} label={title} />
+        {patterned ? (
+          <div className={styles.patternCover} data-cover-pattern={`p${pattern}`} aria-hidden="true">
+            <span className={styles.coverBrand}>RE:DO</span>
+            <span className={styles.coverBig} data-layout-ignore={
+              'G3: cover title clamp' // i18n-keep: G3
+            }>{title}</span>
+          </div>
+        ) : <CoverArt coverVideoId={folder.coverVideoId} coverVideoIds={folder.coverVideoIds} label={title} />}
       </div>
       <div className={styles.cardTitleBand}>
         <span className={styles.cardTitleText}
@@ -135,7 +152,7 @@ export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd }: Folder
               : t('community.searchMatchMulti', { title: match.firstMatchedTrackTitle, n: match.matchedTrackCount - 1 })}
           </span>
         )}
-        <div className={styles.cardFooter}>
+        {(appearance === 'home' || folder.owner) && <div className={styles.cardFooter}>
           {isCreator ? (
             <span className={styles.creatorBadge}
               data-layout-ignore={
@@ -147,16 +164,17 @@ export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd }: Folder
           ) : (
             <span className={styles.segBadge}>{folder.owner?.publicName || ''}</span>
           )}
-        </div>
+        </div>}
       </div>
     </button>
   );
   if (!onQuickAdd) return card;
-  return <QuickAddShell title={title} onQuickAdd={fire}>{card}</QuickAddShell>;
+  return <QuickAddShell title={title} onQuickAdd={fire} appearance={appearance}>{card}</QuickAddShell>;
 }
 
 export interface SongCardProps {
   item: PublicFolderItemDto;
+  appearance?: 'feed' | 'home';
   rowKey: string;
   folderId?: string;
   /** CV-4: 빠른 추가 출처(기본 이달의 곡) */
@@ -168,7 +186,7 @@ export interface SongCardProps {
   onQuickAdd?: (target: QuickAddTarget) => void;
 }
 
-export function SongCard({ item, rowKey, folderId, sourceKind = 'monthly_pick', rank, pickCount, onQuickAdd }: SongCardProps) {
+export function SongCard({ item, rowKey, folderId, sourceKind = 'monthly_pick', rank, pickCount, onQuickAdd, appearance = 'feed' }: SongCardProps) {
   const title = item.title || item.videoId;
   const sub = item.artist || '';
   const seg = segText(item.a, item.b, item.rate);
@@ -182,6 +200,7 @@ export function SongCard({ item, rowKey, folderId, sourceKind = 'monthly_pick', 
     <a
       className={styles.songCard}
       href={itemPracticeHref(item)}
+      data-card-appearance={appearance}
       data-video-id={item.videoId}
       data-align-group={`railCards-${rowKey}:top`}
       {...(ranked ? { 'data-rank': rank } : null)}
@@ -228,10 +247,12 @@ export function SongCard({ item, rowKey, folderId, sourceKind = 'monthly_pick', 
     </a>
   );
   if (!onQuickAdd) return card;
-  return <QuickAddShell title={title} onQuickAdd={fire}>{card}</QuickAddShell>;
+  return <QuickAddShell title={title} onQuickAdd={fire} appearance={appearance}>{card}</QuickAddShell>;
 }
 
-export function RailScroller({ title, children }: { title: string; children: React.ReactNode }) {
+export function RailScroller({ title, children, alignCards = false }: {
+  title: string; children: React.ReactNode; alignCards?: boolean;
+}) {
   const rail = useRef<HTMLDivElement>(null);
   const [directions, setDirections] = useState({ prev: false, next: false });
   useEffect(() => {
@@ -262,17 +283,17 @@ export function RailScroller({ title, children }: { title: string; children: Rea
   }
 
   return (
-    <div className={styles.railWrap}>
+    <div className={styles.railWrap} data-equal-cards={alignCards || undefined}>
       <div ref={rail} className={styles.railScroller} data-rail-scroll>{children}</div>
       <button type="button" className={styles.railArrow} data-rail-prev hidden={!directions.prev}
         aria-label={t('community.railPrevAria', { section: title })} onClick={() => scroll(-1)}>
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true">
           <path d="m11 4-5 5 5 5" fill="none" stroke="currentColor" strokeWidth="2" />
         </svg>
       </button>
       <button type="button" className={styles.railArrow} data-rail-next hidden={!directions.next}
         aria-label={t('community.railNextAria', { section: title })} onClick={() => scroll(1)}>
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 18 18" aria-hidden="true">
           <path d="m7 4 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" />
         </svg>
       </button>
@@ -283,6 +304,8 @@ export function RailScroller({ title, children }: { title: string; children: Rea
 export interface FolderRowProps {
   rowKey: string;
   title: string;
+  showAllToggle?: boolean;
+  appearance?: 'feed' | 'home';
   folders?: PublicFolderDto[];
   songItems?: PublicFolderItemDto[];
   songFolderId?: string;
@@ -308,6 +331,8 @@ export function FolderRow({
   subtitle,
   onOpenFolder,
   footerAction,
+  showAllToggle = false,
+  appearance = 'feed',
   onQuickAdd,
   rankedItems,
   tabs,
@@ -327,16 +352,16 @@ export function FolderRow({
 
   const cards = hasRanked
     ? rankedItems.map((pick) => (
-        <SongCard key={`${pick.item.videoId}-${pick.rank}`} item={pick.item} rowKey={rowKey}
+        <SongCard key={`${pick.item.videoId}-${pick.rank}`} item={pick.item} rowKey={rowKey} appearance={appearance}
           folderId={pick.folderId} sourceKind={pick.sourceKind} rank={pick.rank} pickCount={pick.pickCount}
           onQuickAdd={onQuickAdd} />
       ))
     : hasSongs
     ? visibleSongs.map((item, idx) => (
-        <SongCard key={`${item.videoId}-${idx}`} item={item} rowKey={rowKey} folderId={songFolderId} onQuickAdd={onQuickAdd} />
+        <SongCard key={`${item.videoId}-${idx}`} item={item} rowKey={rowKey} appearance={appearance} folderId={songFolderId} onQuickAdd={onQuickAdd} />
       ))
     : visibleFolders.map((folder) => (
-        <FolderCard key={folder.id} folder={folder} rowKey={rowKey} onOpen={onOpenFolder} onQuickAdd={onQuickAdd} />
+        <FolderCard key={folder.id} folder={folder} rowKey={rowKey} appearance={appearance} onOpen={onOpenFolder} onQuickAdd={onQuickAdd} />
       ));
 
   const tabbed = Array.isArray(tabs) && tabs.length > 1;
@@ -354,12 +379,12 @@ export function FolderRow({
     tabRefs.current[next.key]?.focus();
   }
 
-  const body = expanded
+  const body = showAllToggle && expanded
     ? <div className={styles.cardGrid}>{cards}</div>
     : <RailScroller key={tabbed ? current!.key : undefined} title={railTitle}>{cards}</RailScroller>;
 
   return (
-    <section className={styles.rowSection} data-row={rowKey}>
+    <section className={styles.rowSection} data-row={rowKey} data-row-appearance={appearance}>
       <div className={styles.rowHead}>
         {tabbed ? (
           <div
@@ -398,7 +423,8 @@ export function FolderRow({
             {title}
           </h3>
         )}
-        <button
+        {subtitle && <p className={styles.rowSubtitle}>{subtitle}</p>}
+        {showAllToggle && <button
           type="button"
           className={styles.rowToggle}
           data-align-group={`rowHead-${rowKey}:center-y`}
@@ -406,9 +432,8 @@ export function FolderRow({
           onClick={() => setExpanded((prev) => !prev)}
         >
           {expanded ? t('discover.collapse') : t('discover.showAll')}
-        </button>
+        </button>}
       </div>
-      {subtitle && <p className={styles.rowSubtitle}>{subtitle}</p>}
       {tabbed ? (
         <div role="tabpanel" id={panelId} aria-labelledby={`${current!.key}Tab`} className={styles.rowPanel}>{body}</div>
       ) : body}

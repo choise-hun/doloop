@@ -322,3 +322,13 @@
   color: var(--muted);
   padding: 4px 8px;
 }
+
+[data-posts-rail-item] .card { width: 100%; }
+[data-posts-rail-item] .content { flex: 1; }
+[data-posts-rail-item] .comment {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+[data-posts-rail-item] .footerRow { margin-top: auto; }

@@ -423,9 +423,9 @@
   gap: 10px;
 }
 
-.cancelBtn,
-.submitBtn {
+.actions .submitBtn {
   flex: 0 1 auto;
+  border-radius: var(--radius-block);
 }
 
 @media (max-width: 820px) {

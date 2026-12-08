@@ -10,6 +10,7 @@ const SHARE_CONSENT_ON = {
   consentedVersion: 1, consentedAt: '2026-11-01T00:00:00Z', recordingWithdrawnAt: null,
 };
 const PF3_ROUTES = [
+  [url => url.pathname === '/api/v1/community/logs', route => route.fulfill({ json: { logs: [], next: null } })],
   [url => url.pathname === '/api/v1/categories', route => route.fulfill({ json: { categories: [] } })],
   [url => url.pathname === '/api/v1/community/me/episode-logs', route => route.fulfill({ json: { posts: [], next: null } })],
   // S3b-4 D8: 프로필 공유 동의 섹션(기본 = 녹음까지 동의함)
@@ -58,6 +59,8 @@ async function profileReady(page, state) {
     await page.locator('#profileUser').waitFor();
     if (['userWithNames', 'userLongText'].includes(state)) {
       await expect(page.locator('#profileDisplayName')).toBeVisible();
+      await expect(page.locator('#profileFolders')).toBeVisible();
+      await expect(page.locator('#profileActivity84')).toBeVisible();
     }
     if (['userWithNames', 'consentWithdrawAsk'].includes(state)) {
       await expect(page.locator('#shareConsentStatus')).toContainText('동의함');
@@ -983,4 +986,39 @@ test('S3b4-P11t 새 첨부만 중단 → removeExisting:false', async ({ page })
   await page.locator('#withdrawKeep').click();
   await expect(page.locator('#shareConsentMsg')).toHaveText('반영했어요');
   expect(bodies).toEqual([{ removeExisting: false }]);
+});
+
+test('UX2-1 activity scope and cursor retry retain the first page', async ({ page }) => {
+  const { PRACTICE_LOGS_FIXTURE } = require('../support/community-fixtures');
+  let attempts = 0;
+  const requests = [];
+  const log = PRACTICE_LOGS_FIXTURE.all[0];
+  const second = { ...log, user: { ...log.user, id: 'summary-page-2', publicName: 'Page two' } };
+  await mockApp(page, { ...USER_WITH_NAMES, routes: [[url => url.pathname === '/api/v1/community/logs', route => {
+    const query = new URL(route.request().url()).searchParams;
+    const scope = query.get('scope');
+    const cursor = query.get('cursor');
+    requests.push([scope, cursor]);
+    if (cursor && ++attempts === 1) return route.fulfill({ status: 500, json: {} });
+    return route.fulfill({ json: {
+      logs: cursor ? [second] : scope === 'following' ? [] : [log],
+      next: !cursor && scope === 'all' ? 'next-page' : null,
+    } });
+  }]] });
+  await page.goto('/profile.html#profileActivity84');
+  const panel = page.locator('#profileActivity84');
+  const more = panel.getByRole('button', { name: '더 보기' });
+  await expect(panel).toContainText(log.user.publicName);
+  await more.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel).toContainText(log.user.publicName);
+  await panel.getByRole('button', { name: '다시 시도' }).click();
+  await expect(panel).toContainText('Page two');
+  await panel.locator('#logScopeFollowing').click();
+  await expect(panel.locator('#logScopeFollowing')).toBeFocused();
+  await expect(panel.locator('[data-user-id]')).toHaveCount(0);
+  await expect(panel).toContainText('공개된 학습 기록이 없어요');
+  await panel.locator('#logScopeAll').click();
+  await expect(panel).toContainText(log.user.publicName);
+  expect(requests).toEqual([['all', null], ['all', 'next-page'], ['all', 'next-page'], ['following', null], ['all', null]]);
 });

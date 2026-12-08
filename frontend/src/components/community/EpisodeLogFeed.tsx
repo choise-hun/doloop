@@ -228,9 +228,9 @@ export function EpisodeLogFeed({
       )}
 
       {!loading && !errorMsg && posts.length > 0 && layout === 'row' && (
-        <RailScroller title={t('community.recentLogsHeading')}>
+        <RailScroller title={t('community.recentLogsHeading')} alignCards>
           {posts.map((post) => (
-            <div key={post.postId} className={styles.postsRowItem} data-align-group="postsRow:top">
+            <div key={post.postId} className={styles.postsRowItem} data-posts-rail-item data-align-group="postsRow:top">
               <EpisodeLogCard post={post} onPostGone={handlePostGone} onLikeChange={handleLikeChange} />
             </div>
           ))}

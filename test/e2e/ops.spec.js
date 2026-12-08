@@ -363,7 +363,8 @@ test('CV2-E2 owner reranks locally, expands manual playlists and saves only sele
   });
   await page.goto('/community.html', { waitUntil: 'domcontentloaded' });
   const entry = page.locator('#communityOwnerEntry');
-  await expect(entry).toHaveText('+ 큐레이션 관리');
+  await expect(entry).toHaveAccessibleName('큐레이션 관리');
+  await expect(entry).toHaveAttribute('title', '큐레이션 관리');
   const [titleBox, entryBox] = await Promise.all([page.locator('#communityTitle').boundingBox(), entry.boundingBox()]);
   expect(entryBox.x).toBeGreaterThan(titleBox.x);
   expect(Math.abs((titleBox.y + titleBox.height / 2) - (entryBox.y + entryBox.height / 2))).toBeLessThan(1);
