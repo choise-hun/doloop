@@ -115,16 +115,11 @@
   box-sizing: border-box;
 }
 
-.edHead {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .narrowInp {
   max-width: 160px;
 }
 
-/* 곡 줄: 좁은 폭 = [썸네일 · 제목] / [시작 · 끝 · 배속 · 빼기] / [설명], 넓은 폭(1024~) = [썸네일 · 제목 · 구간·배속·빼기] / [설명] */
+/* 곡 줄: 제목과 순서 조작을 첫 줄에 배치한다. */
 .itemList {
   list-style: none;
   margin: 0;
@@ -136,11 +131,11 @@
 
 .item {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr) auto;
   grid-template-areas:
-    'thumb title'
-    'ctrls ctrls'
-    'note note';
+    'thumb title order'
+    'ctrls ctrls ctrls'
+    'note note note';
   gap: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
@@ -180,7 +175,7 @@
   gap: 8px;
 }
 
-/* 좁은 폭: 시작·끝·배속 칸이 남은 폭을 나눠 갖는다. 넓은 폭: 고정 폭 */
+/* 시작·끝·배속 칸이 남은 폭을 나눠 갖는다. */
 .itemCtrls > label {
   flex: 1 1 0;
   min-width: 0;
@@ -289,6 +284,11 @@
   padding: 0;
 }
 
+.candidateRow input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+}
+
 .candidateRow {
   display: flex;
   flex-direction: column;
@@ -319,34 +319,303 @@
   }
 }
 
-@media (min-width: 1024px) {
-  .itemCtrls > label {
+/* 운영 큐레이션 모달과 모바일 하단 시트 */
+.panelHead,
+.modalHead,
+.modalTitleWrap,
+.modalFoot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.panelHead {
+  justify-content: space-between;
+}
+
+.foldersPanel :global(.hint) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+:global(.opsFolderRow).folderRow {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.fillBtn,
+.deleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  flex: none;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: var(--ink);
+  color: var(--bg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.deleteBtn {
+  background: transparent;
+  color: var(--bad);
+}
+
+.fillBtn:disabled,
+.deleteBtn:disabled,
+.pubSwitch:disabled,
+.iconAction:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--scrim);
+}
+
+.modalShell {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(88dvh, calc(100dvh - 32px));
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  box-shadow: var(--card-shadow);
+}
+
+.modalHead,
+.modalFoot {
+  flex: none;
+  padding: 12px 16px;
+}
+
+.modalHead {
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
+.modalTitleWrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.modalTitle {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+
+.modalFoot {
+  justify-content: space-between;
+  border-top: 1px solid var(--seam-hairline);
+}
+
+.modalFoot > .fillBtn {
+  min-width: 60px;
+  padding-inline: 16px;
+  margin-left: auto;
+}
+
+.modalBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.modalBody :global(.hint) {
+  margin: 0;
+  font-size: 13px;
+}
+
+.success:global(.msg) {
+  color: var(--bad);
+}
+
+.modalBody > p:empty {
+  display: none;
+}
+
+.modalSec,
+.modalFields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: none;
+  min-width: 0;
+}
+
+.modalFields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.modalSec + .modalSec {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.modalShell :global(.ghostBtn) {
+  min-height: 44px;
+  padding-inline: 12px;
+  font-size: 14px;
+}
+
+.modalShell :global(.inpField) {
+  font-size: 14px;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+
+.modalShell textarea:global(.inpField) {
+  min-height: 76px;
+}
+
+.modalShell :global(#opsNewKind) {
+  padding-right: 15px;
+}
+
+.sheetHandle {
+  display: none;
+}
+
+.pubSwitch,
+.iconAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.pubSwitch {
+  min-height: 40px;
+  padding: 0 6px;
+  gap: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.switchTrack {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--surface3);
+}
+
+.switchTrack::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.pubSwitch[aria-checked='true'] .switchTrack {
+  background: var(--good);
+}
+
+.pubSwitch[aria-checked='true'] .switchTrack::before {
+  transform: translateX(14px);
+}
+
+.iconAction {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.iconAction:hover:not(:disabled),
+.pubSwitch:hover:not(:disabled),
+.deleteBtn:hover:not(:disabled) {
+  background: var(--surface2);
+}
+
+.itemOrder {
+  grid-area: order;
+  display: flex;
+  align-items: flex-start;
+}
+
+.chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.itemOrder :first-child > .chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+
+@media (max-width: 767px) {
+  .modalBackdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modalShell {
+    width: 100%;
+    max-height: 92dvh;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-inline: 0;
+    border-bottom: 0;
+  }
+  .keywordRow {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+  .keywordRow > :first-child {
+    flex: 1;
+  }
+  .sheetHandle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 0;
+    border-radius: var(--radius-pill);
+    background: var(--line);
     flex: none;
   }
-  .timeInp {
-    width: 72px;
+  .modalFoot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
-  .rateInp {
-    width: 60px;
-  }
-  .item {
-    grid-template-columns: 112px minmax(0, 1fr) auto;
-    grid-template-areas:
-      'thumb title ctrls'
-      'thumb note note';
-  }
-}
-
-/* ---- M2-4c (WP-3) ---- */
-
-/* 곡 순서 ▲▼ — 제목 칸 맨 아래(제목·채널과 같은 6 간격) */
-.itemOrder {
-  display: flex;
-  gap: 6px;
-}
-.orderBtn {
-  width: 44px;
-  padding: 0;
 }
 
 /* 사용자 관리: 칸 + 칸 + 저장 한 줄, 좁으면 줄바꿈 */

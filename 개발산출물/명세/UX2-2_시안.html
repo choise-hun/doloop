@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UX2-2 · 운영 큐레이션 목록 · 생성/편집 모달 및 모바일 하단 시트 시안</title>
+  <style>
+    /* tokens.css 사본 (신규 토큰 없음 · 순백 금지 · DR-4/DR-6/DR-9 준수) */
+    :root {
+      --bg: #ECEEF0;
+      --surface: #F1F4F7;
+      --paper: #F1F4F7;
+      --cream: #EDF0F3;
+      --surface2: #DCE0E5;
+      --surface3: #C7CCD3;
+      --panel-frosted: #EFF1F4;
+      --ink: #1D1D1F;
+      --ink-strong: #1D1D1F;
+      --muted: #61656C;
+      --line: #C7CCD3;
+      --seam-hairline: #CBCDCF;
+      --relief-bottom-mid: #BCBFC4;
+      --accent: #1D1D1F;
+      --accent-ink: #F1F4F7;
+      --fill1: #E64D01;
+      --fill2: #7F93A8;
+      --fill3: #8BA1A8;
+      --good: #2F6B3A;
+      --bad: #B3261E;
+      --scrim: rgba(0, 0, 0, 0.45);
+      --shadow-ambient: rgba(24, 28, 36, 0.11);
+      --card-shadow: 0 6px 18px var(--shadow-ambient);
+      --radius-pill: 9999px;
+      --radius-block: 3px;
+      --radius-card: 0px;
+      --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+      --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+    }
+    :root[data-theme="dark"] {
+      --bg: #171716;
+      --surface: #20201E;
+      --paper: #242422;
+      --cream: #20201E;
+      --surface2: #2B2A27;
+      --surface3: #3A3935;
+      --panel-frosted: #1E1E1D;
+      --ink: #ECECE4;
+      --ink-strong: #ECECE4;
+      --muted: #9C9A92;
+      --line: #3A3935;
+      --seam-hairline: #30302E;
+      --relief-bottom-mid: #444340;
+      --accent: #ECECE4;
+      --accent-ink: #171716;
+      --fill1: #FF6B2B;
+      --fill2: #7F93A8;
+      --fill3: #6C7D72;
+      --good: #6FBF7E;
+      --bad: #F2867C;
+      --scrim: rgba(0, 0, 0, 0.6);
+      --shadow-ambient: rgba(0, 0, 0, 0.35);
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ── 시안 검토 컨트롤 바 ── */
+    .reviewBar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: var(--surface);
+      border-bottom: 1px solid var(--seam-hairline);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+    }
+    .reviewGroup {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .reviewLabel {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .revBtn {
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .revBtn[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    /* ── 뷰포트 프레임 ── */
+    .stage {
+      padding: 20px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .viewportMeta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .viewportFrame {
+      position: relative;
+      width: 1280px;
+      max-width: 100%;
+      min-height: 760px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .viewportFrame[data-vp="390"] {
+      width: 390px;
+      height: 844px;
+      min-height: 844px;
+    }
+    .viewportFrame[data-vp="768x600"] {
+      width: 768px;
+      height: 600px;
+      min-height: 600px;
+    }
+    .viewportFrame[data-vp="768"] {
+      width: 768px;
+      min-height: 760px;
+    }
+    .viewportFrame[data-vp="1150"] {
+      width: 1150px;
+      min-height: 760px;
+    }
+    .viewportFrame[data-vp="1280"] {
+      width: 1280px;
+      min-height: 760px;
+    }
+
+    /* ── AppShell 상단 내비 ── */
+    .topNav {
+      height: 48px;
+      flex: none;
+      background: var(--surface);
+      border-bottom: 1px solid var(--seam-hairline);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .navLeft {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 0;
+    }
+    .brand {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .brandColon { color: var(--fill1); }
+    .navLinks {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .navLink {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 4px 6px;
+      border-radius: var(--radius-block);
+      white-space: nowrap;
+    }
+    .navLinkActive {
+      color: var(--ink);
+      border-bottom: 2px solid var(--ink);
+      border-radius: 0;
+    }
+    .viewportFrame[data-vp="390"] .navLinks { display: none; }
+    .navRight {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ── 메인 본문 ── */
+    .pageScroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 20px 32px;
+    }
+    .viewportFrame[data-vp="390"] .pageScroll {
+      padding: 16px 14px 80px;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .communityHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .pageTitle {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .opsHeading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .sectionTitle {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    /* ── 공통 버튼·아이콘·입력 ── */
+    .ghostBtn {
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+    .ghostBtn:hover:not(:disabled) { border-color: var(--ink); }
+    .ghostBtn:disabled { opacity: 0.4; cursor: default; }
+
+    .primaryBtn {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: var(--bg);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .primaryBtn:disabled { opacity: 0.4; cursor: default; }
+
+    .dangerTextBtn {
+      min-height: 44px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--bad);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+    }
+    .dangerTextBtn:hover:not(:disabled) { background: var(--surface2); }
+    .dangerTextBtn:disabled { opacity: 0.4; cursor: default; }
+
+    .iconBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .iconBtn40 { width: 40px; height: 40px; }
+    .iconBtn:hover:not(:disabled) { background: var(--surface2); }
+    .iconBtn:disabled { opacity: 0.4; cursor: default; }
+
+    .inpField {
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+    }
+    textarea.inpField {
+      min-height: 76px;
+      padding: 10px 12px;
+      resize: vertical;
+    }
+
+    /* ── 큐레이션 목록 패널 ── */
+    .panel {
+      background: var(--panel-frosted);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panelHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .panelHead h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .hint {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .msg {
+      margin: 0;
+      font-size: 13px;
+      min-height: 20px;
+      color: var(--muted);
+    }
+    .msg:empty { display: none; }
+    .msg.ok { color: var(--bad); font-weight: 700; }
+    .msg.err { color: var(--bad); }
+
+    .folderList {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .folderRow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .folderInfo {
+      flex: 1 1 200px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-wrap: anywhere;
+    }
+    .folderInfo b { font-size: 14px; }
+    .folderInfo span { font-size: 13px; color: var(--muted); }
+    .rowEnd {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      color: var(--muted);
+      background: var(--surface);
+      white-space: nowrap;
+    }
+    .badgeOk {
+      color: var(--good);
+      border-color: var(--good);
+    }
+    .badgeBad {
+      color: var(--bad);
+      border-color: var(--bad);
+    }
+
+    /* ── 데스크톱 모달 / 모바일 하단 시트 ── */
+    .scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: var(--scrim);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .viewportFrame[data-vp="390"] .scrim {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .modalBox {
+      width: min(720px, 100%);
+      max-height: min(88%, calc(100% - 32px));
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .viewportFrame[data-vp="768x600"] .modalBox {
+      max-height: 568px; /* 600 - 32 */
+    }
+    .viewportFrame[data-vp="390"] .modalBox {
+      width: 100%;
+      max-height: 92%;
+      border-radius: var(--radius-block) var(--radius-block) 0 0;
+      border-bottom: 0;
+      border-inline: 0;
+    }
+    .sheetHandle {
+      display: none;
+      width: 36px;
+      height: 4px;
+      margin: 8px auto 0;
+      border-radius: var(--radius-pill);
+      background: var(--line);
+      flex: none;
+    }
+    .viewportFrame[data-vp="390"] .sheetHandle { display: block; }
+
+    .modalHead {
+      flex: none;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--seam-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modalTitleWrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .modalTitle {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .modalHeadActions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+
+    /* 공개 스위치 (role="switch", 외곽 박스 없음) */
+    .pubSwitch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pubSwitch:hover:not(:disabled) {
+      background: var(--surface2);
+    }
+    .switchTrack {
+      position: relative;
+      width: 32px;
+      height: 18px;
+      border-radius: var(--radius-pill);
+      background: var(--surface3);
+      display: inline-block;
+      transition: background 0.15s ease;
+    }
+    .pubSwitch[aria-checked="true"] .switchTrack {
+      background: var(--good);
+    }
+    .switchThumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--surface);
+      transition: transform 0.15s ease;
+    }
+    .pubSwitch[aria-checked="true"] .switchThumb {
+      transform: translateX(14px);
+    }
+
+    .modalBody {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .modalSec {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modalSec + .modalSec {
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+    .secHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .secTitle {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .lab {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .pairRow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .pairRow > * {
+      flex: 1 1 160px;
+      min-width: 0;
+    }
+    .narrowInp { max-width: 160px; }
+
+    .selectWrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .selectWrap > select.inpField {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 40px;
+      cursor: pointer;
+    }
+    .selectChevron {
+      position: absolute;
+      right: 15px;
+      pointer-events: none;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 곡 목록 */
+    .itemList {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .item {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "thumb title order"
+        "ctrls ctrls ctrls"
+        "note note note";
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .thumb {
+      grid-area: thumb;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: var(--surface2);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .itemTitle {
+      grid-area: title;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .itemTitle b { font-size: 14px; overflow-wrap: anywhere; }
+    .itemTitle span { font-size: 12px; color: var(--muted); }
+    .itemOrder {
+      grid-area: order;
+      align-self: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex: none;
+    }
+    .orderBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .orderBtn:hover:not(:disabled) { background: var(--surface2); }
+    .orderBtn:disabled { opacity: 0.35; cursor: default; }
+    .itemCtrls {
+      grid-area: ctrls;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .itemCtrls > label { flex: 1 1 0; min-width: 0; }
+    .itemNote { grid-area: note; }
+
+    .searchRow {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .searchRow > input { flex: 1; }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .chChip {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chChip[aria-pressed="true"] {
+      background: var(--surface2);
+      border-color: var(--ink);
+      box-shadow: inset 0 0 0 1px var(--ink);
+    }
+    .candRow {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .checkRow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .modalFoot {
+      flex: none;
+      padding: 12px 16px;
+      border-top: 1px solid var(--seam-hairline);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .viewportFrame[data-vp="390"] .bottomTab {
+      display: grid;
+    }
+    .bottomTab {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 56px;
+      background: var(--surface);
+      border-top: 1px solid var(--seam-hairline);
+      grid-template-columns: repeat(4, 1fr);
+      align-items: center;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      z-index: 10;
+    }
+    .bottomTab .activeTab { color: var(--ink); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="reviewBar" role="region" aria-label="시안 검토 도구">
+    <div class="reviewGroup">
+      <span class="reviewLabel">폭</span>
+      <button type="button" class="revBtn" data-set-vp="390" aria-pressed="false">390 (모바일 시트)</button>
+      <button type="button" class="revBtn" data-set-vp="768x600" aria-pressed="false">768×600 (낮은 창)</button>
+      <button type="button" class="revBtn" data-set-vp="768" aria-pressed="false">768</button>
+      <button type="button" class="revBtn" data-set-vp="1150" aria-pressed="false">1150</button>
+      <button type="button" class="revBtn" data-set-vp="1280" aria-pressed="true">1280</button>
+    </div>
+    <div class="reviewGroup">
+      <span class="reviewLabel">상태</span>
+      <button type="button" class="revBtn" data-set-state="list" aria-pressed="false">목록</button>
+      <button type="button" class="revBtn" data-set-state="create" aria-pressed="false">새로 만들기</button>
+      <button type="button" class="revBtn" data-set-state="edit" aria-pressed="true">편집 모달</button>
+      <button type="button" class="revBtn" data-set-state="gather" aria-pressed="false">곡 모으기</button>
+      <button type="button" class="revBtn" data-set-state="empty" aria-pressed="false">빈 목록·오류</button>
+    </div>
+    <div class="reviewGroup">
+      <span class="reviewLabel">테마</span>
+      <button type="button" class="revBtn" id="btnTheme" aria-pressed="false">다크 전환</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="viewportMeta" id="vpMeta">1280px · 데스크톱 모달 · 라이트</div>
+
+    <div class="viewportFrame" id="frame" data-vp="1280">
+      <header class="topNav">
+        <div class="navLeft">
+          <a href="#ops" class="brand" onclick="return false;">RE<span class="brandColon">:</span>DO</a>
+          <nav class="navLinks" aria-label="주 메뉴">
+            <a href="#play" class="navLink" onclick="return false;">▶ PLAYER</a>
+            <a href="#trails" class="navLink" onclick="return false;">TRAILS</a>
+            <a href="#feed" class="navLink navLinkActive" onclick="return false;">FEED</a>
+            <a href="#notes" class="navLink" onclick="return false;">NOTES</a>
+          </nav>
+        </div>
+        <div class="navRight">
+          <span>owner@example.com</span>
+        </div>
+      </header>
+
+      <div class="pageScroll">
+        <div class="container">
+          <div class="communityHeader">
+            <h1 class="pageTitle">FEED</h1>
+            <button type="button" class="iconBtn iconBtn40" aria-label="큐레이션 관리" title="큐레이션 관리">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+
+          <section aria-labelledby="opsHeading">
+            <div class="opsHeading" style="margin-bottom:12px;">
+              <button type="button" class="iconBtn iconBtn40" id="communityOpsBack" aria-label="커뮤니티로 돌아가기" title="커뮤니티로 돌아가기">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+              </button>
+              <h2 class="sectionTitle" id="opsHeading">운영자 큐레이션 등록</h2>
+            </div>
+
+            <div class="panel" id="opsFolders">
+              <div class="panelHead">
+                <h3>큐레이션·이달의 곡</h3>
+                <button type="button" class="primaryBtn" id="opsNewOpen">+ 새로 만들기</button>
+              </div>
+              <p class="hint">초안은 홈에 보이지 않아요. 이달의 곡은 공개해도 그 달(한국 시간)에만 보여요.</p>
+              <p class="hint" id="opsFoldersEmpty" hidden>아직 만든 폴더가 없어요.</p>
+              <ul class="folderList" id="opsFolderList"></ul>
+            </div>
+            <p class="msg" id="opsFolderMsg" role="status" style="margin-top:8px;"></p>
+          </section>
+        </div>
+      </div>
+
+      <nav class="bottomTab" aria-label="모바일 메뉴">
+        <span>PLAYER</span>
+        <span>TRAILS</span>
+        <span class="activeTab">FEED</span>
+        <span>NOTES</span>
+      </nav>
+
+      <!-- 데스크톱 모달 / 모바일 하단 시트 -->
+      <div class="scrim" id="modalScrim" hidden>
+        <div class="modalBox" id="opsFolderDialog" role="dialog" aria-modal="true" aria-labelledby="opsModalTitle">
+          <div class="sheetHandle" aria-hidden="true"></div>
+
+          <div class="modalHead">
+            <div class="modalTitleWrap">
+              <h3 class="modalTitle" id="opsModalTitle">큐레이션 'Yorushika'</h3>
+              <span class="badge badgeBad" id="opsHiddenBadge" hidden>숨김</span>
+            </div>
+            <div class="modalHeadActions">
+              <button type="button" class="pubSwitch" id="opsEdPublish" role="switch" aria-checked="true">
+                <span id="opsPubLabel">공개</span>
+                <span class="switchTrack" aria-hidden="true"><span class="switchThumb"></span></span>
+              </button>
+              <button type="button" class="iconBtn iconBtn40" id="opsModalClose" aria-label="닫기" title="닫기">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 생성 본문 -->
+          <div class="modalBody" id="bodyCreate" hidden>
+            <div class="modalSec">
+              <div class="pairRow">
+                <label class="field">
+                  <span class="lab">종류</span>
+                  <div class="selectWrap">
+                    <select class="inpField" id="opsNewKind">
+                      <option value="curated">큐레이션</option>
+                      <option value="monthly_pick">이달의 곡</option>
+                    </select>
+                    <span class="selectChevron" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                    </span>
+                  </div>
+                </label>
+                <label class="field" id="newMonthWrap" hidden>
+                  <span class="lab">달 (만든 뒤 못 바꿔요)</span>
+                  <input class="inpField" id="opsNewMonth" type="month" value="2027-01" />
+                </label>
+              </div>
+              <label class="field">
+                <span class="lab">제목 (100자까지)</span>
+                <input class="inpField" id="opsNewTitle" placeholder="예: 요루시카 기타 리프 모음" />
+              </label>
+              <p class="msg" id="opsCreateMsg" role="status"></p>
+            </div>
+          </div>
+
+          <!-- 편집 본문 -->
+          <div class="modalBody" id="bodyEdit">
+            <p class="msg" id="opsModalMsg" role="status"></p>
+
+            <!-- 섹션 1: 정보 -->
+            <section class="modalSec" id="opsSecInfo">
+              <div class="secHead">
+                <h4 class="secTitle">정보</h4>
+                <span class="hint" id="opsKindMeta">큐레이션</span>
+              </div>
+              <label class="field">
+                <span class="lab">제목 (100자까지)</span>
+                <input class="inpField" id="opsEdTitle" value="Yorushika" />
+              </label>
+              <label class="field">
+                <span class="lab">설명 (1000자까지)</span>
+                <textarea class="inpField" id="opsEdDesc">요루시카 대표 아르페지오·커팅 리프 모음</textarea>
+              </label>
+              <label class="field">
+                <span class="lab">순서 (작을수록 앞)</span>
+                <input class="inpField narrowInp" id="opsEdSort" inputmode="numeric" value="0" />
+              </label>
+            </section>
+
+            <!-- 섹션 2: 곡 n/50 -->
+            <section class="modalSec" id="opsSecItems">
+              <div class="secHead">
+                <h4 class="secTitle">곡</h4>
+                <span class="hint" id="opsItemCount">3 / 50곡</span>
+              </div>
+              <ul class="itemList" id="opsItems"></ul>
+              <div class="field">
+                <label class="lab" for="opsAddVideo">곡 추가 (유튜브 주소나 영상 ID)</label>
+                <div class="searchRow">
+                  <input class="inpField" id="opsAddVideo" placeholder="https://www.youtube.com/watch?v=…" />
+                  <button type="button" class="ghostBtn" id="opsAddItem">추가</button>
+                </div>
+              </div>
+            </section>
+
+            <!-- 섹션 3: 곡 모으기 + ⚙ 검증 채널 관리 -->
+            <section class="modalSec" id="opsSecGather">
+              <div class="secHead">
+                <h4 class="secTitle" id="opsChannelGatherTitle">곡 모으기</h4>
+                <a class="iconBtn" href="settings.html#opsVerifiedChannels" id="opsVerifiedChannelsLink"
+                   aria-label="검증 채널 관리 열기" title="검증 채널 관리 열기" onclick="return false;">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </a>
+              </div>
+              <div class="chips" role="group" aria-label="조회할 검증 채널">
+                <button type="button" class="chChip" aria-pressed="true">Tutor A</button>
+                <button type="button" class="chChip" aria-pressed="true">Tutor B</button>
+              </div>
+              <div class="pairRow" style="align-items:flex-end;">
+                <label class="field" style="flex:1 1 220px;">
+                  <span class="lab">키워드·별칭 (쉼표로 구분)</span>
+                  <input class="inpField" id="opsKeywords" value="Yorushika, 요루시카" />
+                </label>
+                <button type="button" class="ghostBtn" id="opsFetchCandidates" style="flex:none;">후보 조회</button>
+              </div>
+              <div id="candPreview" hidden>
+                <p class="hint" style="margin-bottom:8px;">후보 2곡 · 중복 1곡 · 선택 1곡</p>
+                <div class="candRow">
+                  <label class="checkRow"><input type="checkbox" checked /><span>Yorushika - Thoughtcrime Guitar Tab</span></label>
+                  <div class="chips"><span class="badge">#1 Tutor A</span><span class="badge">재생목록: Yorushika</span></div>
+                </div>
+                <div class="candRow">
+                  <label class="checkRow"><input type="checkbox" /><span>요루시카 사상범 기타 레슨</span></label>
+                  <div class="chips"><span class="badge">#2 Tutor B</span><span class="badge">중복 · Tutor A 우선 선택됨</span></div>
+                </div>
+                <button type="button" class="ghostBtn" style="margin-top:12px;">선택 1곡 담기</button>
+              </div>
+              <div class="field">
+                <label class="lab" for="opsManualLinks">수동 링크 여러 줄 추가</label>
+                <textarea class="inpField" id="opsManualLinks" placeholder="https://www.youtube.com/watch?v=…&#10;https://www.youtube.com/playlist?list=…"></textarea>
+              </div>
+              <div>
+                <button type="button" class="ghostBtn" id="opsAddManualLinks">목록에 담기</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="modalFoot" id="opsModalFooter">
+            <button type="button" class="dangerTextBtn" id="opsEdDelete">삭제</button>
+            <span id="footSpacer" hidden></span>
+            <button type="button" class="primaryBtn" id="opsPrimarySubmit">저장</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const INITIAL_FOLDERS = [
+      {
+        id: 'f1', kind: 'curated', title: 'Yorushika', desc: '요루시카 대표 아르페지오·커팅 리프 모음',
+        month: null, sortOrder: 0, isPublic: true, hidden: false,
+        items: [
+          { videoId: 'KTZ-y85Erus', title: 'Yorushika - That’s Why I Gave Up on Music', artist: 'Tutor A', a: '0:14', b: '0:42', rate: '0.85', note: '인트로 아르페지오' },
+          { videoId: 'F64yFFnZfkI', title: 'Yorushika - Say It. (言って。)', artist: 'Tutor A', a: '0:00', b: '0:35', rate: '1', note: '16비트 커팅' },
+          { videoId: '9lVPAWLWtWc', title: 'Yorushika - Hitchcock', artist: 'Tutor B', a: '0:20', b: '0:58', rate: '0.9', note: '코러스 옥타브' },
+        ]
+      },
+      {
+        id: 'f2', kind: 'curated', title: 'Bocchi the Rock! 리프', desc: '',
+        month: null, sortOrder: 1, isPublic: false, hidden: false, items: []
+      },
+      {
+        id: 'f3', kind: 'monthly_pick', title: '12월의 추천곡', desc: '연말 네오소울 5곡',
+        month: '2026-12', sortOrder: 0, isPublic: true, hidden: false,
+        items: [
+          { videoId: 'abcdefghij1', title: 'Neo-Soul Chord Melody #1', artist: 'Soul Lab', a: '0:12', b: '0:48', rate: '0.75', note: '더블 스탑' }
+        ]
+      }
+    ];
+
+    let folders = structuredClone(INITIAL_FOLDERS);
+    let modalMode = 'edit'; // null | 'create' | 'edit'
+    let activeId = 'f1';
+    let dirty = false;
+    let emptyErrorMode = false;
+
+    const frame = document.getElementById('frame');
+    const vpMeta = document.getElementById('vpMeta');
+    const folderList = document.getElementById('opsFolderList');
+    const emptyHint = document.getElementById('opsFoldersEmpty');
+    const folderMsg = document.getElementById('opsFolderMsg');
+    const scrim = document.getElementById('modalScrim');
+    const modalTitle = document.getElementById('opsModalTitle');
+    const hiddenBadge = document.getElementById('opsHiddenBadge');
+    const pubSwitch = document.getElementById('opsEdPublish');
+    const pubLabel = document.getElementById('opsPubLabel');
+    const bodyCreate = document.getElementById('bodyCreate');
+    const bodyEdit = document.getElementById('bodyEdit');
+    const delBtn = document.getElementById('opsEdDelete');
+    const footSpacer = document.getElementById('footSpacer');
+    const submitBtn = document.getElementById('opsPrimarySubmit');
+    const modalMsg = document.getElementById('opsModalMsg');
+    const itemsEl = document.getElementById('opsItems');
+    const itemCountEl = document.getElementById('opsItemCount');
+    const candPreview = document.getElementById('candPreview');
+
+    function renderList() {
+      folderList.innerHTML = '';
+      if (emptyErrorMode) {
+        emptyHint.hidden = false;
+        folderMsg.className = 'msg err';
+        folderMsg.textContent = '폴더 목록을 불러오지 못했어요.';
+        return;
+      }
+      emptyHint.hidden = folders.length > 0;
+      folders.forEach((f) => {
+        const li = document.createElement('li');
+        li.className = 'folderRow';
+        const kindTxt = f.kind === 'monthly_pick' ? `이달의 곡 · ${f.month}` : '큐레이션';
+        const stateTxt = f.hidden ? '숨김' : f.isPublic ? '공개' : '초안';
+        li.innerHTML = `
+          <div class="folderInfo">
+            <b>${f.title}</b>
+            <span>${kindTxt} · ${f.items.length}곡 · 순서 ${f.sortOrder}</span>
+          </div>
+          <span class="rowEnd">
+            <span class="badge ${f.isPublic && !f.hidden ? 'badgeOk' : ''}">${stateTxt}</span>
+            <button type="button" class="iconBtn" aria-label="${f.title} 편집" title="${f.title} 편집" data-pick="${f.id}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </span>
+        `;
+        li.querySelector('[data-pick]').addEventListener('click', () => openEdit(f.id));
+        folderList.appendChild(li);
+      });
+    }
+
+    function renderItems(f) {
+      const max = f.kind === 'monthly_pick' ? 5 : 50;
+      itemCountEl.textContent = `${f.items.length} / ${max}곡`;
+      itemsEl.innerHTML = '';
+      f.items.forEach((it, idx) => {
+        const li = document.createElement('li');
+        li.className = 'item';
+        li.innerHTML = `
+          <div class="thumb">16:9</div>
+          <div class="itemTitle">
+            <b>${it.title}</b>
+            <span>${it.artist} · ${it.videoId}</span>
+          </div>
+          <div class="itemOrder">
+            <button type="button" class="orderBtn" aria-label="위로" title="위로" ${idx === 0 ? 'disabled' : ''}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <button type="button" class="orderBtn" aria-label="아래로" title="아래로" ${idx === f.items.length - 1 ? 'disabled' : ''}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+          <div class="itemCtrls">
+            <label class="field"><span class="lab">시작</span><input class="inpField" value="${it.a}" /></label>
+            <label class="field"><span class="lab">끝</span><input class="inpField" value="${it.b}" /></label>
+            <label class="field"><span class="lab">배속</span><input class="inpField" value="${it.rate}" /></label>
+            <button type="button" class="ghostBtn" aria-label="${idx + 1}번 곡 빼기">빼기</button>
+          </div>
+          <label class="field itemNote"><span class="lab">곡 설명 (300자까지)</span><input class="inpField" value="${it.note}" /></label>
+        `;
+        itemsEl.appendChild(li);
+      });
+    }
+
+    function renderModal() {
+      if (!modalMode) {
+        scrim.hidden = true;
+        return;
+      }
+      scrim.hidden = false;
+      if (modalMode === 'create') {
+        modalTitle.textContent = '새 큐레이션·이달의 곡 만들기';
+        hiddenBadge.hidden = true;
+        pubSwitch.hidden = true;
+        bodyCreate.hidden = false;
+        bodyEdit.hidden = true;
+        delBtn.hidden = true;
+        footSpacer.hidden = false;
+        submitBtn.textContent = '만들기';
+        return;
+      }
+      const f = folders.find(x => x.id === activeId) || folders[0];
+      if (!f) { modalMode = null; scrim.hidden = true; return; }
+      modalTitle.textContent = f.kind === 'monthly_pick' ? `이달의 곡 ${f.month}` : `큐레이션 '${f.title}'`;
+      hiddenBadge.hidden = !f.hidden;
+      pubSwitch.hidden = false;
+      pubSwitch.setAttribute('aria-checked', String(f.isPublic));
+      pubLabel.textContent = f.isPublic ? '공개' : '초안';
+      bodyCreate.hidden = true;
+      bodyEdit.hidden = false;
+      delBtn.hidden = false;
+      footSpacer.hidden = true;
+      submitBtn.textContent = '저장';
+      document.getElementById('opsKindMeta').textContent = f.kind === 'monthly_pick' ? `이달의 곡 · ${f.month}` : '큐레이션';
+      document.getElementById('opsEdTitle').value = f.title;
+      document.getElementById('opsEdDesc').value = f.desc;
+      document.getElementById('opsEdSort').value = String(f.sortOrder);
+      renderItems(f);
+    }
+
+    function openCreate() {
+      emptyErrorMode = false;
+      modalMode = 'create';
+      dirty = false;
+      renderList();
+      renderModal();
+    }
+    function openEdit(id, showGather = false) {
+      emptyErrorMode = false;
+      activeId = id;
+      modalMode = 'edit';
+      dirty = false;
+      modalMsg.textContent = '';
+      modalMsg.className = 'msg';
+      candPreview.hidden = !showGather;
+      renderList();
+      renderModal();
+      if (showGather) {
+        document.getElementById('opsSecGather').scrollIntoView({ block: 'start' });
+      }
+    }
+    function requestClose() {
+      if (dirty && !window.confirm('저장하지 않은 변경이 있어요. 닫을까요?')) return;
+      modalMode = null;
+      dirty = false;
+      renderModal();
+    }
+
+    document.getElementById('opsNewOpen').addEventListener('click', openCreate);
+    document.getElementById('opsModalClose').addEventListener('click', requestClose);
+    scrim.addEventListener('click', (e) => { if (e.target === scrim) requestClose(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modalMode) requestClose(); });
+
+    document.getElementById('opsNewKind').addEventListener('change', (e) => {
+      document.getElementById('newMonthWrap').hidden = e.target.value !== 'monthly_pick';
+    });
+
+    pubSwitch.addEventListener('click', () => {
+      const f = folders.find(x => x.id === activeId);
+      if (!f) return;
+      f.isPublic = !f.isPublic;
+      modalMsg.className = 'msg ok';
+      modalMsg.textContent = f.isPublic ? '공개했어요' : '비공개로 바꿨어요';
+      renderList();
+      renderModal();
+    });
+
+    delBtn.addEventListener('click', () => {
+      const f = folders.find(x => x.id === activeId);
+      if (!f) return;
+      if (!window.confirm(`${f.title}을(를) 삭제할까요? 넣은 곡도 함께 지워져요.`)) return;
+      folders = folders.filter(x => x.id !== f.id);
+      modalMode = null;
+      dirty = false;
+      folderMsg.className = 'msg ok';
+      folderMsg.textContent = '삭제했어요';
+      renderList();
+      renderModal();
+    });
+
+    submitBtn.addEventListener('click', () => {
+      if (modalMode === 'create') {
+        const title = document.getElementById('opsNewTitle').value.trim();
+        if (!title) {
+          document.getElementById('opsCreateMsg').className = 'msg err';
+          document.getElementById('opsCreateMsg').textContent = '제목을 적어 주세요.';
+          return;
+        }
+        const kind = document.getElementById('opsNewKind').value;
+        const created = {
+          id: 'f' + Date.now(),
+          kind,
+          title,
+          desc: '',
+          month: kind === 'monthly_pick' ? document.getElementById('opsNewMonth').value : null,
+          sortOrder: 0,
+          isPublic: false,
+          hidden: false,
+          items: []
+        };
+        folders.push(created);
+        openEdit(created.id);
+        modalMsg.className = 'msg ok';
+        modalMsg.textContent = '만들었어요. 곡을 넣고 공개하세요.';
+        return;
+      }
+      const f = folders.find(x => x.id === activeId);
+      if (!f) return;
+      const nextTitle = document.getElementById('opsEdTitle').value.trim();
+      if (!nextTitle) {
+        modalMsg.className = 'msg err';
+        modalMsg.textContent = '제목을 적어 주세요.';
+        return;
+      }
+      f.title = nextTitle;
+      f.desc = document.getElementById('opsEdDesc').value;
+      f.sortOrder = Number(document.getElementById('opsEdSort').value || '0');
+      dirty = false;
+      modalMsg.className = 'msg ok';
+      modalMsg.textContent = '저장했어요';
+      renderList();
+      renderModal();
+    });
+
+    document.getElementById('opsEdTitle').addEventListener('input', () => { dirty = true; });
+    document.getElementById('opsEdDesc').addEventListener('input', () => { dirty = true; });
+    document.getElementById('opsFetchCandidates').addEventListener('click', () => { candPreview.hidden = false; });
+
+    function updateMeta() {
+      const vp = frame.getAttribute('data-vp');
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const modeTxt = vp === '390' ? '모바일 하단 시트' : vp === '768x600' ? '768×600 낮은 창 모달' : '데스크톱 모달';
+      vpMeta.textContent = `${vp} · ${modeTxt} · ${isDark ? '다크' : '라이트'}`;
+    }
+
+    document.querySelectorAll('[data-set-vp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-vp]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+        frame.setAttribute('data-vp', btn.getAttribute('data-set-vp'));
+        updateMeta();
+      });
+    });
+
+    document.querySelectorAll('[data-set-state]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-state]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+        const st = btn.getAttribute('data-set-state');
+        if (st === 'list') { emptyErrorMode = false; modalMode = null; folderMsg.textContent = ''; renderList(); renderModal(); }
+        else if (st === 'create') openCreate();
+        else if (st === 'edit') openEdit(folders[0]?.id || 'f1', false);
+        else if (st === 'gather') openEdit(folders[0]?.id || 'f1', true);
+        else if (st === 'empty') { emptyErrorMode = true; modalMode = null; renderList(); renderModal(); }
+      });
+    });
+
+    document.getElementById('btnTheme').addEventListener('click', (e) => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      e.currentTarget.setAttribute('aria-pressed', String(!dark));
+      e.currentTarget.textContent = dark ? '다크 전환' : '라이트 전환';
+      updateMeta();
+    });
+
+    renderList();
+    renderModal();
+    updateMeta();
+  </script>
+</body>
+</html>

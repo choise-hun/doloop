@@ -407,20 +407,22 @@ test('CV2-E2 owner reranks locally, expands manual playlists and saves only sele
   const links = ['https://youtu.be/abcdefghij3', 'https://www.youtube.com/playlist?list=PL123'];
   await page.locator('#opsManualLinks').fill([links[0], '', 'https://example.com/watch?v=abcdefghij9', links[1]].join('\n'));
   await page.locator('#opsAddManualLinks').click();
-  await expect(page.locator('#opsFolderMsg')).toContainText('3번째 줄');
+  await expect(page.locator('#opsModalMsg')).toContainText('3번째 줄');
   expect(linkReqs).toEqual([]);
   await page.locator('#opsManualLinks').fill(links.join('\n'));
   await page.locator('#opsAddManualLinks').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('YouTube를 사용할 수 없어요.');
+  await expect(page.locator('#opsModalMsg')).toHaveText('YouTube를 사용할 수 없어요.');
   await expect(page.locator('.opsItem')).toHaveCount(1);
   await page.locator('#opsAddManualLinks').click();
   await expect(page.locator('.opsItem')).toHaveCount(3);
   await expect(page.locator('#opsItems')).toContainText('Playlist track');
   expect(linkReqs).toEqual([{ urls: links }, { urls: links }]);
-  await page.locator('#opsItemsSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
+  await page.locator('#opsEdSave').click();
+  await expect(page.locator('#opsModalMsg')).toHaveText('저장했어요');
   expect(server.calls.filter(call => call.method === 'PUT').map(call => call.body.items.map(item => item.videoId)))
     .toEqual([['abcdefghij2', 'abcdefghij3', 'abcdefghij4']]);
+  await page.locator('#opsModalClose').click();
+  await expect(page.locator('#communityOpsBack')).toHaveAttribute('title', '← 커뮤니티로');
   await page.locator('#communityOpsBack').click();
   await expect(page).toHaveURL(/#all$/);
   await expect(entry).toBeFocused();
@@ -431,6 +433,8 @@ test('CV2-E2 cancels obsolete candidate queries and hides the editor on owner pe
   const server = folderServer([{ folder, items: [] }]);
   let delayedRoute;
   const oldArrived = new Promise(resolve => { delayedRoute = resolve; });
+  let closingRoute;
+  const closingArrived = new Promise(resolve => { closingRoute = resolve; });
   await mockApp(page, {
     ...STATES.user, me: { role: 'owner', publicName: 'Guitar' },
     routes: [
@@ -439,6 +443,7 @@ test('CV2-E2 cancels obsolete candidate queries and hides the editor on owner pe
       [url => url.pathname === channelsPath + '/candidates', route => {
         const { keywords } = route.request().postDataJSON();
         if (keywords[0] === 'Old') return delayedRoute(route);
+        if (keywords[0] === 'Closing') return closingRoute(route);
         if (keywords[0] === 'Forbidden') return json(route, { code: 'FORBIDDEN' }, 403);
         return json(route, {
           candidates: [{
@@ -466,10 +471,22 @@ test('CV2-E2 cancels obsolete candidate queries and hides the editor on owner pe
   await expect(page.locator('#opsCandidateList')).toHaveText(/New practice/);
   await oldRoute.abort();
   await expect(page.locator('#opsCandidateList')).toHaveText(/New practice/);
+  await keywords.fill('Closing');
+  await fetchCandidates.click();
+  const inFlight = await closingArrived;
+  const abortedOnClose = page.waitForEvent('requestfailed', { predicate: request => request === inFlight.request() });
+  await page.locator('#opsModalClose').click();
+  await abortedOnClose;
+  await inFlight.abort();
+  await expect(page.locator('#opsFolderDialog')).toHaveCount(0);
+
+  await page.locator('.opsFolderPick').click();
+  await page.locator('.opsChChip').first().click();
+  await page.locator('#opsEdTitle').fill('권한 상실 직전의 미저장 제목');
   await keywords.fill('Forbidden');
   await fetchCandidates.click();
   await expect(page.locator('#communityOpsPane #opsForbidden')).toHaveText('owner 권한이 없어요. 계정 역할이 바뀌었으면 다시 로그인해 주세요.');
-  await expect(page.locator('#opsEditor')).toHaveCount(0);
+  await expect(page.locator('#opsFolderDialog, #opsEditor')).toHaveCount(0);
 });
 
 /** 가짜 /admin/shared-folders 서버(상태 있음). 요청은 calls에 쌓는다 */
@@ -535,6 +552,10 @@ test('M2-4b 폴더: 펼치면 목록(초안·공개 표시), 만들기 → 곡 �
   expect(server.calls.map((c) => c.method + ' ' + c.path)).toEqual(['GET /api/v1/admin/shared-folders']);
 
   // 이달의 곡 만들기: 달 기본값 = KST 다음 달. 사유는 입력칸 없이 작업 이름으로 자동(UX0-2 O1, 아래 요청 본문에서 확인)
+  await page.locator('#opsNewOpen').click();
+  const dialog = page.locator('#opsFolderDialog');
+  await expect(dialog).toBeVisible();
+  const createDialog = await dialog.elementHandle();
   await expect(page.getByRole('combobox', { name: '종류' })).toHaveCount(1);
   await pickOption(page, 'opsNewKind', 'monthly_pick');
   await expect(page.locator('#opsNewMonth')).toHaveValue(/^\d{4}-\d{2}$/);
@@ -543,8 +564,10 @@ test('M2-4b 폴더: 펼치면 목록(초안·공개 표시), 만들기 → 곡 �
   await expect(page.locator('#opsNewReason')).toHaveCount(0);
   await page.locator('#opsNewCreate').click();
 
-  await expect(page.locator('#opsEditor')).toBeVisible();
+  await expect(dialog).toBeVisible();
+  expect(await createDialog.evaluate(node => node === document.getElementById('opsFolderDialog'))).toBe(true);
   await expect(page.locator('#opsEdTitle')).toHaveValue('12월의 곡');
+  await expect(page.locator('#opsModalMsg')).toHaveText('만들었어요. 곡을 넣고 공개하세요.');
   await expect(page.locator('.opsFolderRow')).toHaveCount(1);
   await expect(page.locator('.opsFolderRow .opsFolderState')).toHaveText('초안');
   // UX0-2 O3: 편집은 연필 아이콘 버튼(이름·툴팁 '<제목> 편집'), 상태 칩과 같은 32px 높이·세로 가운데
@@ -564,7 +587,7 @@ test('M2-4b 폴더: 펼치면 목록(초안·공개 표시), 만들기 → 곡 �
   // 곡 추가: 주소 붙여넣기 → ID, 틀린 주소는 안내
   await page.locator('#opsAddVideo').fill('https://example.com/not-youtube');
   await page.locator('#opsAddItem').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('유튜브 주소나 영상 ID(11자)를 넣어 주세요.');
+  await expect(page.locator('#opsModalMsg')).toHaveText('유튜브 주소나 영상 ID(11자)를 넣어 주세요.');
   await page.locator('#opsAddVideo').fill('https://www.youtube.com/watch?v=abcdefghij1&t=10');
   await page.locator('#opsAddItem').click();
   await page.locator('#opsAddVideo').fill('abcdefghij2');
@@ -577,14 +600,14 @@ test('M2-4b 폴더: 펼치면 목록(초안·공개 표시), 만들기 → 곡 �
   await first.locator('.opsItemRate').fill('0.75');
   await first.locator('.opsItemNote').fill('인트로 리프');
   await expect(page.locator('#opsEdReason')).toHaveCount(0);
-  await page.locator('#opsItemsSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
+  await page.locator('#opsEdSave').click();
+  await expect(page.locator('#opsModalMsg')).toHaveText('저장했어요');
   await expect(first.locator('.opsItemTitle')).toContainText('YouTube 제목 abcdefghij1');
 
   // 공개
-  await expect(page.locator('#opsEdPublish')).toHaveText('공개하기');
+  await expect(page.locator('#opsEdPublish')).toHaveAttribute('aria-checked', 'false');
   await page.locator('#opsEdPublish').click();
-  await expect(page.locator('#opsEdPublish')).toHaveText('비공개로');
+  await expect(page.locator('#opsEdPublish')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.opsFolderRow .opsFolderState')).toHaveText('공개');
 
   expect(writes(server.calls)).toEqual([
@@ -641,8 +664,8 @@ test('M2-4b 이달의 곡 5곡이면 6곡째 추가가 막힌다, 곡 저장에 
   await page.locator('.opsItem').nth(4).locator('.opsItemDel').click();
   await expect(page.locator('#opsAddItem')).toBeEnabled();
   await page.locator('.opsItem').first().locator('.opsItemNote').fill('새 설명');
-  await page.locator('#opsItemsSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
+  await page.locator('#opsEdSave').click();
+  await expect(page.locator('#opsModalMsg')).toHaveText('저장했어요');
   const put = writes(server.calls)[0];
   expect(put.method).toBe('PUT');
   expect(put.body.items).toHaveLength(4);
@@ -657,7 +680,7 @@ test('M2-4b 정보 수정: PATCH 본문에 기존 en 보존, 바뀐 칸만 보�
   await expect(page.locator('#opsEdTitle')).toHaveValue('12월의 곡');
   await page.locator('#opsEdTitle').fill('12월 추천곡');
   await page.locator('#opsEdSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 저장했어요');
+  await expect(page.locator('#opsModalMsg')).toHaveText('저장했어요');
   await expect(page.locator('.opsFolderRow').first()).toContainText('12월 추천곡');
   expect(writes(server.calls)).toEqual([
     {
@@ -669,7 +692,7 @@ test('M2-4b 정보 수정: PATCH 본문에 기존 en 보존, 바뀐 칸만 보�
   // 설명을 비우면 ko만 빠지고 en은 남는다
   await page.locator('#opsEdDesc').fill('');
   await page.locator('#opsEdSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 저장했어요');
+  await expect(page.locator('#opsModalMsg')).toHaveText('저장했어요');
   expect(writes(server.calls)[1].body).toEqual({ descriptionI18n: { en: 'Year-end mood' }, reason: '이달의 곡 2026-12 정보 수정' });
 });
 
@@ -677,11 +700,12 @@ test('M2-4b 잘못된 구간은 저장하지 않는다', async ({ page }) => {
   const server = folderServer([MONTHLY_FULL]);
   await openOps(page, server);
   await page.locator('.opsFolderRow .opsFolderPick').first().click();
+  await page.locator('#opsEdTitle').fill('곡 오류와 함께 바뀐 제목');
   const first = page.locator('.opsItem').first();
   await first.locator('.opsItemA').fill('1:00');
   await first.locator('.opsItemB').fill('0:30');
-  await page.locator('#opsItemsSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('1번 곡: 끝이 시작보다 뒤여야 해요.');
+  await page.locator('#opsEdSave').click();
+  await expect(page.locator('#opsModalMsg')).toHaveText('1번 곡: 끝이 시작보다 뒤여야 해요.');
   expect(writes(server.calls)).toEqual([]);
 });
 
@@ -700,8 +724,9 @@ test('M2-4b 서버 400(곡 상한)은 서버 문장을 그대로 보인다', asy
   });
   await page.locator('#hOps').click();
   await page.locator('.opsFolderRow .opsFolderPick').first().click();
-  await page.locator('#opsItemsSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('이달의 곡은 5개까지 넣을 수 있습니다.');
+  await page.locator('.opsItemNote').first().fill('저장할 설명');
+  await page.locator('#opsEdSave').click();
+  await expect(page.locator('#opsModalMsg')).toHaveText('이달의 곡은 5개까지 넣을 수 있습니다.');
 });
 
 test('M2-4b 삭제: 확인 → DELETE 사유, 목록에서 빠진다. 확인 취소면 요청 없음', async ({ page }) => {
@@ -710,16 +735,222 @@ test('M2-4b 삭제: 확인 → DELETE 사유, 목록에서 빠진다. 확인 취
   await page.locator('.opsFolderRow .opsFolderPick').first().click();
   page.once('dialog', (d) => d.dismiss());
   await page.locator('#opsEdDelete').click();
-  await expect(page.locator('#opsEditor')).toBeVisible();
+  await expect(page.locator('#opsFolderDialog')).toBeVisible();
   expect(writes(server.calls)).toEqual([]);
 
   page.once('dialog', (d) => d.accept());
   await page.locator('#opsEdDelete').click();
-  await expect(page.locator('#opsEditor')).toHaveCount(0);
+  await expect(page.locator('#opsFolderDialog')).toHaveCount(0);
   await expect(page.locator('#opsFoldersEmpty')).toBeVisible();
+  await expect(page.locator('#opsNewOpen')).toBeFocused();
+  await expect(page.locator('#opsFolderMsg')).toHaveText('삭제했어요');
   expect(writes(server.calls)).toEqual([
     { method: 'DELETE', path: '/api/v1/admin/shared-folders/00000000-0000-4000-8000-000000000301', body: { reason: '이달의 곡 2026-12 삭제' } },
   ]);
+});
+
+
+for (const pathname of ['/community.html#ops', '/settings.html#opsFolders']) {
+  test(`UX2-2 768×600 생성·편집 머리와 푸터가 창 안에 표시된다 ${pathname}`, async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 600 });
+    const server = folderServer([MONTHLY_FULL]);
+    await mockApp(page, { ...STATES.user, me: { role: 'owner' }, routes: [server.route] });
+    await page.goto(pathname);
+    const dialog = page.locator('#opsFolderDialog');
+    const expectInside = async (...ids) => {
+      await expect(dialog).toBeVisible();
+      expect((await dialog.boundingBox()).width).toBe(720);
+      for (const id of ids) {
+        const box = await page.locator(id).boundingBox();
+        expect(box, id).not.toBeNull();
+        expect(box.x, id).toBeGreaterThanOrEqual(0);
+        expect(box.y, id).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, id).toBeLessThanOrEqual(768);
+        expect(box.y + box.height, id).toBeLessThanOrEqual(600);
+      }
+    };
+    await page.locator('#opsNewOpen').click();
+    await expectInside('#opsModalTitle', '#opsModalClose', '#opsNewCreate');
+    await expect(page.locator('#opsNewTitle')).toBeFocused();
+    const kind = page.locator('#opsNewKind');
+    await kind.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(kind).toBeFocused();
+    await pickOption(page, 'opsNewKind', 'monthly_pick');
+    await expect(page.locator('#opsNewMonth')).toBeVisible();
+    await page.locator('#opsModalClose').click();
+    await expect(page.locator('#opsNewOpen')).toBeFocused();
+
+    await page.locator('.opsFolderPick').click();
+    await expectInside('#opsModalTitle', '#opsEdPublish', '#opsModalClose', '#opsEdDelete', '#opsEdSave');
+    expect((await dialog.boundingBox()).height).toBeLessThanOrEqual(528);
+    await expect(page.locator('#opsModalTitle')).toBeFocused();
+    await page.locator('#opsVerifiedChannelsLink').click();
+    await expect(page).toHaveURL(/settings\.html#opsVerifiedChannels$/);
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('#opsChUrl')).toBeVisible();
+  });
+}
+
+test('UX2-2 390×844 하단 시트에서 본문만 스크롤되고 머리·푸터와 포커스가 유지된다', async ({ page }) => {
+  await openOps(page, folderServer([MONTHLY_FULL]));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const trigger = page.locator('.opsFolderPick');
+  await trigger.click();
+  const dialog = page.locator('#opsFolderDialog');
+  const box = await dialog.boundingBox();
+  expect(box.width).toBe(390);
+  expect(Math.abs(box.y + box.height - 844)).toBeLessThanOrEqual(2);
+
+  const save = page.locator('#opsEdSave');
+  const publish = page.locator('#opsEdPublish');
+  const [headBefore, footBefore] = await Promise.all([publish.boundingBox(), save.boundingBox()]);
+  const scroll = await dialog.locator('#opsSecInfo').evaluate(el => {
+    const body = el.parentElement;
+    body.scrollTop = body.scrollHeight;
+    return {
+      top: body.scrollTop,
+      overflow: Math.max(0, body.scrollWidth - body.clientWidth, document.documentElement.scrollWidth - window.innerWidth),
+    };
+  });
+  expect(scroll.top).toBeGreaterThan(0);
+  expect(scroll.overflow).toBe(0);
+  expect(await publish.boundingBox()).toEqual(headBefore);
+  expect(await save.boundingBox()).toEqual(footBefore);
+
+  await save.focus();
+  await page.keyboard.press('Tab');
+  await expect(publish).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
+test('UX2-2 통합 저장은 순서대로 요청하고 부분 실패 재시도에서 곡만 전송한다', async ({ page }) => {
+  const server = folderServer([MONTHLY_FULL]);
+  const calls = [];
+  let failItems = true;
+  await mockApp(page, {
+    ...STATES.user, me: { role: 'owner' },
+    routes: [[server.route[0], route => {
+      const method = route.request().method();
+      if (method !== 'GET') calls.push(method);
+      if (method === 'PUT' && failItems) return json(route, { message: '곡을 저장하지 못했어요.' }, 400);
+      return server.route[1](route);
+    }]],
+  });
+  await page.goto('/community.html#ops');
+  await page.locator('.opsFolderPick').click();
+  const save = page.locator('#opsEdSave');
+  const message = page.locator('#opsModalMsg');
+  await expect(save).toHaveCount(1);
+  await expect(page.locator('#opsItemsSave, #opsEditor, #opsNewForm')).toHaveCount(0);
+  await save.click();
+  await expect(message).toHaveText('바뀐 내용이 없어요.');
+  expect(calls).toEqual([]);
+
+  await page.locator('#opsEdTitle').fill('함께 저장하는 제목');
+  await page.locator('#opsEdDesc').fill('함께 저장하는 설명');
+  await page.locator('.opsItemDown').first().click();
+  await page.locator('.opsItemA').first().fill('0:20');
+  await save.click();
+  await expect(message).toHaveText('곡을 저장하지 못했어요.');
+  await expect(message).toHaveAttribute('role', 'alert');
+  expect(calls).toEqual(['PATCH', 'PUT']);
+  await expect(page.locator('.opsFolderRow')).toContainText('함께 저장하는 제목');
+  await expect(page.locator('.opsItemA').first()).toHaveValue('0:20');
+  expect(writes(server.calls)[0].body).toMatchObject({
+    titleI18n: { ko: '함께 저장하는 제목', en: 'Picks of December' },
+    descriptionI18n: { ko: '함께 저장하는 설명', en: 'Year-end mood' },
+  });
+  failItems = false;
+  await save.click();
+  await expect(message).toHaveText('저장했어요');
+  await expect(message).toHaveAttribute('role', 'status');
+  expect(await message.evaluate(el => {
+    const color = getComputedStyle(el).color;
+    el.style.color = 'var(--bad)';
+    const expected = getComputedStyle(el).color;
+    el.style.removeProperty('color');
+    return color === expected;
+  })).toBe(true);
+  expect(calls).toEqual(['PATCH', 'PUT', 'PUT']);
+  expect(writes(server.calls)[1].body.items[0]).toMatchObject({
+    videoId: 'abcdefghij2', a: 20, noteI18n: { en: 'Note 2' },
+  });
+  await save.click();
+  await expect(message).toHaveText('바뀐 내용이 없어요.');
+  expect(calls).toEqual(['PATCH', 'PUT', 'PUT']);
+});
+
+test('UX2-2 미저장 닫기 확인과 하위 cancel, 공개 처리 중 입력 보존', async ({ page }) => {
+  const server = folderServer([MONTHLY_FULL]);
+  let releasePatch;
+  const pending = new Promise(resolve => { releasePatch = resolve; });
+  let patchStarted;
+  const arrived = new Promise(resolve => { patchStarted = resolve; });
+  let patches = 0;
+  await mockApp(page, {
+    ...STATES.user, me: { role: 'owner' },
+    routes: [[server.route[0], async route => {
+      if (route.request().method() === 'PATCH') {
+        patches++;
+        patchStarted();
+        await pending;
+      }
+      await server.route[1](route);
+    }]],
+  });
+  await page.goto('/community.html#ops');
+  const trigger = page.locator('.opsFolderPick');
+  const dialog = page.locator('#opsFolderDialog');
+  const title = page.locator('#opsEdTitle');
+  const publish = page.locator('#opsEdPublish');
+  await trigger.click();
+  await title.fill('미저장 제목');
+  await title.dispatchEvent('cancel', { bubbles: true });
+  await expect(dialog).toBeVisible();
+  await expect(title).toHaveValue('미저장 제목');
+
+  await publish.click();
+  await arrived;
+  await expect(publish).toBeDisabled();
+  await publish.evaluate(el => el.click());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  expect(patches).toBe(1);
+  releasePatch();
+  await expect(publish).toHaveAttribute('aria-checked', 'false');
+  await expect(publish).toBeFocused();
+  await expect(title).toHaveValue('미저장 제목');
+  await expect(page.locator('.opsFolderState')).toHaveText('초안');
+
+  const close = [
+    () => page.locator('#opsModalClose').click(),
+    () => page.keyboard.press('Escape'),
+    () => page.mouse.click(2, 2),
+  ];
+  for (const [i, attempt] of close.entries()) {
+    page.once('dialog', async prompt => {
+      expect(prompt.message()).toBe('저장하지 않은 변경이 있어요. 닫을까요?');
+      await prompt.dismiss();
+    });
+    await attempt();
+    await expect(title).toHaveValue('미저장 제목');
+
+    page.once('dialog', prompt => prompt.accept());
+    await attempt();
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    if (i < close.length - 1) {
+      await trigger.click();
+      await title.fill('미저장 제목');
+    }
+  }
 });
 
 // ---- WP-3 운영 화면 후속 M2-4c (개발산출물/명세/WP_구현명세.md §4·§5 WP3-E1~E6) ----
@@ -1105,8 +1336,8 @@ test('WP3-E6 운영 폴더 곡 ▲▼: 처음·끝 막힘, 바꾼 순서대로 P
   await expect(items.first().getByRole('button', { name: '위로' })).toBeDisabled();
   expect(writes(server.calls)).toEqual([]); // 저장 전에는 요청 없음
 
-  await page.locator('#opsItemsSave').click();
-  await expect(page.locator('#opsFolderMsg')).toHaveText('✓ 곡을 저장했어요');
+  await page.locator('#opsEdSave').click();
+  await expect(page.locator('#opsModalMsg')).toHaveText('저장했어요');
   const put = writes(server.calls)[0];
   expect(put.method).toBe('PUT');
   expect(put.body.items.map((x) => x.videoId)).toEqual(['abcdefghij2', 'abcdefghij3', 'abcdefghij1']);
