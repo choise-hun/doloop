@@ -40,13 +40,16 @@
 
 .sideTitle {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 8px;
   padding: 0;
-  min-height: 44px;
+  min-height: 36px;
   font-size: 14px;
   font-weight: 700;
+}
+
+.sideTitle .addFolder {
+  margin-inline-start: auto;
 }
 
 .sideRow {
@@ -75,6 +78,10 @@
   cursor: pointer;
 }
 
+.sideItem[data-align-count] {
+  padding-inline-end: 34px;
+}
+
 .sideItem span:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -89,22 +96,20 @@
   background: var(--cream);
 }
 
-.orderBtn {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  min-width: 28px;
-  min-height: 44px;
-  padding: 0;
-  cursor: pointer;
+.reorder {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
-.orderBtn:disabled {
+.reorder[aria-disabled="true"] {
   opacity: 0.4;
   cursor: default;
+}
+
+[data-dragging] > .reorder {
+  cursor: grabbing;
+  background: var(--surface2);
 }
 
 .quota {
@@ -117,9 +122,13 @@
 
 .quickLinks {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
+}
+
+.quickLinks .addFolder {
+  margin-block-start: 2px;
 }
 
 .chips {
@@ -131,6 +140,14 @@
   min-width: 0;
 }
 
+.chipRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: 12px;
+}
+
 .chip {
   font: inherit;
   font-size: 14px;
@@ -139,7 +156,6 @@
   white-space: nowrap;
   min-height: 44px;
   padding: 0;
-  margin-inline-end: 12px;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;

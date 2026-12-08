@@ -7,6 +7,7 @@ import { AppSelect } from '../components/common/AppSelect';
 import { SongRecordPanel } from '../components/songRecord/SongRecordPanel';
 import { auth, useAuth } from '../lib/auth';
 import { apiClient, CategoryDto, SongDto, SongPresetDto, TakeDto, type PinnedFolderDto, type PublicFolderItemDto } from '../lib/apiClient';
+import { startListDrag } from '../lib/listDrag';
 import { takeOpenCategory } from '../lib/categories';
 import { i18nPick, playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
@@ -25,7 +26,7 @@ import { createYouTubeEngine, type YouTubePlayer } from '../lib/youtubeEngine';
 import type { PracticePlayerEngine } from '../lib/playerEngine';
 import { SmartPasteModal } from '../components/practice/SmartPasteModal';
 import { DIALOG_FOCUSABLE, PlayerDialog } from '../components/practice/PlayerDialog';
-import { DialogCloseButton, IconButton } from '../components/common/IconButton';
+import { DialogCloseButton, IconButton, NavIcon } from '../components/common/IconButton';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
 import { getLang, t } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
@@ -271,23 +272,16 @@ export function PracticePage(): React.ReactElement {
       });
     });
   // SL-2 ⑥: 수정 중 핸들 드래그. orderDraft = 끄는 동안의 화면 순서(보이는 폴더 곡 id), 저장 세대는 목록 세대와 따로 둔다
-  // PX-1: scope = 끄는 목록(폴더 카드 'inline', 서랍 'drawer:<폴더 id>'). 같은 곡이 서랍 여러 폴더에 있어도 그 목록만 움직인다
+  // scope는 끄는 목록을 가리킨다. 같은 곡이 여러 폴더에 있어도 그 목록만 움직인다.
   const [orderDraft, setOrderDraft] = useState<{ scope: string; id: string; ids: string[] } | null>(null);
   const [orderSaving, setOrderSaving] = useState(false);
   const [orderErr, setOrderErr] = useState('');
   const [presetHintOn, setPresetHintOn] = useState(false);
   const orderSeqRef = useRef(0);
-  // 끄는 중 상태(포인터·최신 순서). 행이 DOM에서 옮겨져도 이어지게 window 리스너로 받는다
-  const dragRef = useRef<{
-    id: string;
-    pointerId: number;
-    startY: number;
-    moved: boolean;
-    base: string[];
-    ids: string[];
-    detach: () => void;
-  } | null>(null);
-  const saveOrderRef = useRef<(ids: string[]) => void>(() => {});
+  const dragRef = useRef<(() => void) | null>(null);
+  const saveOrderRef = useRef<(scope: string, ids: string[]) => void>(() => {});
+  const categoryOrderEpoch = useRef(0);
+  const categoryOrderPending = useRef(false);
   const orderFocusRef = useRef<{ scope: string; id: string } | null>(null);
   const folderBodyRef = useRef<HTMLDivElement | null>(null);
   const listStatusRef = useRef<ListStatus>('idle');
@@ -1553,6 +1547,7 @@ export function PracticePage(): React.ReactElement {
       return;
     }
     const mySeq = ++songsListReqSeqRef.current;
+    const categoryEpoch = categoryOrderEpoch.current;
     if (!opts?.silent || listStatusRef.current !== 'success') {
       setSongsList(null);
       setSongsErr('');
@@ -1567,7 +1562,7 @@ export function PracticePage(): React.ReactElement {
         apiClient.pinnedFolders.list().catch((): PinnedFolderDto[] => []),
       ]);
       if (mySeq !== songsListReqSeqRef.current || (auth.getUser()?.id ?? null) !== myUid) return;
-      setCategories(cats);
+      if (!categoryOrderPending.current && categoryEpoch === categoryOrderEpoch.current) setCategories(cats);
       setSongsList(list);
       setPinnedFolders(pinned);
       setSongsErr('');
@@ -1614,14 +1609,15 @@ export function PracticePage(): React.ReactElement {
   };
 
   const closeDrawer = () => {
+    cancelDrag();
     setLibOpen(false);
     setDrawerEditing(false);
     setInlineEditKey(null);
   };
 
   const toggleFolder = (folderId: string, allIds: string[]) => {
-    setOpenFolders((prev) => {
-      const next = new Set(prev ?? allIds);
+    setOpenFolders(() => {
+      const next = new Set(effectiveOpen ? allIds.filter((id) => effectiveOpen.has(id)) : allIds);
       if (next.has(folderId)) next.delete(folderId);
       else next.add(folderId);
       return next;
@@ -1972,7 +1968,9 @@ export function PracticePage(): React.ReactElement {
     songReqSeqRef.current++;
     songsListReqSeqRef.current++;
     orderSeqRef.current++;
-    dragRef.current?.detach();
+    categoryOrderEpoch.current++;
+    categoryOrderPending.current = false;
+    dragRef.current?.();
     dragRef.current = null;
     setOrderDraft(null);
     setOrderSaving(false);
@@ -2116,13 +2114,19 @@ export function PracticePage(): React.ReactElement {
 
   // 분류가 하나라도 있으면 서랍을 분류 폴더로 묶는다. 한 곡이 여러 폴더에 나올 수 있고, 남는 곡은 "미분류"
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+  const categoryOrderIds = sortedCategories.map((c) => c.id);
+  const folderDragEnabled = drawerEditing && categoryOrderIds.length > 1;
+  const categoryDraft = folderDragEnabled && orderDraft?.scope === 'drawer-folders' &&
+    orderDraft.ids.length === categoryOrderIds.length && orderDraft.ids.every((id) => categoryOrderIds.includes(id))
+    ? orderDraft : null;
+  const drawerCategories = categoryDraft ? applySubsetOrder(sortedCategories, categoryDraft.ids) : sortedCategories;
   const songCategoryIds = song?.categoryIds || [];
   const sortedDrawerSongs = songsList ? sortSongs(songsList, sortMode) : null;
   const folders =
-    sortedDrawerSongs && sortedCategories.length > 0
+    sortedDrawerSongs && listUid === activeUid && drawerCategories.length > 0
       ? (() => {
           const known = new Set(sortedCategories.map((c) => c.id));
-          const out = sortedCategories.map((c) => ({
+          const out = drawerCategories.map((c) => ({
             id: c.id,
             name: c.name,
             songs: sortedDrawerSongs.filter((x) => (x.categoryIds || []).includes(c.id)),
@@ -2133,8 +2137,9 @@ export function PracticePage(): React.ReactElement {
         })()
       : null;
   const folderIds = folders ? folders.map((f) => f.id) : [];
-  // 홈에서 고른 분류가 지워졌으면 전부 펼친다
-  const effectiveOpen = openFolders && folderIds.some((id) => openFolders.has(id)) ? openFolders : null;
+  // 전부 닫은 상태는 유지한다. 홈에서 고른 폴더가 지워졌을 때는 전부 펼친다.
+  const effectiveOpen = openFolders && (openFolders.size === 0 || folderIds.some((id) => openFolders.has(id)))
+    ? openFolders : null;
 
   // 인라인 선택 폴더: 삭제된 분류 ID는 렌더 시점에 전체로 정규화한다
   listStatusRef.current = listStatus;
@@ -2421,80 +2426,79 @@ export function PracticePage(): React.ReactElement {
     }
   };
 
-  saveOrderRef.current = (ids) => void saveSongOrder(ids);
+  const saveCategoryOrder = async (ids: string[]) => {
+    const myUid = auth.getUser()?.id ?? null;
+    if (!myUid || listUid !== myUid || orderSaving || categoryOrderPending.current ||
+      ids.length !== categoryOrderIds.length || ids.some((id) => !categoryOrderIds.includes(id))) {
+      setOrderDraft(null);
+      return;
+    }
+    const order = ++orderSeqRef.current;
+    const session = auth.getSessionGeneration();
+    const current = () => order === orderSeqRef.current && sameUid(myUid) && session === auth.getSessionGeneration();
+    categoryOrderPending.current = true;
+    categoryOrderEpoch.current++;
+    setOrderSaving(true);
+    setOrderErr('');
+    let refresh = false;
+    try {
+      const list = await apiClient.categories.reorder(ids);
+      if (!current()) return;
+      const positions = new Map(list.map((item) => [item.id, item.sortOrder]));
+      setCategories((previous) => previous.map((item) => ({
+        ...item,
+        sortOrder: positions.get(item.id) ?? item.sortOrder,
+      })));
+    } catch (err) {
+      if (current()) {
+        setOrderErr(err instanceof Error && err.message ? err.message : t('practice.orderSaveFailed'));
+        refresh = (err as { status?: number })?.status === 400;
+      }
+    } finally {
+      if (order === orderSeqRef.current) {
+        categoryOrderPending.current = false;
+        categoryOrderEpoch.current++;
+        setOrderDraft(null);
+        setOrderSaving(false);
+        if (refresh && current()) void loadSongList({ silent: true });
+      }
+    }
+  };
+
+  saveOrderRef.current = (scope, ids) => {
+    if (scope === 'drawer-folders') void saveCategoryOrder(ids);
+    else void saveSongOrder(ids);
+  };
 
   const cancelDrag = () => {
-    dragRef.current?.detach();
+    dragRef.current?.();
     dragRef.current = null;
     setOrderDraft(null);
   };
 
-  // 언마운트 때 끄는 중 리스너를 뗀다
-  useEffect(() => () => dragRef.current?.detach(), []);
+  useEffect(() => () => dragRef.current?.(), []);
 
   const onHandlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string, scope: string, base: string[]) => {
     if (e.button !== 0 || orderSaving || dragRef.current) return;
-    e.preventDefault();
-    e.currentTarget.focus();
-    const rowsEl = e.currentTarget.closest('ul');
-    // 스크롤하는 상자: 폴더 카드는 목록, 서랍은 서랍 전체
-    const body = scope === 'inline' ? folderBodyRef.current : e.currentTarget.closest<HTMLElement>('#lib');
-    const onMove = (ev: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag || drag.pointerId !== ev.pointerId) return;
-      if (!drag.moved && Math.abs(ev.clientY - drag.startY) < 4) return;
-      drag.moved = true;
-      if (!body || !rowsEl) return;
-      const box = body.getBoundingClientRect();
-      if (ev.clientY < box.top + 32) body.scrollTop -= 8;
-      else if (ev.clientY > box.bottom - 32) body.scrollTop += 8;
-      // 포인터 위쪽에 가운데가 있는 다른 행 수 = 끄는 곡의 새 자리
-      let target = 0;
-      for (const row of Array.from(rowsEl.querySelectorAll<HTMLElement>('li[data-song-id]'))) {
-        if (row.dataset.songId === drag.id) continue;
-        const r = row.getBoundingClientRect();
-        if (r.top + r.height / 2 < ev.clientY) target++;
-      }
-      const from = drag.ids.indexOf(drag.id);
-      if (from === target) return;
-      drag.ids = moveId(drag.ids, from, target);
-      setOrderDraft({ scope, id: drag.id, ids: drag.ids });
-    };
-    const onUp = (ev: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag || drag.pointerId !== ev.pointerId) return;
-      drag.detach();
-      dragRef.current = null;
-      if (!drag.moved || drag.ids.every((x, i) => x === drag.base[i])) {
-        setOrderDraft(null);
-        return;
-      }
-      saveOrderRef.current(drag.ids);
-    };
-    const onCancel = (ev: PointerEvent) => {
-      if (dragRef.current && dragRef.current.pointerId === ev.pointerId) cancelDrag();
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    const detach = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-    };
-    dragRef.current = { id, pointerId: e.pointerId, startY: e.clientY, moved: false, base, ids: base, detach };
-    setOrderErr('');
-    setOrderDraft({ scope, id, ids: base });
+    const list = e.currentTarget.closest('ul');
+    if (!list) return;
+    const scroll = scope === 'inline' ? folderBodyRef.current : e.currentTarget.closest<HTMLElement>('#lib');
+    const selector = scope === 'drawer-folders' ? ':scope > li > [data-folder-order-row]' : ':scope > li[data-song-id]';
+    dragRef.current = startListDrag(e, {
+      id, base, scroll,
+      rows: () => Array.from(list.querySelectorAll<HTMLElement>(selector))
+        .filter((row) => (row.dataset.folderOrderRow ?? row.dataset.songId) !== id),
+      preview: (ids) => setOrderDraft({ scope, id, ids }),
+      finish: (ids) => {
+        dragRef.current = null;
+        if (ids) saveOrderRef.current(scope, ids);
+        else setOrderDraft(null);
+      },
+    });
   };
 
   // 키보드: ↑↓ 한 칸 이동 후 바로 저장, 같은 곡 핸들에 포커스 유지. Esc = 끄는 중 취소
   const onHandleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, id: string, scope: string, base: string[]) => {
-    if (e.key === 'Escape' && dragRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      cancelDrag();
-      return;
-    }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     if (orderSaving || dragRef.current) return;
@@ -2502,7 +2506,7 @@ export function PracticePage(): React.ReactElement {
     const to = e.key === 'ArrowUp' ? from - 1 : from + 1;
     if (from < 0 || to < 0 || to >= base.length) return;
     orderFocusRef.current = { scope, id };
-    void saveSongOrder(moveId(base, from, to));
+    saveOrderRef.current(scope, moveId(base, from, to));
   };
 
   // 순서가 바뀌어 행이 옮겨진 뒤에도 같은 곡 핸들에 포커스를 둔다
@@ -2744,7 +2748,7 @@ export function PracticePage(): React.ReactElement {
                   type="button"
                   className="ghostBtn"
                   id="songCatBtn"
-                  data-align-group="ppHeadBtns:top,bottom@961; ppHeadCenter:center-y@601"
+                  data-align-group="ppHeadCenter:center-y@601"
                   aria-expanded={catPopOpen}
                   aria-controls="songCatPop"
                   onClick={() => setCatPopOpen((v) => !v)}
@@ -2829,17 +2833,16 @@ export function PracticePage(): React.ReactElement {
                 )}
               </div>
             )}
-            <button
-              type="button"
-              className="ghostBtn pp-lib-btn"
+            <IconButton
+              icon="songList"
+              label={t('practice.tabSongsList')}
+              size={40}
               id="libBtn"
-              data-align-group="ppHeadBtns:top,bottom@961; ppHeadCenter:center-y@601"
+              data-align-group="ppHeadCenter:center-y@601"
               aria-expanded={libOpen}
               aria-controls="lib"
               onClick={() => (libOpen ? closeDrawer() : openDrawer())}
-            >
-              {t('practice.tabSongsList')}
-            </button>
+            />
           </div>
         </header>
 
@@ -3542,16 +3545,17 @@ export function PracticePage(): React.ReactElement {
       {/* 우측 곡 목록 서랍 */}
       <aside className={`pp-lib ${styles.ppLib}`} id="lib" hidden={!libOpen} data-editing={drawerEditing || undefined}>
         <div className={`pp-lib-head ${styles.ppLibHead}`}>
-          <b>
+          <b data-align-group="drawerHead:center-y">
             {t('practice.titleSongDrawer')}
             {drawerEditing && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
           </b>
           <div className={styles.ppLibHeadActions}>
-            {apiClient.isLoggedIn() && songsList && songsList.length > 0 && (
+            {listState === 'success' && (allSongs.length > 0 || categoryOrderIds.length > 1) && (
               <button
                 type="button"
                 className={styles.drawerEditBtn}
                 id="libEditBtn"
+                data-align-group="drawerHead:center-y"
                 aria-pressed={drawerEditing}
                 onClick={() => {
                   setDrawerEditing((v) => !v);
@@ -3563,15 +3567,14 @@ export function PracticePage(): React.ReactElement {
                 {drawerEditing ? t('practice.editDone') : t('practice.editToggle')}
               </button>
             )}
-            <button
-              type="button"
-              className={`pp-icon ${styles.ppIcon}`}
+            <IconButton
+              icon="close"
+              label={t('practice.ariaClose')}
+              size={40}
               id="libClose"
-              aria-label={t('practice.ariaClose')}
+              data-align-group="drawerHead:center-y"
               onClick={closeDrawer}
-            >
-              ✕
-            </button>
+            />
           </div>
         </div>
         <form
@@ -3612,7 +3615,7 @@ export function PracticePage(): React.ReactElement {
             {drawerEditing && (
               <button
                 type="button"
-                className={styles.drawerEditBtn}
+                className={styles.drawerBulkBtn}
                 id="libBulkTitleBtn"
                 onClick={() => setBulkTitleOpen(true)}
               >
@@ -3633,27 +3636,38 @@ export function PracticePage(): React.ReactElement {
             <li className={`note ${styles.ppSongNote}`}>{t('practice.loading')}</li>
           ) : songsErr ? (
             <li className={`note ${styles.ppSongNote}`}>{songsErr}</li>
-          ) : songsList.length === 0 ? (
-            <li className={`note ${styles.ppSongNote}`}>
-              {t('practice.drawerEmptySongs')}
-            </li>
           ) : folders ? (
             folders.map((f) => {
               const isOpen = !effectiveOpen || effectiveOpen.has(f.id);
+              const canDragFolder = folderDragEnabled && f.id !== UNCATEGORIZED_FOLDER;
               return (
                 <li key={f.id} className={styles.ppFolder} data-folder={f.id}>
-                  <button
-                    type="button"
-                    className={styles.ppFolderBtn}
-                    aria-expanded={isOpen}
-                    onClick={() => toggleFolder(f.id, folderIds)}
-                  >
-                    <span className={styles.ppFolderArrow} aria-hidden="true">
-                      {isOpen ? '▾' : '▸'}
-                    </span>
-                    <span className={styles.ppFolderName}>{f.name}</span>
-                    <span className={styles.ppFolderCount}>{f.songs.length}</span>
-                  </button>
+                  <div className={styles.ppFolderHead}
+                    data-folder-order-row={canDragFolder ? f.id : undefined}
+                    data-dragging={categoryDraft?.id === f.id || undefined}>
+                    <button
+                      type="button"
+                      className={styles.ppFolderBtn}
+                      aria-expanded={isOpen}
+                      onClick={() => toggleFolder(f.id, folderIds)}
+                    >
+                      <span className={styles.ppFolderArrow}><NavIcon icon="disclosure" size={20} /></span>
+                      <span className={styles.ppFolderName}>{f.name}</span>
+                      <span className={styles.ppFolderCount}>{f.songs.length}</span>
+                    </button>
+                    {canDragFolder && (
+                      <IconButton icon="reorder" size={40}
+                        label={t('practice.dragHandle', { title: f.name })}
+                        className={styles.folderDragHandle}
+                        data-drag-id={f.id}
+                        data-drag-scope="drawer-folders"
+                        aria-disabled={orderSaving || undefined}
+                        aria-keyshortcuts="ArrowUp ArrowDown"
+                        onPointerDown={(event) => onHandlePointerDown(event, f.id, 'drawer-folders', categoryOrderIds)}
+                        onKeyDown={(event) => onHandleKeyDown(event, f.id, 'drawer-folders', categoryOrderIds)}
+                      />
+                    )}
+                  </div>
                   {isOpen && (
                     <ul className={`${styles.ppSongs} ${styles.ppFolderSongs}`}>
                       {f.songs.length === 0 ? (
@@ -3666,6 +3680,8 @@ export function PracticePage(): React.ReactElement {
                 </li>
               );
             })
+          ) : songsList.length === 0 ? (
+            <li className={`note ${styles.ppSongNote}`}>{t('practice.drawerEmptySongs')}</li>
           ) : (
             renderDrawerSongs(sortedDrawerSongs || songsList, ALL_FOLDER)
           )}

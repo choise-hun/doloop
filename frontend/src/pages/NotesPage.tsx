@@ -21,7 +21,6 @@ import {
   describeUploadError,
   folderFromSearch,
   folderToQuery,
-  moveId,
   NOTE_TITLE_MAX,
   workspaceItems,
   type FolderPick,
@@ -93,7 +92,7 @@ export function NotesPage(): React.ReactElement {
     document.title = '학습 노트 · RE:DO'; // i18n-keep: RZ3-4
   }, []);
   return (
-    <AppShell variant="narrow" activeNav="notes">
+    <AppShell activeNav="notes">
       <NotesWorkspace key={`${authState.user?.id ?? ''}:${generation}`} authState={authState} generation={generation} />
     </AppShell>
   );
@@ -550,10 +549,10 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
     }
   };
 
-  const moveFolder = (id: string, delta: -1 | 1) => {
-    const ids = moveId(folders.map((f) => f.id), id, delta);
-    if (!ids || wsBusy) return;
-    void wsWrite(() => apiClient.noteWorkspace.reorderNoteFolders(ids), (list) => {
+  const alignFolderHeader = loggedIn && !selectedFolder && !wsMsg;
+  const reorderFolders = async (ids: string[]) => {
+    if (wsBusy || writePending.current) return;
+    await wsWrite(() => apiClient.noteWorkspace.reorderNoteFolders(ids), (list) => {
       if (list.length) setFolders(list);
     }).catch((err: Error) => setWsMsg(err.message));
   };
@@ -938,7 +937,8 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
             locked={folderLocked}
             onAdd={openFolderCreate}
             onPick={choosePick}
-            onMove={moveFolder}
+            alignHeader={alignFolderHeader}
+            onReorder={reorderFolders}
           />
         )}
         <div className={styles.wsMain} id="noteFolderHead" data-align-group="notesWs:top@961">
@@ -958,7 +958,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
               </div>
             )}
           {wsMsg && <p className="msg err" id="noteWsMsg" role="alert">{wsMsg}</p>}
-          <div className={styles.filterTags} id="noteKindFilter" role="group" aria-label={t('notes.ws.ariaKind')}>
+          <div className={styles.filterTags} id="noteKindFilter" data-align-group={alignFolderHeader ? 'notesFolderHead:center-y@961' : undefined} role="group" aria-label={t('notes.ws.ariaKind')}>
             {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc'], ['block', 'notes.ws.kindBlock']] as const).map(([k, key]) => (
               <button key={k} type="button" className={styles.filterBtn} data-kind={k} aria-pressed={kind === k} onClick={() => chooseKind(k)}>
                 {t(key)}
