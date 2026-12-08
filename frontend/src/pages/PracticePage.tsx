@@ -237,7 +237,6 @@ export function PracticePage(): React.ReactElement {
   // SL-1 ⑧: 곡 목록 EDIT(수정 중) — 카드를 누르면 곡 수정 창
   const [listEditing, setListEditing] = useState(false);
   const [editSongId, setEditSongId] = useState<string | null>(null);
-  const [titleDialogOpen, setTitleDialogOpen] = useState(false);
   const [switchingSong, setSwitchingSong] = useState(false);
   // UXP: 정렬(방식 A), 서랍 EDIT·인라인 제목 수정, 이름 일괄 정리, 디자인 통일 확인 모달
   const [sortMode, setSortMode] = useState<SongSortMode>('custom');
@@ -272,9 +271,11 @@ export function PracticePage(): React.ReactElement {
       });
     });
   // SL-2 ⑥: 수정 중 핸들 드래그. orderDraft = 끄는 동안의 화면 순서(보이는 폴더 곡 id), 저장 세대는 목록 세대와 따로 둔다
-  const [orderDraft, setOrderDraft] = useState<{ id: string; ids: string[] } | null>(null);
+  // PX-1: scope = 끄는 목록(폴더 카드 'inline', 서랍 'drawer:<폴더 id>'). 같은 곡이 서랍 여러 폴더에 있어도 그 목록만 움직인다
+  const [orderDraft, setOrderDraft] = useState<{ scope: string; id: string; ids: string[] } | null>(null);
   const [orderSaving, setOrderSaving] = useState(false);
   const [orderErr, setOrderErr] = useState('');
+  const [presetHintOn, setPresetHintOn] = useState(false);
   const orderSeqRef = useRef(0);
   // 끄는 중 상태(포인터·최신 순서). 행이 DOM에서 옮겨져도 이어지게 window 리스너로 받는다
   const dragRef = useRef<{
@@ -287,7 +288,7 @@ export function PracticePage(): React.ReactElement {
     detach: () => void;
   } | null>(null);
   const saveOrderRef = useRef<(ids: string[]) => void>(() => {});
-  const orderFocusRef = useRef('');
+  const orderFocusRef = useRef<{ scope: string; id: string } | null>(null);
   const folderBodyRef = useRef<HTMLDivElement | null>(null);
   const listStatusRef = useRef<ListStatus>('idle');
   const selectedFolderRef = useRef(ALL_FOLDER);
@@ -2035,7 +2036,6 @@ export function PracticePage(): React.ReactElement {
       if (prev) prev.resolve(false);
       return null;
     });
-    setTitleDialogOpen(false);
     setCatEditing(false);
     setCatEditId(null);
     setCatNewName('');
@@ -2047,10 +2047,9 @@ export function PracticePage(): React.ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeUid]);
 
-  // 곡이 바뀌면 분류 팝업·제목 수정 창은 닫는다
+  // 곡이 바뀌면 분류 팝업은 닫는다
   useEffect(() => {
     setCatPopOpen(false);
-    setTitleDialogOpen(false);
   }, [song?.id]);
 
   useEffect(() => {
@@ -2102,6 +2101,18 @@ export function PracticePage(): React.ReactElement {
   const showAddSong = Boolean(activeUid && apiClient.isLoggedIn() && videoId && !song);
   const addSongPending = addingSong?.videoId === videoId && addingSong.uid === activeUid;
   const canSavePreset = Boolean(activeUid && apiClient.isLoggedIn() && song && hasBothPoints);
+  // PX-1: 저장 버튼은 항상 보인다. 아직 저장할 수 없을 때 누르면 바로 위 줄에 먼저 할 일을 알린다
+  const presetHint =
+    presetHintOn && !canSavePreset
+      ? t(
+          !activeUid || !apiClient.isLoggedIn()
+            ? 'practice.presetNeedLogin'
+            : !song
+              ? 'practice.presetNeedSong'
+              : 'practice.presetNeedRange'
+        )
+      : '';
+  useEffect(() => setPresetHintOn(false), [canSavePreset, videoId]);
 
   // 분류가 하나라도 있으면 서랍을 분류 폴더로 묶는다. 한 곡이 여러 폴더에 나올 수 있고, 남는 곡은 "미분류"
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -2226,18 +2237,27 @@ export function PracticePage(): React.ReactElement {
   // 목록이 없거나(게스트·로딩·오류) 곡이 0개면 수정 중을 풀어 보인다(렌더 시점 정규화)
   const editingList = listEditing && listState === 'success' && allSongs.length > 0 && !pinnedFolder;
   // SL-2 ⑥: 끄는 중이면 그 순서로 보인다. 수정 중이 아니거나 목록이 바뀌어 곡 묶음이 다르면 무시(렌더 시점 정규화)
-  const visibleIds = visibleSongs.map((x) => x.id);
-  const draftIds =
-    editingList &&
-    orderDraft &&
-    orderDraft.ids.length === visibleIds.length &&
-    orderDraft.ids.every((id) => visibleIds.includes(id))
-      ? orderDraft.ids
-      : null;
-  const shownSongs = draftIds ? applySubsetOrder(visibleSongs, draftIds) : visibleSongs;
-  const draggingId = draftIds && orderDraft ? orderDraft.id : null;
+  const orderedRows = (scope: string, list: SongDto[], editing: boolean) => {
+    const base = list.map((x) => x.id);
+    const draft =
+      editing &&
+      orderDraft &&
+      orderDraft.scope === scope &&
+      orderDraft.ids.length === base.length &&
+      orderDraft.ids.every((id) => base.includes(id))
+        ? orderDraft
+        : null;
+    return {
+      songs: draft ? applySubsetOrder(list, draft.ids) : list,
+      order: editing && sortMode === 'custom' && list.length >= 2 ? { scope, base, draggingId: draft?.id ?? null } : null,
+    };
+  };
   // 아티스트별 가상 폴더는 저장할 순서가 없어 드래그 핸들을 숨긴다
-  const showDragHandles = editingList && sortMode === 'custom' && !artistFolder && visibleSongs.length >= 2;
+  const inlineRows = orderedRows('inline', visibleSongs, editingList && !artistFolder);
+  const renderDrawerSongs = (list: SongDto[], fid: string) => {
+    const rows = orderedRows(`drawer:${fid}`, list, drawerEditing);
+    return rows.songs.map((x) => renderSongItem(x, fid, false, rows.order));
+  };
   const editSong = editingList && editSongId ? allSongs.find((x) => x.id === editSongId) || null : null;
   const catEditTarget = catPopOpen && catEditing && catEditId ? sortedCategories.find((c) => c.id === catEditId) || null : null;
   const currentNotInFolder =
@@ -2345,14 +2365,16 @@ export function PracticePage(): React.ReactElement {
             }}
           >
             <span className={`t ${styles.ppSongTitle}`}>{it.title || matched?.title || it.videoId}</span>
-            {parts.length > 0 && <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>}
-            <span className={styles.songCatBadges}>
-              <span
-                className={`${styles.songCatBadge} ${matched ? '' : styles.refChipReadOnly}`}
-                data-ref-chip={matched ? 'library' : 'readonly'}
-              >
-                {matched ? t('practice.refInLibraryChip') : t('practice.refReadOnlyChip')}
+            <span className={styles.songInfo}>
+              <span className={styles.songCatBadges}>
+                <span
+                  className={`${styles.songCatBadge} ${matched ? '' : styles.refChipReadOnly}`}
+                  data-ref-chip={matched ? 'library' : 'readonly'}
+                >
+                  {matched ? t('practice.refInLibraryChip') : t('practice.refReadOnlyChip')}
+                </span>
               </span>
+              {parts.length > 0 && <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>}
             </span>
           </button>
         </div>
@@ -2410,24 +2432,25 @@ export function PracticePage(): React.ReactElement {
   // 언마운트 때 끄는 중 리스너를 뗀다
   useEffect(() => () => dragRef.current?.detach(), []);
 
-  const onHandlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string) => {
+  const onHandlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string, scope: string, base: string[]) => {
     if (e.button !== 0 || orderSaving || dragRef.current) return;
     e.preventDefault();
     e.currentTarget.focus();
-    const base = visibleIds;
+    const rowsEl = e.currentTarget.closest('ul');
+    // 스크롤하는 상자: 폴더 카드는 목록, 서랍은 서랍 전체
+    const body = scope === 'inline' ? folderBodyRef.current : e.currentTarget.closest<HTMLElement>('#lib');
     const onMove = (ev: PointerEvent) => {
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== ev.pointerId) return;
       if (!drag.moved && Math.abs(ev.clientY - drag.startY) < 4) return;
       drag.moved = true;
-      const body = folderBodyRef.current;
-      if (!body) return;
+      if (!body || !rowsEl) return;
       const box = body.getBoundingClientRect();
       if (ev.clientY < box.top + 32) body.scrollTop -= 8;
       else if (ev.clientY > box.bottom - 32) body.scrollTop += 8;
       // 포인터 위쪽에 가운데가 있는 다른 행 수 = 끄는 곡의 새 자리
       let target = 0;
-      for (const row of Array.from(body.querySelectorAll<HTMLElement>('li[data-song-id]'))) {
+      for (const row of Array.from(rowsEl.querySelectorAll<HTMLElement>('li[data-song-id]'))) {
         if (row.dataset.songId === drag.id) continue;
         const r = row.getBoundingClientRect();
         if (r.top + r.height / 2 < ev.clientY) target++;
@@ -2435,7 +2458,7 @@ export function PracticePage(): React.ReactElement {
       const from = drag.ids.indexOf(drag.id);
       if (from === target) return;
       drag.ids = moveId(drag.ids, from, target);
-      setOrderDraft({ id: drag.id, ids: drag.ids });
+      setOrderDraft({ scope, id: drag.id, ids: drag.ids });
     };
     const onUp = (ev: PointerEvent) => {
       const drag = dragRef.current;
@@ -2461,11 +2484,11 @@ export function PracticePage(): React.ReactElement {
     };
     dragRef.current = { id, pointerId: e.pointerId, startY: e.clientY, moved: false, base, ids: base, detach };
     setOrderErr('');
-    setOrderDraft({ id, ids: base });
+    setOrderDraft({ scope, id, ids: base });
   };
 
   // 키보드: ↑↓ 한 칸 이동 후 바로 저장, 같은 곡 핸들에 포커스 유지. Esc = 끄는 중 취소
-  const onHandleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, id: string) => {
+  const onHandleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, id: string, scope: string, base: string[]) => {
     if (e.key === 'Escape' && dragRef.current) {
       e.preventDefault();
       e.stopPropagation();
@@ -2475,20 +2498,20 @@ export function PracticePage(): React.ReactElement {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     if (orderSaving || dragRef.current) return;
-    const from = visibleIds.indexOf(id);
+    const from = base.indexOf(id);
     const to = e.key === 'ArrowUp' ? from - 1 : from + 1;
-    if (from < 0 || to < 0 || to >= visibleIds.length) return;
-    orderFocusRef.current = id;
-    void saveSongOrder(moveId(visibleIds, from, to));
+    if (from < 0 || to < 0 || to >= base.length) return;
+    orderFocusRef.current = { scope, id };
+    void saveSongOrder(moveId(base, from, to));
   };
 
   // 순서가 바뀌어 행이 옮겨진 뒤에도 같은 곡 핸들에 포커스를 둔다
   useEffect(() => {
-    const id = orderFocusRef.current;
-    if (!id) return;
-    orderFocusRef.current = '';
-    const handle = Array.from(folderBodyRef.current?.querySelectorAll<HTMLElement>('button[data-drag-id]') || []).find(
-      (el) => el.dataset.dragId === id
+    const target = orderFocusRef.current;
+    if (!target) return;
+    orderFocusRef.current = null;
+    const handle = Array.from(document.querySelectorAll<HTMLElement>('button[data-drag-id]')).find(
+      (el) => el.dataset.dragId === target.id && el.dataset.dragScope === target.scope
     );
     if (handle && document.activeElement !== handle) handle.focus();
   });
@@ -2510,14 +2533,19 @@ export function PracticePage(): React.ReactElement {
   };
 
   // folderId: 서랍에서 고른 곡이 속한 폴더(인라인 선택에도 반영). inline: 인라인 목록 항목
-  const renderSongItem = (s: SongDto, itemFolderId: string = ALL_FOLDER, inline = false) => {
+  // order: 순서를 옮길 수 있는 목록이면 그 범위와 저장 기준 순서(없으면 핸들 없음)
+  const renderSongItem = (
+    s: SongDto,
+    itemFolderId: string,
+    inline: boolean,
+    order: { scope: string; base: string[]; draggingId: string | null } | null
+  ) => {
     const parts: string[] = [];
     if (s.status) parts.push(s.status);
     if (s.a != null && s.b != null) parts.push(`${formatPlayerTime(s.a)}–${formatPlayerTime(s.b)}`);
     if (s.rate) parts.push(`${s.rate}×`);
     if (s.lastDate) parts.push(s.lastDate.slice(5).replace('-', '/'));
     const isCurrent = song ? s.id === song.id : s.videoId === videoId;
-    const withHandle = inline && showDragHandles;
     const isCardEditing = (inline && editingList) || (!inline && drawerEditing);
     const cardKey = `${itemFolderId}:${s.id}`;
     // LB-2 소속 폴더 칩(선택지 A): 분류 정렬 순서대로 최대 2개 + "+N". 지워진 분류 ID는 세지 않는다
@@ -2527,19 +2555,20 @@ export function PracticePage(): React.ReactElement {
     return (
       <li
         key={s.id}
-        className={withHandle || isCardEditing ? styles.songRow : undefined}
-        data-song-id={inline ? s.id : undefined}
-        data-dragging={(inline && draggingId === s.id) || undefined}
+        className={isCardEditing ? styles.songRow : undefined}
+        data-song-id={s.id}
+        data-dragging={order?.draggingId === s.id || undefined}
       >
-        {withHandle && (
+        {order && (
           <button
             type="button"
             className={styles.dragHandle}
             data-drag-id={s.id}
+            data-drag-scope={order.scope}
             aria-label={t('practice.dragHandle', { title: s.title })}
             aria-disabled={orderSaving || undefined}
-            onPointerDown={(e) => onHandlePointerDown(e, s.id)}
-            onKeyDown={(e) => onHandleKeyDown(e, s.id)}
+            onPointerDown={(e) => onHandlePointerDown(e, s.id, order.scope, order.base)}
+            onKeyDown={(e) => onHandleKeyDown(e, s.id, order.scope, order.base)}
           >
             ⠿
           </button>
@@ -2596,21 +2625,23 @@ export function PracticePage(): React.ReactElement {
               }}
             >
               <span className={`t ${styles.ppSongTitle}`}>{s.title}</span>
-              <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>
-              {catNames.length > 0 && (
-                <span className={styles.songCatBadges} data-song-cats={catNames.length}>
-                  {catNames.slice(0, 2).map((name, i) => (
-                    <span key={i} className={styles.songCatBadge} data-cat-badge="">
-                      {name}
-                    </span>
-                  ))}
-                  {catNames.length > 2 && (
-                    <span className={`${styles.songCatBadge} ${styles.songCatBadgeMore}`} data-cat-badge-more="">
-                      +{catNames.length - 2}
-                    </span>
-                  )}
-                </span>
-              )}
+              <span className={styles.songInfo}>
+                {catNames.length > 0 && (
+                  <span className={styles.songCatBadges} data-song-cats={catNames.length}>
+                    {catNames.slice(0, 2).map((name, i) => (
+                      <span key={i} className={styles.songCatBadge} data-cat-badge="">
+                        {name}
+                      </span>
+                    ))}
+                    {catNames.length > 2 && (
+                      <span className={`${styles.songCatBadge} ${styles.songCatBadgeMore}`} data-cat-badge-more="">
+                        +{catNames.length - 2}
+                      </span>
+                    )}
+                  </span>
+                )}
+                <span className={`m ${styles.ppSongMeta}`}>{parts.join(' · ')}</span>
+              </span>
             </button>
           )}
           {isCardEditing && (
@@ -2684,33 +2715,29 @@ export function PracticePage(): React.ReactElement {
       <div className={`pp-wrap ${styles.playerWrap}`}>
         <header className={`pp-head ${styles.ppHead}`}>
           <div className={`pp-title ${styles.ppTitle}`}>
-            <b id="songTitle">{displayTitle}</b>
-            <span className={styles.ppSyncRow}>
-              {song && (
-                <button
-                  type="button"
-                  id="titleEditBtn"
-                  className={styles.uBtn}
-                  aria-haspopup="dialog"
-                  onClick={() => setTitleDialogOpen(true)}
-                >
-                  {t('practice.titleEdit')}
-                </button>
-              )}
-              <span
-                id="syncState"
-                className={`pp-sync ${styles.ppSync} ${syncMsg.err ? `err ${styles.ppSyncErr}` : ''}`}
-                role="status"
-                aria-live="polite"
-              >
-                {displaySync}
-              </span>
+            {song ? (
+              <EditableTitle
+                key={song.id}
+                title={song.title}
+                onSave={async (title) => {
+                  const err = await saveSongEdit(song.id, { title });
+                  setSyncMsg({ text: err || '', err: Boolean(err) });
+                  return !err;
+                }}
+              />
+            ) : (
+              <b id="songTitle">{displayTitle}</b>
+            )}
+            <span
+              id="syncState"
+              className={`pp-sync ${styles.ppSync} ${syncMsg.err ? `err ${styles.ppSyncErr}` : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              {displaySync}
             </span>
           </div>
           <div className={styles.ppHeadActions}>
-            <a href="chords.html" className={styles.learnLink} id="playerLearnLink" data-align-group="ppHeadCenter:center-y@601">
-              {t('practice.learnLink')}
-            </a>
             {song && (
               <div className={styles.ppCatWrap} ref={catWrapRef}>
                 <button
@@ -3132,7 +3159,7 @@ export function PracticePage(): React.ReactElement {
               id="ppCtl"
               className={`pp-ctl ${styles.ppCtl}`}
               aria-label={t('practice.ariaPracticeControls')}
-              data-align-group={wide ? 'practice-wide:top@961' : 'practice-top:top@961; practice-side:left,right@961'}
+              data-align-group={wide ? 'practice-wide:top,bottom@961' : 'practice-top:top@961; practice-side:left,right@961'}
             >
             <div className={`pp-group ${styles.ppGroup}`}>
               <div className={`pp-lab ${styles.ppLab}`}>{t('practice.labSpeed')}</div>
@@ -3155,8 +3182,13 @@ export function PracticePage(): React.ReactElement {
             <div className={`pp-group ${styles.ppGroup}`}>
               <div className={`pp-lab ${styles.ppLab}`}>
                 <span>{t('practice.secLoopLead')}</span>
-                <span id="loopInfo" className={`pp-loopinfo ${styles.ppLoopInfo}`}>
-                  {loopDurationText}
+                <span>
+                  <span id="loopInfo" className={`pp-loopinfo ${styles.ppLoopInfo}`}>
+                    {presetHint ? '' : loopDurationText}
+                  </span>
+                  <span id="presetHint" className={styles.presetHint} role="status">
+                    {presetHint}
+                  </span>
                 </span>
               </div>
               <div className={`pp-ab ${styles.ppAb}`}>
@@ -3249,19 +3281,23 @@ export function PracticePage(): React.ReactElement {
                 />
 
                 <div className={styles.loopTools} data-selected-preset={Boolean(selectedPresetId) || undefined}>
-                  {(canSavePreset || selectedPresetId) && (
+                  {/* 보관함에 없는 영상은 같은 줄의 '곡 추가'가 먼저다 */}
+                  {!showAddSong && (
                     <div className={styles.presetTools} id="presetSection">
-                      {canSavePreset && (
-                        <IconButton
-                          icon="save"
-                          size={40}
-                          className={styles.framedPresetSave}
-                          id={selectedPresetId ? 'btnUpdatePreset' : 'btnSavePreset'}
-                          label={t(selectedPresetId ? 'practice.presetUpdate' : 'practice.presetSave')}
-                          data-align-group="looprow:top,bottom,height"
-                          onClick={selectedPresetId ? handleUpdatePreset : handleSavePreset}
-                        />
-                      )}
+                      <IconButton
+                        icon="save"
+                        size={40}
+                        className={styles.framedPresetSave}
+                        id={selectedPresetId ? 'btnUpdatePreset' : 'btnSavePreset'}
+                        label={t(selectedPresetId ? 'practice.presetUpdate' : 'practice.presetSave')}
+                        data-align-group="looprow:top,bottom,height"
+                        aria-disabled={!canSavePreset || undefined}
+                        onClick={() => {
+                          if (!canSavePreset) setPresetHintOn(true);
+                          else if (selectedPresetId) void handleUpdatePreset();
+                          else handleSavePreset();
+                        }}
+                      />
                       {selectedPresetId && (
                         <IconButton
                           icon="delete"
@@ -3325,10 +3361,10 @@ export function PracticePage(): React.ReactElement {
               id="ppFolderPanel"
               className={`${styles.ppCard} ${styles.ppFolderPanel}`}
               aria-label={t('practice.folderTitle')}
-              data-align-group={wide ? 'practice-wide:top@961' : 'practice-side:left,right@961'}
+              data-align-group={wide ? 'practice-wide:top,bottom@961' : 'practice-side:left,right@961'}
               data-editing={editingList || undefined}
             >
-              <div className={`pp-lab ${styles.ppLab}`}>
+              <div className={`pp-lab ${styles.ppLab} ${styles.folderLab}`}>
                 <span id="folderSelectLabel">
                   {t('practice.folderChange')}
                   {editingList && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
@@ -3448,7 +3484,7 @@ export function PracticePage(): React.ReactElement {
                   </p>
                 )}
                 {currentNotInFolder && <p className="note">{t('practice.folderCurrentNotIn')}</p>}
-                {orderErr && listState === 'success' && (
+                {orderErr && !libOpen && listState === 'success' && (
                   <p id="folderOrderErr" className={`note ${styles.folderErr}`} role="alert">
                     {orderErr}
                   </p>
@@ -3484,7 +3520,7 @@ export function PracticePage(): React.ReactElement {
                     {folderId === ALL_FOLDER ? t('practice.folderEmptyAll') : t('practice.folderEmptyFolder')}
                   </p>
                 ) : (
-                  <ul className={styles.ppSongs}>{shownSongs.map((s) => renderSongItem(s, folderId, true))}</ul>
+                  <ul className={styles.ppSongs}>{inlineRows.songs.map((s) => renderSongItem(s, folderId, true, inlineRows.order))}</ul>
                 )}
               </div>
             </section>
@@ -3520,6 +3556,8 @@ export function PracticePage(): React.ReactElement {
                 onClick={() => {
                   setDrawerEditing((v) => !v);
                   setInlineEditKey(null);
+                  cancelDrag();
+                  setOrderErr('');
                 }}
               >
                 {drawerEditing ? t('practice.editDone') : t('practice.editToggle')}
@@ -3565,7 +3603,10 @@ export function PracticePage(): React.ReactElement {
               value={sortMode}
               ariaLabel={t('practice.sortLabel')}
               options={sortOptions}
-              onChange={(v) => setSortMode(v as SongSortMode)}
+              onChange={(v) => {
+                setSortMode(v as SongSortMode);
+                cancelDrag();
+              }}
             />
             {/* 편집 중에만 쓰는 이름 정리는 정렬 줄에 둔다: 머리줄이 제목·수정 중·완료·닫기로 한 줄에 들어가게 */}
             {drawerEditing && (
@@ -3579,6 +3620,11 @@ export function PracticePage(): React.ReactElement {
               </button>
             )}
           </div>
+        )}
+        {orderErr && libOpen && (
+          <p id="drawerOrderErr" className={`note ${styles.folderErr}`} role="alert">
+            {orderErr}
+          </p>
         )}
         <ul className={`pp-songs ${styles.ppSongs}`} id="songs">
           {!apiClient.isLoggedIn() ? (
@@ -3613,7 +3659,7 @@ export function PracticePage(): React.ReactElement {
                       {f.songs.length === 0 ? (
                         <li className={`note ${styles.ppSongNote}`}>{t('practice.drawerEmptyCategory')}</li>
                       ) : (
-                        f.songs.map((x) => renderSongItem(x, f.id))
+                        renderDrawerSongs(f.songs, f.id)
                       )}
                     </ul>
                   )}
@@ -3621,7 +3667,7 @@ export function PracticePage(): React.ReactElement {
               );
             })
           ) : (
-            (sortedDrawerSongs || songsList).map((x) => renderSongItem(x))
+            renderDrawerSongs(sortedDrawerSongs || songsList, ALL_FOLDER)
           )}
         </ul>
       </aside>
@@ -3697,19 +3743,6 @@ export function PracticePage(): React.ReactElement {
           existingNames={presets.map((p) => p.name)}
           onCancel={() => closePresetDialog()}
           onSubmit={submitPreset}
-        />
-      ) : null}
-
-      {titleDialogOpen && song ? (
-        <TitleEditDialog
-          key={song.id}
-          initial={song.title}
-          onCancel={() => setTitleDialogOpen(false)}
-          onSubmit={async (title) => {
-            const err = await saveSongEdit(song.id, { title });
-            if (!err) setTitleDialogOpen(false);
-            return err;
-          }}
         />
       ) : null}
 
@@ -4000,68 +4033,91 @@ function useDialogRun(): [boolean, string, (fn: () => Promise<string | null>) =>
   return [busy, err, run, setErr];
 }
 
-/** ⑨ 제목 수정 */
-function TitleEditDialog({
-  initial,
-  onCancel,
-  onSubmit,
+/** PX-1 곡 제목: 제목을 누르면 그 자리에서 고친다. Enter·바깥 누름 = 저장, Esc = 취소, 빈 값 = 원래 제목. 실패하면 입력을 유지한다 */
+function EditableTitle({
+  title,
+  onSave,
 }: {
-  initial: string;
-  onCancel: () => void;
-  onSubmit: (title: string) => Promise<string | null>;
+  title: string;
+  onSave: (title: string) => Promise<boolean>;
 }): React.ReactElement {
-  const [title, setTitle] = useState(initial);
-  const [busy, err, run, setErr] = useDialogRun();
-  const submit = () => {
-    const v = title.trim();
-    if (!v) {
-      setErr(t('practice.titleRequired'));
-      return;
-    }
-    if (v === initial) {
-      onCancel();
-      return;
-    }
-    void run(() => onSubmit(v));
+  // null = 보기, 문자열 = 고치는 중
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const refocusRef = useRef(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const editing = draft !== null;
+
+  useEffect(() => {
+    if (editing || !refocusRef.current) return;
+    refocusRef.current = false;
+    btnRef.current?.focus();
+  }, [editing]);
+
+  const close = (refocus: boolean) => {
+    refocusRef.current = refocus;
+    setDraft(null);
   };
+  const commit = async (input: HTMLInputElement) => {
+    if (busyRef.current) return;
+    const next = input.value.trim();
+    if (!next || next === title) {
+      close(document.activeElement === input);
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    const ok = await onSave(next);
+    busyRef.current = false;
+    setBusy(false);
+    // 저장하는 동안 다른 곳을 눌렀으면 초점을 빼앗지 않는다
+    if (ok) close(document.activeElement === input);
+  };
+
   return (
-    <PlayerDialog
-      id="titleDialog"
-      title={t('practice.titleEdit')}
-      busy={busy}
-      onCancel={onCancel}
-      onSubmit={submit}
-      actions={
-        <>
-          <button type="button" className="ghostBtn" id="titleDialogCancel" disabled={busy} onClick={onCancel}>
-            {t('practice.dlgCancel')}
-          </button>
-          <button type="submit" className="pillBtn" id="titleDialogSave" disabled={busy}>
-            {t('practice.dlgSave')}
-          </button>
-        </>
-      }
-    >
-      <label className={styles.presetDialogLabel} htmlFor="titleDialogInput">
-        {t('practice.titleLabel')}
-      </label>
-      <input
-        id="titleDialogInput"
-        className="inpField"
-        type="text"
-        maxLength={300}
-        autoComplete="off"
-        value={title}
-        disabled={busy}
-        onChange={(e) => {
-          setTitle(e.target.value);
-          setErr('');
-        }}
-      />
-      <p className={styles.modalDesc} role="status" aria-live="polite">
-        {err ? <span className={styles.presetDialogErr}>{err}</span> : ''}
-      </p>
-    </PlayerDialog>
+    <b id="songTitle">
+      {editing ? (
+        <input
+          id="songTitleInput"
+          className={styles.titleInput}
+          type="text"
+          maxLength={300}
+          autoComplete="off"
+          autoFocus
+          aria-label={t('practice.titleLabel')}
+          aria-busy={busy || undefined}
+          readOnly={busy}
+          value={draft}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={(e) => void commit(e.currentTarget)}
+          onKeyDown={(e) => {
+            // 한글·일본어 조합을 끝내는 Enter는 저장으로 보지 않는다
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void commit(e.currentTarget);
+            } else if (e.key === 'Escape' && !busy) {
+              e.preventDefault();
+              close(true);
+            }
+          }}
+        />
+      ) : (
+        <button
+          ref={btnRef}
+          type="button"
+          id="songTitleBtn"
+          className={styles.titleBtn}
+          title={t('practice.titleEdit')}
+          data-layout-ignore="G3: intended one-line ellipsis"
+          onClick={() => setDraft(title)}
+        >
+          {title}
+        </button>
+      )}
+    </b>
   );
 }
 

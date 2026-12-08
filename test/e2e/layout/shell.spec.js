@@ -3,9 +3,9 @@
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('../support/mock-app');
 
-// UX1-1: 상단 메뉴와 하단 탭은 같은 네 목적지를 표시한다.
-const TAB_LABELS = ['PLAYER', 'TRAILS', 'FEED', 'NOTES'];
-const TAB_HREFS = ['practice.html', 'log.html', 'community.html', 'notes.html'];
+// UX1-1·PX-1: 상단 메뉴와 하단 탭은 같은 목적지를 표시한다.
+const TAB_LABELS = ['PLAYER', 'PRACTICE', 'TRAILS', 'FEED', 'NOTES'];
+const TAB_HREFS = ['practice.html', 'chords.html', 'log.html', 'community.html', 'notes.html'];
 
 async function open(page, path, width) {
   await page.setViewportSize({ width, height: 800 });
@@ -17,7 +17,7 @@ async function open(page, path, width) {
 }
 
 for (const width of [390, 768]) {
-  test(`W1-1 ${width}px 탭 바: 4칸·순서·화면 바닥 고정`, async ({ page }) => {
+  test(`W1-1 ${width}px 탭 바: 5칸·순서·화면 바닥 고정`, async ({ page }) => {
     await open(page, '/privacy.html', width);
     const bar = page.locator('nav[data-tabbar="1"]');
     await expect(bar).toBeVisible();
@@ -59,7 +59,7 @@ for (const width of [320, 360, 390]) {
     await open(page, '/privacy.html', width);
     const tabs = page.locator('[data-tabbar] > a');
     await expect(tabs).toHaveText(TAB_LABELS);
-    await expect(tabs.locator('svg[aria-hidden="true"]')).toHaveCount(4);
+    await expect(tabs.locator('svg[aria-hidden="true"]')).toHaveCount(5);
     const items = await tabs.locator('span').evaluateAll((labels) => labels.map((label) => {
       const range = document.createRange();
       range.selectNodeContents(label);
@@ -70,7 +70,7 @@ for (const width of [320, 360, 390]) {
   });
 }
 
-for (const [path, label] of [['chords.html', 'PLAYER'], ['progressions.html', 'NOTES']]) {
+for (const [path, label] of [['chords.html', 'PRACTICE'], ['progressions.html', 'NOTES']]) {
   test(`W1-4 ${path}의 상위 메뉴에 aria-current 표시`, async ({ page }) => {
     await open(page, '/' + path, 390);
     for (const nav of ['.site-nav', '[data-tabbar]']) {

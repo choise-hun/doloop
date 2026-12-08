@@ -335,3 +335,10 @@
     box-shadow: inset 0 2px 0 var(--fill1);
   }
 }
+
+/* PX-1: 5칸이 되면 360px 이하에서 PRACTICE(약 66px)가 같은 폭 칸보다 넓다 → 글자 길이에 맞춰 칸을 나눈다 */
+@media (max-width: 360px) {
+  .tabBar {
+    grid-auto-columns: auto;
+  }
+}
