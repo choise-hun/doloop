@@ -171,7 +171,7 @@ test('DR-7: 정의하지 않은 CSS 변수를 쓰지 않는다', () => {
 // 다크 값은 OS 다크(prefers-color-scheme)와 수동 다크([data-theme="dark"]) 두 블록에 같은 값으로 둔다.
 const DS2_COLOR_TOKENS = [
   '--paper', '--cream', '--surface3', '--ink-strong', '--fill1', '--fill2', '--fill3',
-  '--section-spine', '--panel-frosted', '--seam-hairline', '--seam-highlight',
+  '--select-bg', '--select-line', '--panel-frosted', '--seam-hairline', '--seam-highlight',
   '--relief-bottom-mid', '--shadow-ambient', '--streak-done', '--ref-ink',
 ];
 
@@ -261,4 +261,58 @@ test('DR-10: lucide-react import는 공통 아이콘 부품 파일에서만 허�
     if (/(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)['"]lucide-react(?:\/[^'"]*)?['"]/.test(src)) bad.push(rel);
   }
   assert.deepEqual(bad, [], 'lucide-react를 직접 import했다. ' + ICON_MODULE + '의 아이콘 맵·IconButton을 쓴다');
+});
+
+// SB-1: 왼쪽에만 있는 2px 이상 세로 선(좌측 색 띠)을 두지 않는다(frontend-design.md §2). 화면 계산값은 G10이 본다.
+const toPx = (v) => {
+  const m = /^(-?[\d.]+)(px|rem|em)?$/.exec(v);
+  if (m) return Number(m[1]) * (m[2] === 'rem' || m[2] === 'em' ? 16 : 1);
+  return { thin: 1, medium: 3, thick: 5 }[v];
+};
+const splitTop = (value, sep) => value.trim().split(sep === ',' ? /,(?![^(]*\))/ : /\s+(?![^(]*\))/);
+
+function leftBars(src) {
+  const bad = [];
+  for (const m of src.matchAll(/(?:^|[\s;{])(border-(?:left|inline-start)(?:-width)?|border-(?:inline-)?width|box-shadow)\s*:\s*([^;}]+)/g)) {
+    const prop = m[1];
+    const value = m[2].replace(/!important/i, '').trim();
+    let hit = false;
+    if (prop === 'box-shadow') {
+      hit = splitTop(value, ',').some((part) => {
+        const words = splitTop(part, ' ');
+        if (!words.includes('inset')) return false;
+        const [x = 0, y = 0, , spread = 0] = words.map(toPx).filter((n) => n !== undefined);
+        return spread + x >= 2 && spread - x < 2 && Math.abs(y) + spread < 2;
+      });
+    } else if (/^border-(?:inline-)?width$/.test(prop)) {
+      const w = splitTop(value, ' ').map(toPx);
+      const [left, right] = prop === 'border-width' ? [w[3] ?? w[1] ?? w[0], w[1] ?? w[0]] : [w[0], w[1] ?? w[0]];
+      hit = left >= 2 && left > (right ?? 0);
+    } else {
+      hit = splitTop(value, ' ').map(toPx).some((n) => n >= 2);
+    }
+    if (hit) bad.push(prop + ': ' + value);
+  }
+  for (const m of src.matchAll(/--(?:section-spine|spine-width)\b/g)) bad.push(m[0]);
+  return bad;
+}
+
+test('DR-11: 왼쪽 전용 2px 이상 세로 띠와 옛 띠 토큰을 쓰지 않는다', () => {
+  // 판정식 자체 확인: 띠는 잡고 1px 구분선·밑줄·네 변 테두리는 통과
+  for (const css of [
+    'a{border-left:3px solid red}', 'a{border-inline-start: 2px solid red}', 'a{border-left-width:4px}',
+    'a{border-width:1px 1px 1px 3px}', 'a{box-shadow:inset 4px 0 0 var(--ink)}', 'a{box-shadow:0 1px 2px red, var(--ink) 2px 0 0 inset}',
+    'a{border-left:var(--spine-width) solid red}',
+  ]) assert.ok(leftBars(css).length > 0, '띠를 놓침: ' + css);
+  for (const css of [
+    'a{border-left:1px solid red}', 'a{border-left:0}', 'a{border-width:2px}', 'a{border-width:1px 2px}',
+    'a{box-shadow:inset 0 -2px 0 var(--ink)}', 'a{box-shadow:inset 0 0 0 2px var(--ink)}', 'a{box-shadow:4px 0 0 red}',
+  ]) assert.deepEqual(leftBars(css), [], '띠가 아닌데 잡음: ' + css);
+
+  const overlay = {
+    rel: 'extension/overlay.css',
+    src: fs.readFileSync(path.join(ROOT, 'extension', 'overlay.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
+  };
+  const bad = [...cssFiles, overlay].flatMap(({ rel, src }) => leftBars(src).map((b) => rel + ' → ' + b));
+  assert.deepEqual(bad, [], '왼쪽 색 띠. 카드는 네 변 1px --seam-hairline, 선택은 --select-bg 면을 쓴다');
 });

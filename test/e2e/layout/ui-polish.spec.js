@@ -125,6 +125,7 @@ async function ds24Box(locator) {
     return {
       leftW: s.borderLeftWidth, leftC: s.borderLeftColor,
       topW: s.borderTopWidth, topC: s.borderTopColor,
+      widths: s.borderWidth, colors: s.borderColor,
       radius: s.borderTopLeftRadius, shadow: s.boxShadow,
       bg: s.backgroundColor, bgImage: s.backgroundImage,
       fontSize: s.fontSize, fontWeight: s.fontWeight, height: el.getBoundingClientRect().height,
@@ -132,13 +133,11 @@ async function ds24Box(locator) {
   });
 }
 
-// 스파인 카드(UF-1 D1): 왼쪽 3px(색 = 스파인) · 위 1px 줄눈 · 3px · 그림자 1겹(릴리프 없음)
-async function expectSpine(locator, spine, colors, label) {
+// 카드(SB-1): 네 변 1px 줄눈 · 곡률 3px · 그림자 1겹(UF-1, 릴리프 없음)
+async function expectPlainCard(locator, colors, label) {
   const b = await ds24Box(locator);
-  expect(b.leftW, `${label} 왼쪽 테두리`).toBe('3px');
-  expect(b.leftC, `${label} 스파인 색`).toBe(spine);
-  expect(b.topW, `${label} 위 테두리`).toBe('1px');
-  expect(b.topC, `${label} 위 테두리 색`).toBe(colors.seamHairline);
+  expect(b.widths, `${label} 네 변 굵기`).toBe('1px');
+  expect(b.colors, `${label} 네 변 색`).toBe(colors.seamHairline);
   expect(b.radius, `${label} 곡률`).toBe('3px');
   const rgbs = (b.shadow.match(/rgba?\([^)]*\)|color\([^)]*\)/g) || []).map(ds24Rgb);
   expect(rgbs, `${label} 그림자`).toContain(ds24Rgb(colors.shadowAmbient));
@@ -191,9 +190,9 @@ test('DS24-C2 textarea.inpField 3px · 홈 #goNote 회귀 없음 (1280)', async 
   expect(await page.locator('#goNote').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
 });
 
-// NT-2a(명세/NT-2 V2 B): 노트가 있으면 AI 상자는 접히고 대표 주 행동은 `＋ 자료 올리기`(#noteUploadBtn) 하나 · 카드 왼쪽은 노트북 색 스파인
+// NT-2a(명세/NT-2 V2 B): 노트가 있으면 AI 상자는 접히고 대표 주 행동은 `＋ 자료 올리기`(#noteUploadBtn) 하나
 // NT-3 안 1(2026-11-30): 헤더 액션 그룹은 3px 통일 — 필 0개, 대표 채움(data-primary-cta)은 #noteUploadBtn 1개
-test('DS24-N1 Notes: 폼 스파인 fill2 · 대표 채움은 #noteUploadBtn 1개(3px) · 태그·목록 3px (1280)', async ({ page }) => {
+test('DS24-N1 Notes: 폼 네 변 1px · 대표 채움은 #noteUploadBtn 1개(3px) · 태그·목록 3px (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.userData, community: false });
   await page.goto('/notes.html', { waitUntil: 'load' });
@@ -202,7 +201,7 @@ test('DS24-N1 Notes: 폼 스파인 fill2 · 대표 채움은 #noteUploadBtn 1개
   expect(await visiblePills(page)).toEqual(['noteUploadBtn']);
   await page.locator('#noteAiBtn').click();
   await page.locator('#noteAiCreate').click();
-  await expectSpine(page.locator('#form'), colors.fill2, colors, '#form');
+  await expectPlainCard(page.locator('#form'), colors, '#form');
   expect(await page.locator('main [data-primary-cta="true"]').evaluateAll((els) => els.map((el) => el.id))).toEqual(['noteUploadBtn']);
   expect(await page.locator('#noteUploadBtn').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
   expect(await page.locator('#tags button').evaluateAll((els) => [...new Set(els.map((el) => window.getComputedStyle(el).borderTopLeftRadius))])).toEqual(['3px']);
@@ -212,14 +211,14 @@ test('DS24-N1 Notes: 폼 스파인 fill2 · 대표 채움은 #noteUploadBtn 1개
   expect(card.bg).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('DS24-N2 NoteDetail: 카드 스파인 fill2 · 필은 #notePracticeLink 1개 (1280)', async ({ page }) => {
+test('DS24-N2 NoteDetail: 카드 네 변 1px · 필은 #notePracticeLink 1개 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.userData, community: false });
   await page.goto(`/note.html?id=${FIXTURES.note.id}`, { waitUntil: 'load' });
   await expect(page.locator('#noteTitle')).toContainText('노트');
   const colors = await ds24Colors(page);
   for (const sel of ['#noteHeader', '#noteSummaryBox', '#noteEditPanel']) {
-    await expectSpine(page.locator(sel), colors.fill2, colors, sel);
+    await expectPlainCard(page.locator(sel), colors, sel);
   }
   expect(await visiblePills(page)).toEqual(['notePracticeLink']);
   expect(await page.locator('#btnCopyMarkdown').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
@@ -228,7 +227,7 @@ test('DS24-N2 NoteDetail: 카드 스파인 fill2 · 필은 #notePracticeLink 1�
   if (await svg.count()) expect((await ds24Box(svg.first())).bg).toBe(colors.panelFrosted);
 });
 
-test('DS24-G1 Progressions 목록: 필은 #progAddBtn 1개 · 행 연주 텍스트 · 범위 밑줄 · 취향 스파인 (1280)', async ({ page }) => {
+test('DS24-G1 Progressions 목록: 필은 #progAddBtn 1개 · 행 연주 텍스트 · 범위 밑줄 · 취향 카드 네 변 1px (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/progressions.html', { waitUntil: 'load' });
@@ -244,7 +243,7 @@ test('DS24-G1 Progressions 목록: 필은 #progAddBtn 1개 · 행 연주 텍스�
   expect(play.topW).toBe('0px');
   expect(play.bg).toBe('rgba(0, 0, 0, 0)');
   expect(play.height).toBeGreaterThanOrEqual(40);
-  await expectSpine(page.locator('#progTaste'), colors.fill2, colors, '#progTaste');
+  await expectPlainCard(page.locator('#progTaste'), colors, '#progTaste');
   expect(await page.locator('#progScope button[aria-pressed="true"] span').evaluate((el) => window.getComputedStyle(el).fontWeight)).toBe('500');
 });
 
@@ -264,7 +263,7 @@ test('DS24-G2 Progressions 넣기 패널: 열면 필은 패널 저장 1개 · gu
   const pills = await visiblePills(page);
   expect(pills).toHaveLength(1);
   expect(await visiblePills(page, '#progAddPanel')).toEqual(pills);
-  await expectSpine(page.locator('#progAddPanel'), colors.fill2, colors, '#progAddPanel');
+  await expectPlainCard(page.locator('#progAddPanel'), colors, '#progAddPanel');
 
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/progressions.html', { waitUntil: 'load' });
@@ -321,24 +320,24 @@ test('DS24-S2 Settings 전부 펼침: 필은 섹션마다 최대 1개 · 세그�
   expect((await ds24Box(seg.locator('button[aria-pressed="true"]'))).bg).toBe(colors.paper);
 });
 
-test('DS24-S3 Privacy: 공유 .setSec 스파인 fill3 · 필 0 (1280)', async ({ page }) => {
+test('DS24-S3 Privacy: 공유 .setSec 네 변 1px · 필 0 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/privacy.html', { waitUntil: 'load' });
   const secs = page.locator('section.set-sec');
   await expect(secs).toHaveCount(5);
   const colors = await ds24Colors(page);
-  for (let i = 0; i < 5; i++) await expectSpine(secs.nth(i), colors.fill3, colors, `privacy sec ${i}`);
+  for (let i = 0; i < 5; i++) await expectPlainCard(secs.nth(i), colors, `privacy sec ${i}`);
   expect(await visiblePills(page)).toEqual([]);
 });
 
-test('DS24-P1 Profile: 계정 카드 스파인 fill3 · guest 필 1 / user 필 0 (1280)', async ({ page }) => {
+test('DS24-P1 Profile: 계정 카드 네 변 1px · guest 필 1 / user 필 0 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/profile.html', { waitUntil: 'load' });
   await page.locator('#profileLoginLink').waitFor();
   const colors = await ds24Colors(page);
-  await expectSpine(page.locator('#profileAccount'), colors.fill3, colors, '#profileAccount');
+  await expectPlainCard(page.locator('#profileAccount'), colors, '#profileAccount');
   expect(await visiblePills(page)).toEqual(['profileLoginLink']);
 
   await mockApp(page, { ...STATES.user, community: false });
@@ -347,30 +346,31 @@ test('DS24-P1 Profile: 계정 카드 스파인 fill3 · guest 필 1 / user 필 0
   expect(await visiblePills(page)).toEqual([]);
 });
 
-test('DS24-D1 다크: 스파인·본체 값 (1280)', async ({ page }) => {
+test('DS24-D1 다크: 카드 네 변·본체 값 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const dark = () => page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  const leftC = (sel) => page.locator(sel).evaluate((el) => window.getComputedStyle(el).borderLeftColor);
+  const DARK_SEAM = '1px rgb(48, 48, 46)'; // 네 변이 같아야 한 값으로 줄어든다
+  const sides = (sel) => page.locator(sel).evaluate((el) => { const s = window.getComputedStyle(el); return `${s.borderWidth} ${s.borderColor}`; });
 
   await mockApp(page, { ...STATES.userData, community: false });
   await page.goto('/notes.html', { waitUntil: 'load' });
   await page.locator('#noteAiBtn').click();
   await page.locator('#noteAiCreate').click();
   await dark();
-  expect(await leftC('#form')).toBe('rgb(236, 236, 228)'); // UF-1: 다크 fill2 화이트
+  expect(await sides('#form')).toBe(DARK_SEAM);
 
   await mockApp(page, { ...STATES.user, community: false });
   await page.goto('/settings.html#account', { waitUntil: 'load' });
   await expect(page.locator('#btnLogout')).toBeVisible();
   await dark();
-  expect(await leftC('#account')).toBe('rgb(48, 48, 46)'); // UF-3: 띠 없음 — 다크 --seam-hairline
+  expect(await sides('#account')).toBe(DARK_SEAM);
   expect(await page.locator('#btnLogout').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(32, 32, 30)');
 
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/progressions.html', { waitUntil: 'load' });
   await page.locator('#progTaste').waitFor();
   await dark();
-  expect(await leftC('#progTaste')).toBe('rgb(236, 236, 228)');
+  expect(await sides('#progTaste')).toBe(DARK_SEAM);
 });
 
 

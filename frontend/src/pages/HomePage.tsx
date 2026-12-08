@@ -739,7 +739,7 @@ export function HomePage(): React.ReactElement {
 
       {/* 상단 연속성 위젯: WEEKLY(Mo~Su)·작심삼일 + RECENT */}
       <section className={styles.topWidgets} aria-label={t('home.ariaDashboard')}>
-        <div className={`${styles.widgetCard} ${styles.toneFill1}`} id="weeklyStreakCard" data-align-group="top1:top,bottom@821">
+        <div className={styles.widgetCard} id="weeklyStreakCard" data-align-group="top1:top,bottom@821">
           <div className={styles.widgetHead}>
             <h2 className={styles.widgetTitle}>WEEKLY</h2>
             <SafeLink href="log.html" className={styles.widgetLink}>
@@ -780,7 +780,7 @@ export function HomePage(): React.ReactElement {
           </SafeLink>
         </div>
 
-        <div className={`${styles.widgetCard} ${styles.toneFill2}`} id="recentSongCard" data-align-group="top1:top,bottom@821">
+        <div className={styles.widgetCard} id="recentSongCard" data-align-group="top1:top,bottom@821">
           <div className={styles.widgetHead}>
             <h2 className={styles.widgetTitle}>{t('home.titleRecentSong')}</h2>
             {recentSong && (
@@ -903,7 +903,7 @@ export function HomePage(): React.ReactElement {
       {/* 하단 메인 분할 대시보드: 좌측 BETTER (연습실) | 우측 VAULT (학습) */}
       <div className={`frames ${styles.splitFrames}`}>
         <section
-          className={`frame ${styles.frame} ${styles.toneFill2}`}
+          className={`frame ${styles.frame}`}
           id="betterFrame"
           aria-labelledby="fBetter"
           data-align-group="frames:top,bottom@821"
@@ -1014,7 +1014,7 @@ export function HomePage(): React.ReactElement {
         </section>
 
         <section
-          className={`frame ${styles.frame} ${styles.toneFill2}`}
+          className={`frame ${styles.frame}`}
           id="vaultFrame"
           aria-labelledby="fVault"
           data-align-group="frames:top,bottom@821"

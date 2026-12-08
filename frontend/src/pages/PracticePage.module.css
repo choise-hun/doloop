@@ -1,7 +1,5 @@
 /* frontend/src/pages/PracticePage.module.css */
 .playerWrap {
-  /* DS2-3 D3: 화면 스파인 색 = PLAYER fill2 */
-  --section-spine: var(--fill2);
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -259,7 +257,6 @@
   container-name: practice-controls;
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 16px;
@@ -273,7 +270,6 @@
   min-width: 0;
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 16px;
@@ -916,8 +912,9 @@
 }
 
 .ppSongBtn[aria-current="true"] {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--select-line);
+  background: var(--select-bg);
+  box-shadow: none;
 }
 
 .ppSongTitle {
@@ -938,6 +935,10 @@
   font-size: 12px;
   color: var(--muted);
   font-family: var(--font-mono);
+}
+
+.ppSongBtn[aria-current="true"] .ppSongMeta {
+  color: var(--ink);
 }
 
 .ppSongNote {
@@ -1352,14 +1353,10 @@
   color: var(--muted);
 }
 
-/* ⑧ 목록 수정 중(D1): 스파인 색을 바꾸고 라벨 옆 "· 수정 중", 카드 왼쪽 3px 표시
-   플레이어 화면 스파인이 이미 --fill2라 구분되도록 --fill1을 쓴다(결정 D1의 "다른 스파인 색"을 따름) */
-.ppFolderPanel[data-editing] {
-  --section-spine: var(--fill1);
-}
-
-.ppFolderPanel[data-editing] .ppSongBtn {
-  border-left: 3px solid var(--section-spine);
+/* 목록 수정 중(SB-1 D2-A): 제목 옆 "· 수정 중" + 곡 카드 옅은 점선. 현재 곡은 실선을 유지한다 */
+.ppFolderPanel[data-editing] .ppSongBtn:not([aria-current="true"]),
+.ppLib[data-editing] .ppSongBtn:not([aria-current="true"]) {
+  border: 1px dashed var(--select-line);
 }
 
 .editTag {
@@ -1507,10 +1504,6 @@
 
 .ppSongBtnEditing {
   padding-right: 42px;
-}
-
-.ppLib[data-editing] .ppSongBtn {
-  border-left: 3px solid var(--fill1);
 }
 
 .cardDelX {

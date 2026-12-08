@@ -93,8 +93,6 @@
 }
 
 .pane {
-  /* DS2-3 D3: 화면 스파인 색 = LEARN fill3 */
-  --section-spine: var(--fill3);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -103,7 +101,6 @@
 .panel {
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 16px;
@@ -368,7 +365,8 @@
 }
 
 .npsWide {
-  border-left: 3px solid var(--line);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
   padding: 6px 10px;
   background: var(--cream);
   color: var(--ink);

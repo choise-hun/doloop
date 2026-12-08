@@ -32,13 +32,11 @@
 }
 
 .noteForm {
-  --section-spine: var(--fill2);
   display: flex;
   flex-direction: column;
   gap: 18px;
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 24px;

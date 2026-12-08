@@ -1,11 +1,5 @@
 /* NT-2a 학습 노트 워크스페이스(노트북 목록 · 노트 카드 · 자료 올리기 · 노트북 대화상자). 명세/NT-2_구현명세.md §4·§6 */
 
-/* 노트북 색 키 → 스파인 색(§4.1, 새 토큰 없음 — 기존 --section-spine을 요소 안에서 덮는다) */
-[data-fold="orange"] { --section-spine: var(--fill1); }
-[data-fold="slate"] { --section-spine: var(--fill2); }
-[data-fold="sage"] { --section-spine: var(--fill3); }
-[data-fold="none"] { --section-spine: var(--seam-hairline); }
-
 .meta {
   font-family: var(--font-mono);
   font-weight: 500;
@@ -507,21 +501,39 @@
 }
 
 .colorOpt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font: inherit;
   font-size: 14px;
+  font-weight: 400; /* fieldset의 700을 끊어 선택 항목만 굵게 보인다 */
   color: var(--ink);
   min-height: 44px;
   padding: 0 12px;
   background: var(--bg);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   cursor: pointer;
 }
 
+/* 색 견본(SB-1 D3-A): 글자 앞 14px 원. '없음'은 빈 원 */
+.colorOpt::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+
+.colorOpt[data-fold="orange"]::before { background: var(--fill1); border-color: var(--fill1); }
+.colorOpt[data-fold="slate"]::before { background: var(--fill2); border-color: var(--fill2); }
+.colorOpt[data-fold="sage"]::before { background: var(--fill3); border-color: var(--fill3); }
+.colorOpt[data-fold="none"]::before { border-color: var(--select-line); }
+
 .colorOpt[aria-pressed="true"] {
-  border-color: var(--ink);
-  border-left-color: var(--section-spine);
+  border-color: var(--select-line);
+  background: var(--select-bg);
   font-weight: 700;
 }
 

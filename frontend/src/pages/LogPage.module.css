@@ -1,7 +1,5 @@
 /* frontend/src/pages/LogPage.module.css */
 .logContainer {
-  /* DS2-3 D3: 화면 스파인 색 = TRAILS fill1 */
-  --section-spine: var(--fill1);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -354,7 +352,6 @@
 .panel {
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 20px;

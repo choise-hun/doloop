@@ -3506,7 +3506,10 @@ export function PracticePage(): React.ReactElement {
       {/* 우측 곡 목록 서랍 */}
       <aside className={`pp-lib ${styles.ppLib}`} id="lib" hidden={!libOpen} data-editing={drawerEditing || undefined}>
         <div className={`pp-lib-head ${styles.ppLibHead}`}>
-          <b>{t('practice.titleSongDrawer')}</b>
+          <b>
+            {t('practice.titleSongDrawer')}
+            {drawerEditing && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
+          </b>
           <div className={styles.ppLibHeadActions}>
             {drawerEditing && songsList && songsList.length > 0 && (
               <button

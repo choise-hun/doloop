@@ -262,13 +262,21 @@
   min-width: 64px;
 }
 
-/* 주황은 글자색으로 쓰지 않는다(대비 3.3~3.6, docs/rules/frontend-design.md). 잉크 글자 + 왼쪽 주황 표시선 */
+/* 주황은 글자색으로 쓰지 않는다(대비 3.3~3.6, docs/rules/frontend-design.md). 잉크 글자 + 글자 앞 7px 주황 점 */
 .redo-panel__dirty {
   flex: 0 0 auto;
-  padding-left: 6px;
-  border-left: 3px solid #e64d01;
   font-size: 11px;
   font-weight: 700;
   color: #1d1d1f;
   white-space: nowrap;
+}
+
+.redo-panel__dirty::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #e64d01;
 }

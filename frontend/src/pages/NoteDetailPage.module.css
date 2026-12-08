@@ -23,10 +23,8 @@
 .card .saveIcon { width: 44px; height: 44px; }
 
 .card {
-  --section-spine: var(--fill2);
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 20px;
@@ -152,10 +150,8 @@
 }
 
 .summaryBox {
-  --section-spine: var(--fill2);
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 18px 20px;

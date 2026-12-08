@@ -48,7 +48,7 @@ test('UI-1 T5 1120px 레이아웃 검증: LogPage 메인 컨테이너 최대 너
   expect(Math.abs(box.width - 1120)).toBeLessThanOrEqual(1);
 });
 
-// DS2-3: TRAILS 4:6 전환 — 스파인 fill1·세그먼트 3px 틀·종이+밑줄 선택·필은 상태마다 1개 이하
+// DS2-3: TRAILS 4:6 전환 — 네 변 1px 패널(SB-1)·세그먼트 3px 틀·종이+밑줄 선택·필은 상태마다 1개 이하
 async function lgTokens(page) {
   return page.evaluate(() => {
     const read = (prop, val) => {
@@ -72,13 +72,6 @@ async function lgPills(page, scope) {
     return r.width > 0 && r.height > 0 && window.getComputedStyle(el).borderTopLeftRadius === '9999px';
   }).map((el) => el.id || el.textContent.trim().slice(0, 20)));
 }
-// #calGrid의 가장 가까운 스파인 카드 조상
-const lgCardOf = (el) => {
-  let n = el.parentElement;
-  while (n && parseFloat(window.getComputedStyle(n).borderLeftWidth) <= 1) n = n.parentElement;
-  const s = window.getComputedStyle(n);
-  return { left: s.borderLeftWidth, leftColor: s.borderLeftColor, radius: s.borderTopLeftRadius };
-};
 
 test('TR-L1 데스크톱(1280·1150·768): 2열 패널 상·하단 일치, 원형 날짜, 밑줄 탭, 필 0개', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));

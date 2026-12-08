@@ -66,10 +66,8 @@
 }
 
 .addPanel {
-  --section-spine: var(--fill2);
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 20px;
@@ -220,10 +218,8 @@
 }
 
 .tasteCol {
-  --section-spine: var(--fill2);
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 20px;

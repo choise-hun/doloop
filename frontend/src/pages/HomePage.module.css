@@ -105,7 +105,6 @@
 .widgetCard {
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 20px;
@@ -588,7 +587,6 @@
 .frame {
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
-  border-left: var(--spine-width) solid var(--section-spine);
   border-radius: var(--radius-block);
   box-shadow: var(--card-shadow);
   padding: 24px;
@@ -597,15 +595,6 @@
   gap: 18px;
   min-width: 0;
   min-height: 400px;
-}
-
-/* 카드 스파인 색(UF-1: WEEKLY만 fill1, 나머지 fill2로 통일): 모듈 클래스가 --section-spine만 지역으로 덮는다. 안쪽 강조(.curItem)도 같은 색 */
-.toneFill1 {
-  --section-spine: var(--fill1);
-}
-
-.toneFill2 {
-  --section-spine: var(--fill2);
 }
 
 .frameHead {
@@ -714,14 +703,13 @@
 }
 
 .curItem {
-  box-shadow: inset 4px 0 0 var(--section-spine);
-  background: color-mix(in srgb, var(--section-spine) 12%, transparent);
+  background: var(--select-bg);
 }
 
 .curItem a {
-  padding-left: 10px;
-  /* UF-1: '이어서'가 오른쪽 끝에 붙지 않게 왼쪽 강조 여백과 균형 */
-  padding-right: 14px;
+  /* 글자가 옅은 면 가장자리에 붙지 않게 */
+  padding-left: 12px;
+  padding-right: 12px;
 }
 
 .curItem .itemMeta {
