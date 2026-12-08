@@ -878,9 +878,17 @@
 
 .drawerSortRow {
   display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawerSortRow .drawerEditBtn {
+  flex: none;
 }
 
 .drawerSortSelect {
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
   height: 40px;
   background: var(--bg);
@@ -1500,6 +1508,12 @@
 .cardWrapPlain {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* 감싼 칸 안에서도 카드가 칸 너비를 채운다(.songRow .ppSongBtn의 width:auto를 덮음). ✕가 카드 안 오른쪽 위에 놓인다 */
+.cardWrap > .ppSongBtn,
+.cardWrapPlain > .ppSongBtn {
+  width: 100%;
 }
 
 .ppSongBtnEditing {

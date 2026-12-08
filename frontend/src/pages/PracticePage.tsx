@@ -3511,16 +3511,6 @@ export function PracticePage(): React.ReactElement {
             {drawerEditing && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
           </b>
           <div className={styles.ppLibHeadActions}>
-            {drawerEditing && songsList && songsList.length > 0 && (
-              <button
-                type="button"
-                className={styles.drawerEditBtn}
-                id="libBulkTitleBtn"
-                onClick={() => setBulkTitleOpen(true)}
-              >
-                {t('practice.bulkTitleBtn')}
-              </button>
-            )}
             {apiClient.isLoggedIn() && songsList && songsList.length > 0 && (
               <button
                 type="button"
@@ -3577,6 +3567,17 @@ export function PracticePage(): React.ReactElement {
               options={sortOptions}
               onChange={(v) => setSortMode(v as SongSortMode)}
             />
+            {/* 편집 중에만 쓰는 이름 정리는 정렬 줄에 둔다: 머리줄이 제목·수정 중·완료·닫기로 한 줄에 들어가게 */}
+            {drawerEditing && (
+              <button
+                type="button"
+                className={styles.drawerEditBtn}
+                id="libBulkTitleBtn"
+                onClick={() => setBulkTitleOpen(true)}
+              >
+                {t('practice.bulkTitleBtn')}
+              </button>
+            )}
           </div>
         )}
         <ul className={`pp-songs ${styles.ppSongs}`} id="songs">

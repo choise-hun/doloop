@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { checkLayout, layoutSuite } = require('../support/layout-check');
-const { STATES, FIXTURES } = require('../support/mock-app');
+const { STATES, FIXTURES, mockApp } = require('../support/mock-app');
 const { pickOption } = require('../support/app-select');
 const { COMMUNITY_FREE_ME } = require('../support/community-fixtures');
 const { PRO_ME, blockDoc, editorMock, fullBody, imageFile, path: editorPath } = require('../support/note-editor');
@@ -119,9 +119,45 @@ suite('drawer-editing', PLAYER_URL, PLAYER, async (page) => {
   await page.locator('#libEditBtn').click();
   await expect(page.locator('#lib .pp-lib-head b')).toHaveText('연습 곡 · 수정 중');
   await expectEditingCards(page, page.locator('#lib li button:not([data-card-del])')); // 분류가 없으면 폴더 머리줄 없이 곡만 나온다
+  await expectDrawerEditLayout(page);
   await page.locator('#libEditBtn').blur();
   await shot(page, 'drawer-editing');
 });
+
+// SB-1 후속(사용자 지적 2026-12-08): 삭제 ✕는 카드 안 오른쪽 위, 편집 중 머리줄(제목 · 수정 중 + 완료 + 닫기)은 한 줄
+async function expectDrawerEditLayout(page) {
+  const r = await page.evaluate(() => {
+    const rect = (el) => el.getBoundingClientRect();
+    const xs = [...document.querySelectorAll('#lib [data-card-del]')].map((x) => {
+      const card = rect(x.parentElement.querySelector('button:not([data-card-del])'));
+      const b = rect(x);
+      return { inside: b.left >= card.left && b.right <= card.right && b.top >= card.top && b.bottom <= card.bottom };
+    });
+    const title = document.querySelector('#lib .pp-lib-head b');
+    const lh = parseFloat(getComputedStyle(title).lineHeight) || parseFloat(getComputedStyle(title).fontSize) * 1.6;
+    return { xs, titleLines: Math.round(rect(title).height / lh), bulkInSort: !!document.querySelector('#lib .pp-lib-head ~ * #libBulkTitleBtn') };
+  });
+  expect(r.xs.length).toBeGreaterThan(0);
+  for (const x of r.xs) expect(x.inside).toBe(true);
+  expect(r.titleLines).toBe(1);
+  expect(r.bulkInSort).toBe(true);
+}
+
+for (const lang of ['en', 'ja']) {
+  test(`SB1-D1 ${lang}: 서랍 편집 중 머리줄은 390px에서도 한 줄이고 ✕는 카드 안에 있다`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockApp(page, PLAYER);
+    await page.addInitScript((l) => localStorage.setItem('ulp:lang', l), lang);
+    await page.goto(PLAYER_URL);
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    await expect(page.locator('#folderList li button')).toHaveCount(3);
+    await page.locator('#libBtn').click();
+    await page.locator('#libEditBtn').click();
+    await expect(page.locator('#libBulkTitleBtn')).toBeVisible();
+    await expectDrawerEditLayout(page);
+    if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: `test-results/layout-shots/sb1-drawer-editing-${lang}-390.png` });
+  });
+}
 
 // --- NOTES: 노트북 색 견본
 suite('notebook-color', '/notes.html', {
