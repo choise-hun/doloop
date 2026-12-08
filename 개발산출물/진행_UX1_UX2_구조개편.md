@@ -429,12 +429,12 @@ AGENTS.md, 개발산출물/진행_UX1_UX2_구조개편.md §2.4·§5·§6, 개�
 
 ### UX-1 통합 마감 완료 및 UX2-1 착수 지시 (2026-12-08)
 
-- PR #118~#122(`UX1-1`~`UX1-3b` + `TRAILS 기록`) 모두 `main`(`9a4468b`)에 머지된 상태에서 주니어 4단계 통합 마감(`step/UX1-closeout`)을 수행했다.
-- `PF3-09`(`test/e2e/layout/profile.spec.js`)의 과거 날짜·`summary` 누락 모의 응답을 TRAILS 기록 계약에 맞게 수정해 단독 통과(1.6s)시켰고, `npm run build` 통과, `npm test` 591/594(Windows 기존 환경 차이 3건), `npm run test:e2e` 1257/1259(`PF3-09` 수정 후 통과, `NA-4` Windows 클립보드 CRLF 별건), `LAYOUT_SHOTS=1 test/e2e/layout/` 759/759 통과 및 4폭+다크 Q1~Q13 검토를 완료했다([결과/UX-1.md](결과/UX-1.md)).
-- 다음은 UX-1 마감 PR 머지 후 `UX2-1`(FEED 확정 시안 복원 + Spotify 셸) 시안·명세 착수 단계다.
+- PR #118~#122(`UX1-1`~`UX1-3b` + `TRAILS 기록`) 모두 `main`(`9a4468b`)에 머지된 상태에서 주니어 4단계 통합 마감([PR #123](https://github.com/choise-hun/doloop/pull/123), `step/UX1-closeout`)을 수행했다.
+- `PF3-09`(`test/e2e/layout/profile.spec.js`)의 과거 날짜·`summary` 누락 모의 응답을 TRAILS 기록 계약에 맞게 수정해 단독 통과(1.6s)시켰고, `npm run build` 통과, `npm test` 591/594(Windows 기존 환경 차이 3건), `npm run test:e2e` 1257/1259(`PF3-09` 수정 후 통과, `NA-4` Windows 클립보드 CRLF 별건), `LAYOUT_SHOTS=1 test/e2e/layout/` 759/759 통과 및 4폭+다크 Q1~Q13 검토를 완료했다. PR #123 `full-e2e` CI([run 47997741026](https://github.com/choise-hun/doloop/actions/runs/47997741026))에서 `Test (Node 22)`·`E2E XSS & CSP` 16/16·`Docker build & smoke test`·`CI ok` 모두 통과했다([결과/UX-1.md](결과/UX-1.md)).
+- 다음은 PR #123 머지 후 `UX2-1`(FEED 확정 시안 복원 + Spotify 셸) 시안·명세 착수 단계다.
 
 ```text
-# 시니어 (Codex) - UX2-1 기획 및 시안·명세 작성
+# 시니어 (GPT-6.1 Sol) - UX2-1 기획
 AGENTS.md, 개발산출물/진행_UX1_UX2_구조개편.md §2.5·§6, 개발산출물/결과/UX-1.md를 읽고 UX2-1 기획·시안 및 명세 작성을 진행한다.
 - 선행 조건: UX-1 통합 마감 PR의 실제 main 머지 확인 및 git fetch origin main → git merge --ff-only origin/main 안전 동기화. 기존 로컬 stash(preserve-user-notes-and-trails-drafts) 필요 시 확인.
 - 이번 세션 범위: FEED(CommunityPage) 확정 시안 복원 + Spotify 셸, 84일 집계·내 공유 폴더 프로필 이동, #episodeShareDialog G9a 해소에 대한 시안 대조 및 화면 계약·구현 명세 작성.

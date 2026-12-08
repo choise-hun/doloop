@@ -12,7 +12,8 @@
 | **UX1-3b** | 노트 편집기 재설계(iOS 메모 앱 레퍼런스, 마크다운 연속 입력·인라인 필기·사진 첨부, 2.5초 자동 저장), `.md`/`.txt` 자동 변환, 헤더 아이콘화(GR-3) | [PR #121](https://github.com/choise-hun/doloop/pull/121) | [결과/UX1-3b](UX1-3b.md) |
 | **TRAILS 기록** | 월별 연습 달력 + 현지 오늘 기준 5일 목록, `summary`·`calendar`·`sessions` 단일 스냅샷, 양방향 선택·포커스 복원 | [PR #122](https://github.com/choise-hun/doloop/pull/122) | [결과/TRAILS_기록_구현결과](TRAILS_기록_구현결과.md) |
 
-- 기존 체크아웃(`step/UX1-3b`)에 남아 있던 사용자 미커밋 변경(NOTES 작업 16개 파일 및 진행 초안)은 `git stash push -u`(`preserve-user-notes-and-trails-drafts`)로 별도 보존하고, `main`을 `origin/main`(`9a4468b`)으로 fast-forward 동기화한 뒤 `step/UX1-closeout`에서 통합 검증을 수행했다.
+- 기존 체크아웃(`step/UX1-3b`)에 남아 있던 사용자 미커밋 변경(NOTES 작업 16개 파일 및 진행 초안)은 stash 이름 `preserve-user-notes-and-trails-drafts`로 별도 보존하고, `main`을 `origin/main`(`9a4468b`)으로 fast-forward 동기화한 뒤 `step/UX1-closeout`에서 통합 검증을 수행했다.
+- **통합 마감 PR 및 CI:** [PR #123](https://github.com/choise-hun/doloop/pull/123)(`step/UX1-closeout` → `main`, 커밋 `dc237f5`, `full-e2e` 라벨) — [CI run 47997741026](https://github.com/choise-hun/doloop/actions/runs/47997741026)에서 `Detect code changes`, `Test (Node 22)`, `E2E XSS & CSP (Playwright, spa)` 16/16 샤드, `Docker build & smoke test`, `CI ok` 모두 통과(`Kotlin test`는 백엔드 무변경으로 skipped). 인라인 리뷰 코멘트 0건(`chatgpt-codex-connector`는 사용량 한도 초과로 미수행).
 
 ## 2. 4단계 단순 결함 수정·재검증
 
