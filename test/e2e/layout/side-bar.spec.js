@@ -118,7 +118,7 @@ suite('drawer-editing', PLAYER_URL, PLAYER, async (page) => {
   await page.locator('#libBtn').click();
   await page.locator('#libEditBtn').click();
   await expect(page.locator('#lib .pp-lib-head b')).toHaveText('연습 곡 · 수정 중');
-  await expectEditingCards(page, page.locator('#lib li button:not([data-card-del])')); // 분류가 없으면 폴더 머리줄 없이 곡만 나온다
+  await expectEditingCards(page, page.locator('#lib li button:not([data-drag-id]):not([data-card-del])')); // 분류가 없으면 폴더 머리줄 없이 곡만 나온다
   await expectDrawerEditLayout(page);
   await page.locator('#libEditBtn').blur();
   await shot(page, 'drawer-editing');

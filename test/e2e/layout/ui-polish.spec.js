@@ -26,12 +26,12 @@ test('UP-1: 커뮤니티 숨김 기본값 — 위 메뉴·탭 바·홈 배너·�
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('UP-2: 좁은 폭 탭 바는 FEED를 뺀 3칸이 같은 폭으로 화면을 채운다', async ({ page }) => {
+test('UP-2: 좁은 폭 탭 바는 FEED를 뺀 4칸이 같은 폭으로 화면을 채운다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/privacy.html', { waitUntil: 'load' });
   const bar = page.locator('nav[data-tabbar="1"]');
-  await expect(bar.locator(':scope > a')).toHaveText(['PLAYER', 'TRAILS', 'NOTES']);
+  await expect(bar.locator(':scope > a')).toHaveText(['PLAYER', 'PRACTICE', 'TRAILS', 'NOTES']);
   const m = await bar.evaluate((el) => {
     const cs = getComputedStyle(el);
     const items = [...el.querySelectorAll(':scope > a, :scope > span')].map((e) => e.getBoundingClientRect());
@@ -385,7 +385,7 @@ test('CV3-E5 community entry points open with a fresh storage default', async ({
   await expect(page.locator('#discover [data-row="curated"]')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 800 });
   const tabs = page.locator('nav[data-tabbar="1"]');
-  await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'TRAILS', 'FEED', 'NOTES']);
+  await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'PRACTICE', 'TRAILS', 'FEED', 'NOTES']);
   await tabs.getByRole('link', { name: 'FEED' }).click();
   await expect(page.locator('#communitySearch')).toBeVisible();
   await page.goto('/settings.html');

@@ -16,6 +16,7 @@ export type ActiveNavKey = 'home' | 'learn' | 'play' | 'trails' | 'community' | 
 // DS2-1: PLAYER가 첫 기능 메뉴다.
 const MAIN_NAV: Array<{ key: ActiveNavKey; labelKey: I18nKey; icon: IconName; href: string }> = [
   { key: 'play', labelKey: 'nav.play', icon: 'navPlay', href: 'practice.html' },
+  { key: 'learn', labelKey: 'nav.practice', icon: 'navPractice', href: 'chords.html' },
   { key: 'trails', labelKey: 'nav.trails', icon: 'navTrails', href: 'log.html' },
   { key: 'community', labelKey: 'nav.community', icon: 'navFeed', href: 'community.html' },
   { key: 'notes', labelKey: 'nav.notes', icon: 'navNotes', href: 'notes.html' },
@@ -69,7 +70,7 @@ export function AppShell({
 
   // 커뮤니티 숨김 중이면 위 메뉴·하단 탭 바에서 함께 뺀다
   const navItems = MAIN_NAV.filter((item) => item.key !== 'community' || communityEnabled());
-  const effectiveActiveNav = activeNav === 'learn' ? 'play' : activeNav === 'chords' ? 'notes' : activeNav;
+  const effectiveActiveNav = activeNav === 'chords' ? 'notes' : activeNav;
   const signedInUser = authState.user;
   const navLabel = signedInUser ? auth.computeInitial(signedInUser, authState.me) : t('nav.login');
   const navAriaLabel = signedInUser

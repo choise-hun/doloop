@@ -1237,15 +1237,15 @@ for (const width of [390, 768, 1150, 1280]) {
 }
 
 
-test('UX11-T6 PLAYER 악기 연습실 링크로 이동', async ({ page }) => {
+test('PX1-N1 PLAYER 헤더에는 연습실 링크가 없고 PRACTICE 탭으로 이동', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await mockApp(page, USER_DATA_SR);
   await page.goto('/practice.html?v=jNQXAC9IVRw');
-  const link = page.getByRole('link', { name: '악기 연습실 →' });
-  await expect(link).toHaveAttribute('href', 'chords.html');
+  await expect(page.locator('.pp-head a')).toHaveCount(0);
+  const link = page.locator('[data-tabbar] a[href="chords.html"]');
   await link.click();
   await expect(page).toHaveURL(/\/chords\.html$/);
-  await expect(page.locator('[data-tabbar] [aria-current="page"]')).toHaveText('PLAYER');
+  await expect(page.locator('[data-tabbar] [aria-current="page"]')).toHaveText('PRACTICE');
 });
 
 test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 완료 후 선택 박스로 초점을 옮긴다', async ({ page }) => {
@@ -1284,7 +1284,7 @@ test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 완료 후 
 });
 
 for (const width of [320, 360, 390, 768, 880, 1150, 1280]) {
-  test(`UX11-C3 ${width}px 시작·프리셋 양 끝 정렬 및 A·B에 따른 저장 표시`, async ({ page }) => {
+  test(`UX11-C3 ${width}px 시작·프리셋 양 끝 정렬, 저장 버튼 상시 표시(PX-1)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, USER_DATA_SR);
     await page.route(/https:\/\/(www\.)?youtube\.com\/.*/, (route) => route.fulfill({
@@ -1302,7 +1302,7 @@ for (const width of [320, 360, 390, 768, 880, 1150, 1280]) {
     await page.goto('/practice.html?v=jNQXAC9IVRw&t=0');
     await expect(page.locator('#playBtn')).toBeEnabled();
     await expect(page.locator('#waitSelect')).toHaveCount(0);
-    await expect(page.locator('#titleEditBtn')).toBeVisible();
+    await expect(page.locator('#songTitleBtn')).toBeVisible();
     await expect(page.locator('#saveBtn')).toHaveCount(0);
     const save = page.locator('#btnSavePreset');
     const row = page.locator('.pp-looprow');
@@ -1323,19 +1323,27 @@ for (const width of [320, 360, 390, 768, 880, 1150, 1280]) {
         if (i > 0) expect(control.x).toBeGreaterThanOrEqual(controls[i - 1].right);
       }
     };
-    await expect(save).toHaveCount(0);
+    const hint = page.locator('#presetHint');
+    await expect(save).toBeVisible();
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
     await checkAlignment();
+    // 구간이 없을 때 누르면 저장 창 대신 먼저 할 일을 알린다
+    await save.dispatchEvent('click');
+    await expect(hint).toHaveText('시작·끝을 먼저 지정하세요');
+    await expect(page.locator('#presetDialog')).toHaveCount(0);
     await page.locator('#setA').click();
-    await expect(save).toHaveCount(0);
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
     await checkAlignment();
     await page.locator('#fwdBtn').click();
     await page.locator('#setB').click();
-    await expect(save).toBeVisible();
+    await expect(save).not.toHaveAttribute('aria-disabled');
+    await expect(hint).toHaveText('');
     await expect(row.locator('#presetSection #btnSavePreset')).toHaveCount(1);
     await checkAlignment();
     await page.locator('#clearBtn').click();
     await page.locator('#confirmDialogOk').click();
-    await expect(save).toHaveCount(0);
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+    await expect(hint).toHaveText('');
     await checkAlignment();
     const wait=page.locator('#btnWaitTimer');
     for(let i=0;i<3;i++) {
@@ -1459,9 +1467,9 @@ test('SL1-01 1280: ①버튼 크기 ②라벨 13px ④⑦폴더 박스·목록 �
   await expect(list).toHaveCount(0);
   await expect(page.locator('#folderSelect')).toHaveAttribute('data-value', CAT_JAZZ);
 
-  // ⑨ 저장 시각 대신 밑줄 [제목 수정]
-  await expect(page.locator('#titleEditBtn')).toHaveText('제목 수정');
-  await expect(page.locator('#titleEditBtn')).toHaveCSS('text-decoration-line', 'underline');
+  // ⑨ 저장 시각은 표시하지 않는다. 제목 수정은 제목 자체를 누른다(PX-1)
+  await expect(page.locator('#titleEditBtn')).toHaveCount(0);
+  await expect(page.locator('#songTitleBtn')).toHaveAttribute('title', '제목 수정');
   await expect(page.locator('#syncState')).not.toContainText('저장됨');
   await expect(page.locator('#syncState')).not.toContainText('계정 연결됨');
 });
@@ -1497,7 +1505,7 @@ test('SB1-P1 곡 목록 서랍 편집 중: 제목 옆 수정 중·곡 카드 점
   const tk = await ds23Tokens(page);
   const title = lib.locator('.pp-lib-head b');
   const folder = lib.locator('[data-folder]').filter({ has: page.locator('[aria-current="true"]') }).first();
-  const cards = folder.locator('li button:not([data-card-del])');
+  const cards = folder.locator('li button:not([data-drag-id]):not([data-card-del])');
   await expect(title).toHaveText('연습 곡');
   await expectSongCards(cards, tk, { editing: false });
   await page.locator('#libEditBtn').click();
@@ -1559,16 +1567,25 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   await expect(page.locator('#folderList li button')).toHaveCount(3);
   page.on('dialog', (d) => d.accept());
 
-  // ⑨ 제목 수정: 빈 값은 막고, 저장하면 PATCH title 1번
-  await page.locator('#titleEditBtn').click();
-  const titleInput = page.locator('#titleDialogInput');
+  // ⑨ 제목을 눌러 그 자리에서 수정: 빈 값·Esc는 원래 제목(요청 없음), Enter는 PATCH title 1번
+  const titleBtn = page.locator('#songTitleBtn');
+  const titleInput = page.locator('#songTitleInput');
+  const origTitle = await titleBtn.textContent();
+  await titleBtn.click();
   await expect(titleInput).toBeFocused();
   await titleInput.fill('   ');
-  await page.locator('#titleDialogSave').click();
-  await expect(page.locator('#titleDialog')).toContainText('제목을 입력해 주세요');
+  await titleInput.press('Enter');
+  await expect(titleBtn).toHaveText(origTitle);
+  await titleBtn.click();
+  await titleInput.fill('버릴 제목');
+  await titleInput.press('Escape');
+  await expect(titleBtn).toHaveText(origTitle);
+  await expect(titleBtn).toBeFocused();
+  await titleBtn.click();
   await titleInput.fill('새 제목');
-  await page.locator('#titleDialogSave').click();
-  await expect(page.locator('#titleDialog')).toHaveCount(0);
+  await titleInput.press('Enter');
+  await expect(titleInput).toHaveCount(0);
+  await expect(titleBtn).toBeFocused();
   await expect(page.locator('#songTitle')).toHaveText('새 제목');
   expect(calls.filter((c) => c.path.startsWith('/songs/'))).toEqual([
     { method: 'PATCH', path: `/songs/${UX3_SONGS[0].id}`, body: { title: '새 제목' } },
@@ -1676,7 +1693,7 @@ function sl2Mock({ onOrder, songs = UX3_SONGS } = {}) {
   return { mock, orders };
 }
 
-test('SL2-01: 핸들은 수정 중·곡 2개 이상일 때 인라인 목록에만 있다(서랍 없음)', async ({ page }) => {
+test('SL2-01: 핸들은 수정 중·곡 2개 이상인 목록에만 있다(서랍은 서랍 EDIT 중에만)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, sl2Mock().mock);
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
@@ -1695,7 +1712,7 @@ test('SL2-01: 핸들은 수정 중·곡 2개 이상일 때 인라인 목록에�
   await expect(page.locator('#folderList li[data-song-id]')).toHaveCount(1);
   await expect(page.locator('#folderList [data-drag-id]')).toHaveCount(0);
 
-  // 서랍 목록에는 핸들 없음
+  // 폴더 카드만 수정 중이면 서랍 목록에는 핸들 없음
   await pickOption(page, 'folderSelect', '__all');
   await page.locator('#libBtn').click();
   await expect(page.locator('#lib li button').first()).toBeVisible();
@@ -1747,6 +1764,86 @@ test('SL2-03: 포인터로 끌어 맨 위로 옮기면 저장', async ({ page })
   expect((await reqP).postDataJSON()).toEqual({ ids: [S2, S1, S3] });
   await expect(page.locator('#folderList li[data-dragging]')).toHaveCount(0);
   await expect.poll(() => songRowIds(page)).toEqual([S2, S1, S3]);
+});
+
+test('PX1-O1 서랍 EDIT에서 옮긴 순서가 PLAYER 폴더 목록에도 보인다(키보드·포인터), 실패하면 서랍에 알리고 되돌린다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const { mock, orders } = sl2Mock();
+  await mockApp(page, mock);
+  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await expect.poll(() => songRowIds(page)).toEqual([S1, S2, S3]);
+  await page.locator('#libBtn').click();
+  await page.locator('#libEditBtn').click();
+  const jazz = page.locator(`#lib [data-folder="${CAT_JAZZ}"]`);
+  const ids = () => jazz.locator('li[data-song-id]').evaluateAll((els) => els.map((el) => el.dataset.songId));
+  if ((await jazz.locator('> button').getAttribute('aria-expanded')) !== 'true') await jazz.locator('> button').click();
+  const before = await ids();
+  expect(before).toHaveLength(2);
+  const swapped = [before[1], before[0]];
+  // 곡이 1개인 폴더에는 핸들이 없다
+  await expect(page.locator(`#lib [data-folder="${CAT_POP}"] [data-drag-id]`)).toHaveCount(0);
+
+  const handle = (id) => jazz.locator(`[data-drag-id="${id}"]`);
+  await handle(before[0]).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(ids).toEqual(swapped);
+  await expect(handle(before[0])).toBeFocused();
+  await expect(handle(before[0])).not.toHaveAttribute('aria-disabled');
+  expect(orders).toEqual([swapped]);
+  const inFolder = async () => (await songRowIds(page)).filter((id) => before.includes(id));
+  expect(await inFolder()).toEqual(swapped);
+
+  // 포인터: 아래 곡을 맨 위로 끌어 원래 순서로
+  const from = await handle(before[0]).boundingBox();
+  const top = await jazz.locator('li[data-song-id]').first().boundingBox();
+  await page.mouse.move(from.x + 22, from.y + 22);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 22, top.y + 4, { steps: 8 });
+  await expect.poll(ids).toEqual(before);
+  expect(orders).toHaveLength(1);
+  await page.mouse.up();
+  await expect.poll(() => orders.length).toBe(2);
+  expect(orders[1]).toEqual(before);
+  await expect.poll(inFolder).toEqual(before);
+  await expect(handle(before[0])).not.toHaveAttribute('aria-disabled');
+
+  await page.route((url) => url.pathname === '/api/v1/songs/order', (route) =>
+    UX3_JSON(route, { ok: false, status: 500, code: 'INTERNAL', message: '순서 저장 실패(테스트)' }, 500));
+  await handle(before[0]).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#drawerOrderErr')).toHaveText('순서 저장 실패(테스트)');
+  await expect.poll(ids).toEqual(before);
+
+  // 이름순이면 저장할 순서가 없으므로 핸들이 사라진다
+  await pickOption(page, 'drawerSortSelect', 'title');
+  await expect(page.locator('#lib [data-drag-id]')).toHaveCount(0);
+});
+
+test('PX1-T1 제목 저장 실패: 입력을 유지하고 알린다, 바깥을 누르면 저장한다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  let fail = true;
+  const bodies = [];
+  const { mock } = sl2Mock();
+  mock.routes.push([(url) => /^\/api\/v1\/songs\/[^/]+$/.test(url.pathname), (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const body = route.request().postDataJSON();
+    bodies.push(body);
+    if (fail) return UX3_JSON(route, { ok: false, status: 500, code: 'INTERNAL', message: '제목 저장 실패(테스트)' }, 500);
+    return UX3_JSON(route, { song: { ...UX3_SONGS[0], ...body } });
+  }]);
+  await mockApp(page, mock);
+  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await page.locator('#songTitleBtn').click();
+  const input = page.locator('#songTitleInput');
+  await input.fill('고친 제목');
+  await input.press('Enter');
+  await expect(page.locator('#syncState')).toHaveText('제목 저장 실패(테스트)');
+  await expect(input).toHaveValue('고친 제목');
+  fail = false;
+  await page.locator('#ppCtl .pp-lab').first().click();
+  await expect(page.locator('#songTitleBtn')).toHaveText('고친 제목');
+  await expect(page.locator('#syncState')).toHaveText('');
+  expect(bodies).toEqual([{ title: '고친 제목' }, { title: '고친 제목' }]);
 });
 
 test('SL2-03b: 4px 미만으로 움직이고 놓으면 저장하지 않는다', async ({ page }) => {
@@ -2107,12 +2204,13 @@ test('WP1-L1: 1280 크게 보기 — 영상 폭 = 본문 폭, 구간 설정·곡
   await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
   await expect(btn).toHaveAttribute('aria-pressed', 'true');
   await expect(btn).toHaveText('⤡ 기본 보기');
-  await expect(page.locator('#ppCtl')).toHaveAttribute('data-align-group', 'practice-wide:top@961');
-  await expect(page.locator('#ppFolderPanel')).toHaveAttribute('data-align-group', 'practice-wide:top@961');
+  await expect(page.locator('#ppCtl')).toHaveAttribute('data-align-group', 'practice-wide:top,bottom@961');
+  await expect(page.locator('#ppFolderPanel')).toHaveAttribute('data-align-group', 'practice-wide:top,bottom@961');
   const r = await wideRects(page);
   expect(Math.abs(r.video.width - r.main.width), JSON.stringify(r)).toBeLessThanOrEqual(1);
   expect(Math.abs(r.video.width / r.video.height - 16 / 9)).toBeLessThan(0.02);
   expect(Math.abs(r.ctl.top - r.folder.top)).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.ctl.bottom - r.folder.bottom), 'PX-1 두 카드 아래 끝').toBeLessThanOrEqual(1);
   expect(r.ctl.top).toBeGreaterThanOrEqual(r.actions.bottom - 1);
   expect(r.ctl.right).toBeLessThanOrEqual(r.folder.left);
   expect(Math.abs(r.ctl.left - r.main.left)).toBeLessThanOrEqual(1);
