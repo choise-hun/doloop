@@ -13,21 +13,30 @@ const {
   communityRoutes,
 } = require('../support/community-fixtures');
 
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const SESSION_DATE = localToday();
 const SESSION_ID = '00000000-0000-4000-8000-000000000811';
 const take = (n, durationSec) => ({
-  id: `00000000-0000-4000-8000-00000000d00${n}`, sessionId: SESSION_ID, recordedAt: `2026-11-12T10:0${n}:00Z`,
+  id: `00000000-0000-4000-8000-00000000d00${n}`, sessionId: SESSION_ID, recordedAt: `${SESSION_DATE}T10:0${n}:00Z`,
   a: 10, b: 20, rate: 1, durationSec, mime: 'audio/mp4', sizeBytes: 4000, storage: 'supabase',
   storageKey: `k${n}`, memo: '', partName: 'Intro',
 });
 const SESSION = {
-  id: SESSION_ID, songId: '00000000-0000-4000-8000-000000000111', date: '2026-11-12',
-  startedAt: '2026-11-12T10:00:00Z', endedAt: '2026-11-12T10:32:00Z', seconds: 1920, loops: 14,
+  id: SESSION_ID, songId: '00000000-0000-4000-8000-000000000111', date: SESSION_DATE,
+  startedAt: `${SESSION_DATE}T10:00:00Z`, endedAt: `${SESSION_DATE}T10:32:00Z`, seconds: 1920, loops: 14,
   memo: '', songTitle: 'Neo-Soul Groove', songArtist: 'Mateus Asato', videoId: 'abcdefghij1',
   // 상한 초과 칩(301초) 하나를 포함해 사유 문구까지 배치에 넣는다
   takes: [take(1, 48), take(2, 65), take(3, 301)],
   partStats: [{ name: 'Intro Riff', a: 10, b: 20, rate: 1.0, completed: true, loops: 14, seconds: 1920 }],
 };
-const SESSIONS = { calendar: [{ date: SESSION.date, totalSeconds: 1920, level: 2 }], sessions: [SESSION] };
+const SESSIONS = {
+  summary: { thisWeekSeconds: 1920, thisMonthSeconds: 1920 },
+  calendar: [{ date: SESSION.date, totalSeconds: 1920, level: 2 }],
+  sessions: [SESSION],
+};
 const base = { ...STATES.userData, me: COMMUNITY_PRO_ME, sessions: SESSIONS };
 const unshared = (extra = {}) => communityRoutes({ onMyEpisodeLogs: (r, json) => json(r, { posts: [], next: null }), ...extra });
 

@@ -21,10 +21,10 @@ import {
   TakeDto,
 } from '../lib/apiClient';
 import { safeUrl } from '../lib/security';
-import { t, type I18nKey } from '../lib/i18n.mts';
+import { t, getLang, onLangChange, type LocaleCode } from '../lib/i18n.mts';
 import { PracticeSessionCard } from '../components/songRecord/PracticeSessionCard';
 import { fromSessionWithSong, deleteConfirmText } from '../lib/episode.mts';
-// i18n-keep: 'community.tab' 'log.sessionMeta' 'log.sessionSegment' 호환 키 보존
+// i18n-keep: 'community.tab' 'log.sessionMeta' 'log.sessionSegment' 'log.durZero' 'log.calLess' 'log.calMore' 'log.dateRecords' 'log.recordsHeader' 호환 키 보존
 import styles from './LogPage.module.css';
 
 export { fmtDuration, fmtTakeMeta };
@@ -37,8 +37,116 @@ export function getLogTodayStr(): string {
   return `${y}-${m}-${day}`;
 }
 
-/** UX0-2 T1: TRAILS 화면 달력 칸 수(최근 4주). 서버 집계 범위(84일)와 커뮤니티 공개 범위(12주)는 그대로다 */
-const CAL_VIEW_DAYS = 28;
+export interface TrailsDayCell {
+  key: string;
+  year: number;
+  month: number;
+  day: number;
+  isNextMonth: boolean;
+}
+
+export interface TrailsCalendarModel {
+  year: number;
+  month: number;
+  daysInMonth: number;
+  monthStartKey: string;
+  leadingBlanks: number;
+  days: TrailsDayCell[];
+}
+
+export function parseDateKey(key: string): { year: number; month: number; day: number } {
+  const [y, m, d] = key.split('-').map(Number);
+  return { year: y || 2000, month: m || 1, day: d || 1 };
+}
+
+export function formatDateKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getLocalNoonDate(year: number, month: number, day: number): Date {
+  return new Date(year, month - 1, day, 12, 0, 0, 0);
+}
+
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0, 12, 0, 0, 0).getDate();
+}
+
+function getMondayOffset(year: number, month: number, day: number): number {
+  return (getLocalNoonDate(year, month, day).getDay() + 6) % 7;
+}
+
+export function buildTrailsCalendarModel(todayKey: string): TrailsCalendarModel {
+  const today = parseDateKey(todayKey);
+  const daysInMonth = getDaysInMonth(today.year, today.month);
+  const leadingBlanks = getMondayOffset(today.year, today.month, 1);
+  const monthStartKey = formatDateKey(today.year, today.month, 1);
+
+  const nextYear = today.month === 12 ? today.year + 1 : today.year;
+  const nextMonth = today.month === 12 ? 1 : today.month + 1;
+  const nextMonthOffset = getMondayOffset(nextYear, nextMonth, 1);
+  const nextMonthDays = today.day >= daysInMonth - 6 ? 7 - nextMonthOffset : 0;
+
+  const days: TrailsDayCell[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    days.push({
+      key: formatDateKey(today.year, today.month, d),
+      year: today.year,
+      month: today.month,
+      day: d,
+      isNextMonth: false,
+    });
+  }
+  for (let d = 1; d <= nextMonthDays; d++) {
+    days.push({
+      key: formatDateKey(nextYear, nextMonth, d),
+      year: nextYear,
+      month: nextMonth,
+      day: d,
+      isNextMonth: true,
+    });
+  }
+
+  return { year: today.year, month: today.month, daysInMonth, monthStartKey, leadingBlanks, days };
+}
+
+export function getAgendaSlice(days: TrailsDayCell[], selectedKey: string): TrailsDayCell[] {
+  if (days.length <= 5) return days;
+  const idx = days.findIndex((d) => d.key === selectedKey);
+  const safeIdx = idx >= 0 ? idx : 0;
+  const start = Math.max(0, Math.min(safeIdx - 2, days.length - 5));
+  return days.slice(start, start + 5);
+}
+
+function msUntilNextLocalMidnight(now = new Date()): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 50);
+  return Math.max(100, next.getTime() - now.getTime());
+}
+
+function isValidSessionListResponse(data: unknown): data is SessionListResponse {
+  if (!data || typeof data !== 'object') return false;
+  const obj = data as Partial<SessionListResponse>;
+  if (!obj.summary || typeof obj.summary !== 'object') return false;
+  if (typeof obj.summary.thisWeekSeconds !== 'number' || !Number.isFinite(obj.summary.thisWeekSeconds)) return false;
+  if (typeof obj.summary.thisMonthSeconds !== 'number' || !Number.isFinite(obj.summary.thisMonthSeconds)) return false;
+  if (!Array.isArray(obj.calendar) || !Array.isArray(obj.sessions)) return false;
+  return true;
+}
+
+const INTL_LOCALE_MAP: Record<LocaleCode, string> = {
+  ko: 'ko-KR',
+  en: 'en-US',
+  ja: 'ja-JP',
+};
+
+const WEEKDAY_KEYS = [
+  'log.weekdayMon',
+  'log.weekdayTue',
+  'log.weekdayWed',
+  'log.weekdayThu',
+  'log.weekdayFri',
+  'log.weekdaySat',
+  'log.weekdaySun',
+] as const;
 
 export function build84Days(baseDateStr: string): string[] {
   const parts = baseDateStr.split('-').map(Number);
@@ -216,10 +324,30 @@ function OwnedLogPage(): React.ReactElement {
   });
 
   const [msg, setMsg] = useState<{ text: string; kind: '' | 'err' }>({ text: '', kind: '' });
+  const [lang, setLang] = useState<LocaleCode>(() => getLang());
+  useEffect(() => onLangChange((next) => setLang(next)), []);
 
   // 탭 1: 기록 달력 상태
-  const [sessionsData, setSessionsData] = useState<SessionListResponse | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [todayKey, setTodayKey] = useState<string>(() => getLogTodayStr());
+  const todayKeyRef = useRef(todayKey);
+  todayKeyRef.current = todayKey;
+
+  const [explicitSelectedDate, setExplicitSelectedDate] = useState<string | null>(null);
+  const [logState, setLogState] = useState<{
+    status: 'loading' | 'success' | 'error';
+    requestKey: string;
+    data: SessionListResponse | null;
+    errorMessage: string;
+  }>(() => ({
+    status: 'loading',
+    requestKey: `${activeUid ?? 'guest'}:${getLogTodayStr()}`,
+    data: null,
+    errorMessage: '',
+  }));
+
+  const calGridRef = useRef<HTMLDivElement>(null);
+  const agendaRef = useRef<HTMLElement>(null);
+  const pendingFocusRef = useRef<{ surface: 'calendar' | 'agenda'; dateKey: string } | null>(null);
 
   // 탭 2: 곡 보관함 상태
   const [songFilter, setSongFilter] = useState<string>('');
@@ -232,7 +360,23 @@ function OwnedLogPage(): React.ReactElement {
   const [detailMemoBtnText, setDetailMemoBtnText] = useState<string>(t('log.btnSave'));
   const [abSelected, setAbSelected] = useState<string[]>([]);
 
-  // 요청 순번 레프 (주니어 체크리스트 51행)
+  // 요청 순번·마운트·인증 세대 레프
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      logReqSeqRef.current++;
+      songsReqSeqRef.current++;
+      detailReqSeqRef.current++;
+    };
+  }, []);
+
+  const authGenRef = useRef(0);
+  useEffect(() => {
+    authGenRef.current++;
+  }, [activeUid, isGuest]);
+
   const logReqSeqRef = useRef(0);
   const songsReqSeqRef = useRef(0);
   const detailReqSeqRef = useRef(0);
@@ -257,39 +401,47 @@ function OwnedLogPage(): React.ReactElement {
     logReqSeqRef.current++;
     songsReqSeqRef.current++;
     detailReqSeqRef.current++;
-    setSessionsData(null);
-    setSelectedDate(null);
+    setLogState({ status: 'loading', requestKey: `guest:${todayKeyRef.current}`, data: null, errorMessage: '' });
+    setExplicitSelectedDate(null);
     setSongsList([]);
     setDetailData(null);
     setAbSelected([]);
     setMsg({ text: '', kind: '' });
   };
 
-  const loadLogView = async (uid: string | null) => {
+  const loadLogView = async (uid: string | null, targetTodayKey: string) => {
     if (!uid || !apiClient.isLoggedIn()) return;
     const mySeq = ++logReqSeqRef.current;
-    const tDate = getLogTodayStr();
+    const myAuthGen = authGenRef.current;
+    const myViewSeq = viewSeqRef.current;
+    const reqKey = `${uid}:${targetTodayKey}`;
+    const { year, month } = parseDateKey(targetTodayKey);
+    const monthStartKey = formatDateKey(year, month, 1);
+
+    const isCurrent = () =>
+      mountedRef.current &&
+      mySeq === logReqSeqRef.current &&
+      myAuthGen === authGenRef.current &&
+      myViewSeq === viewSeqRef.current &&
+      todayKeyRef.current === targetTodayKey &&
+      auth.getUser()?.id === uid &&
+      apiClient.isLoggedIn();
+
+    setLogState({ status: 'loading', requestKey: reqKey, data: null, errorMessage: '' });
     setMsg({ text: t('log.loadingRecords'), kind: '' });
     try {
-      const data = await apiClient.sessions.list({ today: tDate });
-      if (mySeq !== logReqSeqRef.current || auth.getUser()?.id !== uid) return;
-      const safeData = data || {
-        summary: { thisWeekSeconds: 0, thisMonthSeconds: 0 },
-        calendar: [],
-        sessions: [],
-      };
-      setSessionsData(safeData);
+      const data = await apiClient.sessions.list({ today: targetTodayKey, from: monthStartKey, to: targetTodayKey });
+      if (!isCurrent()) return;
+      if (!isValidSessionListResponse(data)) {
+        throw new Error(t('log.loadRecordsFailed'));
+      }
+      setLogState({ status: 'success', requestKey: reqKey, data, errorMessage: '' });
       setMsg({ text: '', kind: '' });
-      setSelectedDate((prev) => {
-        if (prev) return prev;
-        if (Array.isArray(safeData.sessions) && safeData.sessions.length > 0) {
-          return safeData.sessions[0].date;
-        }
-        return tDate;
-      });
     } catch (e: any) {
-      if (mySeq !== logReqSeqRef.current || auth.getUser()?.id !== uid) return;
-      setMsg({ text: (e && e.message) || t('log.loadRecordsFailed'), kind: 'err' });
+      if (!isCurrent()) return;
+      const errText = (e && e.message) || t('log.loadRecordsFailed');
+      setLogState({ status: 'error', requestKey: reqKey, data: null, errorMessage: errText });
+      setMsg({ text: errText, kind: 'err' });
     }
   };
 
@@ -346,20 +498,57 @@ function OwnedLogPage(): React.ReactElement {
     };
   }, []);
 
-  // 계정 전환 또는 뷰 전환 시 데이터 로드
+  const isLogViewActive = !isGuest && !detailSongId && activeTab === 'log';
+
+  // 계정 전환, 뷰 전환, 또는 현지 기준 날짜 갱신 시 데이터 로드
   useEffect(() => {
     if (!activeUid || !apiClient.isLoggedIn()) {
       resetAllLogState();
       return;
     }
     if (detailSongId) {
+      logReqSeqRef.current++;
       void loadSongDetailView(activeUid, detailSongId);
     } else if (activeTab === 'songs') {
+      logReqSeqRef.current++;
       void loadSongsView(activeUid, songFilter);
     } else {
-      void loadLogView(activeUid);
+      void loadLogView(activeUid, todayKey);
     }
-  }, [activeUid, detailSongId, activeTab, songFilter]);
+  }, [activeUid, detailSongId, activeTab, songFilter, todayKey]);
+
+  // 기록 화면 활성 중 현지 자정 교체 및 창 포커스·문서 가시성 복귀 시 날짜 재확인
+  useEffect(() => {
+    if (!isLogViewActive) return;
+    let timerId: number | null = null;
+    const syncToday = () => {
+      const nextToday = getLogTodayStr();
+      if (nextToday === todayKeyRef.current) return;
+      const prevToday = todayKeyRef.current;
+      todayKeyRef.current = nextToday;
+      setTodayKey(nextToday);
+      if (nextToday.slice(0, 7) !== prevToday.slice(0, 7)) {
+        setExplicitSelectedDate(null);
+      }
+    };
+    const scheduleMidnight = () => {
+      timerId = window.setTimeout(() => {
+        syncToday();
+        scheduleMidnight();
+      }, msUntilNextLocalMidnight());
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncToday();
+    };
+    scheduleMidnight();
+    window.addEventListener('focus', syncToday);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      window.removeEventListener('focus', syncToday);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isLogViewActive]);
 
   // A/B 선택된 테이크 계산 (주니어 체크리스트 58·59행, PR #43 리뷰 1번)
   const detailTakes = detailData?.takes || [];
@@ -371,22 +560,151 @@ function OwnedLogPage(): React.ReactElement {
     [abT1, abT2]
   );
 
-  // UX0-2 T1: 화면 달력은 최근 4주(28일). 서버는 84일(SessionService.DEFAULT_CALENDAR_DAYS)을 보내고 날짜 키로 찾기만 하므로 화면에서 자른다
-  const today = getLogTodayStr();
-  const calDays = build84Days(today).slice(-CAL_VIEW_DAYS);
-  const calRangeText = calDays.length === CAL_VIEW_DAYS ? `${calDays[0]} ~ ${calDays[CAL_VIEW_DAYS - 1]}` : '';
-  const calendarMap = new Map<string, { totalSeconds: number; level: number }>();
-  (sessionsData?.calendar || []).forEach((c) => {
-    calendarMap.set(c.date, c);
-  });
+  // TRAILS 월별 달력 및 5일 목록 파생 계산
+  const calendarModel = useMemo(() => buildTrailsCalendarModel(todayKey), [todayKey]);
+  const effectiveSelectedDate = useMemo(() => {
+    if (explicitSelectedDate && calendarModel.days.some((d) => d.key === explicitSelectedDate)) {
+      return explicitSelectedDate;
+    }
+    return todayKey;
+  }, [explicitSelectedDate, calendarModel.days, todayKey]);
 
-  const daySessionsList = (sessionsData?.sessions || []).filter((s) => s.date === selectedDate);
+  const selectedCell = useMemo(
+    () => calendarModel.days.find((d) => d.key === effectiveSelectedDate) || calendarModel.days[0],
+    [calendarModel.days, effectiveSelectedDate]
+  );
+  const agendaDays = useMemo(
+    () => getAgendaSlice(calendarModel.days, effectiveSelectedDate),
+    [calendarModel.days, effectiveSelectedDate]
+  );
+
+  // 선택 버튼 포커스 유지 (목록 재배치 후에도 조작한 쪽 버튼에 포커스 복원)
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending || pending.dateKey !== effectiveSelectedDate) return;
+    pendingFocusRef.current = null;
+    const host = pending.surface === 'calendar' ? calGridRef.current : agendaRef.current;
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(pending.dateKey) : pending.dateKey;
+    host?.querySelector<HTMLButtonElement>(`button[data-date="${escaped}"]`)?.focus({ preventScroll: true });
+  }, [effectiveSelectedDate, todayKey]);
+
+  const intlLocale = INTL_LOCALE_MAP[lang] || 'ko-KR';
+  const formatters = useMemo(
+    () => ({
+      fullDate: new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }),
+      monthYear: new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long' }),
+      weekday: new Intl.DateTimeFormat(intlLocale, { weekday: 'long' }),
+    }),
+    [intlLocale]
+  );
+
+  const currentRequestKey = `${activeUid ?? 'guest'}:${todayKey}`;
+  const isFreshLogState = logState.requestKey === currentRequestKey;
+  const effectiveLogStatus = isFreshLogState ? logState.status : 'loading';
+  const effectiveSessionsData = isFreshLogState && logState.status === 'success' ? logState.data : null;
+
+  const calendarMap = useMemo(() => {
+    const map = new Map<string, { totalSeconds: number; level: number }>();
+    (effectiveSessionsData?.calendar || []).forEach((c) => {
+      map.set(c.date, c);
+    });
+    return map;
+  }, [effectiveSessionsData]);
+
+  const sessionsByDate = useMemo(() => {
+    const map = new Map<string, SessionWithSongDto[]>();
+    (effectiveSessionsData?.sessions || []).forEach((s) => {
+      const list = map.get(s.date);
+      if (list) list.push(s);
+      else map.set(s.date, [s]);
+    });
+    return map;
+  }, [effectiveSessionsData]);
+
+  const selectDateFrom = (surface: 'calendar' | 'agenda', dateKey: string) => {
+    pendingFocusRef.current = { surface, dateKey };
+    setExplicitSelectedDate(dateKey);
+  };
+
+  const weekTotalText =
+    effectiveLogStatus === 'success' && effectiveSessionsData
+      ? fmtDuration(effectiveSessionsData.summary.thisWeekSeconds)
+      : '—';
+  const monthTotalText =
+    effectiveLogStatus === 'success' && effectiveSessionsData
+      ? fmtDuration(effectiveSessionsData.summary.thisMonthSeconds)
+      : '—';
+
+  const baseMonthText = formatters.monthYear.format(getLocalNoonDate(calendarModel.year, calendarModel.month, 1));
+  const selectedNoonDate = getLocalNoonDate(selectedCell.year, selectedCell.month, selectedCell.day);
+  const selectedDayNumText = String(selectedCell.day).padStart(2, '0');
+  const selectedMonthText = formatters.monthYear.format(selectedNoonDate);
+  const selectedWeekdayText = formatters.weekday.format(selectedNoonDate);
+
   const detailSong = detailData?.song || null;
   const detailSessions = detailData?.sessions || [];
 
   const detailResumeHref = detailSong
     ? (detailSong.resumeUrl ? safeUrl(detailSong.resumeUrl) : '') || buildPracticeResumeHref(detailSong)
     : '#';
+
+  const handleSessionMemoSaved = (sessId: string, nextMemo: string) => {
+    const capturedUid = activeUid;
+    const capturedReqKey = currentRequestKey;
+    const capturedViewSeq = viewSeqRef.current;
+    const capturedAuthGen = authGenRef.current;
+    if (
+      !mountedRef.current ||
+      !capturedUid ||
+      capturedViewSeq !== viewSeqRef.current ||
+      capturedAuthGen !== authGenRef.current ||
+      todayKeyRef.current !== todayKey ||
+      auth.getUser()?.id !== capturedUid ||
+      !apiClient.isLoggedIn()
+    ) {
+      return;
+    }
+    setLogState((prev) => {
+      if (prev.status !== 'success' || prev.requestKey !== capturedReqKey || !prev.data) return prev;
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          sessions: prev.data.sessions.map((it) => (it.id === sessId ? { ...it, memo: nextMemo } : it)),
+        },
+      };
+    });
+  };
+
+  const handleSessionTakeRemoved = (sessId: string, takeId: string) => {
+    const capturedUid = activeUid;
+    const capturedReqKey = currentRequestKey;
+    const capturedViewSeq = viewSeqRef.current;
+    const capturedAuthGen = authGenRef.current;
+    if (
+      !mountedRef.current ||
+      !capturedUid ||
+      capturedViewSeq !== viewSeqRef.current ||
+      capturedAuthGen !== authGenRef.current ||
+      todayKeyRef.current !== todayKey ||
+      auth.getUser()?.id !== capturedUid ||
+      !apiClient.isLoggedIn()
+    ) {
+      return;
+    }
+    setLogState((prev) => {
+      if (prev.status !== 'success' || prev.requestKey !== capturedReqKey || !prev.data) return prev;
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          sessions: prev.data.sessions.map((it) =>
+            it.id === sessId ? { ...it, takes: (it.takes || []).filter((tk) => tk.id !== takeId) } : it
+          ),
+        },
+      };
+    });
+  };
 
   return (
     <AppShell variant="default" activeNav="trails">
@@ -396,47 +714,60 @@ function OwnedLogPage(): React.ReactElement {
           <p className={`page-sub ${styles.pageSub}`}>
             {t('log.pageSub')}
           </p>
-          <nav
-            className={`tabs ${styles.tabs}`}
-            id="logTabs"
-            role="tablist"
-            aria-label={t('log.ariaViewRecords')}
-            hidden={isGuest || Boolean(detailSongId)}
-          >
-            <button
-              type="button"
-              className={`tab ${styles.tab}`}
-              role="tab"
-              id="tab-log"
-              aria-selected={activeTab === 'log'}
-              onClick={() => {
-                setDetailSongId(null);
-                setActiveTab('log');
-                window.history.pushState(null, '', 'log.html');
-              }}
+          <div className={styles.overview} hidden={isGuest || Boolean(detailSongId)}>
+            <nav
+              className={`tabs ${styles.tabs}`}
+              id="logTabs"
+              role="tablist"
+              aria-label={t('log.ariaViewRecords')}
             >
-              {t('log.tabRecords')}
-            </button>
-            <button
-              type="button"
-              className={`tab ${styles.tab}`}
-              role="tab"
-              id="tab-songs"
-              aria-selected={activeTab === 'songs'}
-              onClick={() => {
-                setDetailSongId(null);
-                setActiveTab('songs');
-                window.history.pushState(null, '', 'log.html#songs');
-              }}
-            >
-              {t('log.tabSongs')}
-            </button>
-          </nav>
+              <button
+                type="button"
+                className={`tab ${styles.tab}`}
+                role="tab"
+                id="tab-log"
+                aria-selected={activeTab === 'log'}
+                onClick={() => {
+                  setDetailSongId(null);
+                  setActiveTab('log');
+                  window.history.pushState(null, '', 'log.html');
+                }}
+              >
+                {t('log.tabRecords')}
+              </button>
+              <button
+                type="button"
+                className={`tab ${styles.tab}`}
+                role="tab"
+                id="tab-songs"
+                aria-selected={activeTab === 'songs'}
+                onClick={() => {
+                  setDetailSongId(null);
+                  setActiveTab('songs');
+                  window.history.pushState(null, '', 'log.html#songs');
+                }}
+              >
+                {t('log.tabSongs')}
+              </button>
+            </nav>
+            {activeTab === 'log' ? (
+              <dl className={styles.totals}>
+                <div>
+                  <dt>{t('log.titleWeekTotal')}</dt>
+                  <dd id="sumWeek">{weekTotalText}</dd>
+                </div>
+                <div>
+                  <dt>{t('log.titleMonthTotal')}</dt>
+                  <dd id="sumMonth">{monthTotalText}</dd>
+                </div>
+              </dl>
+            ) : null}
+          </div>
         </header>
 
-        {/* UX0-2 T2: 비어 있어도 min-height 20px + 앞뒤 간격으로 탭 아래 빈 띠를 만들던 문구 줄 — 문구가 있을 때만 그린다 */}
+        {/* 문구가 있을 때만 그린다 (대기·실패 알림 단일 출력 위치) */}
         {msg.text ? (
-          <p className={`msg${msg.kind ? ' ' + msg.kind : ''}`} id="logMsg" role="status">
+          <p className={`msg${msg.kind ? ' ' + msg.kind : ''}`} id="logMsg" role="status" aria-live="polite">
             {msg.text}
           </p>
         ) : null}
@@ -458,110 +789,156 @@ function OwnedLogPage(): React.ReactElement {
           className={styles.logContainer}
           hidden={isGuest || Boolean(detailSongId) || activeTab !== 'log'}
         >
-          <div className={`log-summary ${styles.logSummary}`}>
-            <div className={`summary-card ${styles.summaryCard}`}>
-              <span className={`summary-title ${styles.summaryTitle}`}>{t('log.titleWeekTotal')}</span>
-              <span className={`summary-val ${styles.summaryVal}`} id="sumWeek">
-                {fmtDuration(sessionsData?.summary?.thisWeekSeconds)}
-              </span>
-            </div>
-            <div className={`summary-card ${styles.summaryCard}`}>
-              <span className={`summary-title ${styles.summaryTitle}`}>{t('log.titleMonthTotal')}</span>
-              <span className={`summary-val ${styles.summaryVal}`} id="sumMonth">
-                {fmtDuration(sessionsData?.summary?.thisMonthSeconds)}
-              </span>
-            </div>
-          </div>
+          <div className={styles.recordGrid}>
+            <section
+              id="calPanel"
+              className={`${styles.recordPanel} ${styles.calendarPanel}`}
+              aria-labelledby="calendarTitle"
+              data-align-group="recordPanels:top,bottom@768"
+            >
+              <div className={styles.sectionHead}>
+                <h2 id="calendarTitle" className={styles.sectionTitle}>{t('log.titleCalendar')}</h2>
+                <span className={styles.quiet} id="calendarMonth" hidden={!selectedCell.isNextMonth}>
+                  {baseMonthText}
+                </span>
+              </div>
+              <div className={styles.dateHero} aria-live="polite">
+                <div className={styles.dateHeroNumber} id="selectedDay">{selectedDayNumText}</div>
+                <div className={styles.dateHeroCaption}>
+                  <strong id="selectedMonth">{selectedMonthText}</strong>
+                  <span id="selectedWeekday" className={styles.dateHeroWeekday}>{selectedWeekdayText}</span>
+                </div>
+              </div>
+              <div className={styles.calendarBody}>
+                <div className={`${styles.calendarGrid} ${styles.weekdays}`} aria-hidden="true">
+                  {WEEKDAY_KEYS.map((wk) => (
+                    <span key={wk}>{t(wk)}</span>
+                  ))}
+                </div>
+                <div
+                  className={`cal-grid ${styles.calendarGrid}`}
+                  id="calGrid"
+                  ref={calGridRef}
+                  aria-label={t('log.titleCalendar')}
+                >
+                  {Array.from({ length: calendarModel.leadingBlanks }, (_, idx) => (
+                    <span key={`blank-${idx}`} aria-hidden="true" className={styles.calBlank} data-blank-day="true" />
+                  ))}
+                  {calendarModel.days.map((cell) => {
+                    const cal = effectiveLogStatus === 'success' ? calendarMap.get(cell.key) : undefined;
+                    const totalSeconds = cal && cal.totalSeconds > 0 ? cal.totalSeconds : 0;
+                    const hasPractice = effectiveLogStatus === 'success' && totalSeconds > 0;
+                    const cellSessions = effectiveLogStatus === 'success' ? sessionsByDate.get(cell.key) || [] : [];
+                    const hasTakes = cellSessions.some((s) => (s.takes || []).length > 0);
+                    const hasZeroSession = !hasPractice && cellSessions.length > 0;
+                    const fullDateText = formatters.fullDate.format(getLocalNoonDate(cell.year, cell.month, cell.day));
+                    const statusLabel =
+                      effectiveLogStatus !== 'success'
+                        ? ''
+                        : hasPractice
+                          ? t('log.ariaCalPracticed', { duration: fmtDuration(totalSeconds) })
+                          : hasTakes
+                            ? t('log.summaryRecordingOnly')
+                            : hasZeroSession
+                              ? t('log.summaryHasRecord')
+                              : t('log.summaryNoRecord');
+                    const ariaLabel = statusLabel ? `${fullDateText}, ${statusLabel}` : fullDateText;
+                    return (
+                      <button
+                        key={cell.key}
+                        type="button"
+                        className={`cal-day ${styles.calDay}${hasPractice ? ` ${styles.hasRecord}` : ''}`}
+                        data-date={cell.key}
+                        data-next-month={cell.isNextMonth ? 'true' : 'false'}
+                        aria-pressed={cell.key === effectiveSelectedDate}
+                        aria-label={ariaLabel}
+                        onClick={() => selectDateFrom('calendar', cell.key)}
+                      >
+                        {cell.day}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className={styles.legend} aria-hidden="true">
+                  <span><i className={styles.legendPracticed} />{t('log.legendPracticed')}</span>
+                  <span><i />{t('log.legendNoRecord')}</span>
+                  <span><i className={styles.legendSelected} />{t('log.legendSelected')}</span>
+                </div>
+              </div>
+            </section>
 
-          <div className={`panel ${styles.panel}`}>
-            <div className={`head-row ${styles.headRow}`}>
-              <h2 className={`h3 ${styles.h3}`}>{t('log.titleCalendar')}</h2>
-              <span className={`meta ${styles.meta}`} id="calRange">
-                {calRangeText}
-              </span>
-            </div>
-            <div className={`cal-grid ${styles.calGrid}`} id="calGrid" role="grid" aria-label={t('log.titleCalendar')}>
-              {calDays.map((dateStr) => {
-                const c = calendarMap.get(dateStr);
-                const lv = c && c.level ? c.level : 0;
-                const lvClass =
-                  lv === 4
-                    ? styles.lv4
-                    : lv === 3
-                      ? styles.lv3
-                      : lv === 2
-                        ? styles.lv2
-                        : lv === 1
-                          ? styles.lv1
-                          : styles.lv0;
-                const durText = c ? fmtDuration(c.totalSeconds) : t('log.durZero');
+            <section
+              id="agendaPanel"
+              ref={agendaRef}
+              className={`${styles.recordPanel} ${styles.agendaPanel}`}
+              aria-label={t('log.ariaAgenda')}
+              data-align-group="recordPanels:top,bottom@768"
+            >
+              <h2 className={styles.agendaTitle}>{t('log.titleAgenda')}</h2>
+              {agendaDays.map((cell) => {
+                const isSelected = cell.key === effectiveSelectedDate;
+                const noonDate = getLocalNoonDate(cell.year, cell.month, cell.day);
+                const weekdayText = formatters.weekday.format(noonDate);
+                const fullDateText = formatters.fullDate.format(noonDate);
+                const cal = effectiveLogStatus === 'success' ? calendarMap.get(cell.key) : undefined;
+                const totalSeconds = cal && cal.totalSeconds > 0 ? cal.totalSeconds : 0;
+                const hasPractice = effectiveLogStatus === 'success' && totalSeconds > 0;
+                const cellSessions = effectiveLogStatus === 'success' ? sessionsByDate.get(cell.key) || [] : [];
+                const hasTakes = cellSessions.some((s) => (s.takes || []).length > 0);
+                const hasZeroSession = !hasPractice && cellSessions.length > 0;
+
+                const rowStatusText =
+                  effectiveLogStatus !== 'success'
+                    ? ''
+                    : hasPractice
+                      ? t('log.rowPracticed', { duration: fmtDuration(totalSeconds) })
+                      : hasTakes
+                        ? t('log.summaryRecordingOnly')
+                        : hasZeroSession
+                          ? t('log.summaryHasRecord')
+                          : t('log.summaryNoRecord');
+                const rowAriaLabel = rowStatusText ? `${fullDateText}, ${rowStatusText}` : fullDateText;
+
                 return (
-                  <button
-                    key={dateStr}
-                    type="button"
-                    className={`cal-day lv${lv} ${styles.calDay} ${lvClass}`}
-                    data-date={dateStr}
-                    aria-pressed={dateStr === selectedDate}
-                    aria-label={`${dateStr} · ${durText}`}
-                    onClick={() => setSelectedDate(dateStr)}
-                  />
+                  <React.Fragment key={cell.key}>
+                    <button
+                      type="button"
+                      className={styles.dateRow}
+                      data-date={cell.key}
+                      aria-pressed={isSelected}
+                      aria-label={rowAriaLabel}
+                      onClick={() => selectDateFrom('agenda', cell.key)}
+                    >
+                      <span className={styles.dateRowMain}>
+                        <strong>{weekdayText}</strong>
+                        <span className={styles.quiet}>
+                          {hasPractice ? <i className={styles.practiceDot} data-practice-dot="true" aria-hidden="true" /> : null}
+                          {rowStatusText}
+                        </span>
+                      </span>
+                      <span className={styles.dateNumber}>{String(cell.day).padStart(2, '0')}</span>
+                    </button>
+                    {isSelected && effectiveLogStatus === 'success' ? (
+                      <div className={`log-sessions ${styles.dayContent}`} id="daySessions" aria-live="polite">
+                        {cellSessions.length === 0 ? (
+                          <p className={`empty ${styles.empty}`}>{t('log.emptyDateSessions')}</p>
+                        ) : (
+                          cellSessions.map((s) => (
+                            <PracticeSessionCard
+                              key={s.id}
+                              session={fromSessionWithSong(s)}
+                              surface="day"
+                              onMemoSaved={handleSessionMemoSaved}
+                              onTakeRemoved={handleSessionTakeRemoved}
+                            />
+                          ))
+                        )}
+                      </div>
+                    ) : null}
+                  </React.Fragment>
                 );
               })}
-            </div>
-            <div className={`cal-legend ${styles.calLegend}`} aria-hidden="true">
-              <span>{t('log.calLess')}</span>
-              <i className={`lv0 ${styles.lv0}`} />
-              <i className={`lv1 ${styles.lv1}`} />
-              <i className={`lv2 ${styles.lv2}`} />
-              <i className={`lv3 ${styles.lv3}`} />
-              <i className={`lv4 ${styles.lv4}`} />
-              <span>{t('log.calMore')}</span>
-            </div>
-          </div>
-
-          <div id="daySection" className={styles.logContainer}>
-            <h2 id="dayTitle" className={styles.h3}>
-              {selectedDate ? t('log.dateRecords', { date: selectedDate }) : t('log.recordsHeader')}
-            </h2>
-            <div className={`log-sessions ${styles.logSessions}`} id="daySessions">
-              {daySessionsList.length === 0 ? (
-                <p className={`empty ${styles.empty}`}>{t('log.emptyDateSessions')}</p>
-              ) : (
-                daySessionsList.map((s) => (
-                  <PracticeSessionCard
-                    key={s.id}
-                    session={fromSessionWithSong(s)}
-                    surface="day"
-                    onMemoSaved={(sessId, nextMemo) => {
-                      setSessionsData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              sessions: prev.sessions.map((it) =>
-                                it.id === sessId ? { ...it, memo: nextMemo } : it
-                              ),
-                            }
-                          : prev
-                      );
-                    }}
-                    onTakeRemoved={(sessId, takeId) => {
-                      setSessionsData((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              sessions: prev.sessions.map((it) =>
-                                it.id === sessId
-                                  ? { ...it, takes: (it.takes || []).filter((tk) => tk.id !== takeId) }
-                                  : it
-                              ),
-                            }
-                          : prev
-                      );
-                    }}
-                  />
-                ))
-              )}
-            </div>
+            </section>
           </div>
         </section>
 
