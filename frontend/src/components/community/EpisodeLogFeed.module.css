@@ -80,6 +80,8 @@
 
 /* 모두 탭 게시물 선반: 첫 페이지 가로 스크롤 한 줄 */
 .postsRowItem {
+  display: flex;
+  align-self: stretch;
   flex: 0 0 300px;
   min-width: 0;
   scroll-snap-align: start;

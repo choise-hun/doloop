@@ -160,24 +160,32 @@ export function CurationRows({
         </h2>
         <div className={styles.rowsStack}>
           <FolderRow
+            appearance="home"
+            showAllToggle
             rowKey="curated"
             title={t('discover.curated')}
             folders={curated}
             onOpenFolder={setActiveFolderId}
           />
           <FolderRow
+            appearance="home"
+            showAllToggle
             rowKey="monthly"
             title={t('discover.monthly')}
             songItems={monthlyItems}
             onOpenFolder={setActiveFolderId}
           />
           <FolderRow
+            appearance="home"
+            showAllToggle
             rowKey="showcase"
             title={t('discover.showcase')}
             folders={showcase}
             onOpenFolder={setActiveFolderId}
           />
           <FolderRow
+            appearance="home"
+            showAllToggle
             rowKey="following"
             title={t('discover.following')}
             folders={following}

@@ -1,6 +1,6 @@
 // 공유 창·공유 아이콘 메뉴 정렬 검사 (S3b-3): 공통 검사 G0~G8 및 배치 약속
 // 규격: 개발산출물/프론트_정렬규격.md · 상세 명세: 개발산출물/명세/S3b-3_구현명세.md §5
-// 맞춤 그룹: shareHead:center-y(제목·ⓘ·닫기), shareChips:top(칩), shareActions:center-y(취소·게시),
+// 맞춤 그룹: shareHead:center-y(제목·ⓘ·닫기), shareChips:top(칩),
 //            sessionHead-{surface}-{id}:center-y(세션 카드 제목·공유 아이콘)
 'use strict';
 const { test, expect } = require('@playwright/test');
@@ -68,8 +68,6 @@ layoutSuite({
     await page.locator('#shareChipLimitHint').waitFor();
   },
   dark: 'compose',
-  // UX0-1 G9a로 드러난 현존 위반(정렬 규격 §8-2). 대화상자 표준(취소 → 우상단 X, 푸터 대표 1개)으로 고칠 때 지운다
-  known: [{ match: /^G9a #episodeShareDialog 안 div\.actions /, why: '푸터 취소(3px 사각)+게시하기(필) 혼용. 해소 = UX2-1 FEED·공유 진입 시안' }],
 });
 
 layoutSuite({
@@ -105,4 +103,29 @@ test('S3b3-LAY 메뉴는 390폭에서도 화면 안에 있고 아이콘 아래�
   await expect(menu).toHaveCount(0);
   await expect(icon).toBeFocused();
   await expect(icon).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('UX2-1 share close controls restore focus and title Escape stays in the dialog', async ({ page }) => {
+  const { mockApp } = require('../support/mock-app');
+  await mockApp(page, { ...base, routes: unshared() });
+  await page.goto('/log.html');
+  const trigger = page.locator(`[data-session-id="${SESSION_ID}"] [data-share-action="open"]`);
+  const dialog = page.locator('#episodeShareDialog');
+  await openDialog(page);
+  const close = dialog.getByRole('button', { name: '취소', exact: true });
+  await expect(close).toHaveCount(1);
+  await expect(close.locator('svg')).toHaveCount(1);
+  await expect(dialog.locator('[class*="actions"] button')).toHaveCount(1);
+  await expect(dialog.locator('button[form="episodeShareForm"]')).toHaveCSS('border-top-left-radius', '3px');
+  await dialog.locator('#shareTitleHead').click();
+  await dialog.locator('#shareTitleInput').press('Escape');
+  await expect(dialog.locator('#shareTitleInput')).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await openDialog(page);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });

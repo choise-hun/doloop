@@ -60,6 +60,11 @@
   min-width: 0;
 }
 
+.rowSection[data-row-appearance='feed'] .rowHead {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
 .rowTitle {
   margin: 0;
   font-size: 16px;
@@ -115,7 +120,7 @@
 
 .railArrow {
   position: absolute;
-  top: 88px;
+  top: 50%;
   transform: translateY(-50%);
   z-index: 2;
   width: 44px;
@@ -146,16 +151,16 @@
 .railArrow[data-rail-prev] { left: 0; }
 .railArrow[data-rail-next] { right: 0; }
 
-.rowSection[data-row='curated'] { border-inline-start: var(--spine-width) solid var(--fill1); }
-.rowSection[data-row='monthly'] { border-inline-start: var(--spine-width) solid var(--fill2); }
+.rowSection[data-row-appearance='home'][data-row='curated'] { border-inline-start: var(--spine-width) solid var(--fill1); }
+.rowSection[data-row-appearance='home'][data-row='monthly'] { border-inline-start: var(--spine-width) solid var(--fill2); }
 
 .rowSubtitle {
-  margin: -8px 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: 13px;
 }
 
-/* CV-4 §3.1: 이달의 곡 | 담기 Top 5 탭. 크기는 줄 제목(.rowTitle 16px)과 같다 */
+/* CV-4 §3.1: 이달의 곡 | 담기 Top 5 탭. 크기는 줄 제목(.rowTitle)과 같다 */
 .rowTabs {
   display: flex;
   gap: 18px;
@@ -165,7 +170,7 @@
 
 .rowTab {
   font: inherit;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 300;
   color: var(--muted);
   background: none;
@@ -240,7 +245,11 @@
     width: 148px;
   }
 
-  .railArrow { top: 74px; }
+  .railScroller > [data-card-appearance='feed'],
+  .railScroller > [data-card-shell='feed'] {
+    flex-basis: 144px;
+    width: 144px;
+  }
 }
 
 .cardGrid {
@@ -1514,3 +1523,94 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+
+.rowSection[data-row-appearance='feed'] .rowTitle { font-size: 18px; }
+[data-row-appearance='feed'] .railScroller,
+.railWrap[data-equal-cards] .railScroller { gap: 16px; }
+
+.railWrap[data-equal-cards] .railScroller { align-items: stretch; }
+
+@media (max-width: 767px) {
+  .rowSection[data-row-appearance='feed'] { padding: 14px; }
+}
+
+[data-card-appearance='feed'] {
+  background: none;
+  border: 0;
+}
+
+[data-card-appearance='feed'] .cardCoverWrap {
+  border: 0;
+  border-radius: var(--radius-block);
+}
+
+[data-card-appearance='feed'] .cardTitleBand {
+  background: none;
+  padding: 8px 0 0;
+}
+
+[data-card-appearance='feed'] .cardTitleText {
+  color: var(--ink);
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+[data-card-appearance='feed'] .cardMetaArea {
+  gap: 4px;
+  padding: 4px 0 0;
+  justify-content: flex-start;
+}
+
+[data-card-appearance='feed'] .cardSubtitle {
+  display: block;
+  min-height: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.patternCover {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px;
+  color: var(--ink);
+  background-color: var(--surface3);
+  background-image: repeating-radial-gradient(
+    ellipse at 85% 112%, transparent 0 13px,
+    color-mix(in srgb, var(--ink) 26%, transparent) 13px 15px, transparent 15px 22px
+  );
+}
+
+.patternCover[data-cover-pattern='p0'] { background-color: color-mix(in srgb, var(--fill3) 42%, var(--surface2)); }
+.patternCover[data-cover-pattern='p1'] { background-color: color-mix(in srgb, var(--fill1) 26%, var(--surface2)); }
+.patternCover[data-cover-pattern='p2'] { background-color: color-mix(in srgb, var(--fill2) 38%, var(--surface2)); }
+
+.coverBrand {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.coverBig {
+  margin-top: auto;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.summaryMore { display: flex; justify-content: center; }

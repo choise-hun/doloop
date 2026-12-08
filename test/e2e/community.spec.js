@@ -660,33 +660,19 @@ test('CM-14 개인정보: /privacy.html에 #privH5(5. 커뮤니티 공개 범위
 // CMR-2: 이름 모달·공유 가드 (명세 개발산출물/명세/CMR-2_구현명세.md §8)
 const NO_NAME_ME = { ...COMMUNITY_PRO_ME, publicName: null, publicNameNextChangeAt: null };
 
-test('CMR2-1 소개·CTA: Pro·이름 있음, 1280/390에서 소개 문구·CTA·힌트 표시, 모달 0, 탭보다 앞', async ({ page }) => {
-  await mockApp(page, {
-    ...STATES.userData,
-    me: COMMUNITY_PRO_ME,
-    routes: communityRoutes(),
-  });
-  await page.goto('/community.html', { waitUntil: 'load' });
-  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-
-  await expect(page.locator('#communityIntroDesc')).toHaveText('서로의 연습 기록을 보고, 나의 성장을 공유하세요');
-  const cta = page.locator('#communityShareCta');
-  await expect(cta).toBeVisible();
-  await expect(cta).toHaveAttribute('href', /log\.html$/);
-  await expect(cta).toHaveText('내 연습 공유하기');
-  await expect(page.locator('#communityShareHint')).toHaveText('연습 세션을 선택한 뒤 공유할 수 있어요');
-  await expect(page.locator('#communityNameModal')).toHaveCount(0);
-
-  const isBeforeTabs = await page.evaluate(() => {
-    const intro = document.getElementById('communityIntro');
-    const tabs = document.querySelector('[role="tablist"]');
-    return Boolean(intro && tabs && (intro.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING));
-  });
-  expect(isBeforeTabs).toBe(true);
-
+test('CMR2-1 FEED shares through a header icon and a LOGS link', async ({ page }) => {
+  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
+  await page.goto('/community.html');
+  const cta = page.locator('#communityHeader #communityShareCta');
+  await expect(cta).toHaveAccessibleName('내 연습 공유하기');
+  await expect(cta).toHaveAttribute('title', '내 연습 공유하기');
+  await expect(page.locator('#communityIntro, #communityNameModal')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('#communityIntroDesc')).toBeVisible();
   await expect(cta).toBeVisible();
+  await page.locator('#chipLog').click();
+  await expect(page.locator('#communityLogsShareCta')).toHaveAttribute('href', 'log.html');
+  await cta.click();
+  await expect(page).toHaveURL(/log\.html$/);
 });
 
 test('CMR2-2 guest: 설명 표시, CTA 0, 로그인 링크, 인증 API 호출 0, 모달 0', async ({ page }) => {
@@ -701,7 +687,7 @@ test('CMR2-2 guest: 설명 표시, CTA 0, 로그인 링크, 인증 API 호출 0,
   await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await expect(page.locator('#communityIntroDesc')).toBeVisible();
+  await expect(page.locator('#communityIntro')).toHaveCount(0);
   await expect(page.locator('#communityShareCta')).toHaveCount(0);
   await expect(page.locator('#communityGuest a[href="settings.html#account"]')).toBeVisible();
   expect(authCalls).toEqual([]);
@@ -736,7 +722,7 @@ test('CMR2-3 me 로딩: /api/v1/me 보류 시 loading+설명 표시, CTA 0, 모�
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await expect(page.locator('#communityLoading')).toBeVisible();
-  await expect(page.locator('#communityIntroDesc')).toBeVisible();
+  await expect(page.locator('#communityIntro')).toHaveCount(0);
   await expect(page.locator('#communityShareCta')).toHaveCount(0);
   await expect(page.locator('#communityNameModal')).toHaveCount(0);
 
@@ -818,7 +804,6 @@ test('CMR2-6 공유 가드: 건너뛴 뒤 CTA 클릭 시 share 모달·URL 유�
   await expect(page.locator('#communityNameModal')).toHaveCount(0);
 
   const cta = page.locator('#communityShareCta');
-  await expect(cta).toHaveAttribute('href', /log\.html$/);
   await cta.click();
   await expect(page.locator('#communityNameModal')).toHaveCount(1);
   await expect(page.locator('#communityNameModalReason')).toBeVisible();
@@ -1001,37 +986,17 @@ test('CMR2-12 계정별 skip: 사용자 A skip 기록이 사용자 B에게 영�
   await expect(page.locator('#communityNameModal')).toHaveCount(1);
 });
 
-test('CMR2-13 내 공유 가드: 이름 없음·skip 후 공개 스위치 클릭 시 share 모달 열림, PUT 0, 스위치 복귀 및 focus 복귀', async ({ page }) => {
-  const shareCalls = [];
-  await mockApp(page, {
-    ...STATES.userData,
-    me: NO_NAME_ME,
-    routes: communityRoutes({
-      onSetShare: async (route, fulfillJson, catId) => {
-        shareCalls.push(catId);
-        return fulfillJson(route, { share: { isPublic: true } });
-      },
-    }),
-  });
-  await skipNameModal(page);
-  await page.goto('/community.html#my-shares', { waitUntil: 'load' });
-  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-
-  const pubSwitch = page.locator('[data-share-public="cat-2"]');
-  await expect(pubSwitch).toHaveAttribute('aria-checked', 'false');
-
-  await pubSwitch.click();
-  await expect(page.locator('#communityNameModal')).toHaveCount(1);
-  await expect(page.locator('#communityNameModalReason')).toBeVisible();
-  expect(shareCalls).toEqual([]);
-  await expect(pubSwitch).toHaveAttribute('aria-checked', 'false');
-
-  await page.locator('#communityNameModalClose').click();
-  await expect(page.locator('#communityNameModal')).toHaveCount(0);
-  await expect(pubSwitch).toBeFocused();
+test('UX2-1 guest bookmarks redirect to Profile without protected sections', async ({ page }) => {
+  await mockApp(page, { ...STATES.guest, routes: communityRoutes() });
+  for (const [hash, section] of [['summary', 'profileActivity84'], ['my-shares', 'profileFolders']]) {
+    await page.goto(`/community.html#${hash}`);
+    await expect(page).toHaveURL(`/profile.html#${section}`);
+    await expect(page.locator('#profileGuest')).toBeVisible();
+    await expect(page.locator('#profileActivity84, #profileFolders')).toHaveCount(0);
+  }
 });
 
-test('CMR2-14 저장 후 재실행 없음: 이름 저장 성공 후 모달 닫힘·share PUT 0(자동 게시 없음), 다시 클릭 시 PUT 1', async ({ page }) => {
+test('CMR2-14 저장 후 재실행 없음: 이름 저장 성공 후 프로필 이름 반영·실패한 공유 요청을 자동 재실행하지 않고 다시 클릭하면 게시', async ({ page }) => {
   const shareCalls = [];
   let currentMe = { ...NO_NAME_ME };
   await mockApp(page, {
@@ -1062,6 +1027,7 @@ test('CMR2-14 저장 후 재실행 없음: 이름 저장 성공 후 모달 닫�
         },
         onSetShare: async (route, fulfillJson, catId) => {
           shareCalls.push(catId);
+          if (!currentMe.publicName) return fulfillJson(route, { code: 'PUBLIC_NAME_REQUIRED' }, 409);
           return fulfillJson(route, {
             share: {
               folderId: 'f-cat-2',
@@ -1081,25 +1047,24 @@ test('CMR2-14 저장 후 재실행 없음: 이름 저장 성공 후 모달 닫�
       }),
     ],
   });
-  await skipNameModal(page);
-  await page.goto('/community.html#my-shares', { waitUntil: 'load' });
+  await page.goto('/profile.html#profileFolders', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   const pubSwitch = page.locator('[data-share-public="cat-2"]');
   await pubSwitch.click();
-  await expect(page.locator('#communityNameModal')).toHaveCount(1);
+  await expect(page.locator('#profilePublicNameInput')).toBeFocused();
 
-  await page.locator('#communityNameModalInput').fill('기타장인');
-  await page.locator('#communityNameModalSave').click();
-  await expect(page.locator('#communityNameModal')).toHaveCount(0);
-  expect(shareCalls).toEqual([]); // 자동 게시/재실행 없음
+  await page.locator('#profilePublicNameInput').fill('기타장인');
+  await page.locator('#profilePublicNameSave').click();
+  await expect(page.locator('#profilePublicName')).toContainText('기타장인');
+  expect(shareCalls).toEqual(['cat-2']); // 기존 실패 요청 1건만 존재
 
   await pubSwitch.click();
   await expect(pubSwitch).toHaveAttribute('aria-checked', 'true');
-  expect(shareCalls).toEqual(['cat-2']);
+  expect(shareCalls).toEqual(['cat-2', 'cat-2']);
 });
 
-test('CMR2-15 서버 409 대응: 클라이언트 통과 후 서버 PUBLIC_NAME_REQUIRED 시 스위치 원복 + share 모달 열림', async ({ page }) => {
+test('CMR2-15 legacy My Shares link keeps Profile’s 409 recovery', async ({ page }) => {
   await mockApp(page, {
     ...STATES.userData,
     me: COMMUNITY_PRO_ME,
@@ -1110,14 +1075,14 @@ test('CMR2-15 서버 409 대응: 클라이언트 통과 후 서버 PUBLIC_NAME_R
     }),
   });
   await page.goto('/community.html#my-shares', { waitUntil: 'load' });
+  await expect(page).toHaveURL(/profile\.html#profileFolders$/);
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   const pubSwitch = page.locator('[data-share-public="cat-2"]');
   await pubSwitch.click();
 
   await expect(pubSwitch).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('#communityNameModal')).toHaveCount(1);
-  await expect(page.locator('#communityNameModalReason')).toBeVisible();
+  await expect(page.locator('#profilePublicNameInput')).toBeFocused();
 });
 
 test('CMR2-16 빈 상태 단계: 전체 빈 상태에서 3단계 li 순서·문구, CTA href, 가짜 카드 0', async ({ page }) => {
@@ -1168,7 +1133,7 @@ test('CMR2-17 프로필 보존: 프로필 화면에서 이름 없어도 공유 �
   const pubSwitch = page.locator('#mySharesPanel [data-share-public="cat-2"]');
   await pubSwitch.click();
 
-  expect(shareCalls).toEqual(['cat-2']);
+  await expect.poll(() => shareCalls).toEqual(['cat-2']);
   await expect(page.locator('#communityNameModal')).toHaveCount(0);
 });
 
@@ -1205,40 +1170,24 @@ async function captureSongPost(page, status, body) {
   return posts;
 }
 
-test('CMR3-1 단일 표지: coverVideoIds 4개여도 모자이크 0, 표지 img 1개(coverVideoId 우선, 없으면 첫 ID)', async ({ page }) => {
-  const withCover = { ...FOLDER_CURATED_2, coverVideoId: 'abcdefghij9' };
-  await openCommunityPro(page, { ...CURATION_HOME_FIXTURE, curated: [FOLDER_CURATED_1, withCover] });
-
-  await expect(page.locator('[class*="coverMosaic"]')).toHaveCount(0);
-  const imgs = page.locator(`${CMR3_CURATED} [class*="cardCoverWrap"] img`);
-  await expect(imgs).toHaveCount(1);
-  await expect(imgs).toHaveAttribute('src', /abcdefghij1/);
-  const second = page.locator(`[data-row="curated"] [data-folder-id="${withCover.id}"] [class*="cardCoverWrap"] img`);
-  await expect(second).toHaveAttribute('src', /abcdefghij9/);
+test('CMR3-1 curated folders use a single pattern even with thumbnails', async ({ page }) => {
+  await openCommunityPro(page);
+  const card = page.locator(CMR3_CURATED);
+  await expect(card.locator('img')).toHaveCount(0);
+  const cover = card.locator('[data-cover-pattern]');
+  await expect(cover).toHaveAttribute('data-cover-pattern', /^p[0-3]$/);
+  await expect(cover).toHaveCSS('background-image', /repeating-radial-gradient/);
+  await expect(cover).toContainText('RE:DO');
+  await expect(cover).toHaveAttribute('aria-hidden', 'true');
 });
 
-test('CMR3-2 빈 표지: coverVideoId null·coverVideoIds 빈 배열이면 .coverEmpty(배경 --ink 계산값) 안에 .coverLabel(제목, aria-hidden)', async ({ page }) => {
-  const emptyCover = { ...FOLDER_CURATED_1, id: 'empty-1', coverVideoId: null, coverVideoIds: [], title: '빈 표지 폴더', titleI18n: { ko: '빈 표지 폴더' } };
-  await openCommunityPro(page, { ...CURATION_HOME_FIXTURE, curated: [FOLDER_CURATED_1, emptyCover] });
-
-  const card = page.locator(`[data-row="curated"] [data-folder-id="${emptyCover.id}"]`);
-  const emptyDiv = card.locator('[class*="coverEmpty"]');
-  await expect(emptyDiv).toHaveCount(1);
-  await expect(emptyDiv).toHaveAttribute('aria-hidden', 'true');
-  const label = emptyDiv.locator('[class*="coverLabel"]');
-  await expect(label).toHaveText('빈 표지 폴더');
-
-  const isMatch = await page.evaluate(() => {
-    const el = document.querySelector('[class*="coverEmpty"]');
-    if (!el) return false;
-    const tester = document.createElement('div');
-    tester.style.color = 'var(--ink)';
-    document.body.appendChild(tester);
-    const inkColor = getComputedStyle(tester).color;
-    tester.remove();
-    return getComputedStyle(el).backgroundColor === inkColor;
-  });
-  expect(isMatch).toBe(true);
+test('CMR3-2 showcase prefers a thumbnail and falls back to a pattern', async ({ page }) => {
+  const thumbnail = { ...FOLDER_CURATED_1, coverVideoId: 'abcdefghij9' };
+  const fallback = { ...FOLDER_CURATED_2, coverVideoId: null, coverVideoIds: [] };
+  await openCommunityPro(page, { ...CURATION_HOME_FIXTURE, showcase: [thumbnail, fallback] });
+  const row = page.locator('[data-row="showcase"]');
+  await expect(row.locator(`[data-folder-id="${thumbnail.id}"] img`)).toHaveAttribute('src', /abcdefghij9/);
+  await expect(row.locator(`[data-folder-id="${fallback.id}"] [data-cover-pattern]`)).toHaveCount(1);
 });
 
 test('CMR3-3 홈 보존: #discover 카드에 셸·빠른 추가 0, 표지 단일', async ({ page }) => {
@@ -1994,10 +1943,9 @@ test('CMR4-E4a 늦은 응답: 응답 지연 중 탭을 떠났다 돌아오면 �
 
   await likeCard(page).locator('[data-episode-like]').click();
   await startedP;
-  await page.evaluate(() => { window.location.hash = '#summary'; });
-  await expect(page.locator('#summaryPane')).toBeVisible();
-  await expect(likeCard(page)).toHaveCount(0);
-  await page.evaluate(() => { window.location.hash = '#log'; });
+  await page.locator('#chipAll').click();
+  await expect(page.locator('#chipAll')).toHaveAttribute('aria-selected', 'true');
+  await page.locator('#chipLog').click();
   const btn = likeCard(page).locator('[data-episode-like]');
   await expect(btn).toHaveText('좋아요 · 3');
   const lateResponse = page.waitForResponse((r) => r.url().endsWith('/like'));
@@ -2388,6 +2336,7 @@ test('CV3-E2 cancels stale searches and restores shelves on clear', async ({ pag
   let releaseSlow;
   const slow = new Promise((resolve) => { releaseSlow = resolve; });
   const received = [];
+  const picks = [];
   await page.addInitScript(() => {
     const originalFetch = window.fetch;
     window.abortedCommunitySearches = [];
@@ -2405,6 +2354,11 @@ test('CV3-E2 cancels stale searches and restores shelves on clear', async ({ pag
     ...STATES.userData,
     me: COMMUNITY_PRO_ME,
     routes: communityRoutes({
+      onPick: (route, json) => {
+        const body = route.request().postDataJSON();
+        picks.push(body);
+        return json(route, { song: { id: 'ux2-1-picked', videoId: body.videoId } }, 201);
+      },
       onSearch: async (route, json) => {
         const q = new URL(route.request().url()).searchParams.get('q');
         received.push(q);
@@ -2429,10 +2383,35 @@ test('CV3-E2 cancels stale searches and restores shelves on clear', async ({ pag
   await (await late).finished();
   await expect.poll(() => page.evaluate(() => window.abortedCommunitySearches)).toEqual(['R']);
   await expect(results.locator('[data-match-tag]')).toHaveText(/Snow/);
+  await page.locator('#chipLog').click();
+  await expect(search).toHaveValue('RHCP');
+  await expect(results.locator('[data-match-tag]')).toContainText('Snow');
+  await results.locator('[data-folder-id]').click();
+  await expect(page.locator('#folderSheet')).toBeVisible();
+  await page.locator('#folderSelectMode').click();
+  const item = page.locator('#folderSheetItems li').first();
+  await item.getByRole('checkbox').check();
+  await page.locator('#folderAddSelected').click();
+  await expect(item.locator('[data-item-status="ok"]')).toBeVisible();
+  expect(picks).toEqual([{
+    sourceKind: 'curated', folderId: FOLDER_CURATED_1.id, videoId: 'abcdefghij1', a: 38, b: 55, rate: 0.75,
+  }]);
+  await page.locator('#folderClose').click();
   await search.clear();
+  await expect(page.locator('#episodeScopeAll')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#chipAll')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#communityMainSections [data-row="curated"]')).toBeVisible();
   await expect(results).toHaveCount(0);
   expect(received).toEqual(['R', 'RHCP']);
+
+  await search.fill('RHCP');
+  await expect(results).toBeVisible();
+  await page.evaluate((id) => { location.hash = `folder=${id}`; }, FOLDER_CURATED_1.id);
+  await expect(search).toHaveValue('');
+  await expect(page.locator('#folderSheet')).toBeVisible();
+  await page.locator('#folderClose').click();
+  await expect(page).toHaveURL(/#all$/);
 });
 
 test('CV3-E4 episode pick sends post provenance and handles a song limit before retry', async ({ page }) => {
@@ -2487,7 +2466,7 @@ test('CV3-E2 retries a failed search page without losing the previous cards', as
 const { TOP_PICKS_FIXTURE, CURATION_HOME_TOP_PICKS } = require('./support/community-fixtures');
 const CV4_ROW = '[data-row="monthly"]';
 
-test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·N명 담음·부제 교체, 레일 0·전체 보기 유지', async ({ page }) => {
+test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·N명 담음·부제 교체, 레일 초기화·전체 보기 제거', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
   const row = page.locator(CV4_ROW);
@@ -2515,19 +2494,16 @@ test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·
   await expect(row.getByRole('link', { name: /^1위 / })).toHaveCount(1);
   await expect(cards.first()).toHaveAttribute('href', /v=topPick0001.*a=10.*b=42/);
 
-  // 레일을 옮긴 뒤 탭을 바꾸면 스크롤 0, 전체 보기(expanded)는 유지
+  // 레일을 옮긴 뒤 탭을 바꾸면 스크롤 위치 초기화
   await page.setViewportSize({ width: 390, height: 844 });
   const rail = row.locator('[data-rail-scroll]');
   await rail.evaluate((el) => { el.scrollLeft = 200; });
   await expect.poll(() => rail.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await monthlyTab.click();
   await expect.poll(() => row.locator('[data-rail-scroll]').evaluate((el) => el.scrollLeft)).toBe(0);
-  const toggle = row.locator('button[aria-expanded]');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(row.locator('button[aria-expanded]')).toHaveCount(0);
   await topTab.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(row.locator('a[data-rank]')).toHaveCount(5);
+  await expect(row.locator('[data-rail-scroll]')).toBeVisible();
 });
 
 test('CV4-E2 0곡: topPicks [] 또는 필드 없음이면 탭 없음, 이달의 곡 단일 선반 그대로', async ({ page }) => {

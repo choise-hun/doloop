@@ -1,5 +1,6 @@
 // frontend/src/components/songRecord/EpisodeShareDialog.tsx
 // S3b-3: 카드 미리보기 + 말풍선 코멘트 + 녹음 칩(D4~D11), 계정 단위 동의(D6), 경합 방어(D15).
+import { DialogCloseButton } from '../common/IconButton';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './EpisodeShareDialog.module.css';
 import { auth, useAuth } from '../../lib/auth';
@@ -477,15 +478,8 @@ export function EpisodeShareDialog({
               </div>
             </div>
           )}
-          <button
-            type="button"
-            className={styles.iconBtn}
-            onClick={close}
-            aria-label={t('episode.share.cancel')}
-            data-align-group="shareHead:center-y"
-          >
-            ✕
-          </button>
+          <DialogCloseButton size={40} label={t('episode.share.cancel')} onClick={close}
+            data-align-group="shareHead:center-y" />
         </div>
 
         {phase === 'loading' && <p className={styles.statusText} role="status">{t('episode.share.checking')}</p>}
@@ -654,27 +648,14 @@ export function EpisodeShareDialog({
           </button>
         )}
 
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={`ghostBtn ${styles.cancelBtn}`}
-            onClick={close}
-            data-align-group={composing ? 'shareActions:center-y' : undefined}
-          >
-            {t('episode.share.cancel')}
-          </button>
-          {composing && (
-            <button
-              type="submit"
-              form="episodeShareForm"
-              className={`pillBtn ${styles.submitBtn}`}
-              disabled={!canSubmit}
-              data-align-group="shareActions:center-y"
-            >
+        {composing && (
+          <div className={styles.actions}>
+            <button type="submit" form="episodeShareForm" className={`pillBtn ${styles.submitBtn}`}
+              disabled={!canSubmit}>
               {submitLabel}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         <audio ref={audioRef} hidden preload="none" onEnded={() => setPreviewing(null)} />
       </div>
     </div>

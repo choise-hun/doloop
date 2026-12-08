@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UX2-1 · FEED 시안 복원 + Spotify 셸 · 프로필 84일 집계 · 공유 창 G9a 해소</title>
+  <style>
+    /* tokens.css 사본 (신규 토큰 없음 · 순백 금지 · DR-4/DR-6/DR-9 준수) */
+    :root {
+      --bg: #ECEEF0;
+      --surface: #F1F4F7;
+      --paper: #F1F4F7;
+      --cream: #EDF0F3;
+      --surface2: #DCE0E5;
+      --surface3: #C7CCD3;
+      --ink: #1D1D1F;
+      --ink-strong: #1D1D1F;
+      --muted: #61656C;
+      --line: #C7CCD3;
+      --seam-hairline: #CBCDCF;
+      --relief-bottom-mid: #BCBFC4;
+      --accent: #1D1D1F;
+      --accent-ink: #F1F4F7;
+      --fill1: #E64D01;
+      --fill2: #7F93A8;
+      --fill3: #8BA1A8;
+      --page-paper: #FBFBF8;
+      --good: #2F6B3A;
+      --bad: #B3261E;
+      --scrim: rgba(0, 0, 0, 0.45);
+      --shadow-ambient: rgba(24, 28, 36, 0.11);
+      --card-shadow: 0 6px 18px var(--shadow-ambient);
+      --radius-pill: 9999px;
+      --radius-block: 3px;
+      --radius-card: 0px;
+      --spine-width: 3px;
+      --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+      --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+    }
+    :root[data-theme="dark"] {
+      --bg: #171716;
+      --surface: #20201E;
+      --paper: #242422;
+      --cream: #20201E;
+      --surface2: #2B2A27;
+      --surface3: #3A3935;
+      --ink: #ECECE4;
+      --ink-strong: #ECECE4;
+      --muted: #9C9A92;
+      --line: #3A3935;
+      --seam-hairline: #30302E;
+      --relief-bottom-mid: #121211;
+      --accent: #ECECE4;
+      --accent-ink: #171716;
+      --fill1: #FF6B2B;
+      --fill2: #7F93A8;
+      --fill3: #6C7D72;
+      --page-paper: #FBFBF8;
+      --good: #6FBF7E;
+      --bad: #F2867C;
+      --scrim: rgba(0, 0, 0, 0.65);
+      --shadow-ambient: rgba(0, 0, 0, 0.35);
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* ── 시안 검토 컨트롤 바 ── */
+    .reviewBar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 1px solid var(--seam-hairline);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+    }
+    .reviewGroup {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .reviewLabel {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .ctrlBtn {
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrlBtn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    .reviewNote {
+      margin: 12px auto 0;
+      max-width: 1120px;
+      padding: 0 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* ── 미리보기 뷰포트 프레임 ── */
+    .stageWrap {
+      padding: 16px 16px 64px;
+      display: flex;
+      justify-content: center;
+    }
+    .viewportFrame {
+      width: 100%;
+      max-width: 1280px;
+      background: var(--bg);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+      transition: max-width 0.18s ease;
+    }
+    .viewportFrame[data-width="768"] { max-width: 768px; }
+    .viewportFrame[data-width="390"] { max-width: 390px; }
+
+    /* ── UX1-1 확정 전역 상단 바 (참고 셸) ── */
+    .topNav {
+      height: 56px;
+      padding: 0 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--seam-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand span { color: var(--fill1); }
+    .navLinks {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .navItem {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 4px;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .navItem[aria-current="page"] {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
+    }
+    .navRight {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .avatarPill {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--surface2);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .viewportFrame[data-width="390"] .navLinks { display: none; }
+
+    /* ── 공통 아이콘 버튼 (IconButton.tsx 규격: 테두리 없음, 40px/32px, hover --surface2) ── */
+    .iconBtn {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .iconBtn:hover { background: var(--surface2); }
+    .iconBtn svg { width: 20px; height: 20px; stroke-width: 1.75; }
+
+    /* ── 본문 컨테이너 ── */
+    .pageMain {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 24px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .viewportFrame[data-width="390"] .pageMain { padding: 16px 14px 28px; gap: 14px; }
+
+    /* ── FEED 헤더 + Spotify 셸 ── */
+    .feedHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .feedTitle {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+    }
+    .feedHeadActions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Spotify 상단 검색 필 (1곳) */
+    .searchBar {
+      position: relative;
+      max-width: 460px;
+      width: 100%;
+    }
+    .searchIcon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .searchInput {
+      width: 100%;
+      min-height: 44px;
+      padding: 0 16px 0 40px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+    }
+    .searchInput::placeholder { color: var(--muted); }
+    .searchInput:focus { border-color: var(--ink); outline: none; }
+
+    /* Spotify 필 칩 줄 (모두 · LOGS) */
+    .chipRow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pillChip {
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pillChip[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    /* ── 선반 (박스 없는 카드 레일 · 모두 표시 없음 · FEED 좌측 색 띠 제거 확정) ── */
+    .shelf {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .viewportFrame[data-width="390"] .shelf { padding: 14px; }
+
+    .shelfHead {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .shelfTitle {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .shelfSub {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* 이달의 곡 | 담기 Top 5 밑줄 탭 (WP_CV4_시안 §4 · 18px) */
+    .rowTabs {
+      display: flex;
+      gap: 18px;
+      border-bottom: 1px solid var(--seam-hairline);
+    }
+    .rowTab {
+      background: none;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      padding: 4px 0 6px;
+      min-height: 44px;
+      font-size: 18px;
+      font-weight: 300;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .rowTab[aria-selected="true"] {
+      color: var(--ink);
+      font-weight: 700;
+      border-bottom-color: var(--ink);
+    }
+
+    /* 가로 레일 + 글래스 화살표 */
+    .railWrap { position: relative; min-width: 0; }
+    .rail {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
+      padding-bottom: 4px;
+    }
+    .rail::-webkit-scrollbar { display: none; }
+    .railArrow {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 2;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--seam-hairline) 85%, transparent);
+      background: color-mix(in srgb, var(--paper) 78%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: var(--card-shadow);
+      color: var(--ink);
+      font-size: 24px;
+      line-height: 1;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .railArrow[hidden] { display: none; }
+    .railArrow.prev { left: 4px; }
+    .railArrow.next { right: 4px; }
+    .rail.equalCards { align-items: stretch; }
+
+    /* ── 확정 시안 복원: 박스·검은 제목 띠 없는 타일 카드 ── */
+    .tile {
+      flex: 0 0 176px;
+      width: 176px;
+      scroll-snap-align: start;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+      position: relative;
+    }
+    .viewportFrame[data-width="390"] .tile { flex-basis: 144px; width: 144px; }
+
+    /* 동심원 패턴 표지 (커뮤니티_부활_시안 복원 · tokens.css 파생 색만 사용) */
+    .coverBox {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: var(--radius-block);
+      overflow: hidden;
+      display: grid;
+      align-content: space-between;
+      padding: 12px;
+      color: var(--ink);
+      background:
+        repeating-radial-gradient(
+          ellipse at 85% 112%,
+          transparent 0 12px,
+          color-mix(in srgb, var(--ink) 28%, transparent) 13px 15px,
+          transparent 16px 22px
+        ),
+        color-mix(in srgb, var(--fill3) 42%, var(--surface2));
+    }
+    .coverBox.p1 {
+      background:
+        repeating-radial-gradient(
+          ellipse at 110% 10%,
+          transparent 0 12px,
+          color-mix(in srgb, var(--ink) 24%, transparent) 13px 15px,
+          transparent 16px 22px
+        ),
+        color-mix(in srgb, var(--fill1) 26%, var(--surface2));
+    }
+    .coverBox.p2 {
+      background:
+        repeating-radial-gradient(
+          ellipse at 12% 95%,
+          transparent 0 12px,
+          color-mix(in srgb, var(--ink) 26%, transparent) 13px 15px,
+          transparent 16px 22px
+        ),
+        color-mix(in srgb, var(--fill2) 38%, var(--surface2));
+    }
+    .coverBox.p3 {
+      background:
+        repeating-radial-gradient(
+          ellipse at 85% 15%,
+          transparent 0 12px,
+          color-mix(in srgb, var(--ink) 24%, transparent) 13px 15px,
+          transparent 16px 22px
+        ),
+        var(--surface3);
+    }
+    .coverBrand {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+    .coverBig {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      word-break: break-word;
+    }
+
+    /* 곡 표지 (이달의 곡 · 담기 Top 5 — 썸네일 + 좌상단 순위 숫자) */
+    .songCover {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: var(--radius-block);
+      overflow: hidden;
+      background: linear-gradient(155deg, var(--fill2), var(--ink));
+      display: grid;
+      align-content: end;
+      padding: 10px;
+      color: var(--page-paper);
+    }
+    .songCover.s2 { background: linear-gradient(155deg, var(--fill3), var(--ink)); }
+    .songCover.s3 { background: linear-gradient(155deg, var(--fill1), var(--ink)); }
+    .rankNum {
+      position: absolute;
+      left: 8px;
+      top: 2px;
+      font-family: var(--font-display);
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--page-paper);
+      text-shadow: 0 1px 4px var(--shadow-ambient);
+    }
+    .tileTitle {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tileMeta {
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tileMono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .matchTag {
+      align-self: flex-start;
+      padding: 2px 6px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--line);
+      background: var(--surface2);
+      color: var(--ink);
+      font-size: 12px;
+    }
+
+    /* 최근 공유된 연습 기록 카드 (모든 카드 폭·높이 동일) */
+    .postCard {
+      flex: 0 0 264px;
+      width: 264px;
+      align-self: stretch;
+      scroll-snap-align: start;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .postHead { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .postTitle { font-size: 15px; font-weight: 700; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .postBody {
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: calc(13px * 1.5 * 2);
+      margin: 0;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .postCard .tileMono { margin-top: auto; padding-top: 4px; }
+
+    /* LOGS 탭 상단 공유 유도 줄 */
+    .logsBar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .scopeRow { display: flex; gap: 8px; }
+    .scopeChip {
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .scopeChip[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    .textAction {
+      background: none;
+      border: 0;
+      padding: 8px 4px;
+      min-height: 44px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .masonryGrid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .viewportFrame[data-width="768"] .masonryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .viewportFrame[data-width="390"] .masonryGrid { grid-template-columns: 1fr; }
+    .masonryGrid .postCard { width: 100%; flex: initial; }
+
+    /* ── Profile (84일 연습 집계 + 내 공유 폴더) ── */
+    .profileWrap {
+      max-width: 840px;
+      margin: 0 auto;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .profileCard {
+      background: var(--surface);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .profileCard h2 { margin: 0; font-size: 18px; font-weight: 700; }
+    .logRowCard {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-block);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .logRowHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ── #episodeShareDialog (G9a 해소: 머리 X + 푸터 대표 1개) ── */
+    .dialogStage {
+      background: var(--scrim);
+      padding: 28px 16px;
+      display: flex;
+      justify-content: center;
+      border-radius: var(--radius-block);
+    }
+    .shareDialog {
+      width: 100%;
+      max-width: 560px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .dialogHead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dialogTitle {
+      flex: 1;
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .previewCard {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .takeChip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border: 1px solid var(--ink);
+      border-radius: var(--radius-pill);
+      background: var(--surface2);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      width: fit-content;
+    }
+    .commentBox {
+      width: 100%;
+      min-height: 64px;
+      padding: 10px 12px;
+      background: var(--surface2);
+      border: 0;
+      resize: none;
+      color: var(--ink);
+      font-size: 14px;
+    }
+    .dialogFooter {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+    .submitBtn {
+      min-height: 44px;
+      padding: 0 22px;
+      border: 1px solid var(--fill1);
+      border-radius: var(--radius-block);
+      background: var(--fill1);
+      color: var(--page-paper);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 하단 탭 바 (390px 미리보기) */
+    .bottomTabBar {
+      display: none;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: var(--surface);
+      border-top: 1px solid var(--seam-hairline);
+      padding: 6px 4px;
+    }
+    .viewportFrame[data-width="390"] .bottomTabBar { display: grid; }
+    .tabCell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+      padding: 4px 0;
+    }
+    .tabCell[aria-current="page"] { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <div class="reviewBar" role="region" aria-label="시안 검토 도구">
+    <div class="reviewGroup">
+      <span class="reviewLabel">화면</span>
+      <button type="button" class="ctrlBtn" data-scene="feed-all" aria-pressed="true">FEED · 모두</button>
+      <button type="button" class="ctrlBtn" data-scene="feed-search" aria-pressed="false">FEED · 검색</button>
+      <button type="button" class="ctrlBtn" data-scene="feed-logs" aria-pressed="false">FEED · LOGS</button>
+      <button type="button" class="ctrlBtn" data-scene="profile-84" aria-pressed="false">Profile · 84일/폴더</button>
+      <button type="button" class="ctrlBtn" data-scene="share-dialog" aria-pressed="false">공유 창 (G9a 해소)</button>
+    </div>
+    <div class="reviewGroup">
+      <span class="reviewLabel">U4-1 공유 진입</span>
+      <button type="button" class="ctrlBtn" data-u41="A" aria-pressed="true">A안(추천): 헤더 아이콘 + LOGS</button>
+      <button type="button" class="ctrlBtn" data-u41="B" aria-pressed="false">B안: LOGS 탭 전용</button>
+    </div>
+    <div class="reviewGroup">
+      <span class="reviewLabel">폭</span>
+      <button type="button" class="ctrlBtn" data-w="1280" aria-pressed="true">1280</button>
+      <button type="button" class="ctrlBtn" data-w="768" aria-pressed="false">768</button>
+      <button type="button" class="ctrlBtn" data-w="390" aria-pressed="false">390</button>
+      <button type="button" class="ctrlBtn" id="themeBtn" aria-pressed="false">다크</button>
+    </div>
+  </div>
+
+  <p class="reviewNote" id="reviewSummary">
+    UX2-1 검토안: 확정 시안(동심원 패턴 표지 · 이달의 곡/담기 Top 5 · 모두 표시 제거) + Spotify 셸(상단 검색 필 → 모두·LOGS 필 칩), 84일 집계·내 공유 폴더는 Profile로 통합, #episodeShareDialog는 머리 X + 푸터 대표 버튼 1개로 G9a 해소.
+  </p>
+
+  <div class="stageWrap">
+    <div class="viewportFrame" id="viewport" data-width="1280">
+      <header class="topNav">
+        <a href="#top" class="brand" onclick="return false">RE<span>:</span>DO</a>
+        <nav class="navLinks" aria-label="주 메뉴">
+          <a href="#p" class="navItem" onclick="return false">▶ PLAYER</a>
+          <a href="#t" class="navItem" onclick="return false">TRAILS</a>
+          <a href="#f" class="navItem" id="navFeed" aria-current="page" onclick="return false">FEED</a>
+          <a href="#n" class="navItem" onclick="return false">NOTES</a>
+        </nav>
+        <div class="navRight">
+          <button type="button" class="iconBtn" aria-label="설정" title="설정">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>
+          </button>
+          <span class="avatarPill" id="navProfile" title="프로필 (84일 집계 · 내 공유 폴더)">G</span>
+        </div>
+      </header>
+
+      <main class="pageMain">
+        <!-- ═══════════════ 1. FEED (모두 / 검색 / LOGS) ═══════════════ -->
+        <section id="scene-feed">
+          <div class="feedHead">
+            <h1 class="feedTitle">FEED</h1>
+            <div class="feedHeadActions">
+              <button type="button" class="iconBtn" id="headShareBtn" aria-label="내 연습 공유하기" title="내 연습 공유하기">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+              </button>
+              <button type="button" class="iconBtn" id="headOwnerBtn" aria-label="큐레이션 관리 (운영자)" title="큐레이션 관리">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Spotify 상단 검색 필 1곳 (GR-1: 별도 설명 줄 없음) -->
+          <div class="searchBar" id="feedSearchBar" style="margin-top:14px">
+            <svg class="searchIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="mockSearch" class="searchInput" aria-label="공개 재생목록 찾기" placeholder="폴더명, 아티스트 또는 수록곡 검색" />
+          </div>
+
+          <!-- Spotify 필 칩 줄: 모두 · LOGS (84일 집계·내 공유 폴더 제거) -->
+          <div class="chipRow" role="tablist" aria-label="커뮤니티 탭" style="margin-top:12px">
+            <button type="button" class="pillChip" role="tab" id="tabAll" aria-selected="true">모두</button>
+            <button type="button" class="pillChip" role="tab" id="tabLogs" aria-selected="false">LOGS</button>
+          </div>
+
+          <!-- 검색 결과 패널 -->
+          <section class="shelf" id="searchResultsBox" hidden style="margin-top:16px">
+            <div class="shelfHead">
+              <h2 class="shelfTitle">검색 결과</h2>
+            </div>
+            <div class="railWrap" data-rail-wrap>
+              <button type="button" class="railArrow prev" data-prev aria-label="검색 결과 이전으로 스크롤" hidden>‹</button>
+              <div class="rail" data-rail>
+                <button type="button" class="tile">
+                  <span class="coverBox">
+                    <span class="coverBrand">RE:DO</span>
+                    <span class="coverBig">RHCP</span>
+                  </span>
+                  <span class="tileTitle">RHCP · 펑크 록 타브</span>
+                  <span class="tileMeta">Red Hot Chili Peppers · 18곡</span>
+                  <span class="matchTag">일치 곡: Snow (Hey Oh) 외 1곡</span>
+                </button>
+                <button type="button" class="tile">
+                  <span class="coverBox p1">
+                    <span class="coverBrand">RE:DO</span>
+                    <span class="coverBig">Autumn</span>
+                  </span>
+                  <span class="tileTitle">가을 어쿠스틱</span>
+                  <span class="tileMeta">John Mayer · 12곡</span>
+                  <span class="matchTag">일치 곡: Neon (Live)</span>
+                </button>
+                <button type="button" class="tile">
+                  <span class="coverBox p2">
+                    <span class="coverBrand">RE:DO</span>
+                    <span class="coverBig">Neo Soul</span>
+                  </span>
+                  <span class="tileTitle">네오소울 입문</span>
+                  <span class="tileMeta">Tom Misch · 10곡</span>
+                  <span class="matchTag">일치 곡: Snow Groove</span>
+                </button>
+                <button type="button" class="tile">
+                  <span class="coverBox p3">
+                    <span class="coverBrand">RE:DO</span>
+                    <span class="coverBig">Acoustic</span>
+                  </span>
+                  <span class="tileTitle">어쿠스틱 핑거스타일</span>
+                  <span class="tileMeta">Sungha Jung · 9곡</span>
+                  <span class="matchTag">일치 곡: Snowflakes</span>
+                </button>
+              </div>
+              <button type="button" class="railArrow next" data-next aria-label="검색 결과 다음으로 스크롤" hidden>›</button>
+            </div>
+          </section>
+
+          <!-- [모두] 선반 목록 -->
+          <div id="allShelves" style="display:flex;flex-direction:column;gap:16px;margin-top:16px">
+            <!-- 1. RE:DO 큐레이션 (확정 시안 패턴 표지 복원 · 모두 표시 없음) -->
+            <section class="shelf" data-row="curated">
+              <div class="shelfHead">
+                <h2 class="shelfTitle">RE:DO 큐레이션</h2>
+                <p class="shelfSub">아티스트·테마별 공개 폴더</p>
+              </div>
+              <div class="railWrap" data-rail-wrap>
+                <button type="button" class="railArrow prev" data-prev aria-label="RE:DO 큐레이션 이전으로 스크롤" hidden>‹</button>
+                <div class="rail" data-rail>
+                  <button type="button" class="tile">
+                    <span class="coverBox">
+                      <span class="coverBrand">RE:DO</span>
+                      <span class="coverBig">RHCP</span>
+                    </span>
+                    <span class="tileTitle">RHCP · 펑크 록 타브</span>
+                    <span class="tileMeta">Red Hot Chili Peppers · 18곡</span>
+                  </button>
+                  <button type="button" class="tile">
+                    <span class="coverBox p1">
+                      <span class="coverBrand">RE:DO</span>
+                      <span class="coverBig">Autumn</span>
+                    </span>
+                    <span class="tileTitle">가을 어쿠스틱</span>
+                    <span class="tileMeta">John Mayer · 12곡</span>
+                  </button>
+                  <button type="button" class="tile">
+                    <span class="coverBox p2">
+                      <span class="coverBrand">RE:DO</span>
+                      <span class="coverBig">Neo Soul</span>
+                    </span>
+                    <span class="tileTitle">네오소울 입문</span>
+                    <span class="tileMeta">Tom Misch · 10곡</span>
+                  </button>
+                  <button type="button" class="tile">
+                    <span class="coverBox p3">
+                      <span class="coverBrand">RE:DO</span>
+                      <span class="coverBig">Shuffle</span>
+                    </span>
+                    <span class="tileTitle">느린 셔플 연습</span>
+                    <span class="tileMeta">SZA · 8곡</span>
+                  </button>
+                  <button type="button" class="tile">
+                    <span class="coverBox">
+                      <span class="coverBrand">RE:DO</span>
+                      <span class="coverBig">Yorushika</span>
+                    </span>
+                    <span class="tileTitle">Yorushika 기타 컬렉션</span>
+                    <span class="tileMeta">Yorushika · 14곡</span>
+                  </button>
+                  <button type="button" class="tile">
+                    <span class="coverBox p1">
+                      <span class="coverBrand">RE:DO</span>
+                      <span class="coverBig">Jazz 251</span>
+                    </span>
+                    <span class="tileTitle">재즈 스탠다드 2-5-1</span>
+                    <span class="tileMeta">Wes Montgomery · 11곡</span>
+                  </button>
+                </div>
+                <button type="button" class="railArrow next" data-next aria-label="RE:DO 큐레이션 다음으로 스크롤" hidden>›</button>
+              </div>
+            </section>
+
+            <!-- 2. 이달의 곡 | 담기 Top 5 (WP_CV4_시안 §4 복원 · 18px 탭 · 모두 표시 없음 · 글래스 <>) -->
+            <section class="shelf" data-row="monthly">
+              <div class="shelfHead">
+                <div class="rowTabs" role="tablist" aria-label="이달의 곡">
+                  <button type="button" class="rowTab" role="tab" id="subMonthly" aria-selected="true">이달의 곡</button>
+                  <button type="button" class="rowTab" role="tab" id="subTopPicks" aria-selected="false">담기 Top 5</button>
+                </div>
+                <p class="shelfSub" id="monthlySub">운영자 선곡 · 곡 단위 큐레이션</p>
+              </div>
+              <div class="railWrap" data-rail-wrap id="monthlyWrap">
+                <button type="button" class="railArrow prev" data-prev aria-label="이달의 곡 이전으로 스크롤" hidden>‹</button>
+                <div class="rail" data-rail id="monthlyRail">
+                  <a href="#s1" class="tile" onclick="return false">
+                    <span class="songCover"><span class="tileMono">0:00–0:24 · 0.75×</span></span>
+                    <span class="tileTitle">Snow (Hey Oh)</span>
+                    <span class="tileMeta">Red Hot Chili Peppers</span>
+                  </a>
+                  <a href="#s2" class="tile" onclick="return false">
+                    <span class="songCover s2"><span class="tileMono">0:38–0:55 · 0.8×</span></span>
+                    <span class="tileTitle">Neon (Live Intro)</span>
+                    <span class="tileMeta">John Mayer</span>
+                  </a>
+                  <a href="#s3" class="tile" onclick="return false">
+                    <span class="songCover s3"><span class="tileMono">0:12–0:31 · 0.6×</span></span>
+                    <span class="tileTitle">Playing God</span>
+                    <span class="tileMeta">Polyphia</span>
+                  </a>
+                  <a href="#s4" class="tile" onclick="return false">
+                    <span class="songCover"><span class="tileMono">0:27–1:07 · 0.75×</span></span>
+                    <span class="tileTitle">Sweet November</span>
+                    <span class="tileMeta">SZA</span>
+                  </a>
+                  <a href="#s5" class="tile" onclick="return false">
+                    <span class="songCover s2"><span class="tileMono">0:15–0:42 · 0.85×</span></span>
+                    <span class="tileTitle">Isn’t She Lovely</span>
+                    <span class="tileMeta">Stevie Wonder</span>
+                  </a>
+                  <a href="#s6" class="tile" onclick="return false">
+                    <span class="songCover s3"><span class="tileMono">1:02–1:28 · 0.8×</span></span>
+                    <span class="tileTitle">Autumn Leaves</span>
+                    <span class="tileMeta">Chet Baker</span>
+                  </a>
+                </div>
+                <button type="button" class="railArrow next" data-next aria-label="이달의 곡 다음으로 스크롤" hidden>›</button>
+              </div>
+              <div class="railWrap" data-rail-wrap id="topPicksWrap" hidden>
+                <button type="button" class="railArrow prev" data-prev aria-label="담기 Top 5 이전으로 스크롤" hidden>‹</button>
+                <div class="rail" data-rail id="topPicksRail">
+                  <a href="#t1" class="tile" onclick="return false">
+                    <span class="songCover"><span class="rankNum">1</span></span>
+                    <span class="tileTitle">Autumn Leaves (Live at Blue Note)</span>
+                    <span class="tileMeta">Chet Baker</span>
+                    <span class="tileMono">42명 담음</span>
+                  </a>
+                  <a href="#t2" class="tile" onclick="return false">
+                    <span class="songCover s2"><span class="rankNum">2</span></span>
+                    <span class="tileTitle">Neon</span>
+                    <span class="tileMeta">John Mayer</span>
+                    <span class="tileMono">31명 담음</span>
+                  </a>
+                  <a href="#t3" class="tile" onclick="return false">
+                    <span class="songCover s3"><span class="rankNum">3</span></span>
+                    <span class="tileTitle">Snow (Hey Oh)</span>
+                    <span class="tileMeta">Red Hot Chili Peppers</span>
+                    <span class="tileMono">24명 담음</span>
+                  </a>
+                  <a href="#t4" class="tile" onclick="return false">
+                    <span class="songCover"><span class="rankNum">4</span></span>
+                    <span class="tileTitle">Playing God</span>
+                    <span class="tileMeta">Polyphia</span>
+                    <span class="tileMono">19명 담음</span>
+                  </a>
+                  <a href="#t5" class="tile" onclick="return false">
+                    <span class="songCover s2"><span class="rankNum">5</span></span>
+                    <span class="tileTitle">Blue Bossa</span>
+                    <span class="tileMeta">Joe Henderson</span>
+                    <span class="tileMono">15명 담음</span>
+                  </a>
+                </div>
+                <button type="button" class="railArrow next" data-next aria-label="담기 Top 5 다음으로 스크롤" hidden>›</button>
+              </div>
+            </section>
+
+            <!-- 3. 최근 공유된 연습 기록 (모든 카드 동일 크기 + 글래스 <> 가로 스크롤) -->
+            <section class="shelf" data-row="posts">
+              <div class="shelfHead">
+                <h2 class="shelfTitle">최근 공유된 연습 기록</h2>
+              </div>
+              <div class="railWrap" data-rail-wrap>
+                <button type="button" class="railArrow prev" data-prev aria-label="최근 공유된 연습 기록 이전으로 스크롤" hidden>‹</button>
+                <div class="rail equalCards" data-rail>
+                  <article class="postCard">
+                    <span class="postHead">리듬수집가 · 2시간 전</span>
+                    <h3 class="postTitle">Sweet November</h3>
+                    <p class="postBody">셔플이 밀리는 두 마디만 느리게 반복했어요.</p>
+                    <span class="tileMono">0:27–1:07 · 0.75× · 6회 반복</span>
+                  </article>
+                  <article class="postCard">
+                    <span class="postHead">저녁기타 · 어제</span>
+                    <h3 class="postTitle">Neon</h3>
+                    <p class="postBody">엄지로 베이스를 짚는 타이밍을 맞췄어요.</p>
+                    <span class="tileMono">0:38–0:55 · 0.8× · 12회 반복</span>
+                  </article>
+                  <article class="postCard">
+                    <span class="postHead">블루스김 · 2일 전</span>
+                    <h3 class="postTitle">Slow Dancing</h3>
+                    <p class="postBody">벤딩 음정이 흔들리지 않게 메트로놈과 맞췄습니다.</p>
+                    <span class="tileMono">1:12–1:40 · 0.85× · 10회 반복</span>
+                  </article>
+                  <article class="postCard">
+                    <span class="postHead">코드탐험 · 3일 전</span>
+                    <h3 class="postTitle">Autumn Leaves</h3>
+                    <p class="postBody">2-5-1 코드톤 연결 연습.</p>
+                    <span class="tileMono">0:18–0:44 · 0.9× · 8회 반복</span>
+                  </article>
+                  <article class="postCard">
+                    <span class="postHead">핑거스타일 · 4일 전</span>
+                    <h3 class="postTitle">Playing God</h3>
+                    <p class="postBody">인트로 하모닉스 구간만 0.6배속으로 끊어서 연습했습니다.</p>
+                    <span class="tileMono">0:12–0:31 · 0.6× · 15회 반복</span>
+                  </article>
+                </div>
+                <button type="button" class="railArrow next" data-next aria-label="최근 공유된 연습 기록 다음으로 스크롤" hidden>›</button>
+              </div>
+            </section>
+          </div>
+
+          <!-- [LOGS] 탭 본문 -->
+          <div id="logsPane" hidden style="display:flex;flex-direction:column;gap:14px;margin-top:16px">
+            <div class="logsBar">
+              <div class="scopeRow" role="group" aria-label="피드 범위">
+                <button type="button" class="scopeChip" aria-pressed="true">전체</button>
+                <button type="button" class="scopeChip" aria-pressed="false">팔로잉</button>
+              </div>
+              <a href="#share" class="textAction" id="logsShareLink" onclick="return false">내 연습 공유하기 →</a>
+            </div>
+            <div class="masonryGrid">
+              <article class="postCard">
+                <span class="postHead">리듬수집가 · 2시간 전</span>
+                <h3 class="postTitle">Sweet November</h3>
+                <p class="postBody">셔플이 밀리는 두 마디만 느리게 반복했어요.</p>
+                <span class="tileMono">0:27–1:07 · 0.75× · 6회 반복</span>
+              </article>
+              <article class="postCard">
+                <span class="postHead">저녁기타 · 어제</span>
+                <h3 class="postTitle">Neon</h3>
+                <p class="postBody">엄지로 베이스를 짚는 타이밍을 맞췄어요.</p>
+                <span class="tileMono">0:38–0:55 · 0.8× · 12회 반복</span>
+              </article>
+              <article class="postCard">
+                <span class="postHead">블루스김 · 2일 전</span>
+                <h3 class="postTitle">Slow Dancing</h3>
+                <p class="postBody">벤딩 음정이 흔들리지 않게 메트로놈과 맞췄습니다.</p>
+                <span class="tileMono">1:12–1:40 · 0.85× · 10회 반복</span>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════ 2. Profile (84일 집계 + 내 공유 폴더) ═══════════════ -->
+        <section id="scene-profile" class="profileWrap" hidden>
+          <h1 class="feedTitle">Profile</h1>
+          <section class="profileCard">
+            <h2>내 공유 폴더 관리</h2>
+            <div class="logRowCard">
+              <div class="logRowHead">
+                <strong>재즈 스탠다드 입문</strong>
+                <span class="tileMono">공개 · 자동 연동 꺼짐</span>
+              </div>
+              <span class="tileMeta">공개 제목: 재즈 기초 20곡 · 12곡</span>
+            </div>
+          </section>
+          <section class="profileCard" id="profileActivity84">
+            <h2>84일 연습 집계</h2>
+            <div class="scopeRow" role="group" aria-label="집계 범위">
+              <button type="button" class="scopeChip" aria-pressed="true">전체</button>
+              <button type="button" class="scopeChip" aria-pressed="false">팔로잉</button>
+            </div>
+            <article class="logRowCard">
+              <div class="logRowHead">
+                <strong>박블루스</strong>
+                <span class="tileMono">연속 5일 · 이번 주 3시간 20분</span>
+              </div>
+              <span class="tileMeta">오늘 연습한 곡: Neon · John Mayer (45분)</span>
+            </article>
+            <article class="logRowCard">
+              <div class="logRowHead">
+                <strong>리듬수집가</strong>
+                <span class="tileMono">연속 12일 · 이번 주 5시간 10분</span>
+              </div>
+              <span class="tileMeta">오늘 연습한 곡: Sweet November · SZA (30분)</span>
+            </article>
+          </section>
+        </section>
+
+        <!-- ═══════════════ 3. #episodeShareDialog (G9a 해소) ═══════════════ -->
+        <section id="scene-share" hidden>
+          <div class="dialogStage">
+            <div class="shareDialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+              <div class="dialogHead">
+                <h2 class="dialogTitle" id="dlgTitle">연습 기록 공유</h2>
+                <button type="button" class="iconBtn" aria-label="공개 범위 안내" title="공개 범위 안내">i</button>
+                <button type="button" class="iconBtn" aria-label="닫기" title="닫기">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <div class="previewCard">
+                <strong>2026년 12월 8일 ✎</strong>
+                <span class="tileMono">gildong · 32분 · 14회 반복 · 100%</span>
+                <span class="takeChip">0:48 · ▶</span>
+              </div>
+              <textarea class="commentBox" aria-label="연습 소감" placeholder="오늘 연습에서 집중한 점을 짧게 남겨 보세요">셔플 리듬이 밀리지 않게 0.75배속으로 맞췄어요.</textarea>
+              <div class="dialogFooter">
+                <!-- G9a 해소: 푸터 취소(사각) 제거, 대표 행동 1개만 배치 -->
+                <button type="button" class="submitBtn">게시하기</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="bottomTabBar" aria-label="모바일 하단 탭">
+        <span class="tabCell">▶ PLAYER</span>
+        <span class="tabCell">TRAILS</span>
+        <span class="tabCell" aria-current="page">FEED</span>
+        <span class="tabCell">NOTES</span>
+      </nav>
+    </div>
+  </div>
+
+  <script>
+    const viewport = document.getElementById('viewport');
+    const sceneFeed = document.getElementById('scene-feed');
+    const sceneProfile = document.getElementById('scene-profile');
+    const sceneShare = document.getElementById('scene-share');
+    const allShelves = document.getElementById('allShelves');
+    const logsPane = document.getElementById('logsPane');
+    const searchResultsBox = document.getElementById('searchResultsBox');
+    const mockSearch = document.getElementById('mockSearch');
+    const tabAll = document.getElementById('tabAll');
+    const tabLogs = document.getElementById('tabLogs');
+    const headShareBtn = document.getElementById('headShareBtn');
+    const navFeed = document.getElementById('navFeed');
+
+    let currentU41 = 'A';
+
+    function syncU41() {
+      headShareBtn.hidden = currentU41 === 'B';
+    }
+
+    function setScene(name) {
+      document.querySelectorAll('[data-scene]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.scene === name));
+      });
+      sceneFeed.hidden = !name.startsWith('feed-');
+      sceneProfile.hidden = name !== 'profile-84';
+      sceneShare.hidden = name !== 'share-dialog';
+      navFeed.setAttribute('aria-current', name.startsWith('feed-') ? 'page' : 'false');
+
+      if (name === 'feed-all') {
+        tabAll.setAttribute('aria-selected', 'true');
+        tabLogs.setAttribute('aria-selected', 'false');
+        mockSearch.value = '';
+        searchResultsBox.hidden = true;
+        allShelves.hidden = false;
+        logsPane.hidden = true;
+      } else if (name === 'feed-search') {
+        tabAll.setAttribute('aria-selected', 'true');
+        tabLogs.setAttribute('aria-selected', 'false');
+        mockSearch.value = 'Snow';
+        searchResultsBox.hidden = false;
+        allShelves.hidden = true;
+        logsPane.hidden = true;
+      } else if (name === 'feed-logs') {
+        tabAll.setAttribute('aria-selected', 'false');
+        tabLogs.setAttribute('aria-selected', 'true');
+        mockSearch.value = '';
+        searchResultsBox.hidden = true;
+        allShelves.hidden = true;
+        logsPane.hidden = false;
+      }
+      syncU41();
+    }
+
+    document.querySelectorAll('[data-scene]').forEach((b) => {
+      b.addEventListener('click', () => setScene(b.dataset.scene));
+    });
+    document.querySelectorAll('[data-u41]').forEach((b) => {
+      b.addEventListener('click', () => {
+        currentU41 = b.dataset.u41;
+        document.querySelectorAll('[data-u41]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.u41 === currentU41)));
+        syncU41();
+      });
+    });
+    document.querySelectorAll('[data-w]').forEach((b) => {
+      b.addEventListener('click', () => {
+        viewport.dataset.width = b.dataset.w;
+        document.querySelectorAll('[data-w]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.w === b.dataset.w)));
+      });
+    });
+    document.getElementById('themeBtn').addEventListener('click', (e) => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      e.currentTarget.setAttribute('aria-pressed', String(!dark));
+    });
+    tabAll.addEventListener('click', () => setScene('feed-all'));
+    tabLogs.addEventListener('click', () => setScene('feed-logs'));
+    mockSearch.addEventListener('input', () => {
+      const has = mockSearch.value.trim().length > 0;
+      searchResultsBox.hidden = !has;
+      allShelves.hidden = has || tabLogs.getAttribute('aria-selected') === 'true';
+    });
+
+    const subMonthly = document.getElementById('subMonthly');
+    const subTopPicks = document.getElementById('subTopPicks');
+    const monthlyWrap = document.getElementById('monthlyWrap');
+    const topPicksWrap = document.getElementById('topPicksWrap');
+    const monthlySub = document.getElementById('monthlySub');
+
+    function updateAllRails() {
+      document.querySelectorAll('[data-rail-wrap]').forEach((wrap) => {
+        const rail = wrap.querySelector('[data-rail]');
+        const prev = wrap.querySelector('[data-prev]');
+        const next = wrap.querySelector('[data-next]');
+        if (!rail || !prev || !next) return;
+        prev.hidden = rail.scrollLeft <= 2;
+        next.hidden = rail.scrollWidth - rail.clientWidth - rail.scrollLeft <= 2;
+      });
+    }
+
+    document.querySelectorAll('[data-rail-wrap]').forEach((wrap) => {
+      const rail = wrap.querySelector('[data-rail]');
+      const prev = wrap.querySelector('[data-prev]');
+      const next = wrap.querySelector('[data-next]');
+      if (!rail || !prev || !next) return;
+      const step = () => Math.max(200, Math.floor(rail.clientWidth * 0.8));
+      prev.addEventListener('click', () => rail.scrollBy({ left: -step(), behavior: 'smooth' }));
+      next.addEventListener('click', () => rail.scrollBy({ left: step(), behavior: 'smooth' }));
+      rail.addEventListener('scroll', updateAllRails, { passive: true });
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateAllRails).observe(rail);
+    });
+
+    function setShelfTab(tab) {
+      const isTop = tab === 'top';
+      subMonthly.setAttribute('aria-selected', String(!isTop));
+      subTopPicks.setAttribute('aria-selected', String(isTop));
+      monthlyWrap.hidden = isTop;
+      topPicksWrap.hidden = !isTop;
+      monthlySub.textContent = isTop ? '최근 30일 동안 가장 많이 담긴 곡' : '운영자 선곡 · 곡 단위 큐레이션';
+      requestAnimationFrame(updateAllRails);
+    }
+    subMonthly.addEventListener('click', () => setShelfTab('monthly'));
+    subTopPicks.addEventListener('click', () => setShelfTab('top'));
+
+    document.querySelectorAll('[data-scene], [data-w]').forEach((b) => {
+      b.addEventListener('click', () => setTimeout(updateAllRails, 200));
+    });
+    mockSearch.addEventListener('input', () => requestAnimationFrame(updateAllRails));
+    window.addEventListener('resize', updateAllRails);
+    requestAnimationFrame(updateAllRails);
+  </script>
+</body>
+</html>

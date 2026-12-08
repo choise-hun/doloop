@@ -4,7 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { STATES } = require('../support/mock-app');
-const { COMMUNITY_PRO_ME, communityRoutes, EPISODE_POST_1, FOLDER_CURATED_1, CURATION_HOME_FIXTURE } = require('../support/community-fixtures');
+const { COMMUNITY_PRO_ME, communityRoutes, EPISODE_POST_1, EPISODE_POST_FOLLOWING, FOLDER_CURATED_1, CURATION_HOME_FIXTURE } = require('../support/community-fixtures');
 const { pickOption, expectValue } = require('../support/app-select');
 
 const COMMUNITY_PRO = {
@@ -175,9 +175,12 @@ test('CM-UI CUI-01 커뮤니티 제목과 탭 렌더 검증', async ({ page }) =
   await mockApp(page, COMMUNITY_PRO);
   await page.goto('/community.html', { waitUntil: 'load' });
   await page.locator('#communityHeader').waitFor();
-  await expect(page.locator('#communityTitle')).toHaveText('COMMUNITY');
+  await expect(page.locator('#communityTitle')).toHaveText('FEED');
   await expect(page.locator('#chipAll')).toBeVisible();
   await expect(page.locator('#chipLog')).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveCount(1);
+  await expect(page.locator('#communityIntro, #communityPostsAll')).toHaveCount(0);
+  await expect(page.locator('#chipAll')).toHaveCSS('border-top-left-radius', '9999px');
 });
 
 // DS-3: 없는 토큰(--panel-bg)을 쓰던 진행 막대 바탕이 --surface2로 칠해진다 (명세 §6 T6)
@@ -253,8 +256,10 @@ test('CV3-E3 overflowing curation uses directional 44px glass controls', async (
   await expect(next).toBeVisible();
   await row.locator('[data-rail-scroll]').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
   await expect(next).toBeHidden();
-  await row.locator('button[aria-expanded=false]').click();
-  await expect(row.locator('[data-rail-scroll], [data-rail-prev], [data-rail-next]')).toHaveCount(0);
+  await expect(next.locator('svg')).toHaveAttribute('width', '22');
+  await expect(row.locator('button[aria-expanded]')).toHaveCount(0);
+  await expect(row).toHaveCSS('border-left-width', '1px');
+  await expect(row.locator('[data-cover-pattern]')).toHaveCount(8);
 });
 
 
@@ -371,7 +376,38 @@ test('CV4-L1 Top 5 레일: 스크롤바 숨김·< > 방향별 표시·카드 윗
     const s = getComputedStyle(el);
     return [s.fontSize, s.fontWeight];
   }));
-  expect(fonts).toEqual([['16px', '300'], ['16px', '700']]);
+  expect(fonts).toEqual([['18px', '300'], ['18px', '700']]);
   const curatedTitle = await page.locator('[data-row="curated"] h3').evaluate((el) => getComputedStyle(el).fontSize);
-  expect(curatedTitle).toBe('16px');
+  expect(curatedTitle).toBe('18px');
+});
+
+test('UX2-1 recent records share dimensions and scroll direction', async ({ page }) => {
+  const { mockApp } = require('../support/mock-app');
+  await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({
+    onEpisodeLogs: (route, json) => json(route, { posts: Array.from({ length: 5 }, (_, index) => ({
+      ...(index % 2 ? EPISODE_POST_1 : EPISODE_POST_FOLLOWING),
+      postId: `00000000-0000-4000-8000-00000000010${index}`,
+      comment: index % 2 ? 'Brief.' : 'More detail about this practice. '.repeat(25),
+    })), next: null }),
+  }) });
+  await page.goto('/community.html');
+  const shelf = page.locator('#communityPostsRow');
+  const cards = shelf.locator('[data-post-id]');
+  await expect(cards).toHaveCount(5);
+  for (const width of [390, 768, 1150, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await cards.evaluateAll((items) => items.map((card) => {
+      const { width, height } = card.getBoundingClientRect();
+      return { width, height };
+    }));
+    expect(dimensions).toEqual(Array(5).fill(dimensions[0]));
+    await expect(shelf).toHaveCSS('border-left-width', '1px');
+  }
+  const next = shelf.locator('[data-rail-next]');
+  const prev = shelf.locator('[data-rail-prev]');
+  await expect(next.locator('svg')).toHaveAttribute('height', '22');
+  await next.click();
+  await expect(prev).toBeVisible();
+  await prev.click();
+  await expect(prev).toBeHidden();
 });

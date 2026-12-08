@@ -78,7 +78,7 @@ test('CUI-01 독립 라우트 /community.html 진입, 내비게이션 aria-curre
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#communityPage').waitFor();
-  await expect(page.locator('#communityTitle')).toHaveText('COMMUNITY');
+  await expect(page.locator('#communityTitle')).toHaveText('FEED');
 
   // 상단 내비게이션 COMMUNITY 활성화
   const topNav = page.locator('header nav a[href*="community.html"]');
@@ -131,15 +131,19 @@ test('CUI-02 탭별 데이터 경계: ALL(큐레이션+피드), LOG(피드 전�
   await expect(page.locator('#episodeFeed')).toBeVisible();
   expect(oldLogsCalled).toBe(0);
 
-  // SUMMARY 탭 전환: 84일 집계 표시 및 옛 logs 호출 발생
-  await page.locator('#chipSummary').click();
-  await page.locator('#summaryPane').waitFor();
-  expect(oldLogsCalled).toBeGreaterThanOrEqual(1);
+  await expect(page.locator('#chipSummary, #chipMyShares')).toHaveCount(0);
 
-  // MY SHARES 탭 전환: 내 폴더 관리 패널 표시
-  await page.locator('#chipMyShares').click();
-  await page.locator('#mySharesTabPane').waitFor();
-  await expect(page.locator('#mySharesPanel')).toBeVisible();
+  await page.goto('/community.html#summary');
+  await expect(page).toHaveURL(/profile\.html#profileActivity84$/);
+  await expect(page.locator('#profileActivity84 #summaryPane')).toBeVisible();
+  await expect.poll(() => oldLogsCalled).toBeGreaterThanOrEqual(1);
+  await page.goBack();
+  await expect(page).toHaveURL(/community\.html#logs$/);
+
+  await page.goto('/community.html#my-shares');
+  await expect(page).toHaveURL(/profile\.html#profileFolders$/);
+  await expect(page.locator('#profileFolders #mySharesPanel')).toBeVisible();
+  await expect(page.locator('#profileActivity84')).toHaveCount(1);
 });
 
 test('CUI-03 UID/seq/scope 비동기 레이스 가드: scope 전환 시 이전 지연 응답 폐기', async ({ page }) => {
@@ -716,31 +720,59 @@ for (const endpoint of ['feed', 'mine']) {
   });
 }
 
-test('SR-12 account switch immediately discards A summary while B is pending', async ({ page }) => {
+test('SR-12 Profile discards A’s delayed page when B signs in', async ({ page }) => {
   const { PRACTICE_LOGS_FIXTURE } = require('./support/community-fixtures');
+  const { DEFAULT_ME } = require('./support/mock-app');
   const bId = '00000000-0000-4000-8000-000000000099';
+  const log = PRACTICE_LOGS_FIXTURE.all[0];
+  const named = (publicName) => ({ ...log, user: { ...log.user, publicName } });
   let accountB = false;
-  let release;
-  const gate = new Promise((r) => { release = r; });
+  let releaseA;
+  let beginA;
+  const blockedA = new Promise(resolve => { releaseA = resolve; });
+  const startedA = new Promise(resolve => { beginA = resolve; });
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch;
+    window.abortedSummary = false;
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (url.pathname !== '/api/v1/community/logs' || url.searchParams.get('cursor') !== 'a-next') {
+        return originalFetch(input, init);
+      }
+      init.signal.addEventListener('abort', () => { window.abortedSummary = true; });
+      return originalFetch(input, { ...init, signal: undefined });
+    };
+  });
   await mockApp(page, { ...COMMUNITY_PRO,
     routes: communityRoutes({ onLogs: async (route, json) => {
-      if (accountB) { await gate; return json(route, { logs: [], next: null }); }
-      return json(route, { logs: [{ ...PRACTICE_LOGS_FIXTURE.all[0], user: { ...PRACTICE_LOGS_FIXTURE.all[0].user, publicName: 'A-PRIVATE-FOLLOWING' } }], next: null });
+      if (new URL(route.request().url()).searchParams.get('cursor') === 'a-next') {
+        beginA();
+        await blockedA;
+        return json(route, { logs: [named('A-LATE-RESULT')], next: null });
+      }
+      return json(route, accountB ? { logs: [named('B-CURRENT')], next: null }
+        : { logs: [named('A-PRIVATE-FOLLOWING')], next: 'a-next' });
     } }),
   });
-  const { DEFAULT_ME } = require('./support/mock-app');
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { ...DEFAULT_ME, ...COMMUNITY_PRO_ME, id: accountB ? bId : DEFAULT_ME.id } }));
-  await page.goto('/community.html#summary');
-  await expect(page.locator('#summaryPane')).toContainText('A-PRIVATE-FOLLOWING');
+  await page.goto('/profile.html#profileActivity84');
+  const panel = page.locator('#profileActivity84');
+  await expect(panel).toContainText('A-PRIVATE-FOLLOWING');
+  await panel.getByRole('button', { name: '더 보기' }).click();
+  await startedA;
   accountB = true;
   await page.evaluate((id) => {
     const session = { access_token: 'b-token', user: { id } };
     window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
     window.__supabaseAuthListener('SIGNED_IN', session);
   }, bId);
-  await expect(page.locator('#summaryPane')).toBeVisible();
-  await expect(page.locator('#communityPage')).not.toContainText('A-PRIVATE-FOLLOWING');
-  release();
+  await expect(panel).toContainText('B-CURRENT');
+  const stale = page.waitForResponse(response => response.url().includes('cursor=a-next'));
+  releaseA();
+  await (await stale).finished();
+  await expect.poll(() => page.evaluate(() => window.abortedSummary)).toBe(true);
+  await expect(panel.locator('[data-user-id]')).toHaveCount(1);
+  await expect(panel).not.toContainText(/A-PRIVATE-FOLLOWING|A-LATE-RESULT/);
 });
 
 for (const action of ['complete', 'delete']) {
@@ -954,7 +986,7 @@ test('CMR1-6 feed failure keeps curation rows and offers retry', async ({ page }
 test('CMR1-7 show-all button moves to LOGS tab', async ({ page }) => {
   await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ onEpisodeLogs: (r, json) => json(r, { posts: cmrPosts(3), next: null }) }) });
   await page.goto('/community.html');
-  await page.locator('#communityPostsAll').click();
+  await page.locator('#chipLog').click();
   await expect(page).toHaveURL(/#logs$/);
   await expect(page.locator('#chipLog')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#episodeScopeAll')).toBeVisible();

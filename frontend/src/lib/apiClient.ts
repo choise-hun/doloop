@@ -2381,14 +2381,15 @@ async function communitySetFollow(userId: string, on: boolean): Promise<{ follow
 
 async function communityLogs(
   scope: 'all' | 'following' = 'all',
-  cursor?: string | number | null
+  cursor?: string | number | null,
+  signal?: AbortSignal
 ): Promise<{ logs: PracticeLogDto[]; next: string | null }> {
   requireLogin();
   const q =
     '?scope=' +
     encodeURIComponent(scope) +
     (cursor !== undefined && cursor !== null && cursor !== '' ? '&cursor=' + encodeURIComponent(String(cursor)) : '');
-  const r = await getAuthRef().apiFetch('/api/v1/community/logs' + q);
+  const r = await getAuthRef().apiFetch('/api/v1/community/logs' + q, { signal });
   return {
     logs: r && Array.isArray(r.logs) ? r.logs : [],
     next: r && typeof r.next === 'string' ? r.next : null,

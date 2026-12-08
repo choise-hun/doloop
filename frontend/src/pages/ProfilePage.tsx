@@ -6,6 +6,7 @@ import { t } from '../lib/i18n.mts';
 import { apiClient, type CommunityUserDto, type ShareConsentDto } from '../lib/apiClient';
 import { formatEpisodeDate } from '../lib/episode.mts';
 import { PublicNameForm } from '../components/community/PublicNameForm';
+import { PracticeSummaryPanel } from '../components/community/PracticeSummaryPanel';
 import { MySharesPanel } from '../components/community/MySharesPanel';
 import { MyEpisodeSharesPanel } from '../components/community/MyEpisodeSharesPanel';
 import { communityEnabled } from '../lib/features';
@@ -68,10 +69,17 @@ export function ProfilePage(): React.ReactElement {
   }), [identity]);
 
   useEffect(() => {
-    if (currentUid && !embedded && location.hash === '#profileNames') {
-      document.getElementById('profileNames')?.scrollIntoView();
-    }
-  }, [currentUid, embedded]);
+    if (!currentUid || embedded || !communityEnabled()) return;
+    const scrollToSection = () => {
+      const id = location.hash.slice(1);
+      if (id === 'profileNames' || id === 'profileFolders' || id === 'profileActivity84') {
+        document.getElementById(id)?.scrollIntoView();
+      }
+    };
+    scrollToSection();
+    window.addEventListener('hashchange', scrollToSection);
+    return () => window.removeEventListener('hashchange', scrollToSection);
+  }, [identity, embedded, me?.id]);
 
   useEffect(() => {
     if (!summaryKey || !currentUid || identityNow() !== identity || auth.getMe()?.id !== currentUid) return;
@@ -178,6 +186,11 @@ export function ProfilePage(): React.ReactElement {
             data-align-group="profileCol:left; profileEdges:right" aria-labelledby="profileFoldersTitle">
             <h2 id="profileFoldersTitle">{t('community.mySharesLink')}</h2>
             <MySharesPanel me={me} onRequireName={() => document.getElementById('profilePublicNameInput')?.focus()} />
+          </section>
+          <section id="profileActivity84" className={styles.accountCard}
+            data-align-group="profileCol:left; profileEdges:right" aria-labelledby="profileActivity84Title">
+            <h2 id="profileActivity84Title">{t('community.summaryTitle')}</h2>
+            <PracticeSummaryPanel identity={identity} />
           </section>
           <MyEpisodeSharesPanel />
         </React.Fragment> : null}
