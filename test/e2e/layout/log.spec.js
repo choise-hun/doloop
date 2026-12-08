@@ -80,59 +80,116 @@ const lgCardOf = (el) => {
   return { left: s.borderLeftWidth, leftColor: s.borderLeftColor, radius: s.borderTopLeftRadius };
 };
 
-test('DS23-L1 요약·달력 스파인 fill1, 탭 세그먼트, 달력 칸 3px, 필 0개 (1280)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, STATES.userData);
-  await page.goto('/log.html', { waitUntil: 'load' });
-  await page.locator('#calGrid').waitFor();
-  const tk = await lgTokens(page);
-  const cards = page.locator('#pane-log .summary-card');
-  await expect(cards).toHaveCount(2);
-  for (const c of await cards.all()) {
-    const b = await c.evaluate(lgBox);
-    expect(b.left).toBe('3px'); // UF-1 D1
-    expect(b.leftColor).toBe(tk.fill1);
-    expect(b.radius).toBe('3px');
-  }
-  const cal = await page.locator('#calGrid').evaluate(lgCardOf);
-  expect(cal).toEqual({ left: '3px', leftColor: tk.fill1, radius: '3px' });
-  expect(await page.locator('#logTabs').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  for (const id of ['#tab-log', '#tab-songs']) {
-    expect(await page.locator(id).evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('0px');
-  }
-  const sel = await page.locator('#logTabs [aria-selected="true"]').evaluate(lgBox);
-  expect(sel.bg).toBe(tk.paper);
-  expect(sel.sh).toContain(tk.inkStrong);
-  expect(await page.locator('#calGrid button').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  expect(await lgPills(page, '.log-page')).toEqual([]);
-});
-
-// UX0-2 T1·T2: 화면 달력은 최근 4주(28칸, 한 줄 = 한 주), 탭과 첫 요약 카드 사이에 빈 문구 줄의 띠가 없다
-for (const width of [1280, 390]) {
-  test(`UX02-T1 ${width}px TRAILS 달력 28칸·범위 문구·탭↔첫 카드 간격 = 묶음 간격`, async ({ page }) => {
+test('TR-L1 데스크톱(1280·1150·768): 2열 패널 상·하단 일치, 원형 날짜, 밑줄 탭, 필 0개', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));
+  for (const width of [1280, 1150, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    await mockApp(page, STATES.userData);
+    await mockApp(page, {
+      ...STATES.userData,
+      sessions: {
+        summary: { thisWeekSeconds: 2400, thisMonthSeconds: 5400 },
+        calendar: [{ date: '2026-12-08', totalSeconds: 1200, level: 2 }],
+        sessions: [
+          {
+            id: '00000000-0000-4000-8000-000000000801',
+            songId: FIXTURES.longSongs(1)[0].id,
+            songTitle: FIXTURES.longSongs(1)[0].title,
+            songArtist: 'Artist',
+            date: '2026-12-08',
+            seconds: 1200,
+            minutes: 20,
+            loops: 6,
+            a: 10,
+            b: 40,
+            segment: '0:10–0:40',
+            rate: 1,
+            memo: '',
+            takes: [],
+          },
+        ],
+      },
+    });
     await page.goto('/log.html', { waitUntil: 'load' });
     await page.locator('#calGrid').waitFor();
-    const days = page.locator('#calGrid button');
-    await expect(days).toHaveCount(28);
-    const dates = await days.evaluateAll((els) => els.map((el) => el.getAttribute('data-date')));
-    await expect(page.locator('#calRange')).toHaveText(`${dates[0]} ~ ${dates[27]}`);
-    const span = (Date.parse(dates[27]) - Date.parse(dates[0])) / 86400000;
-    expect(span).toBe(27);
-    // 한 줄 = 한 주: 1번째·8번째 칸이 같은 왼쪽선, 7번째·8번째는 다른 줄
-    const r = await days.evaluateAll((els) => [0, 6, 7].map((i) => els[i].getBoundingClientRect()).map((b) => ({ left: b.left, top: b.top })));
-    expect(Math.abs(r[0].left - r[2].left)).toBeLessThanOrEqual(1);
-    expect(r[2].top).toBeGreaterThan(r[1].top);
-    await expect(page.locator('#logHeader')).toContainText('최근 4주');
-    await expect(page.locator('#logMsg')).toHaveCount(0);
-    const gap = await page.evaluate(() => {
-      const tabs = document.getElementById('logTabs').getBoundingClientRect();
-      const card = document.querySelector('#pane-log .summary-card').getBoundingClientRect();
-      const rowGap = parseFloat(getComputedStyle(document.getElementById('logHeader').parentElement).rowGap);
-      return { gap: card.top - tabs.bottom, rowGap };
+    const tk = await lgTokens(page);
+
+    // 두 패널 상단·하단 차이 <= 1px 및 2열 배치
+    const panels = await page.evaluate(() => {
+      const cal = document.getElementById('calPanel').getBoundingClientRect();
+      const agenda = document.getElementById('agendaPanel').getBoundingClientRect();
+      return { cal, agenda };
     });
-    expect(gap.gap, JSON.stringify(gap)).toBeLessThanOrEqual(gap.rowGap + 1);
+    expect(panels.agenda.left).toBeGreaterThan(panels.cal.right);
+    expect(Math.abs(panels.cal.top - panels.agenda.top)).toBeLessThanOrEqual(1);
+    expect(Math.abs(panels.cal.bottom - panels.agenda.bottom)).toBeLessThanOrEqual(1);
+
+    // 테두리형 패널(1px, 3px 곡률, 종이 배경)
+    for (const id of ['#calPanel', '#agendaPanel']) {
+      const st = await page.locator(id).evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { bg: s.backgroundColor, radius: s.borderTopLeftRadius, leftWidth: s.borderLeftWidth };
+      });
+      expect(st).toEqual({ bg: tk.paper, radius: '3px', leftWidth: '1px' });
+    }
+
+    // 밑줄 탭 및 개요 합계
+    const selTab = await page.locator('#logTabs [aria-selected="true"]').evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { borderBottomWidth: s.borderBottomWidth, borderBottomColor: s.borderBottomColor };
+    });
+    expect(selTab.borderBottomWidth).toBe('2px');
+    await expect(page.locator('#sumWeek')).toHaveText('40분');
+    await expect(page.locator('#sumMonth')).toHaveText('1시간 30분');
+
+    // 원형 날짜(50%), 선택 날짜 주황 채움(--fill1), 7열 확인
+    const selectedDay = page.locator('#calGrid button[aria-pressed="true"]');
+    await expect(selectedDay).toHaveCount(1);
+    const dayStyle = await selectedDay.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { radius: s.borderTopLeftRadius, bg: s.backgroundColor };
+    });
+    expect(dayStyle.radius).toBe('50%');
+    expect(dayStyle.bg).toBe(tk.fill1);
+    expect(await lgPills(page, '.log-page')).toEqual([]);
+  }
+});
+
+for (const width of [767, 390]) {
+  test(`TR-L2 모바일(${width}px): 1열 세로 쌓기, 패널 간격 12px, 달력 패딩 12px·간격 4px, 가로 넘침 0`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));
+    await page.setViewportSize({ width, height: 900 });
+    await mockApp(page, {
+      ...STATES.userData,
+      sessions: {
+        summary: { thisWeekSeconds: 600, thisMonthSeconds: 600 },
+        calendar: [{ date: '2026-12-08', totalSeconds: 600, level: 1 }],
+        sessions: [],
+      },
+    });
+    await page.goto('/log.html', { waitUntil: 'load' });
+    await page.locator('#calGrid').waitFor();
+
+    const layout = await page.evaluate(() => {
+      const cal = document.getElementById('calPanel');
+      const agenda = document.getElementById('agendaPanel');
+      const grid = document.getElementById('calGrid');
+      const cr = cal.getBoundingClientRect();
+      const ar = agenda.getBoundingClientRect();
+      return {
+        calBottom: cr.bottom,
+        agendaTop: ar.top,
+        gap: ar.top - cr.bottom,
+        calPadTop: getComputedStyle(cal).paddingTop,
+        gridGap: getComputedStyle(grid).columnGap,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect(layout.agendaTop).toBeGreaterThanOrEqual(layout.calBottom);
+    expect(Math.abs(layout.gap - 12)).toBeLessThanOrEqual(1);
+    expect(layout.calPadTop).toBe('12px');
+    expect(layout.gridGap).toBe('4px');
+    expect(layout.overflow).toBe(0);
+    await expect(page.locator('#logMsg')).toHaveCount(0);
   });
 }
 
@@ -156,14 +213,23 @@ test('DS23-L2 곡 필터 세그먼트·곡 상세 필 1개·공용 버튼/메모
   expect(await page.locator('#detailMemo').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
 });
 
-test('DS23-L3 다크: 요약 스파인 fill1 다크 값·선택 탭 종이 (1280)', async ({ page }) => {
+test('TR-L3 다크: 패널 표면·선택 날짜 fill1 다크 값·선택 행 먹색 반전 (1280)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, STATES.userData);
+  await mockApp(page, {
+    ...STATES.userData,
+    sessions: {
+      summary: { thisWeekSeconds: 600, thisMonthSeconds: 600 },
+      calendar: [{ date: '2026-12-08', totalSeconds: 600, level: 1 }],
+      sessions: [],
+    },
+  });
   await page.goto('/log.html', { waitUntil: 'load' });
   await page.locator('#calGrid').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  expect(await page.locator('#pane-log .summary-card').first().evaluate((el) => getComputedStyle(el).borderLeftColor)).toBe('rgb(255, 107, 43)');
-  expect(await page.locator('#logTabs [aria-selected="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(36, 36, 34)');
+  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(36, 36, 34)');
+  expect(await page.locator('#calGrid button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 107, 43)');
+  expect(await page.locator('#agendaPanel button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(236, 236, 228)');
 });
 
 test('AS-3 기록 화면 #songStatus-{id}·#detailStatus AppSelect 3px·접근이름·선택 계약 (1280)', async ({ page }) => {

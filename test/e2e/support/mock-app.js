@@ -57,7 +57,7 @@ const FIXTURES = {
     createdAt: '2026-11-03T00:00:00Z',
     updatedAt: '2026-11-03T00:00:00Z',
   },
-  sessions: { calendar: [{ date: '2026-11-03', totalSeconds: 600 }], sessions: [] },
+  sessions: { summary: { thisWeekSeconds: 600, thisMonthSeconds: 600 }, calendar: [{ date: '2026-11-03', totalSeconds: 600 }], sessions: [] },
 };
 
 /** 표준 상태(§7-1) → mockApp 옵션 */
@@ -71,7 +71,7 @@ const STATES = {
       'ulp:notion-notes': 'https://www.notion.so/notes',
     },
   },
-  user: { auth: 'user', songs: [], notes: [], sessions: { calendar: [], sessions: [] } },
+  user: { auth: 'user', songs: [], notes: [], sessions: { summary: { thisWeekSeconds: 0, thisMonthSeconds: 0 }, calendar: [], sessions: [] } },
   userData: { auth: 'user', songs: FIXTURES.longSongs(5), notes: [FIXTURES.note], sessions: FIXTURES.sessions },
 };
 

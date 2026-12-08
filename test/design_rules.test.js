@@ -96,7 +96,7 @@ test('DR-5: 주황 토큰을 글자색으로 쓰지 않는다', () => {
 // DS-3: 글자 크기 단계 (docs/rules/frontend-design.md §3)
 const FONT_STEPS = new Set([
   '12px', '13px', '14px', '15px', '16px', '17px', '18px', '24px', '32px',
-  'clamp(24px, 5vw, 38px)', 'clamp(36px, 7vw, 56px)', 'clamp(48px, 10vw, 96px)',
+  'clamp(24px, 5vw, 38px)', 'clamp(36px, 7vw, 56px)', 'clamp(48px, 7vw, 82px)', 'clamp(48px, 10vw, 96px)',
 ]);
 const SMALL_TEXT = new Set(['6px', '8px', '9px', '10px', '11px']);
 // 11px 이하는 지판·건반·다이어그램·썸네일·요일 칸처럼 공간이 정해진 표기에만 쓴다.

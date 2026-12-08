@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TRAILS 기록 화면 시안</title>
+  <style>
+    :root {
+      font: 15px/1.55 system-ui, "Malgun Gothic", sans-serif;
+      --bg: #eceef0; --paper: #f1f4f7; --ink: #1d1d1f; --muted: #61656c;
+      --line: #cbcdcf; --fill1: #e64d01;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #171716; --paper: #242422; --ink: #ecece4; --muted: #b3b1a8;
+      --line: #45433e; --fill1: #ff6b2b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--bg); }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--fill1); outline-offset: 2px; }
+    .wrap { width: min(calc(100% - 32px), 1120px); margin-inline: auto; }
+    .review { padding-block: 12px; border-bottom: 1px solid var(--line); background: var(--paper); }
+    .review .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .review strong { font-size: 14px; }
+    .review-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+    .review button {
+      min-height: 40px; padding-inline: 10px; border: 1px solid var(--line);
+      border-radius: 3px; background: var(--paper); font-size: 13px;
+    }
+    .review button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .site { display: flex; gap: 24px; align-items: center; min-height: 56px; border-bottom: 1px solid var(--line); }
+    .brand { font-size: 24px; font-weight: 950; letter-spacing: -.09em; }
+    .current { font-size: 13px; font-weight: 800; border-bottom: 2px solid var(--fill1); }
+    main { padding-block: 20px 40px; }
+    header h1 { margin: 0; font-size: clamp(24px, 5vw, 38px); line-height: 1.1; font-weight: 900; }
+    header p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .overview {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px 20px; margin-block: 12px 16px; border-bottom: 1px solid var(--line);
+    }
+    .views { display: flex; align-items: center; gap: 18px; font-size: 14px; }
+    .views strong { padding-block: 8px; border-bottom: 2px solid var(--ink); }
+    .views span { color: var(--muted); }
+    .totals { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 4px; }
+    .totals div { display: flex; align-items: baseline; gap: 6px; }
+    .totals dt { font-size: 12px; color: var(--muted); }
+    .totals dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .record-grid { display: grid; grid-template-columns: minmax(264px, .9fr) minmax(0, 1.25fr); gap: 20px; align-items: stretch; }
+    .panel { min-width: 0; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); }
+    .calendar { display: flex; flex-direction: column; padding: clamp(12px, 3vw, 24px); }
+    .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+    h2 { margin: 0; font-size: 17px; }
+    .quiet { color: var(--muted); font-size: 13px; }
+    .date-hero { padding: 8px 0 12px; }
+    .date-hero-number { font-size: clamp(48px, 7vw, 82px); line-height: 1; font-weight: 900; letter-spacing: -.05em; }
+    .date-hero-caption { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    .date-hero-caption strong { font-size: 18px; }
+    .date-hero-weekday { font-size: 15px; color: var(--muted); }
+    .calendar-body { margin-top: auto; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .weekdays { margin: 6px 0; color: var(--muted); text-align: center; font-size: 12px; }
+    .day {
+      inline-size: min(100%, 44px); aspect-ratio: 1; justify-self: center; min-width: 0;
+      padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--paper);
+      font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums;
+    }
+    .day[data-next-month="true"] { border-style: dashed; }
+    .has-record { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .day[aria-pressed="true"] { background: var(--fill1); border-color: var(--fill1); color: #171716; }
+    .legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .legend i { width: 10px; height: 10px; border: 1px solid var(--line); border-radius: 50%; }
+    .legend i.has-record { border-color: var(--ink); }
+    .legend i.selected-mark { background: var(--fill1); border-color: var(--fill1); }
+    .agenda { display: flex; flex-direction: column; }
+    .agenda h2 { padding: 14px 16px 8px; }
+    .date-row {
+      width: 100%; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+      flex: 1 0 56px; text-align: start; min-height: 56px; gap: 12px; border: 0; border-top: 1px solid var(--line);
+      padding: 7px 16px; background: none;
+    }
+    .date-row[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+    .date-row[aria-pressed="true"] .quiet { color: var(--paper); }
+    .date-row strong { display: block; font-size: 15px; }
+    .practice-dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--fill1); vertical-align: 1px; }
+    .date-row .date-number { font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; font-weight: 800; }
+    .day-content { padding: 10px 16px 12px; border-top: 1px solid var(--line); }
+    .day-content h2 { padding: 0; }
+    .session { display: flex; justify-content: space-between; gap: 8px; padding-block: 6px; }
+    .session + .session { border-top: 1px solid var(--line); }
+    .session time { flex: none; font-size: 13px; color: var(--muted); }
+    .empty { margin: 6px 0 2px; font-size: 14px; color: var(--muted); }
+    @media (max-width: 767px) {
+      .record-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
+      .calendar-grid { gap: 4px; }
+      .calendar { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- The reference contributes the month grid and prominent selected date. The agenda and the app palette
+       use doloop's own design. Records, durations and dates below are examples. -->
+  <div class="review">
+    <div class="wrap">
+      <strong>TRAILS 기록 화면 시안</strong>
+      <div class="review-controls" role="group" aria-label="시안 비교">
+        <button type="button" data-snapshot="8" aria-pressed="true">일반 날짜</button>
+        <button type="button" data-snapshot="29" aria-pressed="false">월말</button>
+        <button id="theme" type="button" aria-pressed="false">다크</button>
+      </div>
+    </div>
+  </div>
+  <div class="site wrap"><span class="brand">RE:DO</span><span class="current">TRAILS</span></div>
+  <main class="wrap">
+    <header><h1>TRAILS</h1><p>월별 연습 달력과 곡별 기록·녹음</p></header>
+    <div class="overview">
+      <div class="views"><strong>기록</strong><span>곡</span></div>
+      <dl class="totals"><div><dt>이번 주</dt><dd id="week-total"></dd></div><div><dt>이번 달</dt><dd id="month-total"></dd></div></dl>
+    </div>
+    <div class="record-grid">
+      <section class="panel calendar" aria-labelledby="calendar-title">
+        <div class="section-head"><h2 id="calendar-title">연습 달력</h2><span class="quiet" id="calendar-month" hidden>2026년 12월</span></div>
+        <div class="date-hero" aria-live="polite">
+          <div class="date-hero-number" id="selected-day"></div>
+          <div class="date-hero-caption"><strong id="selected-month"></strong><span id="selected-weekday" class="date-hero-weekday"></span></div>
+        </div>
+        <div class="calendar-body">
+          <div class="calendar-grid weekdays" aria-hidden="true"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>
+          <div class="calendar-grid" id="calendar"></div>
+          <div class="legend"><span><i class="has-record"></i>연습</span><span><i></i>기록 없음</span><span><i class="selected-mark"></i>선택</span></div>
+        </div>
+      </section>
+      <section class="panel agenda" id="agenda" aria-label="날짜별 연습 기록"></section>
+    </div>
+  </main>
+  <script>
+    const year = 2026;
+    const month = 11;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const mondayOffset = (date) => (date.getDay() + 6) % 7;
+    const monthStart = new Date(year, month, 1, 12);
+    const nextMonthStart = new Date(year, month + 1, 1, 12);
+    const records = {
+      1: [['Autumn Leaves · A구간', 26]],
+      3: [['리듬 분할 연습', 32]],
+      4: [['Autumn Leaves · A구간', 32], ['메트로놈 오프비트 연습', 20]],
+      6: [['코드 전환 복습', 6]],
+      7: [['스케일 워밍업', 20], ['G7 보이싱', 22]],
+      8: [['리듬 분할 연습', 20]],
+      12: [['쉘 보이싱 연습', 25]],
+      15: [['곡 녹음', 34]],
+      18: [['F 블루스', 26]],
+      22: [['메트로놈 연습', 26]],
+      24: [['Autumn Leaves · B구간', 33]],
+      28: [['스케일 워밍업', 19]],
+      29: [['Autumn Leaves · A구간', 28], ['아르페지오 복습', 12]],
+    };
+    const fullDate = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+    const monthText = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' });
+    const weekday = new Intl.DateTimeFormat('ko-KR', { weekday: 'long' });
+    const number = (n) => String(n).padStart(2, '0');
+    const duration = (minutes) => minutes < 60 ? minutes + '분' : Math.floor(minutes / 60) + '시간 ' + minutes % 60 + '분';
+    const calendar = document.querySelector('#calendar');
+    const agenda = document.querySelector('#agenda');
+    let snapshot = 8;
+    let selected = snapshot;
+
+    function calendarDays() {
+      const nextDays = snapshot >= daysInMonth - 6 ? 7 - mondayOffset(nextMonthStart) : 0;
+      return Array.from({ length: daysInMonth + nextDays }, (_, index) => {
+        const day = index + 1;
+        const date = new Date(year, month, day, 12);
+        const sessions = day <= snapshot ? (records[day] || []) : [];
+        return { day, date, sessions, minutes: sessions.reduce((sum, [, minutes]) => sum + minutes, 0) };
+      });
+    }
+
+    function dayContent(day) {
+      const rows = day.sessions.map(([title, minutes]) => '<div class="session"><span>' + title + '</span><time>' + duration(minutes) + '</time></div>').join('');
+      return '<div class="day-content" aria-live="polite">' +
+        (rows || '<p class="empty">이 날짜에는 연습 기록이 없어요.</p>') + '</div>';
+    }
+
+    function render(focusSurface) {
+      const days = calendarDays();
+      const current = days[selected - 1];
+      document.querySelector('#selected-day').textContent = number(current.date.getDate());
+      document.querySelector('#selected-month').textContent = monthText.format(current.date);
+      document.querySelector('#selected-weekday').textContent = weekday.format(current.date);
+      document.querySelector('#calendar-month').hidden = selected <= daysInMonth;
+      const weekStart = Math.max(0, snapshot - mondayOffset(days[snapshot - 1].date) - 1);
+      document.querySelector('#week-total').textContent = duration(days.slice(weekStart, snapshot).reduce((sum, day) => sum + day.minutes, 0));
+      document.querySelector('#month-total').textContent = duration(days.reduce((sum, day) => sum + day.minutes, 0));
+      calendar.innerHTML = '<span aria-hidden="true" class="blank-day"></span>'.repeat(mondayOffset(monthStart)) +
+        days.map(({ day, date, minutes }) => '<button type="button" class="day' + (minutes ? ' has-record' : '') +
+          '" data-day="' + day + '" data-next-month="' + (day > daysInMonth) + '" aria-pressed="' + (day === selected) +
+          '" aria-label="' + fullDate.format(date) + ', ' + (minutes ? duration(minutes) + ' 연습' : '기록 없음') + '">' +
+          date.getDate() + '</button>').join('');
+      const start = Math.max(0, Math.min(selected - 3, days.length - 5));
+      agenda.innerHTML = '<h2>날짜별 기록</h2>' + days.slice(start, start + 5).map((day) =>
+        '<button type="button" class="date-row" data-day="' + day.day + '" aria-pressed="' + (day.day === selected) +
+        '" aria-label="' + fullDate.format(day.date) + '"><span><strong>' + weekday.format(day.date) +
+        '</strong><span class="quiet">' + (day.minutes ? '<i class="practice-dot" aria-hidden="true"></i>연습 ' + duration(day.minutes) : '기록 없음') +
+        '</span></span><span class="date-number">' + number(day.date.getDate()) +
+        '</span></button>' + (day.day === selected ? dayContent(current) : '')
+      ).join('');
+      focusSurface?.querySelector('[data-day="' + selected + '"]')?.focus({ preventScroll: true });
+    }
+
+    for (const surface of [calendar, agenda]) surface.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-day]');
+      if (!button) return;
+      selected = Number(button.dataset.day);
+      render(surface);
+    });
+    for (const button of document.querySelectorAll('[data-snapshot]')) button.addEventListener('click', () => {
+      snapshot = Number(button.dataset.snapshot);
+      selected = snapshot;
+      for (const option of document.querySelectorAll('[data-snapshot]')) option.setAttribute('aria-pressed', option === button);
+      render();
+    });
+    document.querySelector('#theme').addEventListener('click', (event) => {
+      const dark = document.documentElement.dataset.theme !== 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      event.currentTarget.setAttribute('aria-pressed', dark);
+      event.currentTarget.textContent = dark ? '라이트' : '다크';
+    });
+    render();
+  </script>
+</body>
+</html>

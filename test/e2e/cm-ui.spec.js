@@ -15,12 +15,20 @@ const {
   communityRoutes,
 } = require('./support/community-fixtures');
 
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const SAMPLE_DATE = localToday();
+const [sy, sm, sd] = SAMPLE_DATE.split('-').map(Number);
+const SAMPLE_DATE_KO = `${sy}년 ${sm}월 ${sd}일`;
+
 const SAMPLE_PRACTICE_SESSION = {
   id: '00000000-0000-4000-8000-000000000801',
   songId: '00000000-0000-4000-8000-000000000101',
-  date: '2026-11-03',
-  startedAt: '2026-11-03T10:00:00Z',
-  endedAt: '2026-11-03T10:30:00Z',
+  date: SAMPLE_DATE,
+  startedAt: `${SAMPLE_DATE}T10:00:00Z`,
+  endedAt: `${SAMPLE_DATE}T10:30:00Z`,
   seconds: 1800,
   loops: 88,
   memo: '기존 연습 메모',
@@ -44,7 +52,8 @@ const COMMUNITY_PRO_WITH_SESSIONS = {
   ...STATES.userData,
   me: COMMUNITY_PRO_ME,
   sessions: {
-    calendar: [{ date: '2026-11-03', totalSeconds: 1800, level: 2 }],
+    summary: { thisWeekSeconds: 1800, thisMonthSeconds: 1800 },
+    calendar: [{ date: SAMPLE_DATE, totalSeconds: 1800, level: 2 }],
     sessions: [SAMPLE_PRACTICE_SESSION],
   },
   routes: communityRoutes(),
@@ -335,7 +344,8 @@ test('CUI-08 티어별 권한: 무료 회원은 공유 버튼 제한(disabled �
     ...STATES.userData,
     me: COMMUNITY_FREE_ME,
     sessions: {
-      calendar: [{ date: '2026-11-03', totalSeconds: 1800, level: 2 }],
+      summary: { thisWeekSeconds: 1800, thisMonthSeconds: 1800 },
+      calendar: [{ date: SAMPLE_DATE, totalSeconds: 1800, level: 2 }],
       sessions: [SAMPLE_PRACTICE_SESSION],
     },
     routes: communityRoutes({
@@ -532,8 +542,8 @@ test('SR-02 private song title is absent from the public preview', async ({ page
   const dialog = page.locator('#episodeShareDialog');
   await expect(dialog).not.toContainText(SAMPLE_PRACTICE_SESSION.songTitle);
   // S3b-3 D13: 빈 제목 표시는 세션 날짜
-  await expect(dialog.locator('#shareTitleInput')).toHaveAttribute('placeholder', '2026년 11월 3일');
-  await expect(dialog.locator('#shareTitleHead')).toHaveText(/2026년 11월 3일/);
+  await expect(dialog.locator('#shareTitleInput')).toHaveAttribute('placeholder', SAMPLE_DATE_KO);
+  await expect(dialog.locator('#shareTitleHead')).toContainText(SAMPLE_DATE_KO);
 });
 
 test('SR-03 more failure retains cards and cursor with a visible retry error', async ({ page }) => {
@@ -1480,7 +1490,8 @@ test('S3b3-U8 계정 전환: 게시 요청 지연 중 B 로그인 시 A의 늦�
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            calendar: [{ date: '2026-11-03', totalSeconds: 1800, level: 2 }],
+            summary: { thisWeekSeconds: 1800, thisMonthSeconds: 1800 },
+            calendar: [{ date: SAMPLE_DATE, totalSeconds: 1800, level: 2 }],
             sessions: [{ ...SAMPLE_PRACTICE_SESSION, id: currentAccount === 'B' ? bSessionId : SAMPLE_PRACTICE_SESSION.id }],
           }),
         });
@@ -1674,9 +1685,11 @@ test('S3b3-U12 오류 표시: §4.3 서버 코드별 문구 매핑 및 입력 �
 });
 
 test('S3b3-U13 빈 제목 날짜: 미리보기·피드에서 세션 날짜 표기', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-12T03:00:00Z'));
   await mockApp(page, {
     ...COMMUNITY_PRO_WITH_SESSIONS,
     sessions: {
+      summary: { thisWeekSeconds: 1800, thisMonthSeconds: 1800 },
       calendar: [{ date: '2026-11-12', totalSeconds: 1800, level: 2 }],
       sessions: [{ ...SAMPLE_PRACTICE_SESSION, date: '2026-11-12' }],
     },
