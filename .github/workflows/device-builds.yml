@@ -1,0 +1,68 @@
+name: 실기기 빌드
+
+# iOS 실기기(SideStore + LiveContainer 재서명) 확인용 서명 없는 .ipa를 만든다(수동 실행만).
+# Capacitor 앱 번들(dist-app/)은 scripts/build-app-web.mjs가 운영 공개 설정(public/config.js)으로 조립한다.
+# 공개 레포라 Artifact를 누구나 받을 수 있다 → 번들에 사설 IP 개발 주소가 있으면 실패시킨다.
+
+on:
+  workflow_dispatch:
+
+env:
+  NODE_ENV: production
+
+jobs:
+  ios:
+    name: iOS 서명 없는 IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: xcodebuild -version
+      - run: npm ci
+      - run: npm run build:app
+      - run: npx cap sync ios
+      - name: SPM 패키지 캐시
+        uses: actions/cache@v4
+        with:
+          path: ios/App/build/spm-cache
+          key: ${{ runner.os }}-spm-${{ hashFiles('ios/App/CapApp-SPM/Package.swift', 'package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+      - name: 실기기(iphoneos) Release 빌드, 서명 없음
+        working-directory: ios/App
+        run: |
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath build/spm-cache \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: 번들 점검 후 .ipa 묶기
+        working-directory: ios/App
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP_PATH" || { echo "::error::.app이 없어요"; exit 1; }
+          test -f "$APP_PATH/public/config.js" || { echo "::error::앱 번들(public/config.js)이 없어요"; exit 1; }
+          grep -qaF "https://ulevelp-d5ympfsmfq-du.a.run.app" "$APP_PATH/public/config.js" || { echo "::error::운영 API 주소가 없어요"; exit 1; }
+          if grep -rqE '(172\.(1[6-9]|2[0-9]|3[01])|192\.168|10\.[0-9]+\.[0-9]+)\.[0-9]+:[0-9]+' "$APP_PATH/public"; then
+            echo "::error::번들에 사설 IP 개발 주소가 남아 있어요"; exit 1
+          fi
+          rm -rf Payload
+          mkdir -p Payload && cp -R "$APP_PATH" Payload/
+          zip -qr -y redo-unsigned.ipa Payload
+          ls -lh redo-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: redo-unsigned-ipa
+          path: ios/App/redo-unsigned.ipa
+          retention-days: 7
