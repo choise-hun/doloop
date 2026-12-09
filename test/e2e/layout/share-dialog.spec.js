@@ -13,10 +13,13 @@ const {
   communityRoutes,
 } = require('../support/community-fixtures');
 
-const localToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// Match the Playwright browser's calendar date (timezoneId Asia/Seoul) even when the CI process uses UTC.
+const localToday = () => new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+}).format(new Date());
 const SESSION_DATE = localToday();
 const SESSION_ID = '00000000-0000-4000-8000-000000000811';
 const take = (n, durationSec) => ({
