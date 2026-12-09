@@ -22,7 +22,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: xcodebuild -version
-      - run: npm ci
+      - run: npm ci --include=dev
       - run: npm run build:app
       - run: npx cap sync ios
       - name: SPM 패키지 캐시
