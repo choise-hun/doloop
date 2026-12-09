@@ -10,7 +10,7 @@ import { describeAnalyzeRequestError, describeJobError } from '../lib/jobError.m
 import { checkNoteRange, ESTIMATE_DEBOUNCE_MS, jobStage, rangeBody, retryDraft } from '../lib/noteForm.mts';
 import type { NoteRangeError } from '../lib/noteForm.mts';
 import { t, type I18nKey } from '../lib/i18n.mts';
-import { DialogCloseButton } from '../components/common/IconButton';
+import { DialogCloseButton, IconButton } from '../components/common/IconButton';
 import iconStyles from '../components/common/IconButton.module.css';
 import { NotesHeader } from '../components/notes/NotesHeader';
 import { useNotesSession } from '../lib/useNotesSession';
@@ -129,6 +129,22 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
     document.addEventListener('pointerdown', dismissOutside);
     return () => document.removeEventListener('pointerdown', dismissOutside);
   }, [menuOpen]);
+
+  // 노트북 ⋯ 메뉴(이름 바꾸기·색·삭제) — UPLOAD 메뉴와 같은 열기·닫기 규칙(S-09)
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false);
+  const folderMenuTrigger = useRef<HTMLButtonElement>(null);
+  const folderMenu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!folderMenuOpen) return;
+    folderMenu.current?.querySelector('button')?.focus();
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !folderMenu.current?.contains(event.target) && !folderMenuTrigger.current?.contains(event.target)) {
+        setFolderMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, [folderMenuOpen]);
 
   const [urlVal, setUrlVal] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>(() => [...DEFAULT_FORM_TAGS]);
@@ -549,7 +565,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
     }
   };
 
-  const alignFolderHeader = loggedIn && !selectedFolder && !wsMsg;
+  const alignFolderHeader = loggedIn;
   const reorderFolders = async (ids: string[]) => {
     if (wsBusy || writePending.current) return;
     await wsWrite(() => apiClient.noteWorkspace.reorderNoteFolders(ids), (list) => {
@@ -942,29 +958,46 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
           />
         )}
         <div className={styles.wsMain} id="noteFolderHead" data-align-group="notesWs:top@961">
+          <div className={styles.folderBar}>
+            <div className={styles.filterTags} id="noteKindFilter" data-align-group={alignFolderHeader ? 'notesFolderHead:center-y@961' : undefined} role="group" aria-label={t('notes.ws.ariaKind')}>
+              {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc'], ['block', 'notes.ws.kindBlock']] as const).map(([k, key]) => (
+                <button key={k} type="button" className={styles.filterBtn} data-kind={k} aria-pressed={kind === k} onClick={() => chooseKind(k)}>
+                  {t(key)}
+                </button>
+              ))}
+            </div>
             {selectedFolder && (
-              <div className={styles.folderActs}>
-                <button type="button" className={styles.textBtn} id="noteFolderRename" disabled={wsBusy}
-                  onClick={(e) => setModal({ kind: 'folder', mode: 'rename', folder: selectedFolder, trigger: e.currentTarget })}>
-                  {t('notes.ws.rename')}
-                </button>
-                <button type="button" className={styles.textBtn} id="noteFolderColor" disabled={wsBusy}
-                  onClick={(e) => setModal({ kind: 'folder', mode: 'color', folder: selectedFolder, trigger: e.currentTarget })}>
-                  {t('notes.ws.color')}
-                </button>
-                <button type="button" className={styles.textBtn} id="noteFolderDelete" disabled={wsBusy} onClick={() => deleteFolder(selectedFolder)}>
-                  {t('notes.ws.delete')}
-                </button>
+              <div className={styles.folderMenuControl}
+                onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFolderMenuOpen(false); }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || !folderMenuOpen) return;
+                  event.preventDefault();
+                  setFolderMenuOpen(false);
+                  folderMenuTrigger.current?.focus();
+                }}>
+                <IconButton ref={folderMenuTrigger} icon="more" id="noteFolderMenuBtn" disabled={wsBusy}
+                  label={t('notes.ws.cardMenu', { title: selectedFolder.name })}
+                  aria-expanded={folderMenuOpen} aria-controls="noteFolderMenu"
+                  onClick={() => setFolderMenuOpen((open) => !open)} />
+                <div ref={folderMenu} className={styles.uploadMenu} id="noteFolderMenu" hidden={!folderMenuOpen}>
+                  <button type="button" id="noteFolderRename" disabled={wsBusy} onClick={(e) => {
+                    setFolderMenuOpen(false);
+                    setModal({ kind: 'folder', mode: 'rename', folder: selectedFolder, trigger: folderMenuTrigger.current ?? e.currentTarget });
+                  }}>{t('notes.ws.rename')}</button>
+                  <button type="button" id="noteFolderColor" disabled={wsBusy} onClick={(e) => {
+                    setFolderMenuOpen(false);
+                    setModal({ kind: 'folder', mode: 'color', folder: selectedFolder, trigger: folderMenuTrigger.current ?? e.currentTarget });
+                  }}>{t('notes.ws.color')}</button>
+                  <button type="button" id="noteFolderDelete" disabled={wsBusy} onClick={() => {
+                    setFolderMenuOpen(false);
+                    folderMenuTrigger.current?.focus();
+                    deleteFolder(selectedFolder);
+                  }}>{t('notes.ws.delete')}</button>
+                </div>
               </div>
             )}
-          {wsMsg && <p className="msg err" id="noteWsMsg" role="alert">{wsMsg}</p>}
-          <div className={styles.filterTags} id="noteKindFilter" data-align-group={alignFolderHeader ? 'notesFolderHead:center-y@961' : undefined} role="group" aria-label={t('notes.ws.ariaKind')}>
-            {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc'], ['block', 'notes.ws.kindBlock']] as const).map(([k, key]) => (
-              <button key={k} type="button" className={styles.filterBtn} data-kind={k} aria-pressed={kind === k} onClick={() => chooseKind(k)}>
-                {t(key)}
-              </button>
-            ))}
           </div>
+          {wsMsg && <p className="msg err" id="noteWsMsg" role="alert">{wsMsg}</p>}
           <div className={`tags filter-tags ${styles.filterTags}`} id="noteTagFilter" role="group" aria-label={t('notes.ariaTagFilter')} hidden={kind !== 'ai'}>
             {NOTE_FILTER_TAGS.map((tag) => (
               <button

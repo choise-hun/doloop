@@ -524,16 +524,30 @@ test('NT2A-W2 노트북 만들기 · 드래그 순서(전체 id) · 삭제 뒤 �
   expect(calls.find((c) => c[0] === 'POST' && c[1] === '/api/v1/note-folders')[2]).toEqual({ name: '새 노트북', color: 'sage' });
 
   const sidebar = page.locator('#noteFolders');
-  const handle = await sidebar.locator(`[data-note-folder-grip="${FID(1)}"]`).boundingBox();
+  // 손잡이 없이 노트북 행 자체를 끈다. 끈 뒤의 클릭은 선택으로 처리하지 않는다.
+  await expect(sidebar.locator('[data-note-folder-grip]')).toHaveCount(0);
+  const urlBefore = page.url();
+  const handle = await sidebar.locator(`[data-folder-pick="${FID(1)}"]`).boundingBox();
   const target = await sidebar.locator(`[data-note-folder-row="${FID(2)}"]`).boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2, target.y + target.height * 0.75);
+  await page.mouse.move(handle.x + handle.width / 2, target.y + target.height * 0.75, { steps: 4 });
   await page.mouse.up();
   await expect.poll(() => calls.filter((c) => c[1] === '/api/v1/note-folders/order').length).toBe(1);
   const order = calls.find((c) => c[1] === '/api/v1/note-folders/order')[2].ids;
   expect(order).toEqual([FID(2), FID(1), FID(3), db.folders[3].id]);
   await expect(sidebar.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(2));
+  expect(page.url()).toBe(urlBefore);
+  await expect(sidebar.locator(`[data-folder-pick="${FID(1)}"]`)).toHaveAttribute('aria-pressed', 'false');
+  // 3px 이하로 흔들린 누름은 끌기가 아니라 선택이다
+  const pickBox = await sidebar.locator(`[data-folder-pick="${FID(3)}"]`).boundingBox();
+  await page.mouse.move(pickBox.x + 20, pickBox.y + pickBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pickBox.x + 22, pickBox.y + pickBox.height / 2);
+  await page.mouse.up();
+  await expect(sidebar.locator(`[data-folder-pick="${FID(3)}"]`)).toHaveAttribute('aria-pressed', 'true');
+  expect(calls.filter((c) => c[1] === '/api/v1/note-folders/order')).toHaveLength(1);
+  await sidebar.locator('[data-folder-pick="all"]').click();
 
   // AI 노트(기본 노트북)를 레슨 숙제로 이동
   const ai = page.locator('[data-note-id="00000000-0000-4000-8000-000000000202"]');
@@ -546,6 +560,22 @@ test('NT2A-W2 노트북 만들기 · 드래그 순서(전체 id) · 삭제 뒤 �
 
   // 재즈 화성 삭제 → 안의 노트(AI 1 · 자료 2)는 기본 노트북으로
   await page.locator(`#noteFolders [data-folder-pick="${FID(1)}"]`).click();
+  // 이름 바꾸기·색·삭제는 필터 줄 오른쪽 ⋯ 메뉴 안에 있다
+  await expect(page.locator('#noteFolderDelete')).toBeHidden();
+  const more = page.getByRole('button', { name: '재즈 화성 메뉴', exact: true });
+  await more.click();
+  await expect(page.locator('#noteFolderMenu button')).toHaveText(['이름 바꾸기', '색', '삭제']);
+  await expect(page.locator('#noteFolderRename')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#noteFolderMenu')).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
+  await page.locator('#noteFolderRename').click();
+  await expect(page.locator('#noteFolderDialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#noteFolderDialog')).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
   page.once('dialog', (d) => d.accept());
   await page.locator('#noteFolderDelete').click();
   await expect(page.locator(`#noteFolders [data-folder-pick="${FID(1)}"]`)).toHaveCount(0);
@@ -814,30 +844,44 @@ test('노트북 모바일 칩은 터치로 순서를 저장하고 전체와 기�
   const calls = [];
   await open(page, { calls, width: 768 });
   const chips = page.locator('#noteFolderChips');
-  const handle = chips.locator(`[data-note-folder-grip="${FID(1)}"]`);
-  await expect(handle).toBeVisible();
+  const handle = chips.locator(`[data-folder-chip="${FID(1)}"]`);
+  await expect(chips.locator('[data-note-folder-grip]')).toHaveCount(0);
   const grip = await handle.boundingBox();
   const target = await chips.locator(`[data-note-folder-row="${FID(2)}"]`).boundingBox();
   const client = await page.context().newCDPSession(page);
   const y = grip.y + grip.height / 2;
+  // 바로 미는 터치는 가로 스크롤이라 순서를 바꾸지 않는다
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: grip.x + grip.width / 2, y }] });
   await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: target.x + target.width * 0.75, y }] });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(chips.locator('[data-dragging]')).toHaveCount(0);
+  expect(calls.filter((call) => call[1] === '/api/v1/note-folders/order')).toHaveLength(0);
+  await chips.evaluate((el) => { el.scrollLeft = 0; });
+  const start = await handle.boundingBox();
+  const to = await chips.locator(`[data-note-folder-row="${FID(2)}"]`).boundingBox();
+  // 길게 누른 뒤 끌면 순서를 바꾼다
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x + start.width / 2, y }] });
+  // 0.4초 길게 누르면 끌기 상태가 된다
+  await expect(chips.locator(`[data-note-folder-row="${FID(1)}"]`)).toHaveAttribute('data-dragging', 'true');
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to.x + to.width * 0.75, y }] });
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect.poll(() => calls.find((call) => call[1] === '/api/v1/note-folders/order')?.[2].ids)
     .toEqual([FID(2), FID(1), FID(3)]);
   await expect(chips.locator('[data-folder-chip]').first()).toHaveAttribute('data-folder-chip', 'all');
   await expect(chips.locator('[data-folder-chip]').last()).toHaveAttribute('data-folder-chip', 'none');
   await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(2));
-  await expect(handle).toHaveAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+  await expect(handle).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
   await handle.focus();
   await page.keyboard.press('ArrowLeft');
+  expect(calls.filter((call) => call[1] === '/api/v1/note-folders/order')).toHaveLength(1);
+  await page.keyboard.press('Alt+ArrowLeft');
   await expect.poll(() => calls.filter((call) => call[1] === '/api/v1/note-folders/order')).toHaveLength(2);
-  await expect(handle).not.toHaveAttribute('aria-disabled', 'true');
   await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(1));
+  await expect(handle).toBeFocused();
 
   await page.route('**/api/v1/note-folders/order', (route) => route.fulfill({ status: 500, json: {} }));
   await handle.focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Alt+ArrowRight');
   await expect(page.locator('#noteWsMsg')).toBeVisible();
   await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(1));
 });

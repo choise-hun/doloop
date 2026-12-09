@@ -9,7 +9,7 @@ const { test, expect } = require('@playwright/test');
 const { mkdir } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { layoutSuite } = require('../support/layout-check');
+const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { mockApp, STATES, DEFAULT_ME, FIXTURES } = require('../support/mock-app');
 const { imageZip } = require('../../fixtures/note-image-zip');
 
@@ -133,7 +133,12 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280, 1972]) {
       const add = await page.locator('#noteFolderAddBtn').boundingBox();
       const filter = await page.locator('#noteKindFilter').boundingBox();
       expect(Math.abs(add.y + add.height / 2 - filter.y - filter.height / 2)).toBeLessThanOrEqual(1);
-      await expect(page.locator('[data-folder-up], [data-folder-down]')).toHaveCount(0);
+      await expect(page.locator('[data-folder-up], [data-folder-down], [data-note-folder-grip]')).toHaveCount(0);
+      // 노트북 개수는 + 와 가로 중심을 맞춘다
+      for (const pick of ['all', WS_FOLDERS[0].id, 'none']) {
+        const count = await page.locator(`#noteFolders [data-folder-pick="${pick}"] > span:last-child`).boundingBox();
+        expect(Math.abs(count.x + count.width / 2 - add.x - add.width / 2)).toBeLessThanOrEqual(1);
+      }
     }
     if (width < 961) {
       const chips = await page.locator('#noteFolderChips').boundingBox();
@@ -163,6 +168,35 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280, 1972]) {
     const viewStarts = [notebookTitle, ...positions].map(({ x }) => x);
     expect(Math.max(...viewStarts) - Math.min(...viewStarts)).toBeLessThanOrEqual(1);
     if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: info.outputPath('progressions.png') });
+  });
+}
+
+for (const width of [390, 1150]) {
+  test(`NOTES 노트북 ⋯ 메뉴는 종류 필터 줄 오른쪽 끝에 있다 at ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApp(page, WS.mock);
+    await page.goto(`/notes.html?folder=${WS_FOLDERS[0].id}`);
+    await page.locator('#notesList').waitFor({ state: 'attached' });
+    const more = page.locator('#noteFolderMenuBtn');
+    await expect(more).toBeVisible();
+    await expect(page.locator('#noteFolderRename')).toBeHidden();
+    const filter = await page.locator('#noteKindFilter').boundingBox();
+    const firstFilter = await page.locator('#noteKindFilter button').first().boundingBox();
+    const moreBox = await more.boundingBox();
+    const upload = await page.locator('#noteUploadBtn').boundingBox();
+    expect(Math.abs(moreBox.y + moreBox.height / 2 - firstFilter.y - firstFilter.height / 2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(moreBox.x + moreBox.width - upload.x - upload.width)).toBeLessThanOrEqual(1);
+    expect(moreBox.x).toBeGreaterThanOrEqual(filter.x + filter.width);
+    if (width >= 961) {
+      const add = await page.locator('#noteFolderAddBtn').boundingBox();
+      expect(Math.abs(add.y + add.height / 2 - firstFilter.y - firstFilter.height / 2)).toBeLessThanOrEqual(1);
+    }
+    expect((await checkLayout(page)).fails).toEqual([]);
+    await more.click();
+    await expect(page.locator('#noteFolderMenu button')).toHaveText(['이름 바꾸기', '색', '삭제']);
+    const menu = await page.locator('#noteFolderMenu').boundingBox();
+    expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: `test-results/layout-shots/notes-folder-menu-${width}.png` });
   });
 }
 

@@ -78,8 +78,11 @@
   cursor: pointer;
 }
 
-.sideItem[data-align-count] {
-  padding-inline-end: 34px;
+/* 개수는 노트북 추가(+) 버튼과 같은 32px 칸의 가운데에 둔다 */
+.sideItem > .meta {
+  flex: none;
+  min-width: 32px;
+  text-align: center;
 }
 
 .sideItem span:first-child {
@@ -96,18 +99,16 @@
   background: var(--cream);
 }
 
-.reorder {
-  cursor: grab;
-  touch-action: none;
+/* 노트북 줄·칩 자체를 끌어 순서를 바꾼다(길게 누르기 중 글자 선택·콜아웃 막기) */
+.sideItem[data-note-folder-drag],
+.chip[data-note-folder-drag] {
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.reorder[aria-disabled="true"] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-[data-dragging] > .reorder {
+.sideRow[data-dragging] > .sideItem,
+.chipRow[data-dragging] > .chip {
   cursor: grabbing;
   background: var(--surface2);
 }

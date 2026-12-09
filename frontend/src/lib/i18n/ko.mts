@@ -1892,7 +1892,6 @@ export const KO = {
   'notes.ws.rename': "이름 바꾸기",
   'notes.ws.color': "색",
   'notes.ws.delete': "삭제",
-  'notes.ws.reorderFolder': "순서 이동: {name}",
   'notes.ws.folderName': "노트북 이름",
   'notes.ws.newFolder': "새 노트북",
   'notes.ws.create': "만들기",

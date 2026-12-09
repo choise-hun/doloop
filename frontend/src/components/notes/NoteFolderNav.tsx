@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { NoteFolderDto } from '../../lib/apiClient';
 import { auth } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
-import { startListDrag } from '../../lib/listDrag';
+import { startRowDrag } from '../../lib/listDrag';
 import { applySubsetOrder, moveId } from '../../lib/songOrder.mts';
 import { IconButton } from '../common/IconButton';
 import { SafeLink } from '../common/SafeLink';
@@ -55,28 +55,33 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
 
   const add = (id: string, mobile = false) => (
     <IconButton id={id} icon="add" size={mobile ? 40 : 32} className={styles.addFolder}
-      data-align-group={mobile ? 'noteChipActions:center-y' : alignHeader ? 'notesFolderHead:center-y@961' : undefined}
+      data-align-group={mobile ? 'noteChipActions:center-y' : `notesFolderCount:center-x@961${alignHeader ? '; notesFolderHead:center-y@961' : ''}`}
       label={t('notes.ws.addFolder')} data-locked={locked || undefined}
       disabled={busy} onClick={(event) => onAdd(event.currentTarget)} />
   );
 
-  const grip = (folder: NoteFolderDto, axis: 'x' | 'y') => canReorder && (
-    <IconButton icon="reorder" label={t('notes.ws.reorderFolder', { name: folder.name })}
-      className={styles.reorder} data-note-folder-grip={folder.id} aria-disabled={busy || undefined}
-      aria-keyshortcuts={axis === 'y' ? 'ArrowUp ArrowDown' : 'ArrowLeft ArrowRight'}
-      onPointerDown={(event) => {
+  // 노트북 줄(모바일 칩) 자체를 끌어 순서를 바꾼다. 누르기만 하면 기존처럼 선택한다.
+  const dragProps = (folder: NoteFolderDto | undefined, axis: 'x' | 'y') => {
+    if (!folder || !canReorder) return {};
+    const previous = axis === 'y' ? 'ArrowUp' : 'ArrowLeft';
+    const next = axis === 'y' ? 'ArrowDown' : 'ArrowRight';
+    return {
+      'data-note-folder-drag': folder.id,
+      'aria-keyshortcuts': `Alt+${previous} Alt+${next}`,
+      onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
         if (event.button !== 0 || busy || drag.current) return;
         const list = event.currentTarget.closest<HTMLElement>('[data-note-folder-list]');
         if (!list) return;
-        drag.current = startListDrag(event, {
+        drag.current = startRowDrag(event, {
           id: folder.id, base, axis,
           rows: () => Array.from(list.querySelectorAll<HTMLElement>('[data-note-folder-row]')).filter(
             (row) => row.dataset.noteFolderRow !== folder.id
           ),
           scroll: axis === 'x' ? list : null,
           preview: (ids) => setDraft({ id: folder.id, ids }),
-          finish: (ids) => {
+          finish: (ids, dragged) => {
             drag.current = null;
+            if (!dragged) return;
             const state = latest.current;
             if (ids && !state.busy && base.length === state.folders.length &&
               base.every((id, index) => id === state.folders[index].id)) {
@@ -86,33 +91,31 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
             }
           },
         });
-      }}
-      onKeyDown={(event) => {
-        const previous = axis === 'y' ? 'ArrowUp' : 'ArrowLeft';
-        const next = axis === 'y' ? 'ArrowDown' : 'ArrowRight';
-        if (busy || drag.current || (event.key !== previous && event.key !== next)) return;
+      },
+      onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+        if (!event.altKey || busy || drag.current || (event.key !== previous && event.key !== next)) return;
         event.preventDefault();
         const from = base.indexOf(folder.id);
         const to = from + (event.key === previous ? -1 : 1);
         if (to >= 0 && to < base.length) saveOrder(folder.id, moveId(base, from, to));
-      }} />
-  );
+      },
+    };
+  };
 
   const item = (key: FolderPick, label: string, count: number, fold: string, folder?: NoteFolderDto) => (
     <div className={styles.sideRow} key={key} data-note-folder-row={folder?.id} data-dragging={draft?.id === key || undefined}>
       <button
         type="button"
         className={styles.sideItem}
-        data-align-count={canReorder && !folder || undefined}
         data-fold={fold}
         data-folder-pick={key}
         aria-pressed={pick === key}
         onClick={() => onPick(key)}
+        {...dragProps(folder, 'y')}
       >
         <span data-align-group={key === 'all' ? 'notesFolders:left' : undefined}>{label}</span>
-        <span className={styles.meta}>{count}</span>
+        <span className={styles.meta} data-align-group="notesFolderCount:center-x@961">{count}</span>
       </button>
-      {folder && grip(folder, 'y')}
     </div>
   );
 
@@ -120,10 +123,9 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
     <div key={key} className={styles.chipRow} data-note-folder-row={folder?.id} data-dragging={draft?.id === key || undefined}>
       <button type="button" className={styles.chip} data-fold={fold} data-folder-chip={key}
         data-align-group={key === 'all' ? 'noteChipActions:center-y' : undefined}
-        aria-pressed={pick === key} onClick={() => onPick(key)}>
+        aria-pressed={pick === key} onClick={() => onPick(key)} {...dragProps(folder, 'x')}>
         {label} {count}
       </button>
-      {folder && grip(folder, 'x')}
     </div>
   );
 

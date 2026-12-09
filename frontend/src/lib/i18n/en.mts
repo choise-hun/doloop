@@ -1874,7 +1874,6 @@ export const EN: Record<I18nKey, string> = {
   'notes.ws.rename': "Rename",
   'notes.ws.color': "Color",
   'notes.ws.delete': "Delete",
-  'notes.ws.reorderFolder': "Reorder: {name}",
   'notes.ws.folderName': "Notebook name",
   'notes.ws.newFolder': "New notebook",
   'notes.ws.create': "Create",
