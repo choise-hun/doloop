@@ -1,6 +1,6 @@
 # NF-1 NOTES 첨부 형식 확대
 
-- 2026-12-06, macOS, GPT 시니어. PR #114 머지 커밋 `b429e20`을 기준으로 `step/NF-1`에서 확정 시안 B와 첨부 계약을 구현했다. Git 승인 범위와 다음 단계는 [진행 파일](../진행_TX_TAB폐기_NOTES형식.md)에 기록했다.
+- 2026-12-06, macOS, GPT 시니어. PR #114 머지 커밋 `b429e20`을 기준으로 `step/NF-1`에서 확정 시안 B와 첨부 계약을 구현했다. Git 승인 범위와 다음 단계는 [진행 파일](../완료/진행_TX_TAB폐기_NOTES형식.md)에 기록했다.
 - V22에서 기존 첨부 행을 유지하며 20개 MIME(확장자 21개)을 허용한다. RE:DO는 API가 검사하고 Drive 파일은 브라우저가 전송 전에 검사한다. 두 검사기는 ZIP 식별 항목과 CFB 루트 스트림만 읽으며 파일 형식 검사를 위해 새 패키지를 추가하지 않았다. [서버 검증기](../../src/main/kotlin/ulevelp/service/NoteFileValidator.kt#L68) · [브라우저 검증기](../../frontend/src/lib/noteDocumentValidation.ts#L312)
 - PDF와 이미지에는 캔버스·주석을 제공한다. GIF는 한 페이지 정적 이미지로 표시한다. MD·TXT·CSV는 1 MiB까지 표시하고, 한글·오피스·오픈 문서·RTF는 원본을 받는다. 저장·제거는 파일 행 단위다. [뷰어](../../frontend/src/components/notes/DocViewer.tsx#L298)
 - 로컬 Storage의 서명 다운로드는 `Content-Disposition: attachment`와 원본을 반환했고 `nosniff`는 없었다. 사용자 승인 후 Ktor가 RE:DO 원본을 내려주는 인증 경로를 추가했다. 기존 서명 URL은 미리보기에 사용한다. Drive는 OAuth로 권한과 검증된 링크를 확인한다. [다운로드 라우트](../../src/main/kotlin/ulevelp/routes/NoteWorkspaceRoutes.kt#L233) · [계약](../명세/NF-1_구현명세.md#4-apidb저장소)
