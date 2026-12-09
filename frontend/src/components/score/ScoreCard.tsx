@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { apiClient, type NoteFolderDto, type ScoreAnchorDto, type ScoreDto, type ScoreRelocatedDto } from '../../lib/apiClient';
 import type { MeProfile } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
-import { Metronome, SPEED_MAX, SPEED_MIN, SPEED_STEP, clampSpeed, type BeatEvent } from '../../lib/score/scoreMetronome';
+import { Metronome, SCHEDULER_MS, SPEED_MAX, SPEED_MIN, SPEED_STEP, clampSpeed, createScoreAudioContext, playScoreClick, type BeatEvent } from '../../lib/score/scoreMetronome';
 import { PageCache } from '../../lib/score/scorePageCache';
 import {
   ImportError, SCORE_ACCEPT, classifyScoreError, cutExistingScore, importScoreFile, type ImportFail, type ImportPhase,
@@ -15,7 +15,7 @@ import {
   DEFAULT_TEMPO, activeReview, dismissHint, measureCount, measureOrder, validateTempoField, TEMPO_DENS, type ScoreLayout, type ScoreTempo,
 } from '../../lib/score/scoreLayout.mts';
 import {
-  NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor,
+  NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
 } from '../../lib/score/scoreSync.mts';
 import { IconButton, NavIcon } from '../common/IconButton';
 import { ScoreMeasureView } from './ScoreMeasureView';
@@ -25,6 +25,7 @@ import styles from './ScoreCard.module.css';
 /** PLAYER가 넘기는 영상 다리. 안정된 참조(ref 기반)라 영상 시각이 바뀌어도 카드 효과가 다시 돌지 않는다 */
 export interface VideoBridge {
   getTime: () => number;
+  isPlaying: () => boolean;
   pause: () => void;
 }
 
@@ -42,6 +43,7 @@ type Mode = 'metro' | 'sync';
 type MenuView = 'main' | 'anchors' | 'notes';
 interface Notice { text: string; undo?: () => void; href?: string; linkLabel?: string }
 type AnchorSave = 'idle' | 'saving' | 'saved' | 'failed';
+interface FixSession { uid: string; songId: string | null; scoreId: string; measureId: string; signal: AbortSignal }
 
 const failKey = {
   type: 'score.fail.type', size: 'score.fail.size', tier: 'score.fail.tier', quota: 'score.fail.quota', format: 'score.fail.format',
@@ -112,6 +114,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
   // `?score=`는 한 번만 쓴다: 곡에 붙이거나 곡이 이미 다른 악보를 가진 걸 보면 그 뒤 곡 바꿈에는 곡의 연결을 따른다
   const paramConsumed = useRef(false);
   const job = useRef<AbortController>();
+  const loadScope = useRef<AbortController>();
   const fileInput = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const tempoRef = useRef<HTMLDivElement>(null);
@@ -132,13 +135,15 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
   const [cache, setCache] = useState<PageCache | null>(null);
   const [audioFail, setAudioFail] = useState(false);
   const [following, setFollowing] = useState(false);
-  const [fixOpen, setFixOpen] = useState(false);
+  const [fix, setFix] = useState<FixSession | null>(null);
   const [folders, setFolders] = useState<NoteFolderDto[] | null>(null);
   const [foldersFail, setFoldersFail] = useState(false);
   const [noteDocId, setNoteDocId] = useState<string | null>(null);
   const metro = useRef<Metronome | null>(null);
+  const syncAudio = useRef<AudioContext | null>(null);
   const anchorsRef = useRef<ScoreAnchorDto[]>([]);
   const linkRev = useRef(0);
+  const anchorRecovery = useRef<string | null>(null);
   const anchorDirty = useRef(false);
   const anchorFlight = useRef<Promise<void>>();
   const anchorFailed = useRef(false);
@@ -178,6 +183,12 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     setBeat(null);
   }, []);
 
+  const closeSyncAudio = useCallback(() => {
+    const ctx = syncAudio.current;
+    syncAudio.current = null;
+    void ctx?.close().catch(() => undefined);
+  }, []);
+
   const runJob = useCallback(async (work: (signal: AbortSignal, onPhase: (p: ImportPhase) => void) => Promise<ScoreDto>) => {
     job.current?.abort();
     const controller = new AbortController();
@@ -210,26 +221,32 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
   const refreshLink = useCallback(async () => {
     const sid = songIdRef.current;
     const scoreId = scoreRef.current?.id;
-    if (!sid || !scoreId) return;
+    const signal = loadScope.current?.signal;
+    if (!sid || !scoreId || !signal || signal.aborted) return;
     const mine = uidRef.current;
     try {
-      const res = await apiClient.scores.songLink(sid);
-      if (songIdRef.current !== sid || uidRef.current !== mine || res.link?.scoreId !== scoreId) return;
+      const res = await apiClient.scores.songLink(sid, signal);
+      if (signal.aborted || songIdRef.current !== sid || uidRef.current !== mine || scoreRef.current?.id !== scoreId || res.link?.scoreId !== scoreId) return;
       linkRev.current = res.link.rev;
       anchorsRef.current = res.link.anchors;
       setAnchors(res.link.anchors);
     } catch { /* 다음 저장 때 충돌 처리로 다시 읽는다 */ }
   }, []);
 
+  useEffect(() => { setFolders(null); setFoldersFail(false); }, [uid]);
+
   // 곡·악보 주소가 바뀌면 다시 읽는다(uid + seq 캡처: 늦게 온 응답·다른 계정 응답은 버린다)
   useEffect(() => {
     job.current?.abort();
     const mySeq = ++seq.current;
-    setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setMenuView('main'); setTempoOpen(false); setFixOpen(false);
+    setScore(null); setNotice(null);
+    setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setMenuView('main'); setTempoOpen(false); setFix(null);
     setCur(0); curId.current = null; setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
-    metro.current?.dispose(); metro.current = null; setRunning(false); setBeat(null);
-    if (!uid) { setScore(null); setLoading(false); return; }
+    anchorRecovery.current = null; anchorDirty.current = false; anchorFailed.current = false; anchorFlight.current = undefined;
+    stopMetro(); closeSyncAudio(); setClickPref(null);
+    if (!uid) { setLoading(false); return; }
     const controller = new AbortController();
+    loadScope.current = controller;
     const { signal } = controller;
     const current = () => mySeq === seq.current && !signal.aborted;
     setLoading(true);
@@ -273,7 +290,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
           const backup = songId ? readBackup(backupKey(uid, songId, found.id)) : null;
           const next = backup ?? link.anchors;
           anchorsRef.current = next; setAnchors(next);
-          if (backup) { anchorDirty.current = true; flushAnchors(); }
+          if (backup) anchorRecovery.current = found.id;
         }
       }
       if (missing) setFailure({ fail: 'notFound' });
@@ -281,11 +298,9 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
       if (found && !found.layout) void runJob((s, onPhase) => cutExistingScore(found as ScoreDto, s, onPhase));
     })();
     return () => { controller.abort(); };
-    // flushAnchors는 ref만 읽는 안정 함수라 의존성에서 뺀다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid, songId, scoreParam, runJob]);
+  }, [uid, songId, scoreParam, runJob, stopMetro, closeSyncAudio]);
 
-  useEffect(() => () => { job.current?.abort(); metro.current?.dispose(); }, []);
+  useEffect(() => () => { seq.current++; job.current?.abort(); metro.current?.dispose(); closeSyncAudio(); }, [closeSyncAudio]);
 
   // 원본 쪽 그림 캐시: 마디가 있는 악보를 열면 원본을 내려받아 연다(악보·계정이 바뀌면 이전 것은 닫는다)
   const scoreId = score?.id ?? null;
@@ -329,12 +344,12 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     const m = new Metronome({
       timings, startIndex: from, speedPct: speed, click: clickOn, countIn: withCountIn,
       onBeat: (e: BeatEvent) => { setBeat({ beat: e.beat, countIn: e.countIn }); if (!e.countIn) setCur(e.measureIndex); },
-      onEnd: () => { metro.current = null; setRunning(false); setBeat(null); },
+      onEnd: stopMetro,
     });
     metro.current = m;
-    const ok = await m.start();
+    const ok = await m.start().catch(() => false);
     if (metro.current !== m) return;
-    if (!ok) { metro.current = null; setAudioFail(true); return; }
+    if (!ok) { stopMetro(); setAudioFail(true); return; }
     setAudioFail(false);
     setRunning(true);
   };
@@ -345,6 +360,27 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     metro.current?.setSpeed(next);
   };
   useEffect(() => { metro.current?.setClick(clickOn); }, [clickOn]);
+
+  const toggleClick = () => {
+    setClickPref(!clickOn);
+    if (mode !== 'sync') return;
+    setAudioFail(false);
+    if (clickOn) { closeSyncAudio(); return; }
+    try {
+      const ctx = createScoreAudioContext();
+      if (!ctx) throw new Error('AudioContext unavailable');
+      syncAudio.current = ctx;
+      void ctx.resume().catch(() => {
+        if (syncAudio.current !== ctx) return;
+        closeSyncAudio();
+        setClickPref(false);
+        setAudioFail(true);
+      });
+    } catch {
+      setClickPref(false);
+      setAudioFail(true);
+    }
+  };
 
   const go = (index: number) => {
     if (!total) return;
@@ -357,29 +393,39 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
   // ---- 영상 맞춤: 영상 시각이 움직이면 그 위치의 마디·박으로 따라간다(멈춘 채 마디를 직접 넘기면 그대로 둔다) ----
   useEffect(() => {
     if (mode !== 'sync' || !anchors.length || !timings.length) { setFollowing(false); return; }
-    let last = Number.NaN;
+    let lastTime = Number.NaN;
+    let lastPosition: SyncPosition | null = null;
     const tick = () => {
       const time = video.getTime();
-      if (!Number.isNaN(last) && Math.abs(time - last) < 0.001) return;
-      last = time;
+      const delta = time - lastTime;
+      if (Math.abs(delta) < 0.001) return;
+      lastTime = time;
       const pos = locateAtVideoSec(timings, anchors, time);
       if (!pos) return;
       setCur(pos.index);
-      setBeat({ beat: pos.beat, countIn: false });
+      setBeat((previous) => previous?.beat === pos.beat ? previous : { beat: pos.beat, countIn: false });
+      if (lastPosition && (pos.index !== lastPosition.index || pos.beat !== lastPosition.beat || lastPosition.beforeFirst)) {
+        // 정지·되감기·큰 탐색 이동에서는 클릭하지 않는다.
+        const ctx = syncAudio.current;
+        if (clickOn && ctx?.state === 'running' && video.isPlaying() && delta > 0 && delta <= 0.25 &&
+            !pos.beforeFirst && !pos.afterLast) playScoreClick(ctx, { beat: pos.beat, countIn: false });
+      }
+      lastPosition = pos;
       setFollowing(true);
     };
     tick();
-    const id = window.setInterval(tick, 100);
+    const id = window.setInterval(tick, clickOn ? SCHEDULER_MS : 100);
     return () => { window.clearInterval(id); setFollowing(false); setBeat(null); };
-  }, [mode, anchors, timings, video]);
+  }, [mode, anchors, timings, video, clickOn]);
 
   // ---- 맞춤점 저장(한 번에 하나씩, rev 낙관적 잠금) ----
   const flushAnchors = useCallback(() => {
     const sid = songIdRef.current;
     const scoreIdNow = scoreRef.current?.id;
     const mine = uidRef.current;
-    if (!sid || !scoreIdNow || !mine || anchorFlight.current) return;
-    const live = () => songIdRef.current === sid && scoreRef.current?.id === scoreIdNow && uidRef.current === mine;
+    const signal = loadScope.current?.signal;
+    if (!sid || !scoreIdNow || !mine || !signal || signal.aborted || anchorFlight.current) return;
+    const live = () => !signal.aborted && songIdRef.current === sid && scoreRef.current?.id === scoreIdNow && uidRef.current === mine;
     setAnchorSave('saving');
     anchorFailed.current = false;
     anchorFlight.current = (async () => {
@@ -390,16 +436,18 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
           anchorDirty.current = false;
           const snapshot = anchorsRef.current;
           try {
-            const res = await apiClient.scores.putAnchors(sid, { rev: linkRev.current, anchors: snapshot });
+            const res = await apiClient.scores.putAnchors(sid, { rev: linkRev.current, anchors: snapshot }, signal);
+            if (!live()) return;
             linkRev.current = res.link.rev;
           } catch (error) {
+            if (!live()) return;
             anchorDirty.current = true;
             const status = (error as { status?: number })?.status;
             if (status === 409 && tries++ < 3) {
               // 다른 곳에서 먼저 고쳤다: 서버 rev만 다시 받고 지금 맞춤점을 다시 보낸다
-              const cur = await apiClient.scores.songLink(sid);
-              if (!live()) break;
-              if (!cur.link) throw error;
+              const cur = await apiClient.scores.songLink(sid, signal);
+              if (!live()) return;
+              if (cur.link?.scoreId !== scoreIdNow) throw error;
               linkRev.current = cur.link.rev;
               continue;
             }
@@ -408,22 +456,33 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
         }
         if (live()) writeBackup(backupKey(mine, sid, scoreIdNow), null);
       } catch {
+        if (!live()) return;
         outcome = 'failed';
         anchorFailed.current = true;
-        if (live()) writeBackup(backupKey(mine, sid, scoreIdNow), anchorsRef.current);
+        writeBackup(backupKey(mine, sid, scoreIdNow), anchorsRef.current);
       }
       if (live()) setAnchorSave(outcome);
     })().finally(() => {
+      if (signal.aborted) return;
       anchorFlight.current = undefined;
       // 실패한 뒤에는 저절로 다시 보내지 않는다(`다시 시도`를 눌렀을 때만). 보내는 동안 새로 찍은 맞춤점만 이어서 보낸다
       if (anchorDirty.current && !anchorFailed.current) flushAnchors();
     });
   }, []);
 
+  useEffect(() => {
+    // 복구한 악보가 렌더된 뒤 저장에 쓰는 scoreRef를 읽는다.
+    if (!scoreId || anchorRecovery.current !== scoreId) return;
+    anchorRecovery.current = null;
+    anchorDirty.current = true;
+    flushAnchors();
+  }, [scoreId, uid, songId, flushAnchors]);
+
   const commitAnchors = (next: ScoreAnchorDto[], undoFrom?: ScoreAnchorDto[], text?: string) => {
     anchorsRef.current = next;
     setAnchors(next);
     anchorDirty.current = true;
+    if (uid && songId && scoreId) writeBackup(backupKey(uid, songId, scoreId), next);
     flushAnchors();
     if (text) {
       setNotice({
@@ -453,27 +512,38 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
   const dropAnchor = (measureId: string) => commitAnchors(removeAnchor(anchors, measureId), anchors, t('score.anchors.removed'));
 
   // ---- 바로 고치기 ----
-  const openFix = () => {
+  const openFix = (measureId: string) => {
+    const signal = loadScope.current?.signal;
+    if (!uid || !scoreId || !signal || signal.aborted) return;
     stopMetro();
     video.pause();
-    setFixOpen(true);
+    setNotice(null);
+    setFix({ uid, songId, scoreId, measureId, signal });
   };
+  const isCurrentFix = useCallback((session: FixSession) =>
+    !session.signal.aborted && session.uid === uidRef.current && session.songId === songIdRef.current &&
+    session.scoreId === scoreRef.current?.id, []);
   const onFixSaved = useCallback((next: ScoreDto, relocated: ScoreRelocatedDto) => {
+    if (!fix || !isCurrentFix(fix)) return;
     setScore(next);
     if (relocated && (relocated.anchorsMoved > 0 || relocated.anchorsDropped > 0)) void refreshLink();
-  }, [refreshLink]);
+  }, [fix, isCurrentFix, refreshLink]);
   const onFixClosed = (result: QuickFixResult) => {
-    setFixOpen(false);
-    window.setTimeout(() => fixButton.current?.focus(), 0);
+    if (!fix || !isCurrentFix(fix)) return;
+    setFix(null);
+    window.setTimeout(() => { if (isCurrentFix(fix)) fixButton.current?.focus(); }, 0);
     if (!result.changed) return;
-    const before = result.before;
     const undo = () => {
-      setNotice(null);
       const latest = scoreRef.current;
-      if (!latest) return;
-      void apiClient.scores.putLayout(latest.id, { rev: latest.rev, layout: before })
-        .then((res) => { setScore(res.score); void refreshLink(); })
-        .catch(() => setNotice({ text: t('score.fail.save') }));
+      if (!latest || !isCurrentFix(fix)) return;
+      setNotice(null);
+      void apiClient.scores.putLayout(fix.scoreId, { rev: latest.rev, layout: result.before }, fix.signal)
+        .then((res) => {
+          if (!isCurrentFix(fix)) return;
+          setScore(res.score);
+          void refreshLink();
+        })
+        .catch(() => { if (isCurrentFix(fix)) setNotice({ text: t('score.fail.save') }); });
     };
     setNotice({
       text: result.later ? t('score.snack.later', { n: result.measureNumber }) : t('score.snack.fixed', { n: result.measureNumber }),
@@ -494,7 +564,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     if (!songId) return;
     try {
       await apiClient.scores.unlink(songId);
-      stopMetro(); setScore(null); setJustCut(false); setAnchors([]); anchorsRef.current = [];
+      stopMetro(); setNotice(null); setScore(null); setJustCut(false); setAnchors([]); anchorsRef.current = [];
     } catch { setNotice({ text: t('score.fail.upload') }); }
   };
   const closeHint = async () => {
@@ -607,7 +677,10 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
             onClick={() => setTempoOpen((v) => !v)}>{t('score.tempo.label', { bpm: tempo.base.bpm, num: tempo.base.num, den: tempo.base.den })}</button>
           {tempoOpen && <TempoPopover score={score} onSaved={(saved) => { stopMetro(); setScore(saved); setNotice({ text: t('score.tempo.saved') }); closeTempo(); }} />}
         </div>
-        {hasMeasures && <ModeSwitch mode={mode} onChange={(m) => { setMode(m); setClickPref(null); }} />}
+        {hasMeasures && <ModeSwitch mode={mode} onChange={(m) => {
+          if (m === mode) return;
+          closeSyncAudio(); setAudioFail(false); setMode(m); setClickPref(null);
+        }} />}
         <div className={styles.menuWrap} ref={menuRef}>
           <IconButton ref={menuButton} icon="more" label={t('score.menu.aria')} aria-expanded={menuOpen} aria-haspopup="menu"
             data-align-group="scoreHead:center-y@601" onClick={() => { setMenuOpen((v) => !v); setMenuView('main'); }} />
@@ -618,7 +691,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
             <Link role="menuitem" to={full + '&tab=tempo'} onClick={closeMenu}>{t('score.menu.tempo')}</Link>
             {songId && <button type="button" role="menuitem" onClick={() => setMenuView('anchors')}>{t('score.menu.anchors', { n: anchors.length })}</button>}
             <hr className={styles.sep} />
-            <button type="button" role="menuitemcheckbox" aria-checked={clickOn} onClick={() => setClickPref(!clickOn)}>
+            <button type="button" role="menuitemcheckbox" aria-checked={clickOn} onClick={toggleClick}>
               {t('score.menu.click')} · {clickOn ? t('score.on') : t('score.off')}</button>
             <button type="button" role="menuitemcheckbox" aria-checked={countIn} onClick={() => setCountIn((v) => !v)}>
               {t('score.menu.countIn')} · {countIn ? t('score.on') : t('score.off')}</button>
@@ -671,7 +744,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
         : <>
           <div className={styles.measures}>
             <ScoreMeasureView cache={cache} measure={now} kind="now" beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
-              beatOn={Boolean(beat) && (running || following)} onEdit={openFix} editRef={fixButton} />
+              beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton} />
             <ScoreMeasureView cache={cache} measure={next} kind="next" />
           </div>
           <div className={styles.ctl}>
@@ -705,8 +778,8 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
           <p role="status" className={styles.statusLine} id="scoreStatus">{status}</p>
           {anchorSave === 'failed' && <button type="button" className={styles.textBtn} onClick={() => { anchorDirty.current = true; flushAnchors(); }}>{t('score.save.retry')}</button>}
         </>}
-      {fixOpen && cache && now && <ScoreQuickFixDialog score={score} cache={cache} measureId={now.measure.id}
-        returnTo={returnUrl(score.id)} onSaved={onFixSaved} onClose={onFixClosed} />}
+      {fix && cache && isCurrentFix(fix) && <ScoreQuickFixDialog score={score} cache={cache} measureId={fix.measureId}
+        signal={fix.signal} returnTo={returnUrl(score.id)} onSaved={onFixSaved} onClose={onFixClosed} />}
     </>;
   }
 

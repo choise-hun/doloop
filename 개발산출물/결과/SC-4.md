@@ -36,3 +36,21 @@
 - 아이콘 표(`.team_docs/rules/frontend-design.md`)에 `play·pause·minus·volumeOn·volumeOff·search`를 추가했다 → 중앙 `~/config` 저장소에 동기화 필요.
 - `practice.categoryCount`가 "분류·{count}"로 바뀌었다(기존 테스트 갱신).
 - 비속·주의: 메트로놈은 사용자 제스처 안에서 `start()`해야 AudioContext가 열린다.
+
+## PR #143 리뷰 후속
+
+`4bcfb4e`에 달린 지적 6건을 수정했다. 아래 회귀 테스트는 수정 전 코드에서 각 결함을 재현했다.
+
+| 리뷰 | 반영 내용 | 회귀 |
+|---|---|---|
+| [P1 악보 되돌리기](https://github.com/choise-hun/doloop/pull/143#discussion_r4857875985) | 편집 시작 때의 계정·곡·악보를 저장하고 되돌리기 전과 저장 응답 처리 전에 대조한다. 범위가 바뀌면 이전 알림을 지운다. | SC4-R3 |
+| [P2 맞춤점 복구](https://github.com/choise-hun/doloop/pull/143#discussion_r4857875952) | 악보가 렌더된 뒤 기기 백업을 자동 재전송한다. 성공 시 백업을 지우고, 범위가 바뀌면 이전 요청을 취소한다. | SC4-R1 |
+| [P2 마지막 메트로놈 클릭](https://github.com/choise-hun/doloop/pull/143#discussion_r4857875966) | 예약이 끝나도 오디오 시계가 마지막 마디와 클릭 끝을 지날 때까지 유지한다. | SC4-R6 |
+| [P2 영상 맞춤 클릭](https://github.com/choise-hun/doloop/pull/143#discussion_r4857875974) | 기존 토글로 오디오를 열고 25ms 영상 시각 표본에서 재생 중 박 경계를 감지해 클릭을 낸다. 정지·되감기·큰 탐색 이동에서는 소리를 내지 않는다. | SC4-R5 |
+| [P2 노트북 계정 격리](https://github.com/choise-hun/doloop/pull/143#discussion_r4857876001) | UID가 바뀌면 목록 캐시를 비운다. B에서 B의 노트북을 불러오고 해당 ID로 저장하는 경로를 확인했다. | SC4-R4 |
+| [P2 마지막 마디 편집](https://github.com/choise-hun/doloop/pull/143#discussion_r4857876014) | 편집 시작 마디를 고정해 합친 뒤에도 편집 창과 최초 스냅샷이 유지되도록 했다. | SC4-R2 |
+
+- `npm run build` 통과. `dist/index.html`과 새 JS 번들 확인.
+- `npm test` 626건 통과, 기존 4건 건너뜀.
+- Playwright `score-practice`, `score`, `score-editor`, `player-category`, `layout/score` 99건 통과. 기존 3000번 서버는 `/score.html`에서 404를 반환해 새 서버를 3109번에 띄워 재검증했다. 390px 편집 창과 1280px 영상 맞춤 스크린샷을 확인했다.
+- 운영 Supabase, 실제 YouTube 재생과 실기기는 미검증이다.

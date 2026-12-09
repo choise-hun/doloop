@@ -1,0 +1,60 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+test('SC4-R6 lookahead keeps the metronome running until the final beat and click finish', async (t) => {
+  const { Metronome } = await import('../frontend/src/lib/score/scoreMetronome.ts');
+  const clicks = [];
+  const suspensions = [];
+  const amp = { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+  let ctx;
+  class AudioClock {
+    currentTime = 0;
+    state = 'running';
+    constructor() { ctx = this; }
+    createOscillator() {
+      return { frequency: {}, connect: () => amp, start: (time) => clicks.push(time), stop() {} };
+    }
+    createGain() { return amp; }
+    suspend() { suspensions.push(this.currentTime); return Promise.resolve(); }
+  }
+  let schedule;
+  let frame;
+  const originalWindow = globalThis.window;
+  globalThis.window = {
+    AudioContext: AudioClock,
+    setInterval: (callback) => { schedule = callback; return 1; },
+    clearInterval() {},
+  };
+  globalThis.requestAnimationFrame = (callback) => { frame = callback; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    if (originalWindow) globalThis.window = originalWindow; else delete globalThis.window;
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  });
+
+  const beats = [];
+  const endTimes = [];
+  const metronome = new Metronome({
+    timings: [{ id: 'a', index: 0, bpm: 400, num: 2, den: 16, startSec: 0, nominalSec: 0.075 }],
+    startIndex: 0, speedPct: 100, click: true, countIn: false,
+    onBeat: ({ beat }) => beats.push(beat),
+    onEnd: () => endTimes.push(ctx.currentTime),
+  });
+  await metronome.start();
+  ctx.currentTime = 0.05;
+  schedule();
+  frame();
+  assert.deepEqual(clicks, [0.06, 0.0975]);
+  assert.deepEqual(beats, []);
+  assert.deepEqual(suspensions, []);
+  ctx.currentTime = 0.10;
+  frame();
+  assert.deepEqual(beats, [0, 1]);
+  assert.deepEqual(endTimes, []);
+  ctx.currentTime = 0.14;
+  frame();
+  assert.deepEqual(suspensions, [0.14]);
+  assert.deepEqual(endTimes, [0.14]);
+});

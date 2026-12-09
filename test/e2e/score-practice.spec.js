@@ -2,7 +2,7 @@
 // 가짜 API + 합성 PDF + YT 스텁(window.__ytTime으로 영상 시각을 정한다)
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { scoreServer, openWithScore, seedLayout, ytRoute } = require('./support/score');
+const { scoreServer, openWithScore, seedLayout, ytRoute, meScores } = require('./support/score');
 const { FIXTURES } = require('./support/mock-app');
 
 const SONGS = FIXTURES.longSongs(3);
@@ -235,9 +235,64 @@ test.describe('영상 맞춤(T2)', () => {
     await expect(page.locator('#scoreMark')).toBeDisabled();
     await expect(page.locator('#scoreStatus')).toContainText('곡을 열면 맞춤점을 저장할 수 있어요');
   });
+
+  test('SC4-R1 다시 열면 이 기기에 남긴 맞춤점을 자동 저장한다', async ({ page }) => {
+    let fail = true;
+    const server = scoreServer({
+      anchorsHook: async (route) => {
+        if (!fail) return;
+        await route.fulfill({ status: 500, json: { code: 'INTERNAL' } });
+        return true;
+      },
+    });
+    await open(page, { server });
+    await page.locator('#scoreMode-sync').click();
+    await setVideoTime(page, 5);
+    await page.locator('#scoreMark').click();
+    await expect(page.locator('#scoreStatus')).toContainText('저장하지 못했어요');
+    fail = false;
+    await page.goto('/practice.html?v=jNQXAC9IVRw&view=score');
+    await expect.poll(() => server.state.links.get(SONG_ID).anchors).toEqual([{ measureId: 'ma1', videoSec: 5 }]);
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('ulp:score-anchors:'))))
+      .toEqual([]);
+  });
 });
 
 test.describe('바로 고치기(T3·T4)', () => {
+  test('SC4-R2 마지막 마디 합치기 자동 저장 후에도 원래 편집과 되돌리기를 유지한다', async ({ page }) => {
+    const { server } = await open(page);
+    for (let i = 0; i < 7; i++) await page.locator('#scoreNext2').click();
+    await page.locator('#scoreFixBtn').click();
+    const dialog = page.locator('#scoreFixDialog');
+    await dialog.locator('#scoreFixMerge').click();
+    await expect(page.locator('#scorePos')).toHaveText('7 / 7');
+    await expect(dialog).toContainText('자동 저장됨');
+    await dialog.locator('#scoreFixDone').click();
+    await page.locator('#scoreNotice').getByRole('button', { name: '되돌리기' }).click();
+    await expect(page.locator('#scorePos')).toHaveText('7 / 8');
+    expect(measureIds(layoutCalls(server)[1].body.layout)).toContain('mc2');
+  });
+
+  test('SC4-R3 곡 서랍에서 다른 악보를 열면 이전 악보의 되돌리기를 지운다', async ({ page }) => {
+    const { server } = await open(page);
+    const other = server.state.make({ title: '다른 악보', layout: seedLayout(), status: 'ready' });
+    server.state.links.set(SONGS[1].id, { scoreId: other.id, rev: 1, anchors: [] });
+    await page.route('**/api/v1/songs/' + SONGS[1].id, (route) =>
+      route.fulfill({ json: { song: SONGS[1], sessions: [], takes: [] } }));
+    await page.locator('#scoreNext2').click();
+    await page.locator('#scoreFixBtn').click();
+    const dialog = page.locator('#scoreFixDialog');
+    await dialog.locator('#scoreFixMerge').click();
+    await dialog.locator('#scoreFixDone').click();
+    const undo = page.locator('#scoreNotice').getByRole('button', { name: '되돌리기' });
+    await expect(undo).toBeVisible();
+    await page.locator('#libBtn').click();
+    await page.locator(`#songs [data-song-id="${SONGS[1].id}"]`).getByRole('button').click();
+    await expect(page.locator('#scorePanel')).toContainText(other.title);
+    await expect(undo).toHaveCount(0);
+    expect(layoutCalls(server)).toHaveLength(1);
+  });
+
   test('SC4-E12 T3: 연필 → 메트로놈·영상 정지 → 앞 마디와 합치기 → 완료 → 되돌리기 안내, 닫으면 연필로 초점', async ({ page }) => {
     const { server } = await open(page);
     await page.locator('#scoreNext2').click(); // 2마디(ma2)
@@ -334,6 +389,31 @@ test.describe('바로 고치기(T3·T4)', () => {
 });
 
 test.describe('NOTES에도 저장(T6)', () => {
+  test('SC4-R4 계정을 바꾸면 새 계정의 노트북만 표시한다', async ({ page }) => {
+    const { server } = await open(page);
+    const accountB = { ...meScores(true), id: '00000000-0000-4000-8000-000000000002', email: 'b@example.com' };
+    const folderB = { id: '00000000-0000-4000-8000-000000008802', name: 'B의 노트북' };
+    await page.route('**/api/v1/me', (route) => route.fulfill({ json: accountB }));
+    const openPicker = async () => {
+      await page.getByRole('button', { name: '더 보기' }).click();
+      await page.locator('#scoreSaveNotes').click();
+    };
+    await openPicker();
+    await expect(page.locator('#scoreNotesPick')).toContainText('악보');
+    await page.route('**/api/v1/note-folders', (route) => route.fulfill({ json: { folders: [folderB] } }));
+    await page.evaluate(({ id, email }) => window.__supabaseAuthListener('SIGNED_IN', {
+      access_token: 'user-b-token', user: { id, email, user_metadata: {} },
+    }), accountB);
+    await expect(page.locator('#scoreNotesPick')).toHaveCount(0);
+    await openPicker();
+    const folder = page.locator('#scoreNotesPick').getByRole('button', { name: folderB.name });
+    await expect(folder).toBeVisible();
+    await expect(page.locator('#scoreNotesPick')).not.toContainText('악보');
+    await folder.click();
+    await expect(page.locator('#scoreNotice')).toContainText(folderB.name);
+    expect(server.state.calls.find((call) => call.path.endsWith('/copy-to-notes')).body.folderId).toBe(folderB.id);
+  });
+
   test('SC4-E16 T6: ⋯ → NOTES에도 저장 → 노트북 선택 → 저장 안내와 열기 링크, 이후 메뉴는 NOTES에서 열기', async ({ page }) => {
     const { server } = await open(page);
     await page.getByRole('button', { name: '더 보기' }).click();
@@ -360,6 +440,46 @@ test.describe('NOTES에도 저장(T6)', () => {
 });
 
 test.describe('클릭 소리·예비 박 메뉴', () => {
+  test('SC4-R5 영상 맞춤 클릭은 재생 중 박을 건널 때만 소리를 낸다', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__scoreClicks = [];
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        window.__scoreClicks.push(this.frequency.value);
+        return start.apply(this, args);
+      };
+    });
+    await open(page);
+    await page.locator('#scoreMode-sync').click();
+    await setVideoTime(page, 10);
+    await page.locator('#scoreMark').click();
+    const beat = (number) => expect(page.locator('#scoreBeats')).toHaveAttribute('aria-label', `${number} / 4박`);
+    const clicks = () => page.evaluate(() => window.__scoreClicks);
+    const toggleClick = async () => {
+      await page.getByRole('button', { name: '더 보기' }).click();
+      await page.getByRole('menuitemcheckbox', { name: /클릭 소리/ }).click();
+      await page.keyboard.press('Escape');
+    };
+    await toggleClick();
+    await setVideoTime(page, 10.6);
+    await beat(2);
+    await setVideoTime(page, 10.49);
+    await beat(1);
+    await page.locator('#playBtn').click();
+    await setVideoTime(page, 10.51);
+    await beat(2);
+    await expect.poll(clicks).toEqual([750]);
+    await toggleClick();
+    await setVideoTime(page, 11.01);
+    await beat(3);
+    expect(await clicks()).toEqual([750]);
+    await toggleClick();
+    await page.locator('#playBtn').click();
+    await setVideoTime(page, 11.51);
+    await beat(4);
+    expect(await clicks()).toEqual([750]);
+  });
+
   test('SC4-E18 ⋯의 클릭 소리·예비 박 토글: 메트로놈 기본 켬, 영상 맞춤 기본 끔, 예비 박 기본 켬', async ({ page }) => {
     await open(page);
     const menu = () => page.getByRole('button', { name: '더 보기' }).click();

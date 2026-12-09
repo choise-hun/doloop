@@ -39,10 +39,24 @@ export function clickSpec(event: Pick<BeatEvent, 'beat' | 'countIn'>): { freq: n
   return event.beat === 0 ? { freq: 1000, gain: 0.8 } : { freq: 750, gain: 0.6 };
 }
 
-type AudioCtor = typeof AudioContext;
-function audioCtor(): AudioCtor | undefined {
-  const w = window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor };
-  return w.AudioContext ?? w.webkitAudioContext;
+export function createScoreAudioContext(): AudioContext | null {
+  const w = window as Window & { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+  const Ctor = w.AudioContext ?? w.webkitAudioContext;
+  return Ctor ? new Ctor() : null;
+}
+
+const CLICK_DURATION = 0.04;
+
+export function playScoreClick(ctx: AudioContext, event: Pick<BeatEvent, 'beat' | 'countIn'>, time = ctx.currentTime): void {
+  const { freq, gain } = clickSpec(event);
+  const osc = ctx.createOscillator();
+  const amp = ctx.createGain();
+  osc.frequency.value = freq;
+  amp.gain.setValueAtTime(gain, time);
+  amp.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
+  osc.connect(amp).connect(ctx.destination);
+  osc.start(time);
+  osc.stop(time + CLICK_DURATION);
 }
 
 export class Metronome {
@@ -51,6 +65,8 @@ export class Metronome {
   private raf = 0;
   private queue: BeatEvent[] = [];
   private nextTime = 0;
+  private endTime = Infinity;
+  private lastClickEnd = 0;
   private measure = 0;
   private beat = 0;
   private inCountIn = false;
@@ -68,15 +84,18 @@ export class Metronome {
   /** 사용자 눌림 안에서 불러야 한다(자동 재생 정책). 오디오를 못 쓰면 false */
   async start(): Promise<boolean> {
     if (this.running) return true;
-    const Ctor = audioCtor();
-    if (!Ctor || !this.opts.timings.length) return false;
-    if (!this.ctx) this.ctx = new Ctor();
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    if (!this.opts.timings.length) return false;
+    const ctx = this.ctx ??= createScoreAudioContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') await ctx.resume();
+    if (this.ctx !== ctx) return false;
     this.queue = [];
+    this.endTime = Infinity;
+    this.lastClickEnd = 0;
     this.measure = Math.min(Math.max(0, this.opts.startIndex), this.opts.timings.length - 1);
     this.beat = 0;
     this.inCountIn = this.opts.countIn;
-    this.nextTime = this.ctx.currentTime + 0.06;
+    this.nextTime = ctx.currentTime + 0.06;
     this.running = true;
     this.timer = window.setInterval(() => this.schedule(), SCHEDULER_MS);
     this.schedule();
@@ -108,10 +127,17 @@ export class Metronome {
     const { timings } = this.opts;
     while (this.nextTime < ctx.currentTime + LOOKAHEAD_SEC) {
       const m = timings[this.measure];
-      if (!m) { this.finish(); return; }
+      if (!m) {
+        this.endTime = Math.max(this.nextTime, this.lastClickEnd);
+        window.clearInterval(this.timer);
+        return;
+      }
       const event: BeatEvent = { time: this.nextTime, measureIndex: this.measure, beat: this.beat, num: m.num, countIn: this.inCountIn };
       this.queue.push(event);
-      if (this.opts.click) this.ping(ctx, event);
+      if (this.opts.click) {
+        playScoreClick(ctx, event, event.time);
+        this.lastClickEnd = event.time + CLICK_DURATION;
+      }
       this.nextTime += beatSeconds(m.bpm, m.den, this.opts.speedPct);
       this.beat++;
       if (this.beat >= m.num) {
@@ -121,30 +147,15 @@ export class Metronome {
     }
   }
 
-  private ping(ctx: AudioContext, event: BeatEvent): void {
-    const { freq, gain } = clickSpec(event);
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.frequency.value = freq;
-    amp.gain.setValueAtTime(gain, event.time);
-    amp.gain.exponentialRampToValueAtTime(0.001, event.time + 0.035);
-    osc.connect(amp).connect(ctx.destination);
-    osc.start(event.time);
-    osc.stop(event.time + 0.04);
-  }
-
   private frame = (): void => {
     const ctx = this.ctx;
     if (!ctx || !this.running) return;
     while (this.queue.length && this.queue[0].time <= ctx.currentTime) this.opts.onBeat(this.queue.shift() as BeatEvent);
-    this.raf = requestAnimationFrame(this.frame);
+    if (ctx.currentTime >= this.endTime) {
+      this.stop();
+      this.opts.onEnd?.();
+    } else {
+      this.raf = requestAnimationFrame(this.frame);
+    }
   };
-
-  private finish(): void {
-    // 마지막 박 소리가 끝날 때까지 기다리지 않고 표시 큐만 비운 뒤 멈춘다
-    const done = this.opts.onEnd;
-    while (this.queue.length) this.opts.onBeat(this.queue.shift() as BeatEvent);
-    this.stop();
-    done?.();
-  }
 }

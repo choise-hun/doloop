@@ -28,6 +28,7 @@ export interface ScoreQuickFixDialogProps {
   score: ScoreDto;
   cache: PageCache;
   measureId: string;
+  signal: AbortSignal;
   returnTo: string;
   onSaved: (score: ScoreDto, relocated: ScoreRelocatedDto) => void;
   onClose: (result: QuickFixResult) => void;
@@ -45,7 +46,7 @@ const geo = (v: { l?: string; t?: string; w?: string; h?: string }) => (el: HTML
   if (v.h !== undefined) el.style.setProperty('--geo-h', v.h);
 };
 
-export function ScoreQuickFixDialog({ score, cache, measureId, returnTo, onSaved, onClose }: ScoreQuickFixDialogProps): React.ReactElement {
+export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo, onSaved, onClose }: ScoreQuickFixDialogProps): React.ReactElement {
   const navigate = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -116,12 +117,12 @@ export function ScoreQuickFixDialog({ score, cache, measureId, returnTo, onSaved
     const run = async () => {
       let outcome: SaveState = 'saved';
       try {
-        while (dirty.current) {
+        while (dirty.current && alive.current && !signal.aborted) {
           const snapshot = histRef.current.present;
           const moved = computeMoved(savedLayout.current, snapshot.layout, snapshot.merges);
           dirty.current = false;
           try {
-            const res = await apiClient.scores.putLayout(score.id, { rev: revRef.current, layout: snapshot.layout, moved });
+            const res = await apiClient.scores.putLayout(score.id, { rev: revRef.current, layout: snapshot.layout, moved }, signal);
             revRef.current = res.score.rev;
             savedLayout.current = snapshot.layout;
             if (alive.current) onSaved(res.score, res.relocated);
@@ -135,7 +136,7 @@ export function ScoreQuickFixDialog({ score, cache, measureId, returnTo, onSaved
     };
     inflight.current = run().finally(() => { inflight.current = undefined; });
     return inflight.current;
-  }, [score.id, onSaved]);
+  }, [score.id, signal, onSaved]);
 
   const commit = useCallback((next: History) => {
     if (next === histRef.current) return;
@@ -182,8 +183,8 @@ export function ScoreQuickFixDialog({ score, cache, measureId, returnTo, onSaved
         }
       }
       await flush();
-      while (dirty.current && !failedSave.current) await flush();
-      if (failedSave.current) return; // 저장이 안 됐으면 닫지 않는다(다시 시도하거나 되돌릴 수 있다)
+      while (dirty.current && !failedSave.current && alive.current && !signal.aborted) await flush();
+      if (failedSave.current || !alive.current || signal.aborted) return;
       const el = dialog.current;
       if (el?.open) el.close();
       onClose({

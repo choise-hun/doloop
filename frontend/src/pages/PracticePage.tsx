@@ -450,6 +450,7 @@ export function PracticePage(): React.ReactElement {
   // SC-4: 악보 카드에 넘기는 영상 다리. ref만 읽는 안정 참조라 영상 시각이 바뀌어도 카드 효과가 다시 돌지 않는다
   const videoBridge = useRef<VideoBridge>({
     getTime: () => safePlayerTime(),
+    isPlaying: () => stRef.current.playing,
     pause: () => { try { playerRef.current?.pause(); } catch { /* 플레이어 준비 전 */ } },
   }).current;
 
