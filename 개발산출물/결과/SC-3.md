@@ -34,7 +34,14 @@
 - 스낵바 오류 문구(마디 폭 부족·단이 너무 작음)에 `되돌리기`가 붙어 무관한 이전 편집을 취소하던 문제 → 해당 문구에서는 숨김.
 
 ## 편차·미실행
-- **미실행**: 실서버(Docker 앱·Supabase Storage·실제 로그인 JWT) 브라우저 직접 조작 — 운영 Supabase를 가리키는 `.env`뿐이라 운영 DB·버킷에 쓰게 되므로 승인 전에는 하지 않았다. 브라우저 E2E는 가짜 서버(`test/e2e/support/score.js`)로만 확인했다. 실제 PDF 자동 자르기 → 서버 저장 교차 확인도 샘플 PDF 부재로 합성 검출 결과를 썼다.
+- **실서버 직접 확인(2026-12-09, 사용자 승인)**: 로컬 Docker(`docker build`·`--env-file .env`, 마이그레이션 없음 — 운영 DB 이미 V24)로 Ktor 서버를 띄워 **운영 Supabase(Auth·Postgres·Storage)** 에 붙여 확인했다. 테스트 전용 계정(`example.com`)을 Auth 관리 API로 만들어 실제 비밀번호 로그인 JWT를 썼다.
+  - free 계정 `POST /scores` → `403 TIER_UPGRADE_REQUIRED`(D10). 이 계정만 `tier_override='pro'`로 올린 뒤 진행.
+  - 브라우저(Playwright, 1280px, `SCORES` 탭): 합성 PDF 업로드 `POST /scores 201` → 브라우저가 Web Worker로 자르기 → `PUT /layout 200` → 카드 `2 pages · 16 measures`. 새로고침 뒤에도 서버에서 복원.
+  - 편집 화면(`score.html`): 실제 서명 URL로 PDF 렌더, 1쪽 마디 8 → 나누기 9 → 합치기 8 → 되돌리기 9, 매번 `Saved automatically`. DB 확인: `rev 5`, 마디 17(=16+나누기 1), `status ready`. 새 브라우저로 다시 열어도 `2 pages · 17 measures`.
+  - 서명 URL로 Storage 내려받기 200, 1973B, `%PDF-1.4`(응답 Content-Type은 `application/octet-stream`).
+  - 정리: Storage 파일 4개·`scores`/`profiles`/`users` 행·Auth 계정을 모두 지웠고 `auth.users` 4명으로 복귀, 컨테이너·이미지 삭제.
+  - 발견(결함 아님, 사실 기록): 악보 삭제·목록 API는 없다(SC-2 범위 밖). Auth 계정만 지우면 `public.users/profiles/scores` 행은 남으므로(FK 없음) 정리는 DB·Storage를 직접 해야 한다. 앱의 탈퇴 경로가 악보 행·파일을 정리하는지는 이번에 확인하지 않았다.
+- **아직 미실행**: 실제 연주 악보 PDF(SC-0 샘플은 저장소에 없음, 합성 PDF만 사용), Google OAuth 로그인, 실기기·모바일 폭 직접 조작, 앱(Capacitor) 경로.
 - **실행함(2026-12-09)**: 클라이언트가 만든 layout을 Kotlin 검증기·Postgres에 넣어 보는 확인(위 표). Gradle이 `compileTestKotlin` 산출물을 잃고 `:test NO-SOURCE`로 끝나면 `./gradlew compileTestKotlin --rerun-tasks` 뒤 다시 돌린다.
 - WF2-W 영상 폭 하한을 낮췄다(위). 탭 줄을 머리와 한 줄로 합치면 되돌릴 수 있으나 화면 계약이 없어 시안 결정이 필요하다.
 - 카드 본문의 현재·다음 마디 미리보기·연습 컨트롤, `NOTES에도 저장`은 SC-4 범위로 남김.
