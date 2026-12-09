@@ -166,14 +166,35 @@ export function startRowDrag(
     ev.stopPropagation();
   };
 
-  const end = (result: string[] | null) => {
+  const suppressClick = () => {
+    window.addEventListener('click', swallowClick, true);
+    setTimeout(() => window.removeEventListener('click', swallowClick, true), 0);
+  };
+
+  const suppressClickOnRelease = () => {
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    const stopWaiting = (ev: PointerEvent) => {
+      if (ev.pointerId === pointerId) controller.abort();
+    };
+    window.addEventListener('pointerup', (ev) => {
+      if (ev.pointerId !== pointerId) return;
+      controller.abort();
+      suppressClick();
+    }, options);
+    window.addEventListener('pointercancel', stopWaiting, options);
+    window.addEventListener('pointerdown', stopWaiting, options);
+    window.addEventListener('blur', () => controller.abort(), options);
+  };
+
+  const end = (result: string[] | null, waitForRelease = false) => {
     if (done) return;
     done = true;
     const dragged = armed;
     detach();
     if (dragged) {
-      window.addEventListener('click', swallowClick, true);
-      setTimeout(() => window.removeEventListener('click', swallowClick, true), 0);
+      if (waitForRelease) suppressClickOnRelease();
+      else suppressClick();
     }
     finish(dragged && result && result.some((value, index) => value !== base[index]) ? result : null, dragged);
   };
@@ -189,7 +210,7 @@ export function startRowDrag(
     if (ev.key !== 'Escape') return;
     ev.preventDefault();
     ev.stopPropagation();
-    end(null);
+    end(null, true);
   };
 
   const detach = () => {

@@ -583,6 +583,42 @@ test('NT2A-W2 노트북 만들기 · 드래그 순서(전체 id) · 삭제 뒤 �
   await expect(cards(page)).toHaveCount(3);
 });
 
+test('Escape cancels a notebook drag and consumes the delayed release click', async ({ page }) => {
+  const calls = [];
+  expect(await open(page, { calls })).toBe(true);
+  await expect(cards(page)).toHaveCount(5);
+  const sidebar = page.locator('#noteFolders');
+  const rows = sidebar.locator('[data-note-folder-row]');
+  const source = sidebar.locator(`[data-folder-pick="${FID(1)}"]`);
+  const handle = await source.boundingBox();
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 4;
+  const urlBefore = page.url();
+  await expect(source).toHaveAttribute('aria-pressed', 'false');
+  await page.clock.install();
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 8, y);
+  await expect(rows.first()).toHaveAttribute('data-dragging', 'true');
+  await page.keyboard.press('Escape');
+  await expect(sidebar.locator('[data-dragging]')).toHaveCount(0);
+  await expect(rows.first()).toHaveAttribute('data-note-folder-row', FID(1));
+  // Let the Escape handler's timers run while the mouse button is still held.
+  await page.clock.runFor(16);
+  await page.mouse.move(x, y);
+  await page.mouse.up();
+
+  await expect(source).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).toHaveURL(urlBefore);
+  await expect(cards(page)).toHaveCount(5);
+  expect(calls.filter((c) => c[1] === '/api/v1/note-folders/order')).toHaveLength(0);
+
+  await source.click();
+  await expect(source).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(new RegExp(`folder=${FID(1)}`));
+});
+
 const PDF = (name) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%nt2a\n') });
 
 test('NT2A-U1 ★ 업로드: 노트 생성 → 파일 2개 multipart → 그리드 맨 앞 · /me 다시 받음', async ({ page }) => {
