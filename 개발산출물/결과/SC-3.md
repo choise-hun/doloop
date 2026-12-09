@@ -40,3 +40,20 @@
 - 쪽 목록 썸네일은 순서대로 천천히 그린다.
 - `.team_docs/rules/frontend-design.md` 아이콘 표에 prev·undo·redo 행 추가 필요 — 이 저장소는 `.team_docs`가 git 밖이라 중앙 `~/config`에 반영해야 한다(미반영).
 - 베이스라인 실패(내 변경 아님): LA-1 외 CRLF 관련 R0/R1/RZ2, CH-2c-1-1, CH-2c-3-2, NA-4.
+
+## PR #142 리뷰 후속
+
+`a6c90343fe`를 검토한 P2 지적 4건을 반영했다.
+
+| 지적 | 원인과 수정 | 회귀 단언 |
+|---|---|---|
+| [단독 업로드 후 악보 유실](https://github.com/choise-hun/doloop/pull/142#discussion_r4853737206) | `PracticePage`가 첫 URL의 악보 ID를 유지했다. SCORES로 전환할 때 현재 URL의 ID를 읽는다. | YOUTUBE를 거쳐 SCORES로 돌아와도 업로드한 악보와 ID가 유지된다. |
+| [저장 전 브라우저 종료](https://github.com/choise-hun/doloop/pull/142#discussion_r4853737223) | `ScorePage`의 종료 핸들러가 실패 상태만 감지했다. 변경 플래그와 진행 중인 저장 Promise로 종료 확인을 요청한다. | 변경 전에는 허용하고, 디바운스 대기·요청 중·실패·409 충돌에는 `beforeunload`를 취소한다. |
+| [저장 중 화면 이동](https://github.com/choise-hun/doloop/pull/142#discussion_r4853737227) | 저장 실행 중 `flush`가 즉시 반환했다. 호출자가 같은 저장 Promise를 기다리며 남은 변경은 저장 루프가 처리한다. | 요청을 보류한 상태에서 연습하기를 누르고 저장을 실패시키면 확인창이 뜬다. 이동을 취소하면 편집과 다시 시도가 남는다. |
+| [다시 자르기 중 편집 유실](https://github.com/choise-hun/doloop/pull/142#discussion_r4853737234) | 검출 시작 시점의 레이아웃에 결과를 적용했다. 시작한 쪽 번호를 유지하고 완료 시 최신 편집 기록의 해당 쪽만 교체한다. | 검출을 보류한 상태에서 다른 쪽을 나눈 뒤 두 수정이 최종 저장 요청에 함께 들어간다. |
+
+- 기존 커밋 빌드에서 네 회귀 시나리오가 해당 결함으로 실패했다.
+- `npm run build` 성공. `dist/index.html`과 악보 검출 Worker 산출물을 확인했다.
+- `node --test test/sc3_score_layout.test.js test/sc3_measure_detect.test.js` 15개 통과, 샘플 PDF·캡처가 필요한 기존 4개는 파일 부재로 건너뛰었다.
+- `LAYOUT_SHOTS=1 npx playwright test -c /tmp/doloop-sc3-playwright.cjs test/e2e/score.spec.js test/e2e/score-editor.spec.js test/e2e/layout/score.spec.js --workers=4` 42/42 통과(기능 24, 정렬 18). 편집 화면의 390·768·1150·1280px 스크린샷을 확인했다.
+- Playwright는 3000번 포트의 기존 서버를 유지하고 별도 포트(31242)에서 새 서버와 가짜 API를 사용했다. 실제 백엔드·저장소와 전체 회귀는 이번 후속에서 실행하지 않았다.

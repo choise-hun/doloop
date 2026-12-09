@@ -213,3 +213,92 @@ test('SC3-S13 악보 이름 바꾸기(⋯)', async ({ page }) => {
   await expect(page.locator('#scoreBar h1')).toHaveText('새 이름');
   expect(server.state.calls.find((c) => c.method === 'PATCH').body).toEqual({ title: '새 이름' });
 });
+
+async function unloadPrevented(page) {
+  return page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+}
+
+test('SC3 리뷰: 저장 대기·요청 중·충돌 상태에서 브라우저 종료를 막는다', async ({ page }) => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const { score } = await open(page, { server: {
+    putLayoutHook: async (route) => { await pending; return null; },
+  } });
+  try {
+    expect(await unloadPrevented(page)).toBe(false);
+    await page.locator('[data-measure="ma2"]').click();
+    const request = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith('/layout'));
+    const duringDebounce = await page.locator('#scoreSplit').evaluate((button) => {
+      button.click();
+      return !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    });
+    expect(duringDebounce).toBe(true);
+    await request;
+    expect(await unloadPrevented(page)).toBe(true);
+    score.rev = 99;
+    release();
+    await expect(page.locator('#scoreSaveState')).toContainText('다른 곳에서 먼저 고쳤어요');
+    expect(await unloadPrevented(page)).toBe(true);
+  } finally {
+    release();
+  }
+});
+
+test('SC3 리뷰: 저장 중 연습하기를 누르면 실패 확인을 기다리고 편집을 유지한다', async ({ page }) => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await open(page, { server: {
+    putLayoutHook: async (route) => { await pending; await route.abort(); return true; },
+  } });
+  try {
+    await page.locator('[data-measure="ma2"]').click();
+    const request = page.waitForRequest((req) => req.method() === 'PUT' && req.url().endsWith('/layout'));
+    await page.locator('#scoreSplit').click();
+    await request;
+    const dialogs = [];
+    page.on('dialog', async (dialog) => {
+      dialogs.push(dialog.type());
+      await dialog.dismiss();
+    });
+    await page.locator('#scorePractice').click();
+    release();
+    await expect(page.getByRole('button', { name: '다시 시도' })).toBeVisible();
+    await expect.poll(() => dialogs).toEqual(['confirm']);
+    await expect(page).toHaveURL(/\/score\.html/);
+    await expect(page.locator('#scoreFooter')).toContainText('9마디');
+    expect(await unloadPrevented(page)).toBe(true);
+  } finally {
+    release();
+  }
+});
+
+test('SC3 리뷰: 한 쪽을 다시 자르는 동안 다른 쪽을 나눠도 두 변경이 저장된다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const OriginalWorker = window.Worker;
+    window.Worker = class extends OriginalWorker {
+      constructor(url, options) {
+        super(url, options);
+        if (!String(url).includes('scoreDetect.worker')) return;
+        const post = this.postMessage.bind(this);
+        this.postMessage = (...args) => {
+          window.releaseScoreDetection = () => post(...args);
+        };
+      }
+    };
+  });
+  const { server } = await open(page);
+  await page.locator('#scoreMenuBtn').click();
+  await page.getByRole('menuitem', { name: '이 쪽 자동으로 다시 자르기' }).click();
+  await expect.poll(() => page.evaluate(() => typeof window.releaseScoreDetection)).toBe('function');
+  await page.locator('#scorePageRail button').nth(1).click();
+  await expect(page.locator('#scorePaper')).toHaveAttribute('data-page', '2');
+  await page.locator('[data-system] [data-measure]').first().click();
+  await page.locator('#scoreSplit').click();
+  await page.evaluate(() => window.releaseScoreDetection());
+  await expect(page.locator('#scoreSnack')).toContainText('이 쪽을 다시 잘랐어요');
+  await expect(page.locator('#scoreSaveState')).toHaveText('자동 저장됨');
+  const last = layoutCalls(server).at(-1).body.layout;
+  expect(last.pages[0].systems.map((system) => system.id)).not.toContain('s1');
+  expect(last.pages[0].systems).toHaveLength(2);
+  expect(last.pages[1].systems[0].measures).toHaveLength(3);
+});

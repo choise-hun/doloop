@@ -191,13 +191,18 @@ export function PracticePage(): React.ReactElement {
   const [song, setSong] = useState<SongDto | null>(null);
   // SC-3: 보기 탭(YOUTUBE | SCORES). 영상 요소는 그대로 두고 악보 카드만 더한다(배치 개편은 SC-4)
   const [view, setView] = useState<PlayerView>(() => (new URLSearchParams(window.location.search).get('view') === 'score' ? 'score' : 'video'));
-  const [scoreParam] = useState<string | null>(() => new URLSearchParams(window.location.search).get('score'));
+  const [scoreParam, setScoreParam] = useState<string | null>(() => new URLSearchParams(window.location.search).get('score'));
   const scoresLocked = Boolean(authState.me && authState.me.limits?.scores === false);
   const effectiveView: PlayerView = scoresLocked ? 'video' : view;
   const changeView = (next: PlayerView) => {
     setView(next);
     const q = new URLSearchParams(window.location.search);
-    if (next === 'score') q.set('view', 'score'); else q.delete('view');
+    if (next === 'score') {
+      q.set('view', 'score');
+      setScoreParam(q.get('score'));
+    } else {
+      q.delete('view');
+    }
     const text = q.toString();
     window.history.replaceState(window.history.state, '', window.location.pathname + (text ? '?' + text : ''));
   };

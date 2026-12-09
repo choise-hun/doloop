@@ -64,7 +64,7 @@ test.describe('PLAYER SCORES 탭·악보 카드', () => {
     expect(tempoCall.body.tempo.base).toEqual({ bpm: 96, num: 4, den: 4 });
   });
 
-  test('SC3-E3 새로고침해도 보기·악보가 유지된다(?view=score&score=)', async ({ page }) => {
+  test('SC3-E3 탭 전환·새로고침 뒤에도 보기·악보가 유지된다(?view=score&score=)', async ({ page }) => {
     const server = scoreServer();
     await openWithScore(page, { server });
     await page.goto('/practice.html');
@@ -72,6 +72,12 @@ test.describe('PLAYER SCORES 탭·악보 카드', () => {
     await page.locator('#scoreFileInput').setInputFiles(pdfFile(scorePdf()));
     await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디', { timeout: 20000 });
     await expect(page).toHaveURL(/score=0000/);
+    const uploadedId = new URL(page.url()).searchParams.get('score');
+    await page.locator('#playerTab-video').click();
+    await expect(page.locator('#scorePanel')).toHaveCount(0);
+    await page.locator('#playerTab-score').click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('score') === uploadedId && url.searchParams.get('view') === 'score');
+    await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디');
     await page.reload();
     await expect(page.locator('#playerTab-score')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디');

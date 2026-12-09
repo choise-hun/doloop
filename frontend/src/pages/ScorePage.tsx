@@ -71,8 +71,9 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
   const loadedCount = useRef(0);
   const relocatedAnchors = useRef(0);
   const dirty = useRef({ layout: false, tempo: false });
-  const inflight = useRef(false);
-  const again = useRef(false);
+  const inflight = useRef<Promise<void>>();
+  const recut = useRef<AbortController>();
+  const leaving = useRef(false);
   const timer = useRef<number>();
   const lastSaveState = useRef<SaveState>('idle');
 
@@ -84,6 +85,7 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
     const controller = new AbortController();
     const life = new AbortController();
     const { signal } = controller;
+    setBusy(false);
     const current = () => !signal.aborted && live();
     void (async () => {
       let sc: ScoreDto | null;
@@ -123,59 +125,66 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
       setPageNo(ref?.page.page ?? reviewPage ?? first.pages.find((p) => p.systems.length)?.page ?? 1);
       if (ref) setSelected({ id: ref.measure.id });
     })();
-    return () => { controller.abort(); life.abort(); window.clearTimeout(timer.current); };
+    return () => {
+      controller.abort();
+      life.abort();
+      recut.current?.abort();
+      recut.current = undefined;
+      window.clearTimeout(timer.current);
+    };
     // 주소의 id가 바뀔 때만 다시 읽는다(m·tab은 첫 진입에만 쓴다)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scoreId, generation]);
 
   // ---- 자동 저장(한 번에 하나씩, 낙관적 잠금 rev) ----
-  const flush = useCallback(async () => {
-    if (!scoreId || !histRef.current) return;
-    if (inflight.current) { again.current = true; return; }
-    inflight.current = true;
+  const flush = useCallback(() => {
     window.clearTimeout(timer.current);
+    if (inflight.current) return inflight.current;
+    if (!scoreId || !histRef.current || (!dirty.current.layout && !dirty.current.tempo)) return;
     setSaveState('saving'); lastSaveState.current = 'saving';
-    let outcome: SaveState = 'saved';
-    try {
-      do {
-        again.current = false;
-        if (dirty.current.layout) {
-          const snapshot = histRef.current.present;
-          dirty.current.layout = false;
-          const moved = computeMoved(saved.current as ScoreLayout, snapshot.layout, snapshot.merges);
-          try {
-            const res = await apiClient.scores.putLayout(scoreId, { rev: revRef.current, layout: snapshot.layout, moved });
-            revRef.current = res.score.rev;
-            saved.current = snapshot.layout;
-            relocatedAnchors.current += res.relocated?.anchorsMoved ?? 0;
-            // 서버가 마디 이동에 맞춰 정리한 템포 변경점을 받는다(사용자가 템포를 고치는 중이 아닐 때)
-            if (!dirty.current.tempo && JSON.stringify(res.score.tempo) !== JSON.stringify(tempoRef.current)) {
-              tempoRef.current = res.score.tempo;
-              if (live()) { setTempo(res.score.tempo); setTempoKey((k) => k + 1); }
-            }
-          } catch (error) { dirty.current.layout = true; throw error; }
-        }
-        if (dirty.current.tempo) {
-          dirty.current.tempo = false;
-          try {
-            const next = await apiClient.scores.putTempo(scoreId, { rev: revRef.current, tempo: tempoRef.current });
-            revRef.current = next.rev;
-          } catch (error) { dirty.current.tempo = true; throw error; }
-        }
-      } while (again.current || dirty.current.layout || dirty.current.tempo);
-    } catch (error) {
-      const e = error as ApiClientError;
-      outcome = e?.status === 409 ? 'conflict' : 'failed';
-    } finally {
-      inflight.current = false;
-    }
-    lastSaveState.current = outcome;
-    if (live()) setSaveState(outcome);
+    const save = async () => {
+      let outcome: SaveState = 'saved';
+      try {
+        do {
+          if (dirty.current.layout) {
+            const snapshot = histRef.current?.present;
+            if (!snapshot) break;
+            const moved = computeMoved(saved.current as ScoreLayout, snapshot.layout, snapshot.merges);
+            dirty.current.layout = false;
+            try {
+              const res = await apiClient.scores.putLayout(scoreId, { rev: revRef.current, layout: snapshot.layout, moved });
+              revRef.current = res.score.rev;
+              saved.current = snapshot.layout;
+              relocatedAnchors.current += res.relocated?.anchorsMoved ?? 0;
+              // 서버가 마디 이동에 맞춰 정리한 템포 변경점을 받는다(사용자가 템포를 고치는 중이 아닐 때)
+              if (!dirty.current.tempo && JSON.stringify(res.score.tempo) !== JSON.stringify(tempoRef.current)) {
+                tempoRef.current = res.score.tempo;
+                if (live()) { setTempo(res.score.tempo); setTempoKey((k) => k + 1); }
+              }
+            } catch (error) { dirty.current.layout = true; throw error; }
+          }
+          if (dirty.current.tempo) {
+            dirty.current.tempo = false;
+            try {
+              const next = await apiClient.scores.putTempo(scoreId, { rev: revRef.current, tempo: tempoRef.current });
+              revRef.current = next.rev;
+            } catch (error) { dirty.current.tempo = true; throw error; }
+          }
+        } while (dirty.current.layout || dirty.current.tempo);
+      } catch (error) {
+        const e = error as ApiClientError;
+        outcome = e?.status === 409 ? 'conflict' : 'failed';
+      }
+      lastSaveState.current = outcome;
+      if (live()) setSaveState(outcome);
+    };
+    inflight.current = save().finally(() => { inflight.current = undefined; });
+    return inflight.current;
   }, [scoreId]);
   const schedule = useCallback(() => {
     window.clearTimeout(timer.current);
     setSaveState('saving'); lastSaveState.current = 'saving';
-    timer.current = window.setTimeout(() => void flush(), 500);
+    if (!inflight.current) timer.current = window.setTimeout(() => void flush(), 500);
   }, [flush]);
 
   const commit = useCallback((next: History) => {
@@ -227,9 +236,14 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
     return () => document.removeEventListener('mousedown', onDown);
   }, [menu]);
 
-  // 저장되지 않은 변경이 있으면 탭을 닫을 때 막는다(저장 실패 상태에서만)
+  // 대기 중이거나 완료되지 않은 저장이 있으면 브라우저 종료 확인을 띄운다.
   useEffect(() => {
-    const onUnload = (event: BeforeUnloadEvent) => { if (lastSaveState.current === 'failed') event.preventDefault(); };
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (dirty.current.layout || dirty.current.tempo || inflight.current) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
     window.addEventListener('beforeunload', onUnload);
     return () => window.removeEventListener('beforeunload', onUnload);
   }, []);
@@ -276,17 +290,27 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
     setMenu(false);
   };
   const doRecut = async () => {
-    if (!layout || !source || busy) return;
+    if (!layout || !source || recut.current) return;
     setMenu(false); setBusy(true);
+    const targetPage = pageNo;
     const controller = new AbortController();
+    recut.current = controller;
+    const current = () => !controller.signal.aborted && live();
     try {
-      const detection = await detectOnePage(source, pageNo, controller.signal);
-      if (!live()) return;
-      edit(replacePage(layout, pageNo, detection));
-      setSelected(undefined);
+      const detection = await detectOnePage(source, targetPage, controller.signal);
+      const latest = histRef.current?.present.layout;
+      if (!current() || !latest) return;
+      const next = replacePage(latest, targetPage, detection);
+      edit(next);
+      setSelected((selection) => selection && findMeasure(next, selection.id) ? selection : undefined);
       setSnack(t('score.snack.recut'));
-    } catch { if (live()) setSnack(t('score.fail.detect')); }
-    finally { if (live()) setBusy(false); }
+    } catch { if (current()) setSnack(t('score.fail.detect')); }
+    finally {
+      if (current()) {
+        recut.current = undefined;
+        setBusy(false);
+      }
+    }
   };
   const nextReview = () => {
     if (!layout || !review.length) return;
@@ -303,17 +327,25 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
   };
 
   const leave = async () => {
-    if (inflight.current || dirty.current.layout || dirty.current.tempo) await flush();
-    if (lastSaveState.current === 'failed' && !window.confirm(t('score.leave.unsaved'))) return;
-    if (scoreId && layout) {
-      const after = measureCount(layout);
-      if (after !== loadedCount.current || relocatedAnchors.current > 0) {
-        try {
-          window.sessionStorage.setItem('ulp:score-change:' + scoreId, JSON.stringify({ before: loadedCount.current, after, anchors: relocatedAnchors.current }));
-        } catch { /* 사생활 모드: 요약만 못 보인다 */ }
+    if (leaving.current) return;
+    leaving.current = true;
+    try {
+      if (lastSaveState.current !== 'conflict') await flush();
+      if (!live()) return;
+      if ((dirty.current.layout || dirty.current.tempo) && !window.confirm(t('score.leave.unsaved'))) return;
+      const latest = histRef.current?.present.layout;
+      if (scoreId && latest) {
+        const after = measureCount(latest);
+        if (after !== loadedCount.current || relocatedAnchors.current > 0) {
+          try {
+            window.sessionStorage.setItem('ulp:score-change:' + scoreId, JSON.stringify({ before: loadedCount.current, after, anchors: relocatedAnchors.current }));
+          } catch { /* 사생활 모드: 요약만 못 보인다 */ }
+        }
       }
+      navigate(returnTo);
+    } finally {
+      leaving.current = false;
     }
-    navigate(returnTo);
   };
 
   const rename = async (event: React.FormEvent) => {
