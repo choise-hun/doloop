@@ -387,6 +387,7 @@ test('CV3-E5 community entry points open with a fresh storage default', async ({
   const tabs = page.locator('nav[data-tabbar="1"]');
   await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'PRACTICE', 'TRAILS', 'FEED', 'NOTES']);
   await tabs.getByRole('link', { name: 'FEED' }).click();
+  await page.locator('#communitySearchToggle').click();
   await expect(page.locator('#communitySearch')).toBeVisible();
   await page.goto('/settings.html');
   await expect(page.locator('section#community')).toBeVisible();

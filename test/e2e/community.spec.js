@@ -264,7 +264,7 @@ test('CM-8 PLAY 가져오기: 연습 화면 #urlForm에 list URL 제출 → 이 
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
-  await page.locator('#urlForm button[type="submit"]').click();
+  await page.locator('#urlInput').press('Enter');
 
   await expect(page.locator('#playlistImportModal')).toBeVisible();
   await page.locator('#playlistOnlyThis').click();
@@ -307,7 +307,7 @@ test('WF-1 이 곡만 열기: 분류 이름을 고친 뒤에는 바깥 클릭으
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
-  await page.locator('#urlForm button[type="submit"]').click();
+  await page.locator('#urlInput').press('Enter');
   await expect(page.locator('#playlistCatName')).toBeVisible();
   await page.locator('#playlistCatName').fill('기타 연습');
 
@@ -363,7 +363,7 @@ test('WF-1 이 곡만 열기: 곡 조회 중에 취소하면 분류 생성·곡 
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
-  await page.locator('#urlForm button[type="submit"]').click();
+  await page.locator('#urlInput').press('Enter');
   await page.locator('#playlistCatName').fill('취소할 분류');
   await page.locator('#playlistOnlyThis').click();
   await expect.poll(() => byVideoHits).toBe(1);
@@ -405,7 +405,7 @@ test('WF-1 이 곡만 열기: 계정에 없던 곡은 이 기기의 구간·배�
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
-  await page.locator('#urlForm button[type="submit"]').click();
+  await page.locator('#urlInput').press('Enter');
   await page.locator('#playlistChoiceExisting').check();
   await expect(page.locator('#playlistCatSelect')).toHaveAttribute('data-value', 'cat-1');
   const catStyle = await page.locator('#playlistCatSelect').evaluate((el) => {
@@ -429,7 +429,7 @@ test('WF-1 가져오기 모달: 입력을 건드리지 않았으면 바깥 클�
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
-  await page.locator('#urlForm button[type="submit"]').click();
+  await page.locator('#urlInput').press('Enter');
   await expect(page.locator('#playlistCatName')).toBeVisible();
   await page.locator('#playlistImportModal').click({ position: { x: 4, y: 4 } });
   await expect(page.locator('#playlistImportModal')).toHaveCount(0);

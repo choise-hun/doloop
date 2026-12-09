@@ -1,13 +1,19 @@
+/* SC-4: 탭 줄. 아래 1px 가로선은 TRAILS·FEED·NOTES 머리처럼 전체 폭, 오른쪽 끝에는 슬롯(검색 필)이 온다 */
 .wrap {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   margin: 0;
+  border-bottom: 1px solid var(--seam-hairline);
 }
 
-/* 아래 1px 가로선은 탭 묶음 너비까지만 */
 .tabs {
   display: inline-flex;
   gap: 0;
-  border-bottom: 1px solid var(--seam-hairline);
+  align-self: flex-end;
+  margin-bottom: -1px;
 }
 
 .tab {
@@ -36,4 +42,10 @@
 .tab[aria-disabled='true'] {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* 좁은 폭: 탭 줄이 먼저(자기 밑줄), 검색 필은 그 아래 한 줄 전체 */
+@media (max-width: 600px) {
+  .wrap { border-bottom: 0; }
+  .tabs { flex: 1 1 100%; margin-bottom: 0; border-bottom: 1px solid var(--seam-hairline); }
 }

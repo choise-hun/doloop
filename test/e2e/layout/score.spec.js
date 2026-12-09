@@ -4,7 +4,8 @@
 const { expect } = require('@playwright/test');
 const { layoutSuite } = require('../support/layout-check');
 const { STATES } = require('../support/mock-app');
-const { scoreServer, meScores, seedLayout } = require('../support/score');
+const { scoreServer, meScores, seedLayout, ytRoute } = require('../support/score');
+const { FIXTURES } = require('../support/mock-app');
 
 const server = scoreServer();
 const score = server.state.make({ title: '샘플 악보', layout: seedLayout(), status: 'ready', rev: 5, pageCount: 2 });
@@ -56,4 +57,73 @@ layoutSuite({
   ready: async (page) => {
     await expect(page.locator('#scorePanel')).toContainText('마디', { timeout: 20000 });
   },
+});
+
+// ---- SC-4: PLAYER SCORES 탭 연습 본문(곡이 열린 상태, 영상은 YT 스텁) ----
+const practiceMock = (srv) => ({ ...mock(srv), songs: FIXTURES.longSongs(3), routes: [...mock(srv).routes, ytRoute] });
+const cardReady = async (page) => {
+  await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+  await expect(page.locator('#scoreNext canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+};
+const PRACTICE_PATH = `/practice.html?v=jNQXAC9IVRw&view=score&score=${score.id}`;
+
+layoutSuite({
+  name: 'score-practice',
+  path: PRACTICE_PATH,
+  states: [{ name: 'metronome', mock: practiceMock(server) }],
+  dark: 'metronome',
+  ready: async (page) => { await cardReady(page); await page.locator('#scoreNext2').click(); },
+});
+
+layoutSuite({
+  name: 'score-practice',
+  path: PRACTICE_PATH,
+  states: [{ name: 'sync', mock: practiceMock(server) }],
+  ready: async (page) => {
+    await cardReady(page);
+    await page.locator('#scoreMode-sync').click();
+    await page.evaluate(() => { window.__ytTime = 12.5; });
+    await page.locator('#scoreMark').click();
+    await expect(page.locator('#scoreNudgeLater')).toBeVisible();
+  },
+});
+
+layoutSuite({
+  name: 'score-practice',
+  path: PRACTICE_PATH,
+  states: [{ name: 'menu', mock: practiceMock(server) }],
+  ready: async (page) => {
+    await cardReady(page);
+    await page.getByRole('button', { name: '더 보기' }).click();
+    await expect(page.getByRole('menuitem', { name: /NOTES에도 저장/ })).toBeVisible();
+  },
+});
+
+layoutSuite({
+  name: 'score-fix',
+  path: PRACTICE_PATH,
+  states: [{ name: 'dialog', mock: practiceMock(server) }],
+  dark: 'dialog',
+  ready: async (page) => {
+    await cardReady(page);
+    await page.locator('#scoreFixBtn').click();
+    await expect(page.locator('#scoreFixDialog')).toBeVisible();
+    await expect(page.locator('#scoreFixSystem canvas')).toBeVisible();
+    await expect.poll(() => page.locator('#scoreFixSystem canvas').evaluate((c) => c.width > 10)).toBe(true);
+  },
+});
+
+layoutSuite({
+  name: 'player-head',
+  path: '/practice.html',
+  states: [{ name: 'empty-search', mock: practiceMock(blank) }],
+  dark: 'empty-search',
+  ready: async (page) => { await expect(page.locator('#urlInput')).toBeVisible(); },
+});
+
+layoutSuite({
+  name: 'player-head',
+  path: '/practice.html?v=jNQXAC9IVRw',
+  states: [{ name: 'video', mock: practiceMock(blank) }],
+  ready: async (page) => { await expect(page.locator('#songCatBtn')).toBeVisible({ timeout: 20000 }); },
 });

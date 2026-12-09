@@ -1,5 +1,6 @@
 // frontend/src/pages/CommunityPage.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './CommunityPage.module.css';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth, auth } from '../lib/auth';
@@ -47,6 +48,9 @@ function OwnedCommunityPage(): React.ReactElement | null {
   const currentUid = authState.user?.id || null;
 
   const [hashTab, setHashTab] = useState<CommunityTab>(parseTabFromHash);
+  // SC-4: 검색 필은 머리 아이콘 왼쪽에 둔다(600px 이하는 돋보기로 펼침). 검색 상태는 CommunitySearch가 갖고, 입력칸만 이 자리로 옮겨 그린다
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [opsForbidden, setOpsForbidden] = useState(false);
   const ownerEntry = useRef<HTMLButtonElement>(null);
   const redirect = hashTab === 'summary' ? 'profile.html#profileActivity84'
@@ -136,6 +140,20 @@ function OwnedCommunityPage(): React.ReactElement | null {
           <h1 className={styles.title} id="communityTitle" data-align-group="communityHead:center-y">
             {t('episode.heading')}
           </h1>
+          {readyMe && !ops && (
+            <div className={styles.headerSearch} id="communitySearchSlot" ref={setSearchSlot} data-open={searchOpen || undefined} />
+          )}
+          {readyMe && !ops && (
+            <IconButton id="communitySearchToggle" icon="search" size={40} label={t('community.searchOpen')}
+              className={styles.searchToggle} aria-expanded={searchOpen} aria-controls="communitySearchSlot"
+              data-align-group="communityHead:center-y"
+              onClick={() => {
+                setSearchOpen((open) => {
+                  if (!open) window.setTimeout(() => document.getElementById('communitySearch')?.focus(), 0);
+                  return !open;
+                });
+              }} />
+          )}
           {readyMe && (
             <div className={styles.headerActions}>
               {!ops && <IconButton id="communityShareCta" icon="share" size={40} label={shareLabel}
@@ -181,7 +199,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
             {!profilePending && <button type="button" className="ghost mini" onClick={() => setProfileAttempt((n) => n + 1)}>{t('episode.retry')}</button>}
           </div>
         ) : (
-          <CommunitySearch me={readyMe} tabs={
+          <CommunitySearch me={readyMe} slot={searchSlot} tabs={
             <div className={styles.chipRow} role="tablist" aria-label={t('community.tabAria')}>
               <button
                 type="button"
@@ -278,8 +296,9 @@ export default CommunityPage;
 type SearchState = PublicFolderSearchResponse & { loading: boolean; error: boolean };
 const EMPTY_SEARCH: SearchState = { results: [], next: null, loading: false, error: false };
 
-function CommunitySearch({ me, tabs, children }: {
+function CommunitySearch({ me, slot, tabs, children }: {
   me: React.ComponentProps<typeof FolderSheet>['me'];
+  slot: HTMLElement | null;
   tabs: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -343,28 +362,31 @@ function CommunitySearch({ me, tabs, children }: {
   }, [cancel, trimmed]);
 
   const heading = t('community.searchResultsHeading');
+  const searchBand = (
+    <div className={styles.searchBand} id="communitySearchBand">
+      <svg className={styles.searchIcon} width="20" height="20" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m16 16 5 5" />
+      </svg>
+      <input id="communitySearch" type="search" maxLength={100} value={query}
+        className={`inpField ${styles.searchInput}`} placeholder={t('community.searchPlaceholder')}
+        aria-label={t('community.searchLabel')}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (value.trim() !== trimmed) {
+            cancel();
+            setFolderId(null);
+            setSearch({ ...EMPTY_SEARCH, loading: Boolean(value.trim()) });
+          }
+          setQuery(value);
+        }}
+      />
+    </div>
+  );
   return (
     <div className={styles.tabContent}>
-      <div className={styles.searchBand} id="communitySearchBand">
-        <svg className={styles.searchIcon} width="20" height="20" viewBox="0 0 24 24"
-          fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m16 16 5 5" />
-        </svg>
-        <input id="communitySearch" type="search" maxLength={100} value={query}
-          className={`inpField ${styles.searchInput}`} placeholder={t('community.searchPlaceholder')}
-          aria-label={t('community.searchLabel')}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (value.trim() !== trimmed) {
-              cancel();
-              setFolderId(null);
-              setSearch({ ...EMPTY_SEARCH, loading: Boolean(value.trim()) });
-            }
-            setQuery(value);
-          }}
-        />
-      </div>
+      {slot ? createPortal(searchBand, slot) : null}
       {tabs}
       <div id="communityMainSections" hidden={Boolean(trimmed)}>{children}</div>
       {trimmed && (

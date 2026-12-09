@@ -118,7 +118,7 @@ test.describe('LB-2 T2-5 Smart Paste', () => {
     await mockApp(page, opts);
     await page.goto('/practice.html', { waitUntil: 'load' });
     await page.locator('#urlInput').fill('https://youtu.be/newVideo001 https://youtu.be/newVideo002');
-    await page.locator('#urlForm button[type="submit"]').click();
+    await page.locator('#urlInput').press('Enter');
     const modal = page.locator('#smartPasteModal');
     await expect(modal).toBeVisible();
     // 분류가 없으면 "기존 분류" 선택지가 없고 "분류 지정 안 함"이 기본

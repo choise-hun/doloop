@@ -10,9 +10,11 @@ export interface ScoreViewTabsProps {
   onChange: (view: PlayerView) => void;
   /** free 계정(me.limits.scores === false): SCORES 탭을 회색으로 두고 눌러도 바뀌지 않는다(D10) */
   scoresLocked: boolean;
+  /** 탭 줄 오른쪽 끝(SC-4: 영상이 없을 때 YouTube 주소 검색 필) */
+  rightSlot?: React.ReactNode;
 }
 
-export function ScoreViewTabs({ view, onChange, scoresLocked }: ScoreViewTabsProps): React.ReactElement {
+export function ScoreViewTabs({ view, onChange, scoresLocked, rightSlot }: ScoreViewTabsProps): React.ReactElement {
   const tabs: Array<{ id: PlayerView; label: string; locked: boolean }> = [
     { id: 'video', label: 'YOUTUBE', locked: false },
     { id: 'score', label: 'SCORES', locked: scoresLocked },
@@ -31,7 +33,7 @@ export function ScoreViewTabs({ view, onChange, scoresLocked }: ScoreViewTabsPro
     }
   };
   return (
-    <div className={styles.wrap}>
+    <div className={styles.wrap} id="playerViewBar">
       <div className={styles.tabs} role="tablist" aria-label={t('score.tabs.aria')} id="playerViewTabs">
         {tabs.map((tab, index) => (
           <button
@@ -50,6 +52,7 @@ export function ScoreViewTabs({ view, onChange, scoresLocked }: ScoreViewTabsPro
           >{tab.label}</button>
         ))}
       </div>
+      {rightSlot}
     </div>
   );
 }

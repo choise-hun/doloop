@@ -1,0 +1,62 @@
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+}
+.box[data-kind='now'] { border: 1.5px solid var(--ink); }
+.box[data-kind='next'] { opacity: 0.55; }
+.box[data-empty] { align-items: center; justify-content: center; min-height: 140px; }
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+.label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 악보 종이는 어두운 화면에서도 흰 바탕 그대로 둔다(그림 자체가 흰 종이) */
+.paper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  background: var(--paper);
+  border: 1px solid var(--seam-hairline);
+}
+.canvas { display: block; width: 100%; height: auto; max-height: 280px; object-fit: contain; }
+.canvas[data-state='idle'] { visibility: hidden; }
+.fail {
+  position: absolute;
+  inset: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--bad);
+}
+.empty { margin: 0; font-size: 14px; color: var(--muted); }
+
+.beats { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line);
+  transition: transform 80ms linear;
+}
+.dot[data-now='true'] { background: var(--moved); transform: scale(1.25); }
+.beatLabel { margin-left: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
