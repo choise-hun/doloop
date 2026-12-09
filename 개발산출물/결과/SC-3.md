@@ -25,6 +25,7 @@
 | 타입 | `cd frontend && npx tsc --noEmit` | 오류 0 |
 | E2E 악보 | `npx playwright test test/e2e/score.spec.js test/e2e/score-editor.spec.js` | 21/21 (E1~E8, S1~S13) |
 | 4폭 정렬 | `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/score.spec.js` | 18/18(편집 화면·템포 탭·카드 빈 상태·카드 악보 있음 × 1280/1150/768/390 + 다크 2). 스크린샷 검토 |
+| 클라이언트 layout → Kotlin 검증기 | `./gradlew test --tests 'ulevelp.score.*'` (Docker Postgres, `FakeStorageClient`) | `ScoreApiTest` 26/26·`ScoreLayoutTest` 9/9·신규 `ClientLayoutCrossCheckTest` 1/1(2026-12-09). 프런트 함수로 만든 저장 요청 9건(자르기·템포·나누기·합치기+`moved`·선 끌기·단 추가·쪽 제외·되돌리기·쪽 다시 자르기)이 모두 200·rev +1, 서버 저장 layout = 클라이언트 layout(`pageCount=3`, `ready`). 합치기·다시 자르기에서 템포 변경점 정리(`tempoDropped` 1·1) 확인. 요청은 `node test/support/gen_score_client_steps.mjs` → `src/test/resources/score/client_layout_steps.json` |
 | 전체 E2E | `npx playwright test` | 1377 통과 / 1 실패(`note-actions` NA-4 클립보드 — 내 변경 없이도 같은 실패) |
 
 ## 정렬 검사에서 고친 것
@@ -33,7 +34,8 @@
 - 스낵바 오류 문구(마디 폭 부족·단이 너무 작음)에 `되돌리기`가 붙어 무관한 이전 편집을 취소하던 문제 → 해당 문구에서는 숨김.
 
 ## 편차·미실행
-- **미실행**: 실제 백엔드/DB/Supabase 로컬 직접 조작 — Docker 데몬이 꺼져 있고 비밀값이 없다. API는 가짜 서버(`test/e2e/support/score.js`)로만 확인했다. 클라이언트가 만든 layout을 Kotlin 검증기에 넣어 보는 것도 못 했다(필드·ID 규칙은 SC-2 §3 기준으로 맞춤). **SC-4 시작 전 또는 PR 리뷰 중 실서버 확인 필요.**
+- **미실행**: 실서버(Docker 앱·Supabase Storage·실제 로그인 JWT) 브라우저 직접 조작 — 운영 Supabase를 가리키는 `.env`뿐이라 운영 DB·버킷에 쓰게 되므로 승인 전에는 하지 않았다. 브라우저 E2E는 가짜 서버(`test/e2e/support/score.js`)로만 확인했다. 실제 PDF 자동 자르기 → 서버 저장 교차 확인도 샘플 PDF 부재로 합성 검출 결과를 썼다.
+- **실행함(2026-12-09)**: 클라이언트가 만든 layout을 Kotlin 검증기·Postgres에 넣어 보는 확인(위 표). Gradle이 `compileTestKotlin` 산출물을 잃고 `:test NO-SOURCE`로 끝나면 `./gradlew compileTestKotlin --rerun-tasks` 뒤 다시 돌린다.
 - WF2-W 영상 폭 하한을 낮췄다(위). 탭 줄을 머리와 한 줄로 합치면 되돌릴 수 있으나 화면 계약이 없어 시안 결정이 필요하다.
 - 카드 본문의 현재·다음 마디 미리보기·연습 컨트롤, `NOTES에도 저장`은 SC-4 범위로 남김.
 - 저장 실패 때 로컬 임시 보관은 없다(화면 메모리에 남기고 다시 시도).
