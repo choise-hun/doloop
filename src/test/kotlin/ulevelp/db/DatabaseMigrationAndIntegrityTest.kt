@@ -41,6 +41,9 @@ class DatabaseMigrationAndIntegrityTest {
         val EXPECTED_TABLES = listOf(
             "users",
             "instrument_practice_settings",
+            "scores",
+            "score_links",
+            "score_link_revisions",
             "deleted_users",
             "profiles",
             "songs",
@@ -119,7 +122,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(7, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V23
+            assertEquals(8, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V24
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -145,7 +148,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(3, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V24
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -177,9 +180,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V23__instrument_practice_settings migrations apply cleanly and create all domain tables`() {
-        assertEquals("23", targetSchemaVersion)
-        assertTrue(migrationsExecutedCount >= 23, "V1__init.sql ~ V23__instrument_practice_settings.sql migrations must have executed")
+    fun `Flyway V1__init to V24__scores migrations apply cleanly and create all domain tables`() {
+        assertEquals("24", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 24, "V1__init.sql ~ V24__scores.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()

@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC-1 시안 — 악보 마디 연습</title>
+<!--
+  SC-1 시안. 화면 계약: 화면계약_악보연습.md
+  - 맨 위 검은 막대는 시안 조작용(제품 아님): 화면·상태·폭 전환
+  - 2차(2026-12-09 사용자 결정 반영): Q1 = PLAYER 안 `영상 | 악보` 탭 전환, Q4 = 쪽 확인 필수 없음(문제 발견 시 표시 → 바로 고치기)
+  - 확정(2026-12-09): R1 탭 글자 `YOUTUBE | SCORES`, R2·R3 승인, R4 템포 `♩` 버튼은 악보 카드 머리(악보 이름·쪽·마디 수 옆)로 이동
+  - 악보 그림은 구매 저작물 대신 SVG로 그린 가짜 마디다
+  - 색은 tokens.css 라이트 값을 그대로 옮겼다(시안 파일 안에서만 hex 사용)
+-->
+<style>
+:root{
+  --bg:#ECEEF0;--surface:#F1F4F7;--surface2:#DCE0E5;--cream:#EDF0F3;--line:#C7CCD3;--seam:#CBCDCF;
+  --ink:#1d1d1f;--muted:#61656C;--fill1:#E64D01;--now:#f3d3bf;--good:#2f6b3a;--bad:#b3261e;--paper:#FBFBF8;
+  --shadow:rgba(24,28,36,.11);--relief:#BCBFC4;
+  --font-body:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#2b2b2e;font-family:var(--font-body);color:var(--ink);font-size:14px}
+button{font-family:inherit;font-size:14px;color:inherit}
+/* ---------- 시안 조작 막대(제품 아님) ---------- */
+.mock{position:sticky;top:0;z-index:50;background:#151517;color:#eee;padding:8px 12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12px}
+.mock b{font-weight:700;color:#fff;margin-right:4px}
+.mock .grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.mock button{background:#2c2c30;border:1px solid #444;color:#ddd;border-radius:3px;padding:4px 8px;font-size:12px;cursor:pointer}
+.mock button[aria-pressed=true]{background:#eee;color:#111;border-color:#eee}
+.mock .note{color:#aaa}
+.stage{padding:20px 0 60px;display:flex;justify-content:center}
+.frame{background:var(--bg);width:1280px;min-height:900px;box-shadow:0 0 0 1px #000;position:relative;overflow:hidden}
+.frame.w390{width:390px}
+/* ---------- 공통 ---------- */
+.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.iconBtn{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;border-radius:3px;cursor:pointer;color:var(--ink)}
+.iconBtn.s32{width:32px;height:32px}
+.iconBtn:hover{background:var(--surface2)}
+.iconBtn[disabled]{opacity:.4;cursor:default;background:transparent}
+.btn{height:40px;padding:0 14px;border:1px solid var(--line);background:var(--surface);border-radius:3px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--fill1);border-color:var(--fill1);color:#fff;font-weight:700}
+.btn.primary[disabled]{opacity:.4;cursor:default}
+.btn.text{border:0;background:transparent;font-weight:700;padding:0 6px}
+.btn.sm{height:32px;padding:0 10px;font-size:13px}
+.card{background:var(--surface);border:1px solid var(--seam);border-radius:3px;box-shadow:0 1px 0 var(--relief),0 6px 18px var(--shadow)}
+.lab{font-family:var(--font-mono);font-size:12px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.status{font-size:12px;color:var(--muted);min-height:18px}
+.status.err{color:var(--bad)}
+.status.ok{color:var(--good)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.seg button{height:32px;border:0;background:var(--surface);padding:0 12px;cursor:pointer;font-size:13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-checked=true]{background:var(--ink);color:var(--paper);font-weight:700}
+.hide{display:none!important}
+/* ---------- 앱 머리(간략) ---------- */
+.appbar{height:52px;display:flex;align-items:center;gap:22px;padding:0 20px;background:var(--surface);border-bottom:1px solid var(--seam)}
+.appbar .logo{font-weight:800;letter-spacing:.04em}
+.appbar nav{display:flex;gap:18px;font-size:13px;font-weight:700;color:var(--muted)}
+.appbar nav .on{color:var(--ink);border:1px solid var(--ink);padding:4px 8px;border-radius:3px;box-shadow:inset 0 -2px 0 var(--fill1)}
+.w390 .appbar nav{display:none}
+/* ---------- PLAYER ---------- */
+.pp{padding:18px 20px;display:grid;grid-template-columns:1.55fr 1fr;gap:16px}
+.w390 .pp{grid-template-columns:1fr;padding:12px}
+.ppHead{grid-column:1/-1;display:flex;align-items:baseline;gap:12px}
+.ppHead h1{font-size:18px;margin:0;font-weight:700}
+.video{aspect-ratio:16/9;background:#111;border-radius:3px;display:flex;align-items:center;justify-content:center;color:#888;position:relative}
+.video .vt{position:absolute;left:10px;bottom:8px;font-family:var(--font-mono);font-size:12px;color:#bbb}
+.ctlCard{padding:14px;display:flex;flex-direction:column;gap:10px}
+.ph{background:var(--cream);border:1px dashed var(--line);border-radius:3px;color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:center}
+.below{grid-column:1/-1}
+/* 악보 패널 */
+.sp{padding:12px 14px 10px}
+.spHead{display:flex;align-items:center;gap:10px;min-height:40px}
+.spHead .ttl{font-weight:700;font-size:15px}
+.spHead .nmGrp{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.spHead .nm{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.spHead .nmGrp .btn{flex:none}
+.w390 .spHead{flex-wrap:wrap}
+.spBody{margin-top:8px}
+.bars{display:flex;gap:10px;align-items:flex-start}
+.bar{position:relative;background:var(--paper);border:1px solid var(--seam);border-radius:3px;padding:4px}
+.bar.cur{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.bar.next{opacity:.55}
+.bar svg{display:block;width:100%;height:auto}
+.bar .edit{position:absolute;top:2px;right:2px;background:color-mix(in srgb,var(--paper) 85%,transparent)}
+.bar .mno{position:absolute;left:6px;top:4px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.w390 .bars{flex-direction:column}
+.w390 .bar{width:100%!important}
+.beats{display:flex;gap:6px;margin:8px 0 2px 2px}
+.beats i{width:10px;height:10px;border-radius:50%;border:1px solid var(--muted)}
+.beats i.on{background:var(--now);border-color:var(--ink)}
+.spCtl{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.spCtl .grow{flex:1}
+.navGrp{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.mnum{font-family:var(--font-mono);font-size:13px;min-width:74px;text-align:center}
+.stepper{display:inline-flex;align-items:center;gap:2px}
+.stepper span{font-family:var(--font-mono);font-size:13px;min-width:44px;text-align:center}
+.bpm{font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.empty{padding:22px 10px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.empty p{margin:0;color:var(--muted);font-size:13px}
+.prog{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;width:260px;max-width:100%}
+.prog i{display:block;height:100%;width:40%;background:var(--ink)}
+.menu{position:absolute;z-index:20;min-width:220px;padding:6px 0}
+.menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 14px;cursor:pointer;font-size:14px}
+.menu button:hover{background:var(--surface2)}
+.menu hr{border:0;border-top:1px solid var(--seam);margin:4px 0}
+.menu .danger{color:var(--bad)}
+.snack{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:3px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13px;z-index:30}
+.snack button{background:transparent;border:0;color:var(--paper);font-weight:700;text-decoration:underline;cursor:pointer}
+/* ---------- 자르기 확인 화면 ---------- */
+.ed{display:flex;flex-direction:column;min-height:900px}
+.edTop{height:52px;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--surface);border-bottom:1px solid var(--seam)}
+.edTop .t{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edTop .save{font-size:12px;color:var(--muted);margin-left:6px;white-space:nowrap}
+.edTop .save.err{color:var(--bad)}
+.edTop .sp1{flex:1}
+.tabs{display:flex;gap:0;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--seam)}
+.tabs button{border:0;background:transparent;height:42px;padding:0 14px;cursor:pointer;color:var(--muted);font-weight:700}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.edMain{flex:1;display:grid;grid-template-columns:190px 1fr;min-height:0}
+.w390 .edMain{grid-template-columns:1fr}
+.pages{border-right:1px solid var(--seam);padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto;background:var(--cream)}
+.pg{display:flex;gap:8px;align-items:center;padding:6px;border-radius:3px;cursor:pointer;border:1px solid transparent;background:transparent;text-align:left}
+.pg:hover{background:var(--surface2)}
+.pg[aria-current=true]{border-color:var(--ink);background:var(--surface)}
+.pg .th{width:44px;height:58px;background:var(--paper);border:1px solid var(--seam);flex:none;display:flex;flex-direction:column;gap:3px;padding:5px 4px}
+.pg .th i{display:block;height:5px;background:var(--surface2)}
+.pg .meta{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.pg .meta b{font-size:13px}
+.pg .ok{color:var(--good)}
+.pg .warn{color:var(--bad)}
+.pg .ex{color:var(--muted);text-decoration:line-through}
+/* 모바일 쪽 레일: 기본 스크롤바 숨김 + 좌우 원형 버튼(전역 규칙) */
+.railWrap{position:relative;display:none;background:var(--cream);border-bottom:1px solid var(--seam)}
+.w390 .railWrap{display:block}
+.w390 .pages{display:none}
+.rail{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 10px;align-items:flex-start}
+.rail::-webkit-scrollbar{display:none}
+.rail .pg{flex:none;flex-direction:column;justify-content:flex-start;align-items:flex-start;min-width:84px}
+.railBtn{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);background:color-mix(in srgb,var(--surface) 70%,transparent);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+.railBtn.l{left:4px}.railBtn.r{right:4px}
+.canvasWrap{padding:16px;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;position:relative}
+.w390 .canvasWrap{padding:8px}
+.pageSvg{background:var(--paper);box-shadow:0 1px 0 var(--relief),0 6px 18px var(--shadow);width:640px;max-width:100%;user-select:none}
+.pageFoot{width:640px;max-width:100%;display:flex;align-items:center;gap:10px}
+.pageFoot .info{flex:1;font-size:13px;color:var(--muted)}
+.tool{position:absolute;z-index:15;display:flex;gap:2px;padding:4px}
+.tool .btn{height:32px;font-size:13px;padding:0 8px;border:0;background:transparent}
+.tool .btn:hover{background:var(--surface2)}
+.tool .danger{color:var(--bad)}
+.sheet{position:absolute;left:0;right:0;bottom:56px;z-index:15;padding:10px 12px;display:flex;gap:6px;flex-wrap:wrap;border-radius:3px 3px 0 0}
+.edBottom{height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-top:1px solid var(--seam)}
+.edBottom .p{flex:1;font-size:13px}
+.edBottom .why{font-size:12px;color:var(--muted)}
+/* 박자·템포 */
+.tempo{padding:20px;max-width:720px}
+.tempo h2{font-size:18px;font-weight:700;margin:0 0 4px}
+.tempo .row{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin:14px 0}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;color:var(--muted)}
+.field input,.field select{height:40px;border:1px solid var(--line);border-radius:3px;background:var(--paper);padding:0 10px;font-size:16px;width:120px;font-family:inherit}
+.field .err{font-size:12px;color:var(--bad)}
+table.ch{border-collapse:collapse;width:100%;margin-top:6px}
+table.ch th{font-size:12px;color:var(--muted);text-align:left;font-weight:500;padding:6px;border-bottom:1px solid var(--seam)}
+table.ch td{padding:6px;border-bottom:1px solid var(--seam)}
+table.ch input,table.ch select{height:32px;border:1px solid var(--line);border-radius:3px;background:var(--paper);width:90px;padding:0 8px;font-family:inherit}
+/* NOTES 문서 보기 */
+.nv{padding:16px 20px}
+.nvTop{display:flex;align-items:center;gap:8px;height:48px}
+.nvTop .t{font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nvDoc{background:var(--paper);height:640px;margin-top:8px;border:1px solid var(--seam);display:flex;justify-content:center;padding:20px}
+.nvDoc svg{height:100%;width:auto}
+.callout{margin:10px 0;padding:10px 12px;border:1px solid var(--line);background:var(--surface);border-radius:3px;font-size:13px}
+/* PLAYER 보기 탭(NOTES 머리 `노트북 | 코드 진행`과 같은 밑줄 탭) */
+.viewTabs{display:flex;width:max-content;gap:0;margin:8px 20px 0;border-bottom:1px solid var(--seam)}
+.w390 .viewTabs{margin:6px 12px 0}
+.viewTabs button{min-height:44px;padding:0 15px;font-family:var(--font-mono);font-size:16px;font-weight:700;letter-spacing:.08em;border:0;background:transparent;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer}
+.viewTabs button[aria-selected=true]{border-bottom-color:var(--ink);color:var(--ink)}
+
+/* 악보 탭 배치: 영상 요소는 다시 만들지 않고 grid 자리만 바꾼다(재생 유지) */
+.ppScore{grid-template-areas:"head head" "score video" "score side";grid-template-rows:auto auto 1fr;align-items:start}
+.ppScore .ppHead{grid-area:head}.ppScore .pScore{grid-area:score}.ppScore .pVideo{grid-area:video}.ppScore .pSide{grid-area:side}
+.w390 .ppScore{grid-template-areas:"head" "video" "score" "side";grid-template-rows:auto}
+.notice{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;margin-bottom:8px;border:1px solid var(--line);border-radius:3px;background:var(--paper);font-size:13px}
+.notice span{flex:1;line-height:1.5}
+.pop{position:absolute;z-index:20;padding:12px;display:flex;flex-direction:column;gap:10px;width:260px}
+.pop .row2{display:flex;gap:10px}
+.pop .field input,.pop .field select{width:100px}
+/* 바로 고치기 창 */
+.scrim{position:absolute;inset:0;background:rgba(29,29,31,.32);z-index:40}
+.dlg{position:absolute;z-index:41;left:50%;top:120px;transform:translateX(-50%);width:780px;display:flex;flex-direction:column}
+.w390 .dlg{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;border-radius:3px 3px 0 0}
+.dlgHead{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-bottom:1px solid var(--seam)}
+.dlgHead b{font-size:15px;white-space:nowrap}
+.w390 .dlgHead .status{display:none}
+.dlgBody{padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+#fixSvg{width:100%;height:auto;background:var(--paper);border:1px solid var(--seam);user-select:none}
+.fixTools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dlgFoot{display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--seam)}
+.sp1{flex:1}
+.warnList{width:640px;max-width:100%;display:flex;flex-direction:column;gap:4px}
+.warnList div{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 8px;border:1px solid var(--line);border-radius:3px;background:var(--surface)}
+.warnList div span{flex:1}
+</style>
+</head>
+<body>
+<div class="mock" id="mock">
+  <div class="grp"><b>화면</b>
+    <button data-screen="player" aria-pressed="true">PLAYER 악보 패널</button>
+    <button data-screen="editor" aria-pressed="false">마디 자르기 확인</button>
+    <button data-screen="notes" aria-pressed="false">NOTES 연습 모드</button>
+  </div>
+  <div class="grp" id="stateGrp"><b>상태</b></div>
+  <div class="grp"><b>폭</b>
+    <button data-w="1280" aria-pressed="true">1280</button>
+    <button data-w="390" aria-pressed="false">390</button>
+  </div>
+  <span class="note">시안 조작 막대 — 제품 화면 아님 · PLAYER의 영상/악보 전환은 화면 안 탭으로 해 보세요</span>
+</div>
+<div class="stage"><div class="frame" id="frame"></div></div>
+
+<script>
+/* ===== 아이콘(lucide 모양을 단순화한 시안용) ===== */
+const P = {
+  dots:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  play:'<polygon points="7 4 20 12 7 20 7 4"/>', pause:'<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+  left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="M9 18l6-6-6-6"/>', back:'<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
+  pencil:'<path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>', minus:'<path d="M5 12h14"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>', check:'<path d="M20 6 9 17l-5-5"/>',
+  ytplay:'<rect x="2" y="5" width="20" height="14" rx="4" fill="currentColor" stroke="none"/><path d="M10 9.2v5.6l4.8-2.8z" fill="#F1F4F7" stroke="none"/>',
+  score:'<path d="M7 3h13v13a4 4 0 0 1-4 4"/><path d="M7 3v13M3 16h9v2a2 2 0 0 0 2 2H5a2 2 0 0 1-2-2z"/><path d="M10 7.5l6-1.2v5"/><circle cx="9.3" cy="11.3" r="1.2" fill="currentColor"/><circle cx="15.3" cy="10.3" r="1.2" fill="currentColor"/>',
+  split:'<path d="M12 3v18"/><path d="M5 8 2 12l3 4M19 8l3 4-3 4"/>', merge:'<path d="M8 12h8"/><path d="M5 8l-3 4 3 4M19 8l3 4-3 4"/>',
+};
+const ic = (n, cls='') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+
+/* ===== 가짜 마디 SVG ===== */
+function rnd(seed){ let s = seed * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+function measureSvg(n, w = 360){
+  const r = rnd(n + 3), H = 150, st = 26, tb = 92, sg = 8, tg = 9;
+  let g = '';
+  for (let i = 0; i < 5; i++) g += `<line x1="0" x2="${w}" y1="${st + i*sg}" y2="${st + i*sg}" stroke="#1d1d1f" stroke-width="1"/>`;
+  for (let i = 0; i < 6; i++) g += `<line x1="0" x2="${w}" y1="${tb + i*tg}" y2="${tb + i*tg}" stroke="#1d1d1f" stroke-width="1"/>`;
+  g += `<line x1="${w-1}" x2="${w-1}" y1="${st}" y2="${tb+5*tg}" stroke="#1d1d1f" stroke-width="1.5"/>`;
+  const notes = 6 + Math.floor(r()*4);
+  for (let k = 0; k < notes; k++){
+    const x = 24 + k * (w - 40) / notes, y = st + 2 + Math.floor(r()*7)*4, s = Math.floor(r()*6), f = Math.floor(r()*15)+1;
+    g += `<ellipse cx="${x}" cy="${y}" rx="4.2" ry="3.2" fill="#1d1d1f"/><line x1="${x+4}" x2="${x+4}" y1="${y}" y2="${y-20}" stroke="#1d1d1f"/>`;
+    g += `<rect x="${x-6}" y="${tb + s*tg - 6}" width="${f>9?14:9}" height="12" fill="#FBFBF8"/><text x="${x-5}" y="${tb + s*tg + 4}" font-size="11" font-family="Consolas,monospace" fill="#1d1d1f">${f}</text>`;
+  }
+  g += `<line x1="22" x2="${w-18}" y1="4" y2="4" stroke="#1d1d1f" stroke-width="3"/>`;
+  return `<svg viewBox="0 0 ${w} ${H}" role="img" aria-label="${n}마디 악보 그림">${g}</svg>`;
+}
+
+/* ===== 상태 ===== */
+const S = { screen:'player', w:1280, view:'score', pstate:'metro', estate:'review', tab:'cut', beat:0, m:12, playing:false, menu:false, snack:null,
+  anchors:0, page:0, sel:null, undo:[], redo:[], notice:true, bpmPop:false, bpm:130, fix:null };
+const PSTATES = [['login','비로그인'],['empty','빈 상태'],['busy','자르는 중'],['fail','실패(0단)'],['fresh','막 자른 뒤(바로 연습)'],['metro','메트로놈 연습'],['video0','영상 맞춤·맞춤점 없음'],['video2','영상 맞춤·맞춤점 2'],['fix','바로 고치기 창'],['back','고치고 돌아옴']];
+const ESTATES = [['review','살펴볼 곳 있음'],['clean','살펴볼 곳 없음'],['saveerr','저장 실패'],['tempo','박자·템포 탭'],['empty','단 없는 쪽']];
+const NSTATES = [['first','처음(악보 없음)'],['made','이미 악보 있음']];
+
+/* 전체 화면용 쪽 데이터: 쪽마다 단(위치 y, 마디선 x 목록, 살펴볼 곳 {why, src:auto|user}) */
+function makePages(){
+  const pages = [];
+  for (let p = 0; p < 6; p++){
+    const systems = [];
+    const nsys = p === 5 ? 2 : 5;
+    for (let s = 0; s < nsys; s++){
+      const two = (p + s) % 3 !== 0;
+      systems.push({ y: 95 + s*165, bars: two ? [40, 330, 600] : [40, 220, 410, 600], warn: null });
+    }
+    pages.push({ systems, fixed:false, excluded:false });
+  }
+  pages[1].systems[2].warn = { why:'연습 중 내가 표시함', src:'user' };
+  pages[2].systems[1].warn = { why:'좁은 칸을 합쳤어요', src:'auto' };
+  pages[2].systems[1].bars = [40, 140, 600];
+  pages[3].systems[3].warn = { why:'오선을 찾지 못했어요', src:'auto' };
+  return pages;
+}
+let pages = makePages();
+const snapshot = () => JSON.stringify(pages);
+const pushUndo = () => { S.undo.push(snapshot()); S.redo = []; };
+function measureCount(){ let n = 0; for (const p of pages) if (!p.excluded) for (const s of p.systems) n += s.bars.length - 1; return n; }
+function warnCount(){ let n = 0; for (const p of pages) if (!p.excluded) for (const s of p.systems) if (s.warn) n++; return n; }
+function firstMeasureNo(pi, si){ let n = 1; for (let p = 0; p < pages.length; p++){ if (pages[p].excluded) continue; for (let s = 0; s < pages[p].systems.length; s++){ if (p === pi && s === si) return n; n += pages[p].systems[s].bars.length - 1; } } return n; }
+const initFix = () => ({ bars:[20, 130, 400, 700], first: S.m - 1, sel: 1, undo: [], changed:false });
+
+/* ===== 렌더 ===== */
+const frame = document.getElementById('frame');
+function render(){
+  frame.className = 'frame' + (S.w === 390 ? ' w390' : '');
+  const sg = document.getElementById('stateGrp');
+  const list = S.screen === 'player' ? PSTATES : S.screen === 'editor' ? ESTATES : NSTATES;
+  const cur = S.screen === 'player' ? S.pstate : S.screen === 'editor' ? S.estate : S.nstate;
+  sg.innerHTML = '<b>상태</b>' + list.map(([k, l]) => `<button data-state="${k}" aria-pressed="${k === cur}">${l}</button>`).join('');
+  frame.innerHTML = S.screen === 'player' ? playerHtml() : S.screen === 'editor' ? editorHtml() : notesHtml();
+  bindFrame();
+}
+
+function appbar(active){
+  return `<div class="appbar"><span class="logo">RE:DO</span><nav><span class="${active==='player'?'on':''}">▶ PLAYER</span><span>PRACTICE</span><span>TRAILS</span><span>FEED</span><span class="${active==='notes'?'on':''}">NOTES</span></nav></div>`;
+}
+
+/* ---------- PLAYER ---------- */
+function playerHtml(){
+  const score = S.view === 'score';
+  const tabs = `<div class="viewTabs" role="tablist" aria-label="PLAYER 보기"><button role="tab" id="tabVideo" aria-selected="${!score}" aria-controls="ppView" data-view="video" >YOUTUBE</button><button role="tab" id="tabScore" aria-selected="${score}" aria-controls="ppView" data-view="score" >SCORES</button></div>`;
+  const head = `<div class="ppHead"><h1>예시 곡 — Guitar Cover</h1><span class="status">자동 저장됨</span></div>`;
+  const video = `<div class="pVideo"><div class="video">▶ 영상(YouTube)<span class="vt">0:42 / 4:31</span></div><div class="ph" style="height:54px;margin-top:10px">기존 재생 카드(재생·녹음, 변경 없음)</div></div>`;
+  const side = `<div class="card ctlCard pSide"><div class="lab">SPEED · A-B</div><div class="ph" style="height:${S.w===390?70:120}px">기존 속도·구간·프리셋 조작(변경 없음)</div>${score?'':`<div class="ph" style="height:${S.w===390?60:150}px">기존 폴더·곡 목록 카드(변경 없음)</div>`}</div>`;
+  const view = score
+    ? `<div class="pp ppScore" id="ppView" role="tabpanel" aria-labelledby="tabScore">${head}<div class="pScore">${scorePanelHtml()}</div>${video}${side}</div>`
+    : `<div class="pp" id="ppView" role="tabpanel" aria-labelledby="tabVideo">${head}${video}${side}<div class="below ph" style="height:90px">기존 곡 기록(SongRecordPanel, 변경 없음)</div></div>`;
+  const snack = S.snack ? `<div class="snack" role="status">${S.snack}<button data-act="undoSnack">되돌리기</button></div>` : '';
+  return `${appbar('player')}${tabs}${view}${snack}${S.pstate==='fix' && S.fix ? fixHtml() : ''}`;
+}
+
+function scorePanelHtml(){
+  const st = S.pstate;
+  const practicing = ['fresh','metro','video0','video2','fix','back'].includes(st);
+  const name = practicing || st === 'fail' ? '샘플 악보 · 18쪽 · 225마디' : '';
+  const modeSeg = `<div class="seg" role="radiogroup" aria-label="연습 방식"><button role="radio" aria-checked="${!st.startsWith('video')}" data-mode="metro">메트로놈</button><button role="radio" aria-checked="${st.startsWith('video')}" data-mode="video">영상 맞춤</button></div>`;
+  const more = `<button class="iconBtn" aria-label="악보 더 보기" title="악보 더 보기" aria-haspopup="menu" data-act="menu">${ic('dots')}</button>`;
+  let body = '';
+  if (st === 'login') body = `<div class="empty"><p>로그인하면 PDF·이미지 악보를 올려 마디마다 넘기며 연습할 수 있어요.</p><a href="#" class="btn">로그인</a></div>`;
+  else if (st === 'empty') body = `<div class="empty"><p>PDF나 이미지 악보를 올리면 마디를 자동으로 나눠 드려요.</p><button class="btn">${ic('plus')}악보 올리기</button><details style="font-size:12px;color:var(--muted)"><summary>올릴 수 있는 파일</summary>PDF·PNG·JPG·WEBP, 파일당 20MB. 내 NOTES 파일 한도에 합산돼요.</details></div>`;
+  else if (st === 'busy') body = `<div class="empty"><p>마디 찾는 중 7/18쪽</p><div class="prog"><i></i></div><button class="btn text">취소</button></div>`;
+  else if (st === 'fail') body = `<div class="empty"><p class="status err" style="font-size:13px">이 파일에서 마디를 찾지 못했어요. 악보 단을 직접 그려 자를 수 있어요.</p><div style="display:flex;gap:8px"><button class="btn" data-go="editor">직접 자르기</button><button class="btn text">다른 파일 선택</button></div></div>`;
+  else body = practiceHtml();
+  const headR = practicing ? modeSeg + more : (st === 'fail' ? more : '');
+  /* R4 확정(2026-12-09): 템포 버튼은 악보 이름·쪽·마디 수 옆(머리)에 둔다. 머리라서 두 모드 모두 보인다 */
+  const bpm = practicing ? `<button class="btn text sm" data-act="bpm" aria-haspopup="dialog" aria-expanded="${S.bpmPop}" title="악보 템포 바꾸기">♩ = ${st==='fresh'?120:S.bpm} · 4/4</button>` : '';
+  return `<section class="card sp" id="scorePanel" aria-label="악보" style="position:relative"><div class="spHead"><span class="nmGrp"><span class="nm">${name}</span>${bpm}</span>${headR}</div><div class="spBody">${body}</div>${S.menu ? menuHtml() : ''}${S.bpmPop ? bpmPopHtml() : ''}</section>`;
+}
+
+function practiceHtml(){
+  const st = S.pstate, video = st.startsWith('video');
+  const w = S.w === 390 ? 340 : 410;
+  const notice = st === 'fresh' && S.notice ? `<div class="notice" role="status"><span>자동으로 <b>225마디</b>로 잘랐어요. 바로 연습하다가 잘못 잘린 마디가 보이면 그 마디의 연필을 눌러 고치세요. 자동 검사에서 <b>살펴볼 곳 2곳</b>이 나왔어요.</span><button class="btn text sm" data-go="editor">살펴보기</button><button class="iconBtn s32" aria-label="안내 닫기" title="안내 닫기" data-act="closeNotice">${ic('x')}</button></div>` : '';
+  const cur = `<div class="bar cur" style="width:${w}px"><span class="mno">${S.m}</span><button class="iconBtn s32 edit" aria-label="${S.m}마디 자르기 고치기" title="이 마디 고치기" data-act="fixOpen">${ic('pencil')}</button>${measureSvg(S.m)}</div>`;
+  const nxt = `<div class="bar next" style="width:${S.w===390?340:Math.round(w*0.7)}px" aria-label="다음 마디"><span class="mno">${S.m+1}</span>${measureSvg(S.m+1)}</div>`;
+  const beats = `<div class="beats" aria-label="${S.beat+1}박">${[0,1,2,3].map(i => `<i class="${i===S.beat?'on':''}"></i>`).join('')}</div>`;
+  const nav = `<span class="navGrp"><button class="iconBtn" aria-label="이전 마디" title="이전 마디" data-act="prev">${ic('left')}</button><span class="mnum">${S.m} / 225</span><button class="iconBtn" aria-label="다음 마디" title="다음 마디" data-act="next">${ic('right')}</button></span>`;
+  let ctl, status;
+  if (!video){
+    ctl = `<button class="btn primary" data-act="play" aria-label="${S.playing?'연습 정지':'연습 시작'}">${ic(S.playing?'pause':'play')}${S.playing?'정지':'연습 시작'}</button>
+      <span class="stepper"><button class="iconBtn s32" aria-label="느리게" title="느리게">${ic('minus')}</button><span>100%</span><button class="iconBtn s32" aria-label="빠르게" title="빠르게">${ic('plus')}</button></span><span class="grow"></span>${nav}`;
+    status = S.playing ? '1마디 예비 박 후 시작 · 클릭 소리 켬'
+      : st === 'back' ? '<span class="ok">12마디 자르기를 고쳤어요 — 마디가 1개 줄어 맞춤점 1개를 옮겼어요</span>'
+      : st === 'fresh' ? '템포를 아직 넣지 않아 기본 ♩=120이에요. 위의 ♩ 버튼에서 악보 템포로 바꾸세요'
+      : '시작하면 1마디 예비 박을 친 뒤 넘어가요';
+  } else {
+    const n = st === 'video0' ? 1 : S.m;
+    ctl = `<button class="btn" data-act="anchor">여기가 ${n}마디</button>${st==='video2'?`<button class="iconBtn s32" aria-label="맞춤점 0.05초 앞으로" title="0.05초 앞으로">${ic('minus')}</button><button class="iconBtn s32" aria-label="맞춤점 0.05초 뒤로" title="0.05초 뒤로">${ic('plus')}</button>`:''}<span class="grow"></span>${nav}`;
+    status = st === 'video0' ? '영상을 재생하고, 첫 음이 나오는 순간 \'여기가 1마디\'를 누르세요' : '맞춤점 2개 · 영상 속도에 맞춰 넘어가요 · 어긋나면 그 마디에서 다시 누르세요';
+  }
+  return `${notice}<div class="bars">${cur}${nxt}</div>${beats}<div class="spCtl">${ctl}</div><div class="status" role="status">${status}</div>`;
+}
+
+function bpmPopHtml(){
+  return `<div class="card pop" role="dialog" aria-label="악보 템포" style="left:${S.w===390?14:180}px;top:50px">
+    <div class="row2"><div class="field"><label for="pb">BPM</label><input id="pb" value="${S.pstate==='fresh'?120:S.bpm}" inputmode="numeric"></div>
+    <div class="field"><label for="pt">박자</label><select id="pt"><option>4/4</option><option>3/4</option><option>6/8</option></select></div></div>
+    <span class="status">중간에 바뀌는 곳은 ⋯ &gt; 박자·템포에서 넣어요</span>
+    <div style="display:flex;justify-content:flex-end"><button class="btn primary sm" data-act="bpmSave">적용</button></div></div>`;
+}
+
+function menuHtml(){
+  return `<div class="card menu" role="menu" style="right:10px;top:50px">
+    <button role="menuitem" data-go="editor">마디 자르기 전체 보기 (살펴볼 곳 2)</button>
+    <button role="menuitem" data-go="tempo">박자·템포</button>
+    <button role="menuitem">맞춤점 목록 (2)</button>
+    <button role="menuitem">클릭 소리 끄기</button>
+    <button role="menuitem">예비 박 끄기</button>
+    <hr><button role="menuitem">NOTES에도 저장…</button>
+    <button role="menuitem">다른 악보로 바꾸기…</button>
+    <button role="menuitem" class="danger">이 곡에서 악보 빼기</button></div>`;
+}
+
+/* 바로 고치기 창: 지금 마디가 있는 단 하나만 보여 주고 그 자리에서 고친다 */
+function fixHtml(){
+  const f = S.fix, W = 720, H = 190, st = 52, tb = 112, top = 22, bot = 172;
+  let g = `<rect width="${W}" height="${H}" fill="#FBFBF8"/>`;
+  for (let i = 0; i < 5; i++) g += `<line x1="20" x2="700" y1="${st+i*7}" y2="${st+i*7}" stroke="#1d1d1f" stroke-width="0.8"/>`;
+  for (let i = 0; i < 6; i++) g += `<line x1="20" x2="700" y1="${tb+i*8}" y2="${tb+i*8}" stroke="#1d1d1f" stroke-width="0.8"/>`;
+  for (let b = 0; b < f.bars.length - 1; b++){
+    const x0 = f.bars[b], x1 = f.bars[b+1], sel = f.sel === b;
+    g += `<rect x="${x0}" y="${top}" width="${x1-x0}" height="${bot-top}" fill="${sel?'rgba(29,29,31,.08)':'transparent'}" stroke="${sel?'#1d1d1f':'none'}" stroke-width="2" data-fmeas="${b}" style="cursor:pointer"/>`;
+    g += `<text x="${x0+5}" y="${top+14}" font-size="12" font-family="Consolas,monospace" fill="#61656C">${f.first + b}</text>`;
+    for (let k = 0; k < 6; k++){ const x = x0 + 18 + k*(x1-x0-26)/6; if (x < x1-10) g += `<ellipse cx="${x}" cy="${st+8+(k%3)*6}" rx="3.4" ry="2.6" fill="#1d1d1f"/><text x="${x-3}" y="${tb+8*((k*2)%6)+4}" font-size="10" fill="#1d1d1f">${(k*5+b)%13}</text>`; }
+  }
+  f.bars.forEach((x, bi) => {
+    const edge = bi === 0 || bi === f.bars.length - 1;
+    g += `<line x1="${x}" x2="${x}" y1="${st}" y2="${tb+40}" stroke="#1d1d1f" stroke-width="1.2"/>`;
+    if (!edge) g += `<line x1="${x}" x2="${x}" y1="${top}" y2="${bot}" stroke="#E64D01" stroke-width="2" opacity=".85"/><rect x="${x-7}" y="${top}" width="14" height="${bot-top}" fill="transparent" style="cursor:ew-resize" data-fdrag="${bi}"><title>끌어서 마디선 옮기기</title></rect><circle cx="${x}" cy="${top}" r="5" fill="#E64D01"/>`;
+  });
+  /* 좁은 폭: 고른 마디와 앞뒤 60px만 확대 */
+  const vx = S.w === 390 ? Math.max(0, f.bars[f.sel] - 60) : 0, vw = S.w === 390 ? Math.min(W, f.bars[f.sel+1] + 60) - vx : W;
+  const vb = vx + " 0 " + vw + " " + H;
+  return `<div class="scrim" data-act="fixDone"></div><div class="card dlg" role="dialog" aria-modal="true" aria-labelledby="fixT">
+    <div class="dlgHead"><b id="fixT">${S.m}마디 고치기</b><span class="status">연습은 멈췄어요 · 고치면 바로 저장돼요</span><span class="sp1"></span>
+      <button class="iconBtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" data-act="fundo" ${f.undo.length?'':'disabled'}>${ic('undo')}</button>
+      <button class="iconBtn" aria-label="닫기" title="닫기 (Esc)" data-act="fixDone">${ic('x')}</button></div>
+    <div class="dlgBody"><svg id="fixSvg" viewBox="${vb}" role="img" aria-label="${S.m}마디가 있는 단">${g}</svg>
+      <div class="fixTools"><button class="btn sm" data-act="fsplit">${ic('split')}마디 나누기</button><button class="btn sm" data-act="fmerge" ${f.sel===0?'disabled':''}>${ic('merge')}앞 마디와 합치기</button><span class="status">마디를 눌러 고르고, 주황 선은 끌어서 옮겨요</span></div></div>
+    <div class="dlgFoot"><button class="btn text" data-act="fixFlag">나중에 고치기(표시만)</button><button class="btn text" data-go="editorSel">전체 악보에서 고치기</button><span class="sp1"></span><button class="btn primary" data-act="fixDone">완료</button></div></div>`;
+}
+
+/* ---------- 마디 자르기 전체 화면 (확인은 선택) ---------- */
+function editorHtml(){
+  const es = S.estate;
+  const nw = warnCount();
+  const save = es === 'saveerr' ? '<span class="save err">저장하지 못했어요 · <a href="#">다시 시도</a></span>' : '<span class="save">자동 저장됨</span>';
+  const top = `<div class="edTop"><a class="iconBtn" href="#" aria-label="곡으로 돌아가기" title="곡으로 돌아가기" data-go="player">${ic('back')}</a><span class="t">샘플 악보</span>${save}<span class="sp1"></span>
+    <button class="iconBtn" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" data-act="undo" ${S.undo.length?'':'disabled'}>${ic('undo')}</button>
+    <button class="iconBtn" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" data-act="redo" ${S.redo.length?'':'disabled'}>${ic('redo')}</button>
+    <button class="iconBtn" aria-label="더 보기" title="더 보기" data-act="edmenu">${ic('dots')}</button></div>`;
+  const tabs = `<div class="tabs" role="tablist"><button role="tab" aria-selected="${S.tab==='cut'}" data-tab="cut">마디 자르기</button><button role="tab" aria-selected="${S.tab==='tempo'}" data-tab="tempo">박자·템포</button></div>`;
+  const bottom = `<div class="edBottom"><span class="p"><b>${measureCount()}마디</b> · ${nw ? `살펴볼 곳 <b>${nw}</b>` : '살펴볼 곳 없음'} <span class="why">— 확인은 선택이에요</span></span>${nw?`<button class="btn text sm" data-act="nextWarn">다음 살펴볼 곳</button>`:''}<button class="btn primary" data-go="playerDone">연습하기</button></div>`;
+  const body = S.tab === 'tempo' ? tempoHtml() : cutHtml();
+  return `<div class="ed" style="position:relative">${top}${tabs}${body}${bottom}${S.edmenu?edMenuHtml():''}${S.snack?`<div class="snack" role="status" style="bottom:70px">${S.snack}<button data-act="undo">되돌리기</button></div>`:''}</div>`;
+}
+
+function pageItem(p, i, rail){
+  const warns = p.systems.filter(s => s.warn).length;
+  const stt = p.excluded ? '<span class="ex">제외</span>' : warns ? `<span class="warn">살펴볼 곳 ${warns}</span>` : p.fixed ? '<span class="ok">고침</span>' : `<span>${p.systems.reduce((a,s)=>a+s.bars.length-1,0)}마디</span>`;
+  const th = `<span class="th">${p.systems.map(() => '<i></i>').join('')}</span>`;
+  return `<button class="pg" aria-current="${i===S.page}" data-page="${i}">${rail?'':th}<span class="meta"><b>${i+1}쪽</b>${stt}</span></button>`;
+}
+
+function cutHtml(){
+  const pg = pages[S.page];
+  const rail = `<div class="railWrap"><button class="railBtn l" aria-label="이전 쪽들" data-act="railL">${ic('left')}</button><div class="rail" id="rail">${pages.map((p,i)=>pageItem(p,i,true)).join('')}</div><button class="railBtn r" aria-label="다음 쪽들" data-act="railR">${ic('right')}</button></div>`;
+  const list = `<div class="pages" aria-label="쪽 목록">${pages.map((p,i)=>pageItem(p,i,false)).join('')}</div>`;
+  const W = 640, H = 905;
+  let g = `<rect width="${W}" height="${H}" fill="#FBFBF8"/>`;
+  if (S.estate === 'empty' && S.page === 0) {
+    g += `<text x="${W/2}" y="300" text-anchor="middle" font-size="22" fill="#61656C">(가사·표지 쪽)</text>`;
+  } else pg.systems.forEach((sy, si) => {
+    const st = sy.y, tb = sy.y + 70;
+    for (let i = 0; i < 5; i++) g += `<line x1="40" x2="600" y1="${st+i*7}" y2="${st+i*7}" stroke="#1d1d1f" stroke-width="0.8"/>`;
+    for (let i = 0; i < 6; i++) g += `<line x1="40" x2="600" y1="${tb+i*8}" y2="${tb+i*8}" stroke="#1d1d1f" stroke-width="0.8"/>`;
+    const top = st - 30, bot = tb + 50;
+    const warn = sy.warn && !pg.excluded;
+    g += `<rect x="36" y="${top}" width="568" height="${bot-top}" fill="none" stroke="${warn?'#E64D01':'#61656C'}" stroke-width="${warn?2:1}" stroke-dasharray="${warn?'6 4':'0'}" opacity="${warn?1:.35}"/>`;
+    if (warn) g += `<g><rect x="${604-200}" y="${top-22}" width="200" height="20" fill="#E64D01"/><text x="${604-194}" y="${top-8}" font-size="12" fill="#fff">${sy.warn.src==='user'?'내가 표시함':'살펴볼 곳 · ' + sy.warn.why}</text></g>`;
+    let mno = firstMeasureNo(S.page, si);
+    for (let b = 0; b < sy.bars.length - 1; b++){
+      const x0 = sy.bars[b], x1 = sy.bars[b+1];
+      const sel = S.sel && S.sel.s === si && S.sel.m === b;
+      g += `<rect x="${x0}" y="${top}" width="${x1-x0}" height="${bot-top}" fill="${sel?'rgba(29,29,31,.08)':'transparent'}" stroke="${sel?'#1d1d1f':'none'}" stroke-width="2" data-sys="${si}" data-meas="${b}" style="cursor:pointer"/>`;
+      g += `<text x="${x0+5}" y="${top+14}" font-size="11" font-family="Consolas,monospace" fill="#61656C">${mno++}</text>`;
+      for (let k = 0; k < 5; k++){ const x = x0 + 20 + k*(x1-x0-30)/5; if (x < x1-10) g += `<ellipse cx="${x}" cy="${st+10+(k%3)*5}" rx="3.2" ry="2.4" fill="#1d1d1f"/><text x="${x-3}" y="${tb+8*((k*2)%6)+4}" font-size="9" fill="#1d1d1f">${(k*3+si)%12}</text>`; }
+    }
+    sy.bars.forEach((x, bi) => {
+      const edge = bi === 0 || bi === sy.bars.length - 1;
+      g += `<line x1="${x}" x2="${x}" y1="${st}" y2="${tb+40}" stroke="#1d1d1f" stroke-width="1.2"/>`;
+      if (!edge) g += `<line x1="${x}" x2="${x}" y1="${top}" y2="${bot}" stroke="#E64D01" stroke-width="2" opacity=".85"/><rect x="${x-6}" y="${top}" width="12" height="${bot-top}" fill="transparent" style="cursor:ew-resize" data-drag="${si}:${bi}"><title>끌어서 마디선 옮기기</title></rect><circle cx="${x}" cy="${top}" r="5" fill="#E64D01"/>`;
+    });
+  });
+  if (pg.excluded) g += `<rect width="${W}" height="${H}" fill="rgba(236,238,240,.7)"/><text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="20" fill="#61656C">이 쪽은 제외했어요 (⋯ > 이 쪽 포함)</text>`;
+  const svg = `<svg class="pageSvg" id="pageSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${S.page+1}쪽 자르기 결과">${g}</svg>`;
+  const emptyNote = S.estate === 'empty' && S.page === 0 ? `<div class="callout">이 쪽에서 악보 단을 찾지 못했어요. 표지·가사 쪽이면 그대로 두면 되고(마디 번호에서 빠져요), 악보가 있으면 <b>⋯ &gt; 단 추가</b>로 직접 그려 주세요.</div>` : '';
+  const ws = pg.excluded ? [] : pg.systems.map((s, si) => [s, si]).filter(([s]) => s.warn);
+  const warnList = ws.length ? `<div class="warnList">${ws.map(([s, si]) => `<div><span>${si+1}단 · ${s.warn.src==='user'?'연습 중 내가 표시함':s.warn.why}</span><button class="btn text sm" data-okwarn="${si}">괜찮아요</button></div>`).join('')}</div>` : '';
+  const foot = `<div class="pageFoot"><span class="info">${S.page+1}쪽 · ${pg.systems.length}단 · ${pg.systems.reduce((a,s)=>a+s.bars.length-1,0)}마디 · 마디를 눌러 나누기·합치기, 주황 선을 끌어 옮기기</span></div>`;
+  let tool = '';
+  if (S.sel){
+    const items = `<button class="btn" data-act="split">${ic('split')}마디 나누기</button><button class="btn" data-act="merge" ${S.sel.m===0?'disabled':''}>${ic('merge')}앞 마디와 합치기</button>`;
+    tool = S.w === 390 ? `<div class="card sheet" role="toolbar" aria-label="선택한 마디">${items}<button class="iconBtn s32" aria-label="선택 해제" data-act="desel" style="margin-left:auto">${ic('x')}</button></div>`
+      : `<div class="card tool" role="toolbar" aria-label="선택한 마디" style="left:${Math.min(560, 200 + S.sel.x)}px;top:${S.sel.y}px">${items}<button class="iconBtn s32" aria-label="선택 해제" title="선택 해제 (Esc)" data-act="desel">${ic('x')}</button></div>`;
+  }
+  return `${rail}<div class="edMain">${list}<div class="canvasWrap" id="cw">${emptyNote}${warnList}${svg}${foot}${tool}</div></div>`;
+}
+
+function edMenuHtml(){
+  const ex = pages[S.page].excluded;
+  return `<div class="card menu" role="menu" style="right:10px;top:50px"><button role="menuitem" data-act="reauto">이 쪽 자동으로 다시 자르기</button><button role="menuitem">단 추가 (끌어서 그리기)</button><button role="menuitem" data-act="exclude">${ex?'이 쪽 포함':'이 쪽 제외'}</button><hr><button role="menuitem">악보 이름 바꾸기</button></div>`;
+}
+
+function tempoHtml(){
+  const rows = [[50,'85','4/4'],[64,'100',''],[156,'','5/4'],[157,'','4/4']];
+  return `<div class="tempo"><h2>박자·템포</h2><div class="status">악보에 적힌 값을 넣어 주세요. 메트로놈과 마디 넘김의 기준이 돼요.</div>
+    <div class="row"><div class="field"><label for="bpm0">기본 BPM</label><input id="bpm0" value="130" inputmode="numeric"></div>
+    <div class="field"><label for="ts0">기본 박자</label><select id="ts0"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option></select></div></div>
+    <div class="lab" style="margin-top:18px">중간에 바뀌는 곳</div>
+    <table class="ch"><thead><tr><th>마디부터</th><th>BPM</th><th>박자</th><th></th></tr></thead><tbody>
+    ${rows.map(([m,b,t]) => `<tr><td><input value="${m}" aria-label="바뀌는 마디"></td><td><input value="${b}" placeholder="그대로" aria-label="BPM"></td><td><select aria-label="박자"><option ${t===''?'selected':''}>그대로</option><option ${t==='4/4'?'selected':''}>4/4</option><option ${t==='5/4'?'selected':''}>5/4</option><option>2/4</option></select></td><td><button class="iconBtn s32" aria-label="이 변경 삭제" title="삭제">${ic('trash')}</button></td></tr>`).join('')}
+    <tr><td><input value="400" aria-label="바뀌는 마디" style="border-color:var(--bad)"><div class="field"><span class="err">1~225 사이로 넣어 주세요</span></div></td><td><input value="120" aria-label="BPM"></td><td><select aria-label="박자"><option>그대로</option></select></td><td></td></tr>
+    </tbody></table>
+    <div style="margin-top:10px"><button class="btn sm">${ic('plus')}변경 추가</button> <span class="status">마디 자르기 탭에서 마디를 고른 뒤 추가하면 번호가 채워져요</span></div></div>`;
+}
+
+/* ---------- NOTES ---------- */
+function notesHtml(){
+  const made = S.nstate === 'made';
+  const page = `<svg viewBox="0 0 640 905">${[0,1,2,3,4].map(s => { let g=''; for(let i=0;i<5;i++) g+=`<line x1="40" x2="600" y1="${90+s*160+i*7}" y2="${90+s*160+i*7}" stroke="#1d1d1f" stroke-width=".8"/>`; for(let i=0;i<6;i++) g+=`<line x1="40" x2="600" y1="${160+s*160+i*8}" y2="${160+s*160+i*8}" stroke="#1d1d1f" stroke-width=".8"/>`; return g; }).join('')}</svg>`;
+  return `${appbar('notes')}<div class="nv"><div class="nvTop"><a class="iconBtn" href="#" aria-label="노트북으로 돌아가기" title="노트북으로 돌아가기">${ic('back')}</a><span class="t">기타 악보.pdf</span>
+    <button class="btn sm" data-go="${made?'playerScore':'playerFresh'}">연습 모드</button><button class="iconBtn" aria-label="더 보기" title="더 보기">${ic('dots')}</button></div>
+    <div class="callout">${made ? '이 파일로 만든 악보가 있어요 → <b>연습 모드</b>를 누르면 PLAYER <b>악보</b> 탭에서 바로 열려요(마지막으로 연 곡과 연결).' : '처음 누르면: 파일을 악보로 복사(Q3) → 자동으로 마디 자르기 → PLAYER <b>악보</b> 탭에서 바로 연습. PLAYER에서 \'악보 올리기\'와 같은 과정이에요(확인 화면을 거치지 않음).'}</div>
+    <div class="nvDoc">${page}</div></div>`;
+}
+
+/* ===== 이벤트 ===== */
+let timer = null;
+function bindFrame(){
+  frame.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; S.menu = false; S.bpmPop = false; render(); });
+  frame.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.pstate = b.dataset.mode === 'metro' ? 'metro' : (S.anchors ? 'video2' : 'video0'); stop(); render(); });
+  frame.querySelectorAll('[data-go]').forEach(b => b.onclick = (e) => { e.preventDefault(); go(b.dataset.go); });
+  frame.querySelectorAll('[data-page]').forEach(b => b.onclick = () => { S.page = +b.dataset.page; S.sel = null; render(); });
+  frame.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
+  frame.querySelectorAll('[data-act]').forEach(b => b.onclick = (e) => act(b.dataset.act, e));
+  frame.querySelectorAll('[data-okwarn]').forEach(b => b.onclick = () => { pushUndo(); pages[S.page].systems[+b.dataset.okwarn].warn = null; S.snack = '살펴볼 곳에서 뺐어요'; render(); });
+  frame.querySelectorAll('rect[data-meas]').forEach(r => r.onclick = (e) => {
+    const cw = document.getElementById('cw').getBoundingClientRect();
+    S.sel = { s: +r.dataset.sys, m: +r.dataset.meas, x: e.clientX - cw.left - 200, y: e.clientY - cw.top + 14 }; render();
+  });
+  frame.querySelectorAll('rect[data-fmeas]').forEach(r => r.onclick = () => { S.fix.sel = +r.dataset.fmeas; render(); });
+  frame.querySelectorAll('rect[data-drag]').forEach(r => r.onmousedown = (e) => startDrag(e, r.dataset.drag));
+  frame.querySelectorAll('rect[data-fdrag]').forEach(r => r.onmousedown = (e) => startFixDrag(e, +r.dataset.fdrag));
+}
+function startDrag(e, key){
+  e.preventDefault();
+  const [si, bi] = key.split(':').map(Number), svg = document.getElementById('pageSvg');
+  const sy = pages[S.page].systems[si];
+  pushUndo();
+  const move = (ev) => { const r = svg.getBoundingClientRect(); const x = (ev.clientX - r.left) * 640 / r.width; sy.bars[bi] = Math.max(sy.bars[bi-1] + 30, Math.min(sy.bars[bi+1] - 30, x)); render(); };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); pages[S.page].fixed = true; sy.warn = null; render(); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+}
+function startFixDrag(e, bi){
+  e.preventDefault();
+  const f = S.fix; f.undo.push(JSON.stringify(f.bars)); f.changed = true;
+  const move = (ev) => { const r = document.getElementById('fixSvg').getBoundingClientRect(); const vb = document.getElementById("fixSvg").viewBox.baseVal; const x = vb.x + (ev.clientX - r.left) * vb.width / r.width; f.bars[bi] = Math.max(f.bars[bi-1] + 30, Math.min(f.bars[bi+1] - 30, x)); render(); };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); render(); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+}
+function go(where){
+  stop(); S.menu = false; S.edmenu = false; S.snack = null; S.bpmPop = false;
+  if (where === 'editor') { S.screen = 'editor'; S.estate = 'review'; S.tab = 'cut'; S.page = Math.max(0, pages.findIndex(p => !p.excluded && p.systems.some(s => s.warn))); S.sel = null; }
+  else if (where === 'editorSel') { S.screen = 'editor'; S.estate = 'review'; S.tab = 'cut'; S.page = 2; S.sel = { s: 1, m: 0, x: 120, y: 330 }; S.fix = null; }
+  else if (where === 'tempo') { S.screen = 'editor'; S.tab = 'tempo'; S.estate = 'tempo'; }
+  else if (where === 'player') { S.screen = 'player'; S.view = 'score'; if (S.pstate === 'fix') S.pstate = 'metro'; }
+  else if (where === 'playerDone') { S.screen = 'player'; S.view = 'score'; S.pstate = 'back'; }
+  else if (where === 'playerFresh') { S.screen = 'player'; S.view = 'score'; S.pstate = 'fresh'; S.notice = true; }
+  else if (where === 'playerScore') { S.screen = 'player'; S.view = 'score'; S.pstate = 'metro'; }
+  syncMock(); render();
+}
+function stop(){ if (timer) clearInterval(timer); timer = null; S.playing = false; }
+let actx = null;
+function click(hi){ try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = hi ? 1600 : 1000; g.gain.setValueAtTime(.2, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + .05); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + .06); } catch {} }
+function flash(msg){ S.snack = msg; render(); setTimeout(() => { if (S.snack === msg) { S.snack = null; render(); } }, 3000); }
+function act(a, e){
+  if (a === 'menu') { S.menu = !S.menu; S.bpmPop = false; return render(); }
+  if (a === 'edmenu') { S.edmenu = !S.edmenu; return render(); }
+  if (a === 'bpm') { S.bpmPop = !S.bpmPop; S.menu = false; return render(); }
+  if (a === 'bpmSave') { const v = +document.getElementById('pb').value; if (v >= 20 && v <= 400) { S.bpm = v; if (S.pstate === 'fresh') S.pstate = 'metro'; } S.bpmPop = false; return render(); }
+  if (a === 'closeNotice') { S.notice = false; return render(); }
+  if (a === 'prev') { S.m = Math.max(1, S.m - 1); S.beat = 0; return render(); }
+  if (a === 'next') { S.m = Math.min(225, S.m + 1); S.beat = 0; return render(); }
+  if (a === 'play') {
+    if (S.playing) { stop(); return render(); }
+    S.playing = true; S.beat = 0; click(true);
+    timer = setInterval(() => { S.beat = (S.beat + 1) % 4; if (S.beat === 0) S.m = Math.min(225, S.m + 1); click(S.beat === 0); render(); }, 60000 / S.bpm);
+    return render();
+  }
+  if (a === 'anchor') { S.anchors = Math.max(2, S.anchors + 1); const n = S.pstate === 'video0' ? 1 : S.m; S.pstate = 'video2'; return flash(`맞춤점을 ${n}마디에 찍었어요`); }
+  if (a === 'undoSnack') { S.snack = null; return render(); }
+  /* 바로 고치기 창 */
+  if (a === 'fixOpen') { stop(); S.fix = initFix(); S.prevState = S.pstate === 'fix' ? 'metro' : S.pstate; S.pstate = 'fix'; return render(); }
+  if (a === 'fsplit') { const f = S.fix; f.undo.push(JSON.stringify(f.bars)); f.bars.splice(f.sel+1, 0, (f.bars[f.sel]+f.bars[f.sel+1])/2); f.changed = true; return render(); }
+  if (a === 'fmerge' && S.fix.sel > 0) { const f = S.fix; f.undo.push(JSON.stringify(f.bars)); f.bars.splice(f.sel, 1); f.sel -= 1; f.changed = true; return render(); }
+  if (a === 'fundo' && S.fix.undo.length) { S.fix.bars = JSON.parse(S.fix.undo.pop()); S.fix.changed = S.fix.undo.length > 0; return render(); }
+  if (a === 'fixDone') { const ch = S.fix && S.fix.changed; S.fix = null; S.pstate = ch ? 'back' : (S.prevState || 'metro'); return ch ? flash(`${S.m}마디 자르기를 고쳤어요`) : render(); }
+  if (a === 'fixFlag') { S.fix = null; S.pstate = S.prevState || 'metro'; return flash(`${S.m}마디를 '나중에 고칠 곳'으로 표시했어요 — 전체 보기에 모여요`); }
+  /* 전체 화면 */
+  if (a === 'desel') { S.sel = null; return render(); }
+  if (a === 'nextWarn') { const order = pages.map((p, i) => i).filter(i => !pages[i].excluded && pages[i].systems.some(s => s.warn)); const n = order.find(i => i > S.page); S.page = n !== undefined ? n : order[0]; S.sel = null; return render(); }
+  if (a === 'split' && S.sel) { pushUndo(); const sy = pages[S.page].systems[S.sel.s]; const x0 = sy.bars[S.sel.m], x1 = sy.bars[S.sel.m+1]; sy.bars.splice(S.sel.m+1, 0, (x0+x1)/2); sy.warn = null; pages[S.page].fixed = true; S.sel = null; S.snack = '마디를 나눴어요'; return render(); }
+  if (a === 'merge' && S.sel && S.sel.m > 0) { pushUndo(); const sy = pages[S.page].systems[S.sel.s]; sy.bars.splice(S.sel.m, 1); sy.warn = null; pages[S.page].fixed = true; S.sel = null; S.snack = '마디를 합쳤어요'; return render(); }
+  if (a === 'undo' && S.undo.length) { S.redo.push(snapshot()); pages = JSON.parse(S.undo.pop()); S.snack = null; return render(); }
+  if (a === 'redo' && S.redo.length) { S.undo.push(snapshot()); pages = JSON.parse(S.redo.pop()); return render(); }
+  if (a === 'exclude') { pushUndo(); pages[S.page].excluded = !pages[S.page].excluded; S.edmenu = false; return render(); }
+  if (a === 'reauto') { pushUndo(); S.edmenu = false; S.snack = '이 쪽을 다시 잘랐어요'; return render(); }
+  if (a === 'railL' || a === 'railR') { document.getElementById('rail').scrollBy({ left: a === 'railL' ? -160 : 160, behavior: 'smooth' }); }
+}
+document.addEventListener('keydown', (e) => {
+  if (S.screen === 'player' && S.pstate === 'fix') {
+    if (e.key === 'Escape') act('fixDone');
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); act('fundo'); }
+    return;
+  }
+  if (S.screen !== 'editor') return;
+  if (e.key === 'Escape') { S.sel = null; S.edmenu = false; render(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); act(e.shiftKey ? 'redo' : 'undo'); }
+});
+
+/* ===== 시안 조작 막대 ===== */
+function syncMock(){
+  document.querySelectorAll('[data-screen]').forEach(b => b.setAttribute('aria-pressed', b.dataset.screen === S.screen));
+  document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.w === S.w));
+}
+document.getElementById('mock').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  stop(); S.menu = false; S.edmenu = false; S.snack = null; S.bpmPop = false;
+  if (b.dataset.screen) S.screen = b.dataset.screen;
+  if (b.dataset.w) S.w = +b.dataset.w;
+  if (b.dataset.state) {
+    if (S.screen === 'player') {
+      S.view = 'score'; S.pstate = b.dataset.state; S.anchors = b.dataset.state === 'video2' ? 2 : 0; S.notice = true;
+      S.fix = S.pstate === 'fix' ? initFix() : null; S.prevState = 'metro';
+    }
+    else if (S.screen === 'editor') {
+      S.estate = b.dataset.state; pages = makePages(); S.undo = []; S.redo = []; S.sel = null; S.tab = S.estate === 'tempo' ? 'tempo' : 'cut'; S.page = S.estate === 'empty' ? 0 : 2;
+      if (S.estate === 'clean') pages.forEach(p => p.systems.forEach(s => s.warn = null));
+    }
+    else S.nstate = b.dataset.state;
+  }
+  syncMock(); render();
+});
+S.nstate = 'first';
+render();
+</script>
+</body>
+</html>

@@ -349,7 +349,13 @@ class ProfileService(private val db: Database?) {
                 .where { (NoteFilesTable.userId eq userId) and (NoteFilesTable.storage eq "supabase") }
                 .map { it[NoteFilesTable.storageKey] }
 
-            for (key in supabaseStorageKeys + noteFileKeys) {
+            // SC-2: 악보 원본도 같은 방식으로 휴지통에 넣는다
+            val scoreKeys = ScoresTable
+                .select(ScoresTable.storageKey)
+                .where { ScoresTable.userId eq userId }
+                .map { it[ScoresTable.storageKey] }
+
+            for (key in supabaseStorageKeys + noteFileKeys + scoreKeys) {
                 StorageTrashTable.insert {
                     it[storageKey] = key
                 }

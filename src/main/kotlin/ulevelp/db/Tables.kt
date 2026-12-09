@@ -259,6 +259,52 @@ object NoteFilesTable : Table("note_files") {
 }
 
 /**
+ * SC-2 scores (V24: 악보 원본 파일 + 마디 자르기 결과 layout + 템포. status = cutting | ready)
+ */
+object ScoresTable : Table("scores") {
+    val id = uuid("id")
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val title = text("title")
+    val storageKey = text("storage_key")
+    val mime = text("mime")
+    val sizeBytes = long("size_bytes")
+    val pageCount = integer("page_count").nullable()
+    val layout = jsonb<JsonElement>("layout", Json).nullable()
+    val tempo = jsonb<JsonElement>("tempo", Json)
+    val status = text("status").default("cutting")
+    val noteFileId = uuid("note_file_id").references(NoteFilesTable.id, onDelete = ReferenceOption.SET_NULL).nullable()
+    val rev = integer("rev").default(1)
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+    val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(id)
+
+    const val STATUS_CUTTING = "cutting"
+    const val STATUS_READY = "ready"
+}
+
+/**
+ * SC-2 score_links (V24: 곡 × 악보 연결, 곡당 0~1개. anchors = [{measureId, videoSec}])
+ */
+object ScoreLinksTable : Table("score_links") {
+    val songId = uuid("song_id").references(SongsTable.id, onDelete = ReferenceOption.CASCADE)
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val scoreId = uuid("score_id").references(ScoresTable.id, onDelete = ReferenceOption.CASCADE)
+    val anchors = jsonb<JsonElement>("anchors", Json)
+    val rev = integer("rev").default(1)
+    val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+
+    override val primaryKey = PrimaryKey(songId)
+}
+
+object ScoreLinkRevisionsTable : Table("score_link_revisions") {
+    val songId = uuid("song_id").references(SongsTable.id, onDelete = ReferenceOption.CASCADE)
+    val lastRev = integer("last_rev")
+
+    override val primaryKey = PrimaryKey(songId)
+}
+
+/**
  * 6.4 note_annotations (V16, NT-1: 파일 쪽별 주석. 이미지는 page = 1)
  */
 object NoteAnnotationsTable : Table("note_annotations") {
@@ -523,7 +569,10 @@ val ALL_TABLES: List<Table> = listOf(
     FolderLikesTable,
     FolderReportsTable,
     SongPresetsTable,
-    UserPinnedFoldersTable
+    UserPinnedFoldersTable,
+    ScoresTable,
+    ScoreLinksTable,
+    ScoreLinkRevisionsTable
 )
 
 

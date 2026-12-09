@@ -57,6 +57,7 @@ import ulevelp.routes.registerPracticeRoutes
 import ulevelp.routes.registerProgressionRoutes
 import ulevelp.routes.registerSessionRoutes
 import ulevelp.routes.registerSongRoutes
+import ulevelp.routes.registerScoreRoutes
 import ulevelp.routes.registerTakeRoutes
 import ulevelp.security.CryptoService
 import ulevelp.service.AdminService
@@ -224,6 +225,7 @@ fun Application.module(
     val noteFolderService = ulevelp.service.NoteFolderService(db)
     val noteDocService = ulevelp.service.NoteDocService(db)
     val noteFileService = ulevelp.service.NoteFileService(db, storageClient)
+    val scoreService = ulevelp.service.ScoreService(db, storageClient, noteDocService, noteFileService)
     val shareAttachmentService = ulevelp.service.ShareAttachmentService(db, storageClient, storageTrashService)
     val episodeLogService = ulevelp.service.EpisodeLogService(db, communityService, shareAttachmentService)
     val playlistImportService = PlaylistImportService(db, playlistClient)
@@ -376,7 +378,8 @@ fun Application.module(
             registerShareLifecycleRoutes(jwtVerifier, profileService, shareAttachmentService)
             registerMeRoutes(jwtVerifier, profileService)
             registerInstrumentPracticeSettingsRoutes(jwtVerifier, profileService, InstrumentPracticeSettingsService(db))
-            registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService)
+            registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService, scoreService)
+            registerScoreRoutes(jwtVerifier, profileService, scoreService)
             registerCategoryRoutes(jwtVerifier, profileService, categoryService, communityService)
             registerCommunityRoutes(jwtVerifier, profileService, communityService, practiceLogService, episodeLogService)
             registerCurationRoutes(jwtVerifier, profileService, communityService)
