@@ -1,0 +1,61 @@
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+.label { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.grow { flex: 1 1 auto; }
+.range { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* 마디를 이어 붙인 한 줄. 악보 종이는 어두운 화면에서도 흰 바탕 그대로 둔다(그림 자체가 흰 종이) */
+.row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 6px; /* = STRIP_GAP(scoreStrip.mts) */
+  width: 100%;
+  min-height: 120px;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--seam-hairline);
+  overflow: hidden;
+}
+.cell {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.cell[data-current='true'] { background: color-mix(in srgb, var(--moved) 9%, var(--paper)); }
+.canvas { display: block; width: 100%; height: auto; mix-blend-mode: multiply; } /* 흰 그림 위로 지금 마디 바탕색이 비친다 */
+.canvas[data-state='idle'] { visibility: hidden; }
+.num {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.fail { position: absolute; inset: 8px; font-size: 13px; color: var(--bad); }
+
+.beats { display: inline-flex; align-items: center; gap: 8px; min-height: 20px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); transition: transform 80ms linear; }
+.dot[data-now='true'] { background: var(--moved); transform: scale(1.25); }
+.beatLabel { margin-left: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }

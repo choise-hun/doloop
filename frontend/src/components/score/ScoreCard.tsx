@@ -18,7 +18,7 @@ import {
   NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
 } from '../../lib/score/scoreSync.mts';
 import { IconButton, NavIcon } from '../common/IconButton';
-import { ScoreMeasureView } from './ScoreMeasureView';
+import { ScoreStrip } from './ScoreStrip';
 import { ScoreQuickFixDialog, type QuickFixResult } from './ScoreQuickFixDialog';
 import styles from './ScoreCard.module.css';
 
@@ -36,6 +36,8 @@ export interface ScoreCardProps {
   songId: string | null;
   scoreParam: string | null;
   video: VideoBridge;
+  /** 곡이 계정에 없을 때 첫 맞춤점을 찍으면 곡을 저장한다(영상이 열려 있을 때만 있음) */
+  ensureSong?: (() => Promise<string>) | null;
 }
 
 interface Failure { fail: ImportFail | 'notFound'; score?: ScoreDto }
@@ -100,9 +102,11 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
-export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps): React.ReactElement {
+export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = null }: ScoreCardProps): React.ReactElement {
   const [score, setScore] = useState<ScoreDto | null>(null);
   const [loading, setLoading] = useState(false);
+  // 마지막으로 읽기를 끝낸 곡(곡을 새로 저장한 뒤 연결이 끝났는지 알기 위함)
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [phase, setPhase] = useState<ImportPhase | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [justCut, setJustCut] = useState(false);
@@ -239,7 +243,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
   useEffect(() => {
     job.current?.abort();
     const mySeq = ++seq.current;
-    setScore(null); setNotice(null);
+    setScore(null); setNotice(null); setLoadedFor(null);
     setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setMenuView('main'); setTempoOpen(false); setFix(null);
     setCur(0); curId.current = null; setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
     anchorRecovery.current = null; anchorDirty.current = false; anchorFailed.current = false; anchorFlight.current = undefined;
@@ -280,7 +284,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
         if (!missing) setFailure({ fail: 'upload' });
       }
       if (!current()) return;
-      setScore(found); setLoading(false);
+      setScore(found); setLoading(false); setLoadedFor(songId);
       if (found) {
         const summary = takeChangeSummary(found.id);
         if (summary) setNotice({ text: summary });
@@ -492,17 +496,39 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     }
   };
 
-  const mark = () => {
-    if (!songId || !timings.length) return;
+  // 곡이 아직 계정에 없을 때 찍은 첫 맞춤점: 곡을 저장하고 악보를 연결한 뒤 같은 시각으로 찍는다
+  const pendingMark = useRef<{ sec: number; scoreId: string } | null>(null);
+  const [savingSong, setSavingSong] = useState(false);
+  const applyMark = (sec: number, savedSong: boolean) => {
     const index = anchors.length === 0 ? 0 : cur;
     const target = timings[index];
     if (!target) return;
-    const done = upsertAnchor(timings, anchors, target.id, video.getTime());
+    const done = upsertAnchor(timings, anchors, target.id, sec);
     if (!done) return;
     if (anchors.length === 0) setCur(0);
-    const text = done.dropped > 0 ? t('score.sync.dropped', { n: done.dropped }) : t('score.sync.marked', { n: done.anchors.length });
-    commitAnchors(done.anchors, anchors, text);
+    const marked = done.dropped > 0 ? t('score.sync.dropped', { n: done.dropped }) : t('score.sync.marked', { n: done.anchors.length });
+    commitAnchors(done.anchors, anchors, savedSong ? t('score.sync.songSaved') + ' · ' + marked : marked);
   };
+  const mark = () => {
+    if (!timings.length) return;
+    if (songId) { applyMark(video.getTime(), false); return; }
+    if (!ensureSong || !scoreId || savingSong) return;
+    pendingMark.current = { sec: video.getTime(), scoreId };
+    setSavingSong(true);
+    void ensureSong().catch(() => {
+      pendingMark.current = null;
+      setSavingSong(false);
+      setNotice({ text: t('score.sync.songFailed') });
+    });
+  };
+  useEffect(() => {
+    const pending = pendingMark.current;
+    if (!pending || !songId || loadedFor !== songId || loading || !score || score.id !== pending.scoreId || !timings.length) return;
+    pendingMark.current = null;
+    setSavingSong(false);
+    applyMark(pending.sec, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songId, loadedFor, loading, score, timings.length]);
   const nudge = (delta: number) => {
     const target = nearestAnchorAtOrBefore(timings, anchors, cur);
     if (!target) return;
@@ -648,7 +674,6 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     const review = lay ? activeReview(lay).length : 0;
     const full = '/score.html?id=' + encodeURIComponent(score.id) + '&return=' + encodeURIComponent(returnUrl(score.id));
     const now = order[cur] ?? null;
-    const next = order[cur + 1] ?? null;
     const timing = timings[cur];
     const nearest = nearestAnchorAtOrBefore(timings, anchors, cur);
     const noteSaved = Boolean(score.noteFileId);
@@ -661,7 +686,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
     else if (anchorSave === 'failed') status = t('score.sync.failed');
     else if (running) status = beat?.countIn ? t('score.state.countIn') : t('score.state.running', { pct: speed });
     else if (mode === 'sync') {
-      status = !songId ? t('score.sync.needSong') : anchors.length === 0 ? t('score.sync.first')
+      status = !songId ? (ensureSong ? t('score.sync.firstNoSong') : t('score.sync.needSong')) : anchors.length === 0 ? t('score.sync.first')
         : anchorSave === 'saving' ? t('score.sync.saving') : following ? t('score.sync.following', { n: anchors.length }) : t('score.sync.saved', { n: anchors.length });
     } else status = review > 0 ? t('score.status.review', { n: review }) : t('score.status.ok');
 
@@ -742,11 +767,9 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
           <Link className={styles.outlineBtn} to={full} id="scoreManualCut">{t('score.zero.manual')}</Link>
         </div>
         : <>
-          <div className={styles.measures}>
-            <ScoreMeasureView cache={cache} measure={now} kind="now" beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
-              beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton} />
-            <ScoreMeasureView cache={cache} measure={next} kind="next" />
-          </div>
+          <ScoreStrip cache={cache} order={order} cur={cur} beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
+            beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton}
+            onPick={(index) => go(index)} />
           <div className={styles.ctl}>
             {mode === 'metro'
               ? <>
@@ -761,7 +784,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps
                 </div>
               </>
               : <>
-                <button type="button" className={styles.outlineBtn} id="scoreMark" disabled={!songId} data-align-group="scoreCtl:center-y@601" onClick={mark}>
+                <button type="button" className={styles.outlineBtn} id="scoreMark" disabled={(!songId && !ensureSong) || savingSong} data-align-group="scoreCtl:center-y@601" onClick={mark}>
                   {t('score.sync.here', { n: markN })}</button>
                 {anchors.length > 0 && <span className={styles.nudge} data-align-group="scoreCtl:center-y@601">
                   <IconButton icon="prev" label={t('score.sync.earlier')} disabled={!nearest} onClick={() => nudge(-NUDGE_SEC)} id="scoreNudgeEarlier" />

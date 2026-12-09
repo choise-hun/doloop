@@ -2898,11 +2898,12 @@ export function PracticePage(): React.ReactElement {
           </div>
         </header>
 
-        <div className={`pp-main ${styles.ppMain}`} data-wide={effectiveView === 'video' ? wide : false} data-view={effectiveView}>
+        <div className={`pp-main ${styles.ppMain}`} data-wide={effectiveView === 'video' ? wide : false} data-score-wide={effectiveView === 'score' ? wide : undefined} data-view={effectiveView}>
           {/* 영상 iframe은 어느 탭에서도 같은 자리(slot 1)에 두어 다시 만들지 않는다. 악보 카드만 slot 0에서 켜고 끈다 */}
           {effectiveView === 'score' ? (
             <div className={styles.ppScore}>
-              <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} video={videoBridge} />
+              <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} video={videoBridge}
+                ensureSong={videoId ? async () => (await ensureAccountSong()).id : null} />
             </div>
           ) : null}
           <section className={`pp-stage ${styles.ppStage}`} data-align-group="sr-left:left">

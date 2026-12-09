@@ -187,12 +187,6 @@
 .primaryBtn:disabled { opacity: 0.4; }
 
 /* ---- SC-4: 연습 본문 ---- */
-.measures {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  width: 100%;
-}
 
 .ctl {
   display: flex;
@@ -274,7 +268,6 @@
 .menu [aria-checked='true'] { font-weight: 700; }
 
 @media (max-width: 600px) {
-  .measures { grid-template-columns: minmax(0, 1fr); }
   .head { flex-wrap: wrap; }
   .meta { flex-basis: calc(100% - 48px); }
 }

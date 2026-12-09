@@ -67,6 +67,22 @@ test('SC3-D4 SC-0 재현물(.mjs)과 같은 결과(포팅 동일성, 합성 3종
   }
 });
 
+test('SC3-D7 TAB 6줄에 세로로 쌓인 코드 숫자 열(덮음 85% 이상, 숫자 사이 끊김)은 마디선이 아니다', async () => {
+  const { detectPage } = await loadDetect();
+  const gap = 17;
+  const page = synthPage({ bars: [60, 600, 1100], gap });
+  // 600~1100 마디 가운데(x=850)에 6줄 코드: 줄마다 숫자 상자(높이 gap-2, 폭 8). 위 오선에도 같은 x에 코드 기둥(음표 묶음)
+  const { width: W, gray } = page;
+  const tabTop = 500, staffTop = tabTop - 6 * gap;
+  for (let i = 0; i < 6; i++) {
+    const cy = tabTop + i * gap;
+    for (let y = cy - (gap - 2) / 2; y <= cy + (gap - 2) / 2; y++) for (let x = 846; x < 854; x++) gray[Math.round(y) * W + x] = 20;
+  }
+  for (let y = staffTop; y <= staffTop + 4 * 11; y++) for (let x = 848; x < 852; x++) gray[y * W + x] = 20;
+  const sys = detectPage(page).systems[0];
+  assert.equal(sys.measures.length, 2, `마디선 ${JSON.stringify(sys.barXs)}`);
+});
+
 // ---- SC-0 실제 샘플(없으면 건너뜀) ----
 
 const pdfPath = path.join(SAMPLES, 'tsuyume_medley.pdf');
@@ -90,6 +106,35 @@ test('SC3-D5 SC-0 정답표: 이미지형 PDF 18쪽 마디 225/225·단 103/103'
   assert.equal(total, 225);
   assert.equal(ok, 225, `마디 ${ok}/${total}`);
   assert.equal(sysOk, sysTotal, `단 ${sysOk}/${sysTotal}`);
+});
+
+// 브라우저는 쪽을 원본 이미지가 아니라 약 1,700px 캔버스로 다시 그려 검출한다(scoreCut.ts TARGET_WIDTH).
+// 다시 표본화한 그림에서도 정답이 같아야 한다(2026-12-10 운영 확인: 1700px에서 6줄 코드 열 2곳을 마디선으로 봐 227마디).
+test('SC3-D5b SC-0 정답표: 브라우저 폭(1500·1700·2000px)으로 다시 표본화해도 225/225', { skip: !fs.existsSync(pdfPath) && 'SC-0 샘플 PDF 없음' }, async () => {
+  const { detectPage } = await loadDetect();
+  const pdfjs = await import(pathToFileURL(path.join(ROOT, 'node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(pdfPath)), verbosity: 0 }).promise;
+  const raws = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const ol = await page.getOperatorList();
+    const raw = await new Promise((r) => page.objs.get(ol.argsArray[ol.fnArray.indexOf(pdfjs.OPS.paintImageXObject)][0], r));
+    const ch = raw.data.length / (raw.width * raw.height);
+    const gray = new Uint8Array(raw.width * raw.height);
+    for (let i = 0; i < gray.length; i++) gray[i] = ch === 1 ? raw.data[i] : (raw.data[i * ch] * 299 + raw.data[i * ch + 1] * 587 + raw.data[i * ch + 2] * 114) / 1000;
+    raws.push({ width: raw.width, height: raw.height, gray });
+  }
+  for (const target of [1500, 1700, 2000]) {
+    const wrong = [];
+    let total = 0;
+    raws.forEach((img, i) => {
+      const got = detectPage(upscale(img, target / img.width)).systems.map((s) => s.measures.length);
+      total += got.reduce((a, b) => a + b, 0);
+      if (JSON.stringify(got) !== JSON.stringify(TRUTH.pages[i])) wrong.push(`${i + 1}쪽 ${JSON.stringify(got)}`);
+    });
+    assert.deepEqual(wrong, [], `${target}px: ${wrong.join(' · ')}`);
+    assert.equal(total, 225, `${target}px`);
+  }
 });
 
 function decodePng(buf) {

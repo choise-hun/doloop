@@ -1,9 +1,9 @@
 // SC-3 악보 연습 화면 정렬 검사: 마디 편집 화면(score.html)·박자·템포 탭·PLAYER SCORES 카드(빈 상태·악보 있음) × 4폭 + 다크
 // 규격: 개발산출물/프론트_정렬규격.md · 화면 계약: 개발산출물/명세/화면계약_악보연습.md
 'use strict';
-const { expect } = require('@playwright/test');
+const { test, expect } = require('@playwright/test');
 const { layoutSuite } = require('../support/layout-check');
-const { STATES } = require('../support/mock-app');
+const { STATES, mockApp } = require('../support/mock-app');
 const { scoreServer, meScores, seedLayout, ytRoute } = require('../support/score');
 const { FIXTURES } = require('../support/mock-app');
 
@@ -63,7 +63,7 @@ layoutSuite({
 const practiceMock = (srv) => ({ ...mock(srv), songs: FIXTURES.longSongs(3), routes: [...mock(srv).routes, ytRoute] });
 const cardReady = async (page) => {
   await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
-  await expect(page.locator('#scoreNext canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+  await expect(page.locator('#scoreStrip canvas[data-state="ready"]').last()).toBeAttached({ timeout: 20000 });
 };
 const PRACTICE_PATH = `/practice.html?v=jNQXAC9IVRw&view=score&score=${score.id}`;
 
@@ -127,3 +127,35 @@ layoutSuite({
   states: [{ name: 'video', mock: practiceMock(blank) }],
   ready: async (page) => { await expect(page.locator('#songCatBtn')).toBeVisible({ timeout: 20000 }); },
 });
+
+// ---- SC-5: SCORES 탭 데스크탑 배치 — TAB 띠 맨 위 가로 전체, 아래 왼쪽 두 카드와 오른쪽 영상의 세로를 맞춘다 ----
+for (const wide of [false, true]) {
+  for (const width of [1280, 1600]) {
+    test(`SC5 SCORES 배치 ${width}px ${wide ? '크게 보기' : '기본 보기'}: 띠 위·왼쪽 카드 합과 영상 하단 일치`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.addInitScript((on) => { try { localStorage.setItem('ulp:playerWide', on ? '1' : '0'); } catch { /* 무시 */ } }, wide);
+      await mockApp(page, practiceMock(server));
+      await page.goto(PRACTICE_PATH);
+      await cardReady(page);
+      const g = await page.evaluate(() => {
+        const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
+        const main = document.querySelector('[data-view="score"]');
+        const kids = [...main.children].map((c) => ({ cls: c.className, ...box(c) }));
+        return { main: box(main), strip: box(document.getElementById('scoreStrip')), video: box(document.getElementById('videoBox')), kids };
+      });
+      const stage = g.kids.find((k) => /ppStage/.test(k.cls));
+      const actions = g.kids.find((k) => /ppActions/.test(k.cls));
+      const side = g.kids.find((k) => /ppSide/.test(k.cls));
+      // 띠는 맨 위, 가로 전체
+      expect(g.strip.t).toBeLessThan(actions.t);
+      expect(g.strip.w).toBeGreaterThan(g.main.w - 40);
+      // 왼쪽 두 카드는 세로로 쌓이고 오른쪽 영상 열과 나란하다
+      expect(actions.r).toBeLessThanOrEqual(stage.l + 1);
+      expect(side.t).toBeGreaterThanOrEqual(actions.b - 1);
+      expect(Math.abs(side.b - stage.b)).toBeLessThanOrEqual(2);
+      expect(Math.abs(actions.t - stage.t)).toBeLessThanOrEqual(2);
+      // 크게 보기는 영상 열이 더 넓다
+      expect(stage.w).toBeGreaterThan(wide ? 700 : 600);
+    });
+  }
+}
