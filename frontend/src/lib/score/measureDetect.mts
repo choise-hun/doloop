@@ -151,10 +151,12 @@ function fullSpanColumns(img: GrayImage, top: number, bottom: number, left: numb
     for (let y = top; y <= bottom; y++) if (gray[y * W + x] < DARK) c++;
     if (c / h >= cover) cols.push(x);
   }
+  // 붙어 있는 열만 한 기둥으로 묶는다. 반복 마디선(가는 선+굵은 선)은 두 기둥으로 나뉘고 뒤의 겹줄 합치기가 다시 합친다.
+  // (빈 열 1개까지 이어 붙이면 확대 배율에 따라 두 선이 한 덩어리가 되어 '너무 두꺼움'으로 버려졌다)
   const runs: ColRun[] = [];
   for (const x of cols) {
     const r = runs[runs.length - 1];
-    if (r && x - r.e <= 2) r.e = x; else runs.push({ s: x, e: x });
+    if (r && x - r.e <= 1) r.e = x; else runs.push({ s: x, e: x });
   }
   return runs;
 }
@@ -169,6 +171,24 @@ function extendsBeyond(img: GrayImage, run: ColRun, top: number, bottom: number,
   let above = 0, below = 0;
   for (let d = 2; d <= probe; d++) { if (darkAt(top - d)) above++; if (darkAt(bottom + d)) below++; }
   return { above: above / (probe - 1), below: below / (probe - 1) };
+}
+
+// 기둥 안에서 가장 덜 끊긴 열의 끊김(흰 구간) 수. 마디선은 0, TAB 6줄에 세로로 쌓인 코드 숫자는 숫자 사이마다 끊겨 5 이상이다.
+// 덮음 비율(85%)만으로는 렌더 배율에 따라 숫자 열이 기준을 넘나든다(실제 PDF 1718px 원본 0.84 → 1700px 다시 그림 0.88).
+const MAX_BAR_BREAKS = 3;
+function fewestBreaks(img: GrayImage, run: ColRun, top: number, bottom: number): number {
+  const { width: W, gray } = img;
+  let best = Infinity;
+  for (let x = run.s; x <= run.e; x++) {
+    let breaks = 0, inGap = false;
+    for (let y = top; y <= bottom; y++) {
+      const dark = gray[y * W + x] < DARK;
+      if (!dark && !inGap) breaks++;
+      inGap = !dark;
+    }
+    best = Math.min(best, breaks);
+  }
+  return best;
 }
 
 // TAB 안의 잉크(줄·마디선 근처 제외) 픽셀 수. 숫자 하나가 약 50px 이상이다(208dpi 기준).
@@ -227,6 +247,8 @@ export function detectPage(src: GrayImage, opts: DetectOptions = {}): DetectResu
       if (w > tab.gap * 0.8) continue; // 너무 두꺼우면 글자 덩어리
       // 마디선은 위로는 오선까지 이어질 수 있으므로 아래로 뻗는 것만 막는다(화살표·세로 기호)
       if (ext.below > 0.6) continue;
+      // 여러 번 끊긴 기둥은 6줄에 쌓인 코드 숫자다(마디선은 TAB 위아래를 끊김 없이 지난다)
+      if (fewestBreaks(img, r, tabTop, tabBottom) > MAX_BAR_BREAKS) continue;
       // 위 오선이 있으면 같은 x에서 오선도 위아래로 덮여야 마디선
       if (staff) {
         const sTop = Math.round(staff.lines[0]);
