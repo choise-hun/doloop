@@ -1,6 +1,11 @@
 name: Deploy to Cloud Run
 
 # main에 올라간 커밋은 CI가 성공한 뒤에만 배포한다(push 직접 트리거 금지)
+#
+# 배포 방식 = 이미지 교체만(개발산출물/결과/W4-1_운영배포.md §2).
+#   scripts/deploy-cloudrun.sh는 ALLOWED_ORIGINS(웹·확장·capacitor://localhost·https://localhost 4개)를
+#   기본값 1개로 덮고 스케줄러를 다시 쓰므로 여기서 호출하지 않는다. env·Secret·서비스 계정·스케줄러는 손대지 않는다.
+# 필요한 저장소 Variables: GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOY_SA (비어 있으면 skipped)
 on:
   workflow_run:
     workflows: ["CI"]
@@ -15,7 +20,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: deploy-cloudrun-${{ github.ref }}
+  group: deploy-cloudrun-main
   cancel-in-progress: false
 
 jobs:
@@ -25,11 +30,12 @@ jobs:
     if: >-
       vars.GCP_PROJECT_ID != '' &&
       (
-        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
         (
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event != 'pull_request'
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main'
         )
       )
     env:
@@ -37,50 +43,111 @@ jobs:
       GCP_REGION: ${{ vars.GCP_REGION || 'asia-northeast3' }}
       CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'ulevelp' }}
       CLOUD_RUN_JOB: ${{ vars.CLOUD_RUN_JOB || 'analyze' }}
-      RUNTIME_SA_EMAIL: ${{ vars.RUNTIME_SA_EMAIL }}
-      CRON_SA_EMAIL: ${{ vars.CRON_SA_EMAIL }}
-      SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://vefrfhafmiiivpgjhqiu.supabase.co' }}
-      PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL || 'https://ulevelp-d5ympfsmfq-du.a.run.app/' }}
-      ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS || 'https://ulevelp-d5ympfsmfq-du.a.run.app' }}
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Checkout repository at verified commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ env.DEPLOY_SHA }}
+
+      # CI가 늦게 끝난 옛 커밋이 더 새 커밋을 덮지 않게 한다. 건너뛴 커밋은 다음 main 배포에 함께 들어간다
+      - name: Skip if a newer commit is on main
+        id: fresh
+        run: |
+          MAIN_HEAD=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$MAIN_HEAD" != "$DEPLOY_SHA" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::main HEAD(${MAIN_HEAD})가 배포 대상(${DEPLOY_SHA})보다 새로워 건너뜁니다."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Authenticate to Google Cloud
+        if: steps.fresh.outputs.skip != 'true'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
 
       - name: Set up Cloud SDK
+        if: steps.fresh.outputs.skip != 'true'
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Configure Docker authentication for Artifact Registry
+      - name: Snapshot current service/job config
+        if: steps.fresh.outputs.skip != 'true'
         run: |
-          gcloud auth configure-docker "${{ env.GCP_REGION }}-docker.pkg.dev" --quiet
+          snap() {
+            gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
+              | jq -S '{env: .spec.template.spec.containers[0].env, sa: .spec.template.spec.serviceAccountName,
+                        resources: .spec.template.spec.containers[0].resources, ports: .spec.template.spec.containers[0].ports,
+                        scaling: (.spec.template.metadata.annotations | with_entries(select(.key | test("autoscaling|cpu-boost"))))}' > "$1-service.json"
+            gcloud run jobs describe "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
+              | jq -S '{env: .spec.template.spec.template.spec.containers[0].env, sa: .spec.template.spec.template.spec.serviceAccountName}' > "$1-job.json"
+          }
+          declare -f snap > "$RUNNER_TEMP/snap.sh"
+          cd "$RUNNER_TEMP" && snap before
+          PREV_REVISION=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(status.latestReadyRevisionName)')
+          PREV_JOB_IMAGE=$(gcloud run jobs describe "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(spec.template.spec.template.spec.containers[0].image)')
+          echo "PREV_REVISION=${PREV_REVISION}" >> "$GITHUB_ENV"
+          echo "PREV_JOB_IMAGE=${PREV_JOB_IMAGE}" >> "$GITHUB_ENV"
+          echo "env 이름(서비스): $(jq -r '[.env[].name] | join(",")' before-service.json)"
 
-      - name: Build and Push Docker image
-        env:
-          IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Configure Docker authentication for Artifact Registry
+        if: steps.fresh.outputs.skip != 'true'
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push Docker image
+        if: steps.fresh.outputs.skip != 'true'
         run: |
-          IMAGE_URI="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/ulevelp/server:${IMAGE_TAG}"
-          echo "IMAGE_URI=${IMAGE_URI}" >> "$GITHUB_ENV"
+          IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/ulevelp/server:${DEPLOY_SHA::7}"
           docker build -t "$IMAGE_URI" .
           docker push "$IMAGE_URI"
+          # 서비스와 Job에 같은 digest를 지정한다(태그 재사용에 흔들리지 않게)
+          IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE_URI")
+          echo "IMAGE_DIGEST=${IMAGE_DIGEST}" >> "$GITHUB_ENV"
+          echo "pushed ${IMAGE_URI} -> ${IMAGE_DIGEST}"
 
-      - name: Deploy Service, Job, and Scheduler
+      - name: Swap image on service and job (env/secret/scheduler unchanged)
+        if: steps.fresh.outputs.skip != 'true'
         run: |
-          bash scripts/deploy-cloudrun.sh "$IMAGE_URI"
+          gcloud run deploy "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --image="$IMAGE_DIGEST" --quiet
+          gcloud run jobs update "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --image="$IMAGE_DIGEST" --quiet
+
+      - name: Verify config preserved and traffic on new revision
+        if: steps.fresh.outputs.skip != 'true'
+        run: |
+          cd "$RUNNER_TEMP" && source snap.sh && snap after
+          FAIL=0
+          for f in service job; do
+            if ! diff -q "before-$f.json" "after-$f.json" >/dev/null; then
+              echo "::error::${f} 설정이 배포 전후로 달라졌습니다(값은 출력하지 않음). 변경 키:"
+              diff <(jq -r 'paths|join(".")' "before-$f.json") <(jq -r 'paths|join(".")' "after-$f.json") || true
+              FAIL=1
+            fi
+          done
+          NEW_REVISION=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(status.latestReadyRevisionName)')
+          NEW_TRAFFIC=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
+            | jq -r --arg r "$NEW_REVISION" '[.status.traffic[] | select(.revisionName == $r) | .percent] | add // 0')
+          if [ "$NEW_TRAFFIC" != "100" ]; then
+            echo "::error::새 리비전 ${NEW_REVISION} 트래픽이 ${NEW_TRAFFIC}%입니다(수동 롤백으로 트래픽이 고정돼 있을 수 있음). 사람이 확인하세요."
+            FAIL=1
+          fi
+          echo "NEW_REVISION=${NEW_REVISION}" >> "$GITHUB_ENV"
+          exit $FAIL
 
       - name: Smoke test deployed service
+        if: steps.fresh.outputs.skip != 'true'
         run: |
-          SERVICE_URL=$(gcloud run services describe "${{ env.CLOUD_RUN_SERVICE }}" --region="${{ env.GCP_REGION }}" --project="${{ env.GCP_PROJECT_ID }}" --format='value(status.url)')
+          SERVICE_URL=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(status.url)')
           echo "Testing deployed service: ${SERVICE_URL}"
-          curl -fsS --retry 5 --retry-delay 3 "${SERVICE_URL}/api/health"
+          curl -fsS --retry 5 --retry-delay 3 "${SERVICE_URL}/api/health" | grep -q '"ok":true'
           curl -fsS "${SERVICE_URL}/config.js" | grep -q 'ULEVELP_CONFIG'
           curl -fsSL "${SERVICE_URL}/" | grep -q 'id="root"'
+          for p in /notes.html /practice.html; do curl -fsS -o /dev/null "${SERVICE_URL}${p}"; done
+          echo "Testing auth/CORS (unauthenticated)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "${SERVICE_URL}/api/v1/me")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: capacitor://localhost' "${SERVICE_URL}/api/v1/me")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' "${SERVICE_URL}/api/v1/me")" = "403"
           echo "Testing clickjacking security header (frame-ancestors 'none')"
           curl -fsSI "${SERVICE_URL}/" | grep -i "frame-ancestors 'none'"
           echo "Testing player embed page headers (app-origin frame-ancestors, no X-Frame-Options)"
@@ -88,3 +155,16 @@ jobs:
           echo "$PLAYER_HEADERS" | grep -i "frame-ancestors capacitor://localhost https://localhost"
           if echo "$PLAYER_HEADERS" | grep -i "^x-frame-options"; then echo "player-embed.html must not send X-Frame-Options"; exit 1; fi
 
+      - name: Deployment summary and rollback
+        if: always() && steps.fresh.outputs.skip != 'true' && env.PREV_REVISION != ''
+        run: |
+          {
+            echo "### Cloud Run 배포 \`${DEPLOY_SHA::7}\`"
+            echo "- 이미지: \`${IMAGE_DIGEST:-(미생성)}\`"
+            echo "- 리비전: \`${PREV_REVISION}\` → \`${NEW_REVISION:-(미확인)}\`"
+            echo "- 롤백:"
+            echo '```bash'
+            echo "gcloud run services update-traffic ${CLOUD_RUN_SERVICE} --region ${GCP_REGION} --project ${GCP_PROJECT_ID} --to-revisions ${PREV_REVISION}=100"
+            echo "gcloud run jobs update ${CLOUD_RUN_JOB} --region ${GCP_REGION} --project ${GCP_PROJECT_ID} --image ${PREV_JOB_IMAGE}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

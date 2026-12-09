@@ -4,6 +4,9 @@ set -euo pipefail
 # ==============================================================================
 # Google Cloud Run 서비스, Job(analyze), IAM 권한, Cloud Scheduler 1분 크론 배포 스크립트
 #
+# ⚠ 최초 구축 전용. 운영 재배포에 쓰지 않는다 — 기본값이 운영 ALLOWED_ORIGINS(4개)를 1개로 덮고
+#   스케줄러를 다시 쓴다. 운영 재배포는 .github/workflows/deploy-cloudrun.yml(이미지 교체만)이 맡는다.
+#
 # 배포 실행 주체(배포 SA 또는 사용자) 필수 IAM 권한:
 #   - roles/run.admin             : 서비스/Job 배포 및 setIamPolicy(--allow-unauthenticated, Job IAM)
 #   - roles/iam.serviceAccountUser: 런타임 SA 및 크론 SA를 리소스에 연결
