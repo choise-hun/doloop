@@ -67,6 +67,7 @@ object ScoreLayout {
             page["excluded"]?.let {
                 if (it !is JsonPrimitive || it.isString || it.booleanOrNull == null) throw layoutInvalid("excluded는 true/false여야 합니다.")
             }
+            val excluded = (page["excluded"] as? JsonPrimitive)?.booleanOrNull == true
             val systems = page["systems"] as? JsonArray ?: throw layoutInvalid("pages[$index].systems가 필요합니다.")
             for (sysEl in systems) {
                 val sys = sysEl as? JsonObject ?: throw layoutInvalid("systems 항목은 객체여야 합니다.")
@@ -88,7 +89,7 @@ object ScoreLayout {
                     val x0 = m["x0"].number()
                     val x1 = m["x1"].number()
                     if (x0 == null || x1 == null || x0 < 0.0 || x1 > 1.0 || x0 >= x1) throw layoutInvalid("마디 $mid 의 x0·x1이 올바르지 않습니다.")
-                    measureOrder.add(mid)
+                    if (!excluded) measureOrder.add(mid)
                 }
             }
         }
@@ -107,7 +108,7 @@ object ScoreLayout {
                 if (sid == null || sid !in info.systemIds) throw layoutInvalid("review.systemId가 layout에 없습니다.")
                 item["measureId"]?.let {
                     val mid = it.text()
-                    if (mid == null || mid !in info.measureIds) throw layoutInvalid("review.measureId가 layout에 없습니다.")
+                    if (mid == null || mid !in measureSeen) throw layoutInvalid("review.measureId가 layout에 없습니다.")
                 }
                 if (item["src"].text() !in setOf("auto", "user")) throw layoutInvalid("review.src는 auto 또는 user여야 합니다.")
                 val why = item["why"].text()

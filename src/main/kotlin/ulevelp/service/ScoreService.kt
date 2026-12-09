@@ -203,12 +203,14 @@ class ScoreService(
             throw ApiException(HttpStatusCode.PayloadTooLarge, "SCORE_FILE_TOO_LARGE", "악보 파일은 20MB 이하만 올릴 수 있습니다.")
         }
 
-        // 1. 트랜잭션 A(읽기): 빨리 실패하게 하는 사전 검사
+        // 1. 트랜잭션 A: 같은 원본의 동시 등록과 직렬화해 중복·한도를 사전 확인한다.
         val early = DatabaseFactory.dbQuery(database) {
-            val ctx = tierContext(userId)
+            val ctx = tierContext(userId, lock = noteFileId != null)
             requireScores(ctx)
+            val existing = noteFileId?.let { findByNoteFile(userId, it) }
+            if (existing != null) return@dbQuery toDto(existing)
             requireFileBytes(ctx, size)
-            noteFileId?.let { findByNoteFile(userId, it) }?.let { toDto(it) }
+            null
         }
         if (early != null) {
             if (copyMode) return ScoreCreateResult(early, created = false)
@@ -238,12 +240,12 @@ class ScoreService(
             DatabaseFactory.dbQuery(database) {
                 val ctx = tierContext(userId, lock = true)
                 requireScores(ctx)
-                requireFileBytes(ctx, size)
                 if (noteFileId != null) {
                     ownedNoteFile(userId, noteFileId)
                     val existing = findByNoteFile(userId, noteFileId)
                     if (existing != null) return@dbQuery Stored.Existing(toDto(existing))
                 }
+                requireFileBytes(ctx, size)
                 ScoresTable.insert {
                     it[ScoresTable.id] = scoreId
                     it[ScoresTable.userId] = userId
@@ -411,11 +413,17 @@ class ScoreService(
             val existing = ScoreLinksTable.selectAll().where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
                 .forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
             when {
-                existing == null -> ScoreLinksTable.insert {
-                    it[ScoreLinksTable.songId] = songId
-                    it[ScoreLinksTable.userId] = userId
-                    it[ScoreLinksTable.scoreId] = scoreId
-                    it[ScoreLinksTable.anchors] = JsonArray(emptyList())
+                existing == null -> {
+                    val lastRev = ScoreLinkRevisionsTable.select(ScoreLinkRevisionsTable.lastRev)
+                        .where { ScoreLinkRevisionsTable.songId eq songId }.singleOrNull()?.get(ScoreLinkRevisionsTable.lastRev)
+                    ScoreLinksTable.insert {
+                        it[ScoreLinksTable.songId] = songId
+                        it[ScoreLinksTable.userId] = userId
+                        it[ScoreLinksTable.scoreId] = scoreId
+                        it[ScoreLinksTable.anchors] = JsonArray(emptyList())
+                        it[ScoreLinksTable.rev] = (lastRev ?: 0) + 1
+                    }
+                    if (lastRev != null) ScoreLinkRevisionsTable.deleteWhere { ScoreLinkRevisionsTable.songId eq songId }
                 }
                 existing[ScoreLinksTable.scoreId] != scoreId ->
                     ScoreLinksTable.update({ ScoreLinksTable.songId eq songId }) {
@@ -431,7 +439,14 @@ class ScoreService(
 
     suspend fun unlinkSong(userId: UUID, songId: UUID) {
         DatabaseFactory.dbQuery(requireDb()) {
-            requireOwnedSong(userId, songId)
+            requireOwnedSong(userId, songId, lock = true)
+            val link = ScoreLinksTable.select(ScoreLinksTable.rev)
+                .where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
+                .forUpdate(ForUpdateOption.ForUpdate).singleOrNull() ?: return@dbQuery
+            ScoreLinkRevisionsTable.insert {
+                it[ScoreLinkRevisionsTable.songId] = songId
+                it[lastRev] = link[ScoreLinksTable.rev]
+            }
             ScoreLinksTable.deleteWhere { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
         }
     }

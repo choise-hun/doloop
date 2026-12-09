@@ -29,6 +29,14 @@
 ## 환경 메모 (Windows)
 - 기본 설정에서 `compileTestKotlin`이 Kotlin 데몬 메모리 부족·증분 캐시 손상으로 **조용히 실패하고 테스트가 "No tests found"로 나왔다**. `-Pkotlin.daemon.jvmargs=-Xmx3g -Pkotlin.incremental=false`로 돌리고, 캐시가 꼬이면 `./gradlew --stop` 후 `build/classes`·`build/kotlin` 삭제.
 
+## PR #141 리뷰 후속 검증
+
+- 연결 해제·재연결 뒤 이전 맞춤점 저장은 409 `SCORE_LINK_REV_CONFLICT`를 반환한다. `V24__scores.sql`에서 연결이 해제된 동안 곡별 마지막 `rev`를 보존한다. 회귀 테스트는 같은 `m1`을 가진 다른 악보와 원래 악보를 차례로 재연결하고, 실패한 저장이 링크를 바꾸지 않는지 확인한다.
+- 제외한 쪽의 단·마디 좌표와 검토 표시는 보존하고, 연습 순서에서는 제외한다. 회귀 테스트는 제외 전 저장한 맞춤점·템포 변경점이 정리되고 이후 같은 마디에 대한 입력도 거절되는지 확인한다.
+- 파일 총량을 채우는 NOTES 동시 복사에서 프로필 잠금 아래 기존 악보를 먼저 조회한다. T8은 두 업로드의 진행 순서를 제어해 첫 요청 201, 두 번째 요청 200, 같은 악보 ID 및 남는 객체 1개를 확인한다.
+- 수정 전 `26c4b78`에서 `ScoreApiTest`를 실행해 위 세 결함을 재현했다. 결과는 각각 이전 요청이 저장됨, 제외 마디의 맞춤점이 제거되지 않음, 동시 복사 두 번째 요청 413이었다.
+- 수정 후 격리된 작업트리의 PostgreSQL 16 테스트 환경에서 `./gradlew.bat -Pkotlin.daemon.jvmargs=-Xmx3g -Pkotlin.incremental=false test`를 실행해 509건 모두 통과했다. V24 적용, RLS 및 사용자 간 접근 분리도 포함한다. 실제 저장소 연동과 운영 배포는 미실행이다.
+
 ## 다음 단계로 넘기는 사실 (SC-3)
 - 에러 코드: `SCORE_REV_CONFLICT`·`SCORE_LINK_REV_CONFLICT`(409, `detail.rev`), `SCORE_LAYOUT_INVALID`·`SCORE_TEMPO_INVALID`·`SCORE_ANCHORS_INVALID`(400), `SCORE_LAYOUT_TOO_LARGE`·`SCORE_FILE_TOO_LARGE`(413), `SCORE_ALREADY_EXISTS`(409, `detail.scoreId`), `SCORE_SOURCE_DRIVE`(422)·`SCORE_SOURCE_UNSUPPORTED`·`SCORE_SOURCE_NOT_DRIVE`(400), `INVALID_SCORE_FILE`(400), `SCORE_NOT_FOUND`·`SONG_NOT_FOUND`·`SCORE_LINK_NOT_FOUND`(404).
 - ID 형식은 명세 그대로 `^[sm][0-9a-z]{1,15}$`(단·마디 공용 패턴). `review`·`nextId`·`hintDismissed` 외 알 수 없는 layout 필드는 그대로 저장된다.

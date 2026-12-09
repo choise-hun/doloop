@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test
 import ulevelp.db.*
 import ulevelp.support.*
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 
 /** SC-2 명세 §6.1 T1~T25 (악보 업로드·검증·총량·보상·layout·템포·곡 연결·권한·정리) */
@@ -322,17 +323,36 @@ class ScoreApiTest {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (uid, token) = client.newUser()
         val noteFile = seedNoteFile(uid)
-        fake.uploadDelayMs = 250
-        val responses = coroutineScope { listOf(async { client.fromNote(token, noteFile) }, async { client.fromNote(token, noteFile) }).awaitAll() }
-        val ids = responses.map { r ->
-            val text = r.bodyAsText()
-            assertTrue(r.status == HttpStatusCode.Created || r.status == HttpStatusCode.OK, text)
-            Json.parseToJsonElement(text).jsonObject.obj("score").str("id")
+        seedScore(uid, 500 * MB - 2 * PDF.size)
+        val firstUpload = CompletableDeferred<Unit>()
+        val secondUpload = CompletableDeferred<Unit>()
+        val releaseSecond = CompletableDeferred<Unit>()
+        val uploadCount = AtomicInteger()
+        fake.onUploadStart = {
+            if (uploadCount.incrementAndGet() == 1) {
+                firstUpload.complete(Unit)
+                secondUpload.await()
+            } else {
+                secondUpload.complete(Unit)
+                releaseSecond.await()
+            }
         }
-        assertEquals(1, ids.toSet().size)
-        assertEquals(1, responses.count { it.status == HttpStatusCode.Created })
-        assertEquals(1, scoreRows(uid).size)
-        assertEquals(setOf("scores/$uid/${ids.first()}.pdf"), fake.objects.keys.filter { it.startsWith("scores/") }.toSet())
+        val responses = withTimeout(10_000) {
+            coroutineScope {
+                val first = async { client.fromNote(token, noteFile) }
+                firstUpload.await()
+                val second = async { client.fromNote(token, noteFile) }
+                val created = first.await()
+                releaseSecond.complete(Unit)
+                listOf(created, second.await())
+            }
+        }
+        val id = responses[0].json(HttpStatusCode.Created).obj("score").str("id")
+        assertEquals(id, responses[1].json(HttpStatusCode.OK).obj("score").str("id"))
+        assertEquals(id, client.fromNote(token, noteFile).json(HttpStatusCode.OK).obj("score").str("id"))
+        assertEquals(2, scoreRows(uid).size) // 총량을 채운 악보와 새로 복사한 악보
+        assertEquals(setOf("scores/$uid/$id.pdf"), fake.objects.keys.filter { it.startsWith("scores/") }.toSet())
+        assertEquals(2, uploadCount.get())
     }
 
     @Test
@@ -563,6 +583,58 @@ class ScoreApiTest {
         assertEquals(2, ok.int("rev")); assertEquals("m1", ok["anchors"]!!.jsonArray[0].jsonObject.str("measureId"))
         val e = assertStandardError(client.putAnchors(token, song, 1, "[]").bodyAsText(), 409, "SCORE_LINK_REV_CONFLICT")
         assertEquals(2, e["detail"]!!.jsonObject.int("rev"))
+    }
+
+    @Test
+    fun `연결 해제 뒤 새 링크에는 이전 맞춤점 저장 요청을 적용하지 않는다`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val song = seedSong(uid)
+        val a = client.newScore(token).str("id")
+        val b = client.newScore(token, "b.pdf").str("id")
+        client.putLayout(token, a, 1, layoutJson(listOf("m1"))).json(HttpStatusCode.OK)
+        client.putLayout(token, b, 1, layoutJson(listOf("m1"))).json(HttpStatusCode.OK)
+        val path = "/api/v1/songs/$song/score"
+        val staleRev = client.link(token, song, a).json(HttpStatusCode.OK).obj("link").int("rev")
+        for (replacement in listOf(b, a)) {
+            repeat(2) { assertEquals(HttpStatusCode.OK, client.send(HttpMethod.Delete, token, path).status) }
+            val link = client.link(token, song, replacement).json(HttpStatusCode.OK).obj("link")
+            val stale = client.putAnchors(token, song, staleRev, anchorJson("m1" to 5.0))
+            val conflict = assertStandardError(stale.bodyAsText(), 409, "SCORE_LINK_REV_CONFLICT")
+            assertEquals(link.int("rev"), conflict.obj("detail").int("rev"))
+            assertEquals(link, client.send(HttpMethod.Get, token, path).json(HttpStatusCode.OK).obj("link"))
+        }
+    }
+
+    @Test
+    fun `제외한 쪽의 템포와 맞춤점을 제거하고 새 입력도 거절한다`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val song = seedSong(uid)
+        val score = client.newScore(token).str("id")
+        val layout = layoutJson(listOf("m1"))
+        val initial = client.putLayout(token, score, 1, layout).json(HttpStatusCode.OK).obj("score")
+        val tempo = """{"base":{"bpm":120,"num":4,"den":4},"changes":[{"measureId":"m1","bpm":100}]}"""
+        val tempoPath = "/api/v1/scores/$score/tempo"
+        val withTempo = client.send(HttpMethod.Put, token, tempoPath, """{"rev":${initial.int("rev")},"tempo":$tempo}""")
+            .json(HttpStatusCode.OK).obj("score")
+        val link = client.link(token, song, score).json(HttpStatusCode.OK).obj("link")
+        val anchors = anchorJson("m1" to 5.0)
+        client.putAnchors(token, song, link.int("rev"), anchors).json(HttpStatusCode.OK)
+        val excluded = layout.replace("\"excluded\":false", "\"excluded\":true").replace(
+            "\"hintDismissed\":false",
+            """"hintDismissed":false,"review":[{"systemId":"s1","measureId":"m1","why":"user","src":"user"}]"""
+        )
+        val saved = client.putLayout(token, score, withTempo.int("rev"), excluded).json(HttpStatusCode.OK)
+        assertEquals(1, saved.obj("relocated").int("anchorsDropped"))
+        assertEquals(1, saved.obj("relocated").int("tempoDropped"))
+        assertEquals(Json.parseToJsonElement(excluded), saved.obj("score")["layout"])
+        assertTrue(saved.obj("score").obj("tempo")["changes"]!!.jsonArray.isEmpty())
+        val current = client.send(HttpMethod.Get, token, "/api/v1/songs/$song/score").json(HttpStatusCode.OK).obj("link")
+        assertTrue(current["anchors"]!!.jsonArray.isEmpty())
+        assertStandardError(client.putAnchors(token, song, current.int("rev"), anchors).bodyAsText(), 400, "SCORE_ANCHORS_INVALID")
+        val tempoRetry = client.send(HttpMethod.Put, token, tempoPath, """{"rev":${saved.obj("score").int("rev")},"tempo":$tempo}""")
+        assertStandardError(tempoRetry.bodyAsText(), 400, "SCORE_TEMPO_INVALID")
     }
 
     // ---------------------------------------------------------------- T21 동시성

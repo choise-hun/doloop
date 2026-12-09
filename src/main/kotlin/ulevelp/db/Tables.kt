@@ -297,6 +297,13 @@ object ScoreLinksTable : Table("score_links") {
     override val primaryKey = PrimaryKey(songId)
 }
 
+object ScoreLinkRevisionsTable : Table("score_link_revisions") {
+    val songId = uuid("song_id").references(SongsTable.id, onDelete = ReferenceOption.CASCADE)
+    val lastRev = integer("last_rev")
+
+    override val primaryKey = PrimaryKey(songId)
+}
+
 /**
  * 6.4 note_annotations (V16, NT-1: 파일 쪽별 주석. 이미지는 page = 1)
  */
@@ -564,7 +571,8 @@ val ALL_TABLES: List<Table> = listOf(
     SongPresetsTable,
     UserPinnedFoldersTable,
     ScoresTable,
-    ScoreLinksTable
+    ScoreLinksTable,
+    ScoreLinkRevisionsTable
 )
 
 

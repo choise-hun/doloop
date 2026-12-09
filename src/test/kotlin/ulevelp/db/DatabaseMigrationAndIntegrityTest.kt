@@ -43,6 +43,7 @@ class DatabaseMigrationAndIntegrityTest {
             "instrument_practice_settings",
             "scores",
             "score_links",
+            "score_link_revisions",
             "deleted_users",
             "profiles",
             "songs",

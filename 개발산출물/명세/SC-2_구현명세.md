@@ -73,17 +73,24 @@ CREATE TABLE score_links (
 );
 CREATE INDEX score_links_score_idx ON score_links (score_id);
 
+CREATE TABLE score_link_revisions (
+  song_id  UUID PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+  last_rev INTEGER NOT NULL CHECK (last_rev >= 1)
+);
+
 CREATE TRIGGER scores_updated BEFORE UPDATE ON scores FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER score_links_updated BEFORE UPDATE ON score_links FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 ALTER TABLE scores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE score_links ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON scores, score_links FROM PUBLIC;
-DO $$ ... V23과 같은 anon·authenticated 회수 루프(표 2개) ... $$;
+ALTER TABLE score_link_revisions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON scores, score_links, score_link_revisions FROM PUBLIC;
+DO $$ ... V23과 같은 anon·authenticated 회수 루프(표 3개) ... $$;
 ```
 
 - `set_updated_at()` 트리거 함수는 V10·V16에서 쓰고 있고 V21 §3에서 search_path를 고정했다(확인함). 트리거 이름은 V16 관례 `<표>_updated`로 맞춘다.
-- `Tables.kt`: `ScoresTable`, `ScoreLinksTable` 추가(jsonb는 `NoteDocsTable.body`와 같은 `jsonb<JsonElement>`).
+- `Tables.kt`: `ScoresTable`, `ScoreLinksTable`, `ScoreLinkRevisionsTable` 추가(jsonb는 `NoteDocsTable.body`와 같은 `jsonb<JsonElement>`).
+- 연결 해제 중 마지막 revision은 V24의 내부 표 `score_link_revisions(song_id, last_rev)`에 보존한다. `song_id`는 곡 삭제 시 CASCADE로 정리하고 RLS와 권한 회수를 같은 방식으로 적용한다.
 - 사용자 경계는 표 값으로 둔다: `score_links.user_id`는 곡 주인 = 악보 주인일 때만 INSERT(서비스가 둘 다 같은 `userId`로 확인).
 
 ## 3. JSON 모양 (서버 검증 범위)
@@ -120,6 +127,7 @@ DO $$ ... V23과 같은 anon·authenticated 회수 루프(표 2개) ... $$;
 | 크기 | 본문 512KB 초과 | 413 `SCORE_LAYOUT_TOO_LARGE` |
 
 `hintDismissed` = 막 자른 뒤 안내의 `X`(화면 계약 §4 "이 악보에서 다시 안 보임")를 서버에 남겨 다른 기기에서도 안 보이게 한다. 마디 순서(연습 진행 순서) = `excluded`가 아닌 쪽 → 단 → 마디의 배열 순서(D8: 인쇄 순서).
+제외한 쪽의 단·마디 좌표와 `review` 참조도 검증하고 그대로 저장한다. 맞춤점·템포 변경점과 `moved.to`는 연습 순서에 있는 마디만 받는다.
 
 ### 3.2 `tempo`
 
@@ -182,9 +190,9 @@ JSON 크기 상한: A6 = 512KB + 8KB(`receiveJsonObjectLimited`), A7 = 64KB, A12
 
 ### 5.1 업로드(A1·A2) — P5 3단계 그대로
 
-1. 트랜잭션 A: `tierContext` → `requireFileBytes(ctx, size)`(S1: `requireNoteFiles`는 부르지 않음), `noteFileId`가 있으면 소유·Drive 여부·중복 악보 확인.
+1. 트랜잭션 A: `tierContext`로 악보 추가 권한을 검사한다(S1: `requireNoteFiles`는 부르지 않음). `noteFileId`가 있는 경우 원본 소유·유형 확인 후 프로필 잠금 아래 중복 악보를 조회한다. 신규 등록일 때만 `requireFileBytes(ctx, size)`를 호출한다.
 2. 트랜잭션 밖: 키 **`scores/<userId>/<scoreId>.<ext>`**, `application/octet-stream`으로 `takes` 버킷에 올림(P4). A2는 먼저 `client.download(noteKey, size)`로 NOTES 원본을 받아(크기 일치 확인, `NoteFileService.download`와 같은 검사) 같은 바이트를 새 키로 올린다 — 사용자 결정 Q3 "복사".
-3. 트랜잭션 B: 프로필 `FOR UPDATE` 잠금 → 재검사(한도·중복) → INSERT. 실패·취소면 `cleanupUploadedFile`과 같은 보상(커밋 확인 → 삭제 → 실패 시 `storage_trash`), 삭제는 `NonCancellable`.
+3. 트랜잭션 B: 프로필 `FOR UPDATE` 잠금 → 원본 소유·중복 재검사 → 신규 등록만 한도 검사 → INSERT. 실패·취소면 `cleanupUploadedFile`과 같은 보상(커밋 확인 → 삭제 → 실패 시 `storage_trash`), 삭제는 `NonCancellable`.
 - A2 경합: 같은 `noteFileId`로 동시 두 번 → 부분 유일 인덱스로 하나만 INSERT, 진 쪽은 보상 정리 후 이긴 악보를 200으로 돌려준다.
 
 ### 5.2 파일 총량 합산 (S1)
@@ -195,11 +203,12 @@ JSON 크기 상한: A6 = 512KB + 8KB(`receiveJsonObjectLimited`), A7 = 64KB, A12
 ### 5.3 수정(A5~A7, A10~A12) — 잠금 순서
 
 - 순서는 항상 **`scores` 행 → `score_links` 행(곡 id 오름차순)**. A6은 악보 행 `FOR UPDATE` → `rev` 비교 → 검사 → 그 악보의 링크 전부 `FOR UPDATE` → §3.4 이동 → 저장(`rev + 1`, `page_count = pages.size`). A12는 악보 행 `FOR SHARE`(layout을 읽어 `measureId` 검사) → 링크 `FOR UPDATE` → `rev` 비교 → 저장. 이 순서로 A6과 A12가 맞물려도 교착이 없다.
+- 연결·해제(A10·A11)는 먼저 곡 행을 잠근다. 해제할 때 마지막 링크 `rev`를 보존하고, 재연결할 때 그 값에 1을 더해 시작한다. 기존 연결이 없으면 해제는 계속 성공한다.
 - `rev` 비교는 `UPDATE … WHERE id = ? AND rev = ?`의 갱신 행 수로 판정(0이면 409, `NoteDocService`와 같음).
 
 ### 5.4 계정 삭제 (P11)
 
-- `ProfileService.deleteMe`: `scores.storage_key`도 같은 트랜잭션에서 `storage_trash`에 넣는다. 곡 삭제는 `score_links`만 CASCADE로 지우고 악보 파일은 남긴다(악보 삭제는 범위 밖, D8).
+- `ProfileService.deleteMe`: `scores.storage_key`도 같은 트랜잭션에서 `storage_trash`에 넣는다. 곡 삭제는 연결과 해제 중 보존한 revision을 CASCADE로 지우고 악보 파일은 남긴다(악보 삭제는 범위 밖, D8).
 
 ## 6. 테스트 (전부 새로 쓰거나 고친다)
 

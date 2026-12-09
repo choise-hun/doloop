@@ -30,19 +30,26 @@ CREATE TABLE score_links (
 );
 CREATE INDEX score_links_score_idx ON score_links (score_id);
 
+-- 연결을 삭제해도 같은 곡에 다시 연결할 때 이전 rev를 재사용하지 않는다.
+CREATE TABLE score_link_revisions (
+    song_id  UUID PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+    last_rev INTEGER NOT NULL CHECK (last_rev >= 1)
+);
+
 CREATE TRIGGER scores_updated BEFORE UPDATE ON scores FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 CREATE TRIGGER score_links_updated BEFORE UPDATE ON score_links FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 ALTER TABLE scores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE score_links ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON scores, score_links FROM PUBLIC;
+ALTER TABLE score_link_revisions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON scores, score_links, score_link_revisions FROM PUBLIC;
 
 DO $$
 DECLARE role_name text;
 BEGIN
     FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated'] LOOP
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
-            EXECUTE format('REVOKE ALL ON scores, score_links FROM %I', role_name);
+            EXECUTE format('REVOKE ALL ON scores, score_links, score_link_revisions FROM %I', role_name);
         END IF;
     END LOOP;
 END $$;
