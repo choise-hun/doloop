@@ -403,10 +403,23 @@
   min-width: 0;
 }
 
-.folderActs {
+.folderBar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.folderBar > .filterTags {
+  min-width: 0;
+}
+
+.folderMenuControl {
+  position: relative;
+  flex: none;
+  margin-inline-start: auto;
+  margin-block-start: 2px; /* 32px ⋯를 36px 필터 칸 세로 가운데에 */
 }
 
 .notesList {
