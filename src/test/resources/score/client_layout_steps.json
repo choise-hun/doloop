@@ -1,0 +1,1039 @@
+[
+ {
+  "kind": "layout",
+  "name": "자동 자르기 결과 저장",
+  "rev": 1,
+  "status": "ready",
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.6167
+        },
+        {
+         "id": "m4",
+         "x0": 0.6167,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": []
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "narrow-merged",
+     "src": "auto"
+    },
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    }
+   ],
+   "nextId": 12,
+   "hintDismissed": false
+  }
+ },
+ {
+  "kind": "tempo",
+  "name": "템포 변경",
+  "rev": 2,
+  "tempo": {
+   "base": {
+    "bpm": 96,
+    "num": 4,
+    "den": 4
+   },
+   "changes": [
+    {
+     "measureId": "m4",
+     "bpm": 80
+    },
+    {
+     "measureId": "m3",
+     "num": 3,
+     "den": 4
+    }
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "마디 나누기",
+  "rev": 3,
+  "status": null,
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.2
+        },
+        {
+         "id": "mc",
+         "x0": 0.2,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.6167
+        },
+        {
+         "id": "m4",
+         "x0": 0.6167,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": []
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "narrow-merged",
+     "src": "auto"
+    },
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    }
+   ],
+   "nextId": 13,
+   "hintDismissed": false,
+   "fixed": [
+    "s1"
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "마디 합치기",
+  "rev": 4,
+  "status": null,
+  "moved": [
+   {
+    "from": "m4",
+    "to": "m3"
+   }
+  ],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.2
+        },
+        {
+         "id": "mc",
+         "x0": 0.2,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": []
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "narrow-merged",
+     "src": "auto"
+    },
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    }
+   ],
+   "nextId": 13,
+   "hintDismissed": false,
+   "fixed": [
+    "s1"
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "마디선 끌기",
+  "rev": 5,
+  "status": null,
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.23
+        },
+        {
+         "id": "mc",
+         "x0": 0.23,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": []
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "narrow-merged",
+     "src": "auto"
+    },
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    }
+   ],
+   "nextId": 13,
+   "hintDismissed": false,
+   "fixed": [
+    "s1"
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "3쪽 단 추가 + 나누기",
+  "rev": 6,
+  "status": null,
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.23
+        },
+        {
+         "id": "mc",
+         "x0": 0.23,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "sd",
+       "box": [
+        0.05,
+        0.1,
+        0.95,
+        0.2
+       ],
+       "measures": [
+        {
+         "id": "me",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "mf",
+         "x0": 0.5,
+         "x1": 0.95
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "narrow-merged",
+     "src": "auto"
+    },
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    }
+   ],
+   "nextId": 16,
+   "hintDismissed": false,
+   "fixed": [
+    "s1",
+    "sd"
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "쪽 제외·살펴볼 곳·표시",
+  "rev": 7,
+  "status": null,
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.23
+        },
+        {
+         "id": "mc",
+         "x0": 0.23,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": true,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "sd",
+       "box": [
+        0.05,
+        0.1,
+        0.95,
+        0.2
+       ],
+       "measures": [
+        {
+         "id": "me",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "mf",
+         "x0": 0.5,
+         "x1": 0.95
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    },
+    {
+     "systemId": "s1",
+     "measureId": "m2",
+     "why": "user",
+     "src": "user"
+    }
+   ],
+   "nextId": 16,
+   "hintDismissed": true,
+   "fixed": [
+    "s1",
+    "sd"
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "되돌리기 후 저장",
+  "rev": 8,
+  "status": null,
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s1",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m2",
+         "x0": 0.05,
+         "x1": 0.23
+        },
+        {
+         "id": "mc",
+         "x0": 0.23,
+         "x1": 0.3333
+        },
+        {
+         "id": "m3",
+         "x0": 0.3333,
+         "x1": 0.9167
+        }
+       ]
+      },
+      {
+       "id": "s5",
+       "box": [
+        0.05,
+        0.25,
+        0.9167,
+        0.3938
+       ],
+       "measures": [
+        {
+         "id": "m6",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "m7",
+         "x0": 0.5,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "sd",
+       "box": [
+        0.05,
+        0.1,
+        0.95,
+        0.2
+       ],
+       "measures": [
+        {
+         "id": "me",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "mf",
+         "x0": 0.5,
+         "x1": 0.95
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "review": [
+    {
+     "systemId": "s5",
+     "why": "narrow-merged",
+     "src": "auto"
+    },
+    {
+     "systemId": "s5",
+     "why": "no-staff",
+     "src": "auto"
+    }
+   ],
+   "nextId": 16,
+   "hintDismissed": false,
+   "fixed": [
+    "s1",
+    "sd"
+   ]
+  }
+ },
+ {
+  "kind": "layout",
+  "name": "1쪽 다시 자르기",
+  "rev": 9,
+  "status": null,
+  "moved": [],
+  "layout": {
+   "v": 1,
+   "pages": [
+    {
+     "page": 1,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "sg",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "mh",
+         "x0": 0.05,
+         "x1": 0.4833
+        },
+        {
+         "id": "mi",
+         "x0": 0.4833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 2,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "s8",
+       "box": [
+        0.05,
+        0.0625,
+        0.9167,
+        0.2063
+       ],
+       "measures": [
+        {
+         "id": "m9",
+         "x0": 0.05,
+         "x1": 0.25
+        },
+        {
+         "id": "ma",
+         "x0": 0.25,
+         "x1": 0.5833
+        },
+        {
+         "id": "mb",
+         "x0": 0.5833,
+         "x1": 0.9167
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "page": 3,
+     "excluded": false,
+     "systems": [
+      {
+       "id": "sd",
+       "box": [
+        0.05,
+        0.1,
+        0.95,
+        0.2
+       ],
+       "measures": [
+        {
+         "id": "me",
+         "x0": 0.05,
+         "x1": 0.5
+        },
+        {
+         "id": "mf",
+         "x0": 0.5,
+         "x1": 0.95
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "review": [],
+   "nextId": 19,
+   "hintDismissed": false,
+   "fixed": [
+    "sd"
+   ]
+  }
+ }
+]

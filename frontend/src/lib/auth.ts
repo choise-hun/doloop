@@ -79,6 +79,8 @@ export interface TierLimitsDto {
   fileBytes?: number | null;
   /** LB-1 참조 폴더 상한(무료 10 · 유료 50 · null = 제한 없음) */
   pinnedFolders?: number | null;
+  /** SC-2: 악보 올리기(PLAYER `SCORES` 탭). free = false → 탭을 회색 처리 */
+  scores?: boolean;
 }
 
 /** AI 영상 분석(노트·코드 진행)을 요청할 수 있는 계정인지 — 서버 /me limits.ai(무료 false, 유료 → 무료 유예 중은 true — M1-3e) */

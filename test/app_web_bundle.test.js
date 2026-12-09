@@ -41,13 +41,13 @@ test('B1 APP_ENTRY_PAGES = server.js SPA_PAGES = Main.kt SPA_ENTRY_PAGES = App.t
   const node = new Set([...read('server.js').match(/const SPA_PAGES = new Set\(\[([^\]]*)\]/)[1].matchAll(/'\/([^']+)'/g)].map((m) => m[1]));
   const kt = new Set([...read('src/main/kotlin/ulevelp/Main.kt').match(/SPA_ENTRY_PAGES = setOf\(([^)]*)\)/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]));
   const routes = new Set([...read('frontend/src/App.tsx').matchAll(/<Route path="\/([^"]+\.html)"/g)].map((m) => m[1]));
-  assert.equal(app.size, 11);
+  assert.equal(app.size, 12);
   assert.deepEqual([...node].sort(), [...app].sort());
   assert.deepEqual([...kt].sort(), [...app].sort());
   assert.deepEqual([...routes].sort(), [...app].sort());
 });
 
-test('B2 buildAppWeb: 진입 페이지 11개 사본·public·assets, 덮어쓰기 URL은 config.js 끝 줄, http는 실패', async () => {
+test('B2 buildAppWeb: 진입 페이지 12개 사본·public·assets, 덮어쓰기 URL은 config.js 끝 줄, http는 실패', async () => {
   const { buildAppWeb, APP_ENTRY_PAGES } = await loadBuilder();
   const f = fixture();
   buildAppWeb(f);

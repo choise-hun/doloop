@@ -200,6 +200,10 @@
 
 @media (max-width: 600px) {
   .save { margin-left: 0; }
+  /* SC-3: 연습 모드 버튼이 생겨 한 줄에 다 못 들어간다 → 제목은 아랫줄 전체 폭 */
+  .bar { flex-wrap: wrap; }
+  .bar .folderName { flex: 1 1 0; max-width: none; }
+  .bar h1 { order: 9; flex: 1 0 100%; }
 }
 .backIcon {
   display: inline-flex;

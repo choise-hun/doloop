@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 // server.js SPA_PAGES · Main.kt SPA_ENTRY_PAGES · App.tsx 라우트와 같아야 한다(test/app_web_bundle.test.js B1).
 export const APP_ENTRY_PAGES = [
   'index.html', 'chords.html', 'practice.html', 'log.html', 'community.html',
-  'notes.html', 'note.html', 'settings.html', 'privacy.html', 'progressions.html',
+  'notes.html', 'note.html', 'score.html', 'settings.html', 'privacy.html', 'progressions.html',
   'profile.html',
 ];
 

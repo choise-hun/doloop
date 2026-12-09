@@ -628,8 +628,8 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
 
 
 
-// WF-2: 창이 크면 영상도 커진다(폭 상한 1760px, 높이는 창 안)
-for (const [w, h, minVideo] of [[1920, 1080, 1200], [1440, 900, 900], [2560, 1440, 1380]]) {
+// WF-2: 창이 크면 영상도 커진다(폭 상한 1760px, 높이는 창 안). SC-3: YOUTUBE|SCORES 탭 줄(59px)이 세로 예산에 들어와 하한을 그만큼(높이 59px × 16/9 ≈ 105px) 낮춘다
+for (const [w, h, minVideo] of [[1920, 1080, 1100], [1440, 900, 780], [2560, 1440, 1380]]) {
   test(`WF2-W: ${w}×${h} 창에서 영상 폭 ≥ ${minVideo}px, 재생 줄까지 한 화면, 머리 메뉴·본문 좌우선 일치`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await mockApp(page, USER_DATA_SR);

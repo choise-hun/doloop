@@ -13,6 +13,7 @@ import { LogPage } from './pages/LogPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { NotesPage } from './pages/NotesPage';
 import { NoteDetailPage } from './pages/NoteDetailPage';
+import { ScorePage } from './pages/ScorePage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { ProgressionsPage } from './pages/ProgressionsPage';
 import { CommunityPage } from './pages/CommunityPage';
@@ -47,6 +48,7 @@ const routes = createRoutesFromElements(
     <Route path="/progressions.html" element={<ProgressionsPage />} />
     <Route path="/notes.html" element={<NotesPage />} />
     <Route path="/note.html" element={<NoteDetailPage />} />
+    <Route path="/score.html" element={<ScorePage />} />
     <Route path="/settings.html" element={<SettingsPage />} />
     <Route path="/privacy.html" element={<PrivacyPage />} />
     <Route path="/community.html" element={<CommunityRoute />} />

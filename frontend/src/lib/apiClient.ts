@@ -2,6 +2,7 @@
 import { t, getLang } from './i18n.mts';
 import { resolveApiUrl } from './apiUrl';
 import { auth, ApiClientError, KeySummaryDto, MeProfile, ProfilePatchInput } from './auth';
+import type { MovedMeasure, ScoreLayout, ScoreTempo } from './score/scoreLayout.mts';
 
 // TX-1: TAB 곡은 폐기됐다. 목록 요청에 include=tab을 보내지 않으므로 서버는 유튜브 곡만 준다
 type SongMedia = { mediaType: 'youtube'; videoId: string };
@@ -2530,6 +2531,125 @@ async function batchCreateSongs(body: SongBatchBody, signal?: AbortSignal): Prom
   });
 }
 
+// ---- SC-3: 악보(마디 자르기) — SC-2 서버 ScoreRoutes.kt A1~A12 ----
+
+export interface ScoreDto {
+  id: string;
+  title: string;
+  mime: string;
+  sizeBytes: number;
+  pageCount: number | null;
+  status: 'cutting' | 'ready';
+  layout: ScoreLayout | null;
+  tempo: ScoreTempo;
+  noteFileId: string | null;
+  rev: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface ScoreRelocatedDto { anchorsMoved: number; anchorsDropped: number; tempoMoved: number; tempoDropped: number }
+export interface ScoreAnchorDto { measureId: string; videoSec: number }
+export interface SongScoreLinkDto { scoreId: string; anchors: ScoreAnchorDto[]; rev: number; updatedAt: string }
+export interface ScoreUrlDto { url: string; expiresIn: number; mime: string; sizeBytes: number }
+
+/** A1: 파일을 올려 악보를 만든다(multipart `file`, 선택 `title`·`noteFileId`) */
+async function uploadScore(file: File, signal: AbortSignal, opts?: { title?: string; noteFileId?: string }): Promise<ScoreDto> {
+  requireLogin();
+  const account = getAuthRef();
+  const checkSession = captureSession(account);
+  const body = new FormData();
+  body.set('file', file);
+  if (opts?.title) body.set('title', opts.title);
+  if (opts?.noteFileId) body.set('noteFileId', opts.noteFileId);
+  const r = await account.apiFetch('/api/v1/scores', { method: 'POST', body, signal }, 201);
+  checkSession();
+  signal.throwIfAborted();
+  if (!r || !r.score) throw new Error(t('score.fail.upload'));
+  return r.score;
+}
+
+/** A2: NOTES 파일에서 악보를 만든다(이미 있으면 200으로 같은 악보 — 연습 모드 재진입) */
+async function scoreFromNoteFile(noteFileId: string, signal?: AbortSignal): Promise<ScoreDto> {
+  requireLogin();
+  const account = getAuthRef();
+  const checkSession = captureSession(account);
+  const r = await account.apiFetch('/api/v1/scores/from-note-file', { method: 'POST', body: JSON.stringify({ noteFileId }), signal });
+  checkSession();
+  if (!r || !r.score) throw new Error(t('score.fail.upload'));
+  return r.score;
+}
+
+async function getScore(scoreId: string, signal?: AbortSignal): Promise<ScoreDto | null> {
+  requireLogin();
+  const r = await getAuthRef().apiFetch('/api/v1/scores/' + enc(scoreId), { signal, cache: 'no-store' });
+  return r && r.score ? r.score : null;
+}
+
+async function getScoreUrl(scoreId: string, signal?: AbortSignal): Promise<ScoreUrlDto> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/scores/' + enc(scoreId) + '/url', { signal, cache: 'no-store' });
+}
+
+async function renameScore(scoreId: string, title: string): Promise<ScoreDto | null> {
+  requireLogin();
+  const r = await getAuthRef().apiFetch('/api/v1/scores/' + enc(scoreId), { method: 'PATCH', body: JSON.stringify({ title }) });
+  return r && r.score ? r.score : null;
+}
+
+/** A6: 자르기 결과 저장. rev가 다르면 409 SCORE_REV_CONFLICT(error.data.detail.rev) */
+async function putScoreLayout(
+  scoreId: string,
+  input: { rev: number; layout: ScoreLayout; moved?: MovedMeasure[]; status?: 'ready' },
+  signal?: AbortSignal,
+): Promise<{ score: ScoreDto; relocated: ScoreRelocatedDto }> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/scores/' + enc(scoreId) + '/layout', {
+    method: 'PUT',
+    body: JSON.stringify({ rev: input.rev, layout: input.layout, moved: input.moved ?? [], ...(input.status ? { status: input.status } : {}) }),
+    signal,
+  });
+}
+
+/** A7: 박자·템포 저장 */
+async function putScoreTempo(scoreId: string, input: { rev: number; tempo: ScoreTempo }, signal?: AbortSignal): Promise<ScoreDto> {
+  requireLogin();
+  const r = await getAuthRef().apiFetch('/api/v1/scores/' + enc(scoreId) + '/tempo', { method: 'PUT', body: JSON.stringify(input), signal });
+  if (!r || !r.score) throw new Error(t('score.fail.save'));
+  return r.score;
+}
+
+/** A8: 악보를 NOTES 노트북에도 보관 */
+async function copyScoreToNotes(scoreId: string, input: { folderId: string | null; title?: string }): Promise<{ docId: string; fileId: string }> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/scores/' + enc(scoreId) + '/copy-to-notes', { method: 'POST', body: JSON.stringify(input) }, 201);
+}
+
+/** A9: 곡에 연결된 악보(없으면 link null) */
+async function getSongScore(songId: string, signal?: AbortSignal): Promise<{ link: SongScoreLinkDto | null; score?: ScoreDto }> {
+  requireLogin();
+  const r = await getAuthRef().apiFetch('/api/v1/songs/' + enc(songId) + '/score', { signal, cache: 'no-store' });
+  return { link: r?.link ?? null, score: r?.score };
+}
+
+/** A10: 곡에 악보 연결(같은 악보면 맞춤점 유지, 다른 악보면 비움) */
+async function linkSongScore(songId: string, scoreId: string, signal?: AbortSignal): Promise<{ link: SongScoreLinkDto; score: ScoreDto }> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/songs/' + enc(songId) + '/score', { method: 'PUT', body: JSON.stringify({ scoreId }), signal });
+}
+
+/** A11: 곡에서 악보 빼기(악보 자체는 남는다) */
+async function unlinkSongScore(songId: string): Promise<{ ok: boolean }> {
+  requireLogin();
+  await getAuthRef().apiFetch('/api/v1/songs/' + enc(songId) + '/score', { method: 'DELETE' });
+  return { ok: true };
+}
+
+/** A12: 영상 맞춤점 저장(SC-4가 쓴다) */
+async function putSongScoreAnchors(songId: string, input: { rev: number; anchors: ScoreAnchorDto[] }, signal?: AbortSignal): Promise<{ link: SongScoreLinkDto }> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/songs/' + enc(songId) + '/score/anchors', { method: 'PUT', body: JSON.stringify(input), signal });
+}
+
 export const apiClient = {
   isLoggedIn,
   getCachedKeys,
@@ -2668,6 +2788,20 @@ export const apiClient = {
     listNoteAnnotations,
     putNoteAnnotation,
     deleteNoteAnnotation,
+  },
+  scores: {
+    upload: uploadScore,
+    fromNoteFile: scoreFromNoteFile,
+    get: getScore,
+    getUrl: getScoreUrl,
+    rename: renameScore,
+    putLayout: putScoreLayout,
+    putTempo: putScoreTempo,
+    copyToNotes: copyScoreToNotes,
+    songLink: getSongScore,
+    link: linkSongScore,
+    unlink: unlinkSongScore,
+    putAnchors: putSongScoreAnchors,
   },
   progressions: {
     list: listProgressions,
