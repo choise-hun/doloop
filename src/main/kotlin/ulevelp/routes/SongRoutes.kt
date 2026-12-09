@@ -27,13 +27,17 @@ fun Route.registerSongRoutes(
     profileService: ProfileService,
     songService: SongService,
     storageTrashService: StorageTrashService,
-    playlistImportService: PlaylistImportService
+    playlistImportService: PlaylistImportService,
+    scoreService: ScoreService
 ) {
     route("/songs") {
         install(SupabaseAuthPlugin) {
             this.jwtVerifier = jwtVerifier
             this.profileService = profileService
         }
+
+        // SC-2: 곡 × 악보 연결 A9~A12 (같은 경로에 인증 플러그인을 두 번 설치하지 않으려고 이 블록 안에서 등록)
+        registerSongScoreRoutes(scoreService)
 
         get {
             val user = call.requireAuthUser()

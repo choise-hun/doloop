@@ -291,18 +291,21 @@ fun Route.registerNoteWorkspaceRoutes(
     }
 }
 
-/** multipart 업로드(backend-kotlin §6) */
+/** multipart에서 읽은 `file` 파트와 요청한 텍스트 필드 */
+internal class ReceivedUpload(val fileName: String?, val bytes: ByteArray?, val fields: Map<String, String>)
+
+/**
+ * multipart 읽기(backend-kotlin §6) — 노트 첨부와 악보 업로드가 함께 쓴다.
+ * 요청 전체 21MB·파일 20MB 상한을 지키고, 넘으면 [tooLarge]를 던진다
+ */
 @OptIn(InternalAPI::class)
-private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, docId: UUID, fileService: NoteFileService): NoteFileDto {
-    if (!fileService.isStorageConfigured) {
-        throw ApiException(HttpStatusCode.ServiceUnavailable, "STORAGE_UNAVAILABLE", "파일 저장소가 설정되어 있지 않습니다.")
-    }
-    val tooLarge = ApiException(HttpStatusCode.PayloadTooLarge, "NOTE_FILE_TOO_LARGE", "파일은 20MB 이하만 올릴 수 있습니다.")
+internal suspend fun receiveUploadMultipart(call: ApplicationCall, tooLarge: ApiException, textFields: Set<String> = emptySet()): ReceivedUpload {
     val contentLength = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
     if (contentLength != null && contentLength > NoteFileValidator.MAX_REQUEST_BYTES) throw tooLarge
 
     var fileName: String? = null
     var fileBytes: ByteArray? = null
+    val fields = HashMap<String, String>()
     try {
         val multipart = if (contentLength != null) {
             call.receiveMultipart(formFieldLimit = NoteFileValidator.MAX_REQUEST_BYTES)
@@ -317,10 +320,13 @@ private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, d
         }
         multipart.forEachPart { part ->
             try {
-                if (part.name == "file") {
+                val name = part.name
+                if (name == "file") {
                     val item = part as? PartData.FileItem ?: throw InvalidInputException("file 파트가 필요합니다.")
                     fileName = item.originalFileName
                     fileBytes = item.provider().readBuffer(NoteFileValidator.MAX_FILE_BYTES + 1).readByteArray()
+                } else if (name != null && name in textFields && part is PartData.FormItem) {
+                    fields[name] = part.value
                 }
             } finally {
                 part.dispose()
@@ -333,11 +339,21 @@ private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, d
     } catch (e: Exception) {
         throw InvalidInputException("multipart 본문을 읽지 못했습니다.")
     }
+    return ReceivedUpload(fileName, fileBytes, fields)
+}
 
-    val bytes = fileBytes ?: throw InvalidInputException("file 파트가 필요합니다.")
+/** multipart 업로드(backend-kotlin §6) */
+private suspend fun receiveNoteFileUpload(call: ApplicationCall, userId: UUID, docId: UUID, fileService: NoteFileService): NoteFileDto {
+    if (!fileService.isStorageConfigured) {
+        throw ApiException(HttpStatusCode.ServiceUnavailable, "STORAGE_UNAVAILABLE", "파일 저장소가 설정되어 있지 않습니다.")
+    }
+    val tooLarge = ApiException(HttpStatusCode.PayloadTooLarge, "NOTE_FILE_TOO_LARGE", "파일은 20MB 이하만 올릴 수 있습니다.")
+    val received = receiveUploadMultipart(call, tooLarge)
+
+    val bytes = received.bytes ?: throw InvalidInputException("file 파트가 필요합니다.")
     if (bytes.size > NoteFileValidator.MAX_FILE_BYTES) throw tooLarge
     if (bytes.isEmpty()) throw InvalidInputException("파일이 비어 있습니다.")
-    val cleanName = NoteFileValidator.sanitizeFileName(fileName)
+    val cleanName = NoteFileValidator.sanitizeFileName(received.fileName)
     val type = NoteFileValidator.detect(cleanName, bytes)
     return fileService.upload(userId, docId, cleanName, type, bytes)
 }

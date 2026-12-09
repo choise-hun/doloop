@@ -40,7 +40,9 @@ data class TierLimits(
     /** NT-1 N5: 파일 총량 = 노트 첨부(Supabase). null = 제한 없음 */
     val fileBytes: Long? = null,
     /** LB-1 D3-1a: 커뮤니티 폴더 참조(핀) 수. categories 쿼터와 별개. null = 제한 없음 */
-    val pinnedFolders: Int? = 10
+    val pinnedFolders: Int? = 10,
+    /** SC-2: 악보(PDF·이미지 마디 연습) 올리기 가능 여부. 무료 불가(2026-12-09 S1) */
+    val scores: Boolean = true
 ) {
     companion object {
         const val FREE = "free"
@@ -50,7 +52,7 @@ data class TierLimits(
 
         private val BY_TIER = mapOf(
             FREE to TierLimits(100, 5, 5_242_880L, 2, 120, drive = false, ai = false, communityWrite = false,
-                noteFolders = 0, noteDocs = 30, noteFiles = false, fileBytes = 20_971_520L, pinnedFolders = 10),
+                noteFolders = 0, noteDocs = 30, noteFiles = false, fileBytes = 20_971_520L, pinnedFolders = 10, scores = false),
             PRO to TierLimits(1000, 15, 104_857_600L, null, null, drive = true, ai = true, communityWrite = true, monthlyCredits = 170,
                 noteFolders = 15, noteDocs = 1000, noteFiles = true, fileBytes = 524_288_000L, pinnedFolders = 50),
             PRO_PLUS to TierLimits(2000, 30, 209_715_200L, null, null, drive = true, ai = true, communityWrite = true, monthlyCredits = 350,
@@ -102,7 +104,8 @@ data class TierLimitsDto(
     val noteDocs: Int? = null,
     val noteFiles: Boolean = true,
     val fileBytes: Long? = null,
-    val pinnedFolders: Int? = null
+    val pinnedFolders: Int? = null,
+    val scores: Boolean = true
 )
 
 @Serializable
@@ -123,7 +126,7 @@ data class CreditsDto(val monthly: Int, val purchased: Int)
 
 fun TierLimits.toDto() = TierLimitsDto(
     songs, categories, takeBytes, takeSongs, takeDurationSec, drive, ai, communityWrite,
-    noteFolders, noteDocs, noteFiles, fileBytes, pinnedFolders
+    noteFolders, noteDocs, noteFiles, fileBytes, pinnedFolders, scores
 )
 
 /**
@@ -189,8 +192,14 @@ fun Transaction.noteFileBytesUsed(userId: UUID): Long {
         .singleOrNull()?.get(sumExpr) ?: 0L
 }
 
-/** NT-1 N5: 파일 총량 = 노트 첨부(Supabase) */
-fun Transaction.fileBytesUsed(userId: UUID): Long = noteFileBytesUsed(userId)
+/** SC-2: 악보 원본 파일 총량(전부 Supabase) */
+fun Transaction.scoreBytesUsed(userId: UUID): Long {
+    val sumExpr = ScoresTable.sizeBytes.sum()
+    return ScoresTable.select(sumExpr).where { ScoresTable.userId eq userId }.singleOrNull()?.get(sumExpr) ?: 0L
+}
+
+/** NT-1 N5 + SC-2: 파일 총량 = 노트 첨부(Supabase) + 악보 원본 */
+fun Transaction.fileBytesUsed(userId: UUID): Long = noteFileBytesUsed(userId) + scoreBytesUsed(userId)
 
 /** LB-1: 커뮤니티 폴더 참조(핀) 수(원본이 지워진 참조 행도 센다 — 해제해야 칸이 빈다) */
 fun Transaction.pinnedFolderCount(userId: UUID): Long =
@@ -326,6 +335,13 @@ fun Transaction.requireNoteDocSlot(ctx: TierContext) {
 fun requireNoteFiles(ctx: TierContext) {
     if (!ctx.limits.noteFiles) {
         throw tierUpgradeRequired("note_files", ctx.tier, "PDF·이미지 자료 노트는 유료 플랜에서 쓸 수 있습니다.")
+    }
+}
+
+/** SC-2: 악보 올리기는 유료. 무료 403 `TIER_UPGRADE_REQUIRED`(feature `scores`) */
+fun requireScores(ctx: TierContext) {
+    if (!ctx.limits.scores) {
+        throw tierUpgradeRequired("scores", ctx.tier, "악보 연습은 유료 플랜에서 쓸 수 있습니다.")
     }
 }
 
