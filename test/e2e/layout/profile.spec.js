@@ -417,12 +417,16 @@ test('PF2-07 이동·요약·동일 uid 재로그인: 이전 finally가 새 저�
     } });
   });
   // UF-4: 표시 이름은 SETTING 계정 칸에서 저장한다
-  await page.goto('/settings.html#account');
+  await page.goto('/settings.html');
+  const displayName = page.locator('#accDisplayNameInput');
+  await expect(displayName).toHaveValue(profile.displayName);
+  // Open the panel manually so deep-link focus cannot race the Enter key.
+  await page.locator('#account > details > summary').click();
   await expect(page.locator('#settingsPublicNameInput, #settingsPublicNameSave')).toHaveCount(0);
-  await page.locator('#accDisplayNameInput').fill('  내 이름  ');
-  await page.locator('#accDisplayNameInput').press('Enter');
+  await displayName.fill('  내 이름  ');
+  await displayName.press('Enter');
   await expect(page.locator('#accDisplayNameMsg')).toHaveText('저장했어요.');
-  await expect(page.locator('#accDisplayNameInput')).toHaveValue('내 이름');
+  await expect(displayName).toHaveValue('내 이름');
   expect(patches).toEqual([{ displayName: '내 이름' }]);
   expect(await page.evaluate(() => window.ULAuth.getMe().displayName)).toBe('내 이름');
   await page.locator('#community > details > summary').click();
