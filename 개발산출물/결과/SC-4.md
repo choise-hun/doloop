@@ -54,3 +54,25 @@
 - `npm test` 626건 통과, 기존 4건 건너뜀.
 - Playwright `score-practice`, `score`, `score-editor`, `player-category`, `layout/score` 99건 통과. 기존 3000번 서버는 `/score.html`에서 404를 반환해 새 서버를 3109번에 띄워 재검증했다. 390px 편집 창과 1280px 영상 맞춤 스크린샷을 확인했다.
 - 운영 Supabase, 실제 YouTube 재생과 실기기는 미검증이다.
+
+## 통합 마감 — 운영 Supabase 실서버 확인 (2026-12-10, 사용자 승인)
+
+- PR #143 머지 확인(2026-12-09 14:28Z, CI 전부 SUCCESS, Kotlin은 변경 없음으로 SKIPPED). 로컬 `main`은 `origin/main`(1034f0e)과 같다.
+- 환경: 로컬 Docker(`docker build`·`--env-file .env`, 포트 3200) → 운영 Supabase(Auth·Postgres·Storage). 이메일 계정(`test-sc4-<epoch>@example.com`, Auth 관리 API로 확인 완료 상태 생성)에 UI 로그인(`/me` 200). 악보는 유료 전용이라 이 계정의 `profiles.tier_override`만 `pro`로 올렸다.
+- 악보: 사용자가 첨부한 실제 연주 악보 PDF(「ツユメドレー」 18쪽, 9.2MB, 저장소에 넣지 않음). 헤드리스 Chromium(1280px), 실제 YouTube 영상(`jNQXAC9IVRw`) 로드.
+
+| 확인 | 결과 |
+|---|---|
+| 업로드 → Web Worker 자르기 | `POST /scores 201` → `PUT /layout 200`, 약 5.8초, `18 pages · 227 measures`, 살펴볼 곳 3(권장) |
+| 새로고침 복원 | 같은 URL(`?view=score&score=`)에서 카드·마디 그대로 |
+| 메트로놈 | 시작 → 5초 뒤 2마디까지 진행, 정지 가능 |
+| 템포 팝오버 | 130 적용 → `PUT /tempo 200`, `♩ = 130 · 4/4` |
+| 바로 고치기 | 마디 나누기·되돌리기·완료 각각 `PUT /layout 200`, `Saved automatically` |
+| 영상 맞춤 | 곡을 계정에 저장(`POST /songs 201`, `PUT /songs/{id}/score 200`) 뒤 맞춤점 `PUT /score/anchors 200`, 새로고침 뒤에도 `1 sync points` |
+| NOTES에도 저장 | `POST /scores/{id}/copy-to-notes 201`, `Saved to NOTES` |
+
+- 발견 1: 곡이 계정에 저장되지 않은 상태(`Not saved in account`)에서는 영상 맞춤이 `Open a song to save sync points`로 막힌다. 의도된 동작이나, 처음 쓰는 사람이 이유를 알기 어렵다 → 개선 제안(결함 아님).
+- 발견 2: 이 PDF는 SC-0 정답표(225마디)보다 2마디 많은 227마디로 잘렸고 살펴볼 곳이 3곳이다. 같은 파일이 맞는지·실제 오검출인지는 정답표와 대조하지 않았다.
+- 정리: 테스트 데이터 정리 중 Storage 파일 2개(`scores/`, `notes/`)는 삭제했다. **DB 행 삭제 쿼리는 실행이 거부되어 하지 않았다** → 아래 남은 정리.
+- 남은 정리(운영 DB·Auth): 계정 `8464517e-1801-4814-8930-221a80cf95e0` — `scores`·`score_links`·`songs`·`note_files`·`profiles`·`users` 행과 Auth 계정. 사용자가 확인한 뒤 지운다.
+- 남은 제한: 실기기·모바일 직접 조작, 실제 YouTube 재생 중 영상 따라가기(영상은 정지 상태에서만 확인), 소리(메트로놈 클릭 청취), 앱(Capacitor) 경로, 로컬 Docker 외 배포 환경.
