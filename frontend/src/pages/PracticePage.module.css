@@ -1843,20 +1843,19 @@
 /* SC-4: SCORES 탭 배치. 영상(iframe)은 두 탭에서 같은 DOM 자리를 지키고 CSS 배치만 바뀐다 */
 .ppScore { min-width: 0; }
 @media (min-width: 961px) {
+  /* TAB 띠는 맨 위 가로 전체, 아래는 왼쪽 [플레이어 버튼]·[속도·구간]을 세로로, 오른쪽에 영상(두 행을 차지).
+     영상 열 폭으로 영상 세로를 정해 왼쪽 두 카드의 세로 합과 맞춘다(기본 보기는 영상을 키우고, 크게 보기는 더 키운다) */
   .ppMain[data-view='score'] {
-    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-columns: minmax(0, 1fr) min(670px, 56%);
     grid-template-rows: auto auto 1fr;
   }
-  /* 오른쪽 열이 좁아 여섯 칸 전송 줄의 글자가 잘리지 않게 줄인다 */
-  .ppMain[data-view='score'] .ppRecBtn,
-  .ppMain[data-view='score'] .ppLoopTransportBtn {
-    font-size: 12px;
-    padding: 0 2px;
-  }
-  .ppMain[data-view='score'] > .ppScore { grid-column: 1; grid-row: 1 / span 3; }
-  .ppMain[data-view='score'] > .ppStage { grid-column: 2; grid-row: 1; }
-  .ppMain[data-view='score'] > .ppActions { grid-column: 2; grid-row: 2; }
-  .ppMain[data-view='score'] > .ppSide { grid-column: 2; grid-row: 3; }
+  .ppMain[data-view='score'][data-score-wide='true'] { grid-template-columns: minmax(0, 1fr) min(780px, 62%); }
+  .ppMain[data-view='score'] > .ppScore { grid-column: 1 / -1; grid-row: 1; }
+  .ppMain[data-view='score'] > .ppActions { grid-column: 1; grid-row: 2; }
+  .ppMain[data-view='score'] > .ppSide { grid-column: 1; grid-row: 3; align-self: stretch; }
+  .ppMain[data-view='score'] > .ppStage { grid-column: 2; grid-row: 2 / span 2; align-self: start; }
+  .ppMain[data-view='score'] > .ppSide .ppSeg,
+  .ppMain[data-view='score'] > .ppSide .ppAb { flex: 1 1 auto; }
 }
 @media (max-width: 960px) {
   .ppMain[data-view='score'] > .ppStage { order: 1; }

@@ -78,18 +78,50 @@ test.describe('영상 요소 유지와 탭 배치', () => {
 });
 
 test.describe('악보 연습 본문', () => {
-  test('SC4-E4 지금·다음 마디, 마디 이동(‹ ›), 마지막 마디는 빈 안내', async ({ page }) => {
+  test('SC4-E4 TAB 띠: 지금 마디 표시·마디 이동(‹ ›)·마지막 마디, 마디를 눌러 이동', async ({ page }) => {
     await open(page);
-    await expect(page.locator('#scoreNow')).toContainText('지금 · 1마디 (1쪽)');
-    await expect(page.locator('#scoreNext')).toContainText('다음 · 2마디 (1쪽)');
+    const cells = page.locator('#scoreStrip [data-measure]');
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 1마디 (1쪽)');
+    await expect(page.locator('#scoreNow')).toHaveAttribute('aria-current', 'true');
+    expect(await cells.count()).toBeGreaterThanOrEqual(2); // 한 줄에 이어 붙여 여러 마디를 보인다
     await expect(page.locator('#scorePos')).toHaveText('1 / 8');
     await expect(page.locator('#scorePrev')).toBeDisabled();
-    for (let i = 0; i < 7; i++) await page.locator('#scoreNext2').click();
+    // 이어 붙은 다음 마디를 누르면 그 마디가 지금 마디가 된다
+    await cells.nth(1).click();
+    await expect(page.locator('#scorePos')).toHaveText('2 / 8');
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 2마디 (1쪽)');
+    for (let i = 0; i < 6; i++) await page.locator('#scoreNext2').click();
     await expect(page.locator('#scorePos')).toHaveText('8 / 8');
-    await expect(page.locator('#scoreNow')).toContainText('지금 · 8마디 (2쪽)');
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 8마디 (2쪽)');
     await expect(page.locator('#scoreNext2')).toBeDisabled();
-    await expect(page.locator('[data-kind="next"][data-empty]')).toContainText('마지막 마디예요');
     await expect(page.locator('#scoreBeats')).toHaveAttribute('aria-label', /박/);
+  });
+
+  test('SC4-E20 TAB 띠 쪽 넘김: 묶음 안에서는 그대로, 끝을 지나면 지금 마디부터 새 묶음, 한 줄 가로를 넘지 않는다', async ({ page }) => {
+    await open(page, { width: 1280 });
+    const first = () => page.locator('#scoreStrip [data-measure]').first().locator('span').first().innerText();
+    const count = await page.locator('#scoreStrip [data-measure]').count();
+    expect(count).toBeGreaterThanOrEqual(2);
+    expect(await first()).toBe('1');
+    // 묶음 안(마지막 보이는 마디 전)에서는 시작 마디가 그대로
+    for (let i = 1; i < count; i++) await page.locator('#scoreNext2').click();
+    expect(await first()).toBe('1');
+    // 묶음 끝을 넘으면 지금 마디부터 새 묶음
+    await page.locator('#scoreNext2').click();
+    await expect.poll(first).toBe(String(count + 1));
+    await expect(page.locator('#scoreStrip')).toContainText(`지금 · ${count + 1}마디`);
+    // 한 줄: 마디 칸들이 띠 가로 안에 있고 서로 겹치지 않는다
+    const geo = await page.evaluate(() => {
+      const row = document.querySelector('#scoreStrip [data-measure]').parentElement.getBoundingClientRect();
+      const cells = [...document.querySelectorAll('#scoreStrip [data-measure]')].map((c) => c.getBoundingClientRect());
+      return { row: { l: row.left, r: row.right }, cells: cells.map((c) => ({ l: c.left, r: c.right, t: c.top })) };
+    });
+    for (const c of geo.cells) { expect(c.l).toBeGreaterThanOrEqual(geo.row.l - 1); expect(c.r).toBeLessThanOrEqual(geo.row.r + 1); }
+    for (let i = 1; i < geo.cells.length; i++) expect(geo.cells[i].l).toBeGreaterThanOrEqual(geo.cells[i - 1].r - 1);
+    // 뒤로 가면 지금 마디부터 보인다
+    await page.locator('#scorePrev').click();
+    await page.locator('#scorePrev').click();
+    await expect(page.locator('#scoreStrip')).toContainText(`지금 · ${count - 1}마디`);
   });
 
   test('SC4-E5 메트로놈: 시작 → 예비 박 → 마디 넘김 → 끝에서 저절로 멈춤, 속도 스테퍼는 50~150%에서 멈춘다', async ({ page }) => {

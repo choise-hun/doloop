@@ -18,7 +18,7 @@ import {
   NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
 } from '../../lib/score/scoreSync.mts';
 import { IconButton, NavIcon } from '../common/IconButton';
-import { ScoreMeasureView } from './ScoreMeasureView';
+import { ScoreStrip } from './ScoreStrip';
 import { ScoreQuickFixDialog, type QuickFixResult } from './ScoreQuickFixDialog';
 import styles from './ScoreCard.module.css';
 
@@ -674,9 +674,6 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     const review = lay ? activeReview(lay).length : 0;
     const full = '/score.html?id=' + encodeURIComponent(score.id) + '&return=' + encodeURIComponent(returnUrl(score.id));
     const now = order[cur] ?? null;
-    const next = order[cur + 1] ?? null;
-    const later = order[cur + 2] ?? null;
-    const peek = order[cur + 3] ?? null;
     const timing = timings[cur];
     const nearest = nearestAnchorAtOrBefore(timings, anchors, cur);
     const noteSaved = Boolean(score.noteFileId);
@@ -770,13 +767,9 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
           <Link className={styles.outlineBtn} to={full} id="scoreManualCut">{t('score.zero.manual')}</Link>
         </div>
         : <>
-          <div className={styles.measures}>
-            <ScoreMeasureView cache={cache} measure={now} kind="now" beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
-              beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton} />
-            <ScoreMeasureView cache={cache} measure={next} kind="next" />
-            {later && <ScoreMeasureView cache={cache} measure={later} kind="later" />}
-            {peek && <ScoreMeasureView cache={cache} measure={peek} kind="peek" />}
-          </div>
+          <ScoreStrip cache={cache} order={order} cur={cur} beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
+            beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton}
+            onPick={(index) => go(index)} />
           <div className={styles.ctl}>
             {mode === 'metro'
               ? <>
