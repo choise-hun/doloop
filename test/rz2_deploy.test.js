@@ -34,18 +34,18 @@ describe('RZ2-1: Dockerfile 3단계 멀티스테이지 빌드 및 런타임 보�
 });
 
 describe('RZ2-2: deploy-cloudrun.yml workflow_run 트리거 및 배포 가드 검증', () => {
-  test('CI 성공 후에만 실행되도록 workflow_run 트리거와 conclusion == success 가드를 갖는다', () => {
+  test('main push의 CI 성공 또는 main 수동 실행에서만 배포하고 대상 커밋을 체크아웃한다', () => {
     const wf = read('.github/workflows/deploy-cloudrun.yml');
-    assert.match(wf, /workflow_run:/);
-    assert.match(wf, /workflows:\s*\["CI"\]/);
-    assert.match(wf, /types:\s*\n\s*-\s*completed/);
-    assert.match(wf, /workflow_dispatch:/);
-    assert.match(wf, /vars\.GCP_PROJECT_ID\s*!=\s*''/);
-    assert.match(wf, /github\.event\.workflow_run\.conclusion\s*==\s*'success'/);
-    assert.match(wf, /github\.event\.workflow_run\.event\s*!=\s*'pull_request'/);
-    assert.match(wf, /ref:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\|\|\s*github\.sha\s*\}\}/);
+    assert.match(wf, /^on:\s+workflow_run:\s+workflows:\s*\["CI"\]\s+types:\s+- completed\s+branches:\s+- main\s+workflow_dispatch:\r?\n\r?\n/m);
+    const gate = wf.match(/^    if: >-\s*\r?\n([\s\S]+?)^    env:/m)?.[1];
+    assert.ok(gate, 'deploy job 조건이 필요하다');
+    assert.equal(gate.trim().replace(/\s+/g, ' '),
+      "vars.GCP_PROJECT_ID != '' && ( (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || " +
+      "( github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && " +
+      "github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' ) )");
+    assert.match(wf, /DEPLOY_SHA:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\|\|\s*github\.sha\s*\}\}/);
+    assert.match(wf, /uses: actions\/checkout@[^\s]+\s+with:\s+ref: \$\{\{ env\.DEPLOY_SHA \}\}/);
     assert.match(wf, /google-github-actions\/auth@v2/);
-    assert.match(wf, /scripts\/deploy-cloudrun\.sh/);
     assert.match(wf, /\/api\/health/);
     assert.match(wf, /\/config\.js/);
   });

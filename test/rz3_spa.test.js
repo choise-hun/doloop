@@ -36,15 +36,22 @@ describe('RZ3-3: CI·배포 계약 (LG-1)', () => {
     assert.doesNotMatch(ci, /ui:\s*\[legacy,\s*spa\]/);
     assert.doesNotMatch(ci, /ULP_UI/);
   });
-  test('배포가 Cloud Run 단일 ALLOWED_ORIGINS를 쓰고 id="root" 스모크를 확인한다', () => {
+  test('자동 배포는 서비스와 Job의 이미지만 교체하고 기존 CORS와 SPA 루트를 확인한다', () => {
     const wf = read('.github/workflows/deploy-cloudrun.yml');
     const sh = read('scripts/deploy-cloudrun.sh');
     assert.doesNotMatch(wf, /ULP_UI/);
     assert.doesNotMatch(sh, /ULP_UI/);
-    assert.match(wf, /ALLOWED_ORIGINS:\s*\$\{\{\s*vars\.ALLOWED_ORIGINS\s*\|\|\s*'https:\/\/ulevelp-d5ympfsmfq-du\.a\.run\.app'\s*\}\}/);
+    const executable = wf.split(/\r?\n/).filter((line) => !line.trimStart().startsWith('#')).join('\n');
+    assert.doesNotMatch(executable, /scripts\/deploy-cloudrun\.sh|ALLOWED_ORIGINS\s*[:=]|gcloud scheduler\b/);
+    const deployCommands = executable.match(/^\s*gcloud run deploy .+$/gm);
+    assert.deepEqual(deployCommands?.map((line) => line.trim()), [
+      'gcloud run deploy "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --image="$IMAGE_DIGEST" --quiet',
+    ]);
+    assert.match(executable, /^\s*gcloud run jobs update "\$CLOUD_RUN_JOB" --region="\$GCP_REGION" --project="\$GCP_PROJECT_ID" --image="\$IMAGE_DIGEST" --quiet$/m);
+    assert.match(executable, /Origin: capacitor:\/\/localhost'[^\n]*= "401"/);
+    assert.match(executable, /Origin: https:\/\/evil\.example'[^\n]*= "403"/);
     assert.match(sh, /ALLOWED_ORIGINS="\$\{ALLOWED_ORIGINS:-https:\/\/ulevelp-d5ympfsmfq-du\.a\.run\.app\}"/);
     assert.match(wf, /grep -q 'id="root"'/);
-    assert.ok(!/ALLOWED_ORIGINS[^\n]*(localhost|choise-hun\.github\.io)/.test(wf), 'deploy-cloudrun.yml 기본값에 localhost/Pages 금지');
     assert.ok(!/ALLOWED_ORIGINS=[^\n]*(localhost|choise-hun\.github\.io)/.test(sh), 'deploy-cloudrun.sh 기본값에 localhost/Pages 금지');
   });
 });

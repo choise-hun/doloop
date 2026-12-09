@@ -73,25 +73,6 @@ jobs:
         if: steps.fresh.outputs.skip != 'true'
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Snapshot current service/job config
-        if: steps.fresh.outputs.skip != 'true'
-        run: |
-          snap() {
-            gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
-              | jq -S '{env: .spec.template.spec.containers[0].env, sa: .spec.template.spec.serviceAccountName,
-                        resources: .spec.template.spec.containers[0].resources, ports: .spec.template.spec.containers[0].ports,
-                        scaling: (.spec.template.metadata.annotations | with_entries(select(.key | test("autoscaling|cpu-boost"))))}' > "$1-service.json"
-            gcloud run jobs describe "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
-              | jq -S '{env: .spec.template.spec.template.spec.containers[0].env, sa: .spec.template.spec.template.spec.serviceAccountName}' > "$1-job.json"
-          }
-          declare -f snap > "$RUNNER_TEMP/snap.sh"
-          cd "$RUNNER_TEMP" && snap before
-          PREV_REVISION=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(status.latestReadyRevisionName)')
-          PREV_JOB_IMAGE=$(gcloud run jobs describe "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(spec.template.spec.template.spec.containers[0].image)')
-          echo "PREV_REVISION=${PREV_REVISION}" >> "$GITHUB_ENV"
-          echo "PREV_JOB_IMAGE=${PREV_JOB_IMAGE}" >> "$GITHUB_ENV"
-          echo "env 이름(서비스): $(jq -r '[.env[].name] | join(",")' before-service.json)"
-
       - name: Configure Docker authentication for Artifact Registry
         if: steps.fresh.outputs.skip != 'true'
         run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
@@ -107,7 +88,38 @@ jobs:
           echo "IMAGE_DIGEST=${IMAGE_DIGEST}" >> "$GITHUB_ENV"
           echo "pushed ${IMAGE_URI} -> ${IMAGE_DIGEST}"
 
+      - name: Snapshot current service/job config
+        if: steps.fresh.outputs.skip != 'true'
+        shell: bash
+        run: |
+          snap() {
+            gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
+              | jq -S '{env: .spec.template.spec.containers[0].env, sa: .spec.template.spec.serviceAccountName,
+                        resources: .spec.template.spec.containers[0].resources, ports: .spec.template.spec.containers[0].ports,
+                        scaling: (.spec.template.metadata.annotations | with_entries(select(.key | test("autoscaling|cpu-boost"))))}' > "$1-service.json"
+            gcloud run jobs describe "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
+              | jq -S '{env: .spec.template.spec.template.spec.containers[0].env, sa: .spec.template.spec.template.spec.serviceAccountName}' > "$1-job.json"
+          }
+          declare -f snap > "$RUNNER_TEMP/snap.sh"
+          cd "$RUNNER_TEMP" && snap before
+          PREV_TRAFFIC=$(gcloud run services describe "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format=json \
+            | jq -er '
+                .status.traffic
+                | map(select((.percent // 0) > 0))
+                | group_by(.revisionName)
+                | map({revision: .[0].revisionName, percent: (map(.percent) | add)})
+                | if all(.[]; (.revision | type == "string" and length > 0)) and (map(.percent) | add == 100)
+                  then map("\(.revision)=\(.percent)") | join(",")
+                  else error("Cannot capture the current Cloud Run traffic allocation")
+                  end')
+          PREV_JOB_IMAGE=$(gcloud run jobs describe "$CLOUD_RUN_JOB" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --format='value(spec.template.spec.template.spec.containers[0].image)')
+          test -n "$PREV_JOB_IMAGE"
+          echo "PREV_TRAFFIC=${PREV_TRAFFIC}" >> "$GITHUB_ENV"
+          echo "PREV_JOB_IMAGE=${PREV_JOB_IMAGE}" >> "$GITHUB_ENV"
+          echo "env 이름(서비스): $(jq -r '[.env[].name] | join(",")' before-service.json)"
+
       - name: Swap image on service and job (env/secret/scheduler unchanged)
+        id: swap
         if: steps.fresh.outputs.skip != 'true'
         run: |
           gcloud run deploy "$CLOUD_RUN_SERVICE" --region="$GCP_REGION" --project="$GCP_PROJECT_ID" --image="$IMAGE_DIGEST" --quiet
@@ -156,15 +168,18 @@ jobs:
           if echo "$PLAYER_HEADERS" | grep -i "^x-frame-options"; then echo "player-embed.html must not send X-Frame-Options"; exit 1; fi
 
       - name: Deployment summary and rollback
-        if: always() && steps.fresh.outputs.skip != 'true' && env.PREV_REVISION != ''
+        if: >-
+          always() && env.PREV_TRAFFIC != '' && env.PREV_JOB_IMAGE != '' &&
+          (steps.swap.outcome == 'success' || steps.swap.outcome == 'failure')
         run: |
           {
             echo "### Cloud Run 배포 \`${DEPLOY_SHA::7}\`"
             echo "- 이미지: \`${IMAGE_DIGEST:-(미생성)}\`"
-            echo "- 리비전: \`${PREV_REVISION}\` → \`${NEW_REVISION:-(미확인)}\`"
+            echo "- 배포 전 트래픽: \`${PREV_TRAFFIC}\`"
+            echo "- 새 리비전: \`${NEW_REVISION:-(미확인)}\`"
             echo "- 롤백:"
             echo '```bash'
-            echo "gcloud run services update-traffic ${CLOUD_RUN_SERVICE} --region ${GCP_REGION} --project ${GCP_PROJECT_ID} --to-revisions ${PREV_REVISION}=100"
+            echo "gcloud run services update-traffic ${CLOUD_RUN_SERVICE} --region ${GCP_REGION} --project ${GCP_PROJECT_ID} --to-revisions=${PREV_TRAFFIC}"
             echo "gcloud run jobs update ${CLOUD_RUN_JOB} --region ${GCP_REGION} --project ${GCP_PROJECT_ID} --image ${PREV_JOB_IMAGE}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
