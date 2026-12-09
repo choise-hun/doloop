@@ -1854,6 +1854,12 @@
   .ppMain[data-view='score'] > .ppActions { grid-column: 1; grid-row: 2; }
   .ppMain[data-view='score'] > .ppSide { grid-column: 1; grid-row: 3; align-self: stretch; }
   .ppMain[data-view='score'] > .ppStage { grid-column: 2; grid-row: 2 / span 2; align-self: start; }
+  /* 왼쪽 열(크게 보기 458px)에서도 여섯 칸 전송 줄의 글자가 겹치지 않게 줄인다(영어 `Record`·`Loop`) */
+  .ppMain[data-view='score'] .ppRecBtn,
+  .ppMain[data-view='score'] .ppLoopTransportBtn {
+    font-size: 12px;
+    padding: 0 2px;
+  }
   .ppMain[data-view='score'] > .ppSide .ppSeg,
   .ppMain[data-view='score'] > .ppSide .ppAb { flex: 1 1 auto; }
 }
