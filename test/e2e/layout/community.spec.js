@@ -281,6 +281,9 @@ layoutSuite({
     { name: 'communitySearchEmpty', mock: COMMUNITY_PRO },
   ],
   ready: async (page, stateName) => {
+    // SC-4: 검색 필은 머리 줄에 있고, 600px 이하에서는 돋보기를 눌러 펼친다
+    const toggle = page.locator('#communitySearchToggle');
+    if (await toggle.isVisible()) await toggle.click();
     await page.locator('#communitySearch').fill('Snow');
     await page.locator(stateName === 'communitySearch' ? '[data-match-tag]' : '#communitySearchEmpty').first().waitFor();
     await expect(page.locator('#communityMainSections')).toBeHidden();

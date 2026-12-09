@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SC-4 시안 v3 — PLAYER 상단(탭+검색필 / 평면 제목+분류·2) · FEED 검색창 · SCORES 연습</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface2: #eef0f4;
+    --paper: #ffffff;
+    --ink: #171a1f;
+    --ink-strong: #0d1014;
+    --muted: #616977;
+    --line: #d4d9e2;
+    --seam-hairline: #dde1e8;
+    --now: #d95d24;
+    --bad: #c9342b;
+    --ok: #1f7a4c;
+    --media-bg: #111318;
+    --radius-block: 3px;
+    --radius-card: 3px;
+    --radius-pill: 9999px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --card-shadow: 0 8px 24px rgba(13, 16, 20, 0.12);
+  }
+  [data-theme="dark"] {
+    --bg: #111317;
+    --surface: #181b21;
+    --surface2: #222630;
+    --paper: #181b21;
+    --ink: #eef1f6;
+    --ink-strong: #ffffff;
+    --muted: #98a1b0;
+    --line: #343b48;
+    --seam-hairline: #292f3a;
+    --now: #f07b42;
+    --bad: #f0655c;
+    --ok: #4ec387;
+    --card-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font-sans); font-size: 14px; line-height: 1.45;
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
+  }
+  .toolbar .grp { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .toolbar .lbl { font-size: 12px; color: var(--muted); font-weight: 700; margin-right: 4px; }
+  .tbtn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    padding: 5px 10px; border-radius: var(--radius-block); font-size: 12px; cursor: pointer;
+  }
+  .tbtn[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 700; }
+  .noteBanner {
+    padding: 10px 16px; background: var(--surface2); border-bottom: 1px solid var(--seam-hairline);
+    font-size: 13px; color: var(--ink);
+  }
+  .noteBanner b { color: var(--now); }
+  .stageWrap { display: flex; justify-content: center; padding: 16px; }
+  .viewport {
+    width: 1280px; max-width: 100%; background: var(--bg);
+    border: 1px solid var(--line); border-radius: var(--radius-block);
+    padding: 12px 16px 24px; transition: width 0.15s ease;
+  }
+
+  /* AppShell nav mock */
+  .siteNav {
+    display: flex; align-items: center; justify-content: space-between;
+    min-height: 44px; padding-bottom: 10px; margin-bottom: 12px;
+    border-bottom: 1px solid var(--seam-hairline);
+    font-weight: 800; font-size: 13px; letter-spacing: 0.03em;
+  }
+  .siteNav .links { display: flex; gap: 16px; align-items: center; }
+  .navPlayer {
+    padding: 3px 9px; border: 1px solid var(--ink-strong); border-bottom: 2px solid var(--now);
+    border-radius: var(--radius-block);
+  }
+
+  /* ===== FEED 원본 검색창 스타일 그대로 (.searchBand / .searchIcon / .searchInput) ===== */
+  .searchBand {
+    position: relative;
+    width: 100%;
+    max-width: 380px;
+    flex: 0 1 380px;
+  }
+  .searchIcon {
+    position: absolute;
+    inset-inline-start: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .searchInput {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 16px 8px 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+  }
+  .searchInput::placeholder { color: var(--muted); }
+  .searchInput:focus { border-color: var(--ink); background: var(--surface); }
+
+  /* ===== 1줄: 상위 탭(YOUTUBE | SCORES) + 우측 검색 필 ===== */
+  .tabBarRow {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    border-bottom: 1px solid var(--seam-hairline);
+    padding-bottom: 6px; margin-bottom: 10px; min-height: 48px; flex-wrap: wrap;
+  }
+  .viewTabs { display: inline-flex; gap: 0; align-self: flex-end; margin-bottom: -7px; }
+  .viewTab {
+    min-height: 44px; padding: 0 15px; border: 0; border-bottom: 2px solid transparent;
+    background: none; color: var(--muted); font-family: var(--font-mono);
+    font-size: 16px; font-weight: 500; letter-spacing: 0.08em; cursor: pointer;
+  }
+  .viewTab[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+
+  /* ===== 2줄: 평면 제목 줄 (박스 없음) + 분류·2 글자 버튼 + 리스트 아이콘 ===== */
+  .ppEditorialHead {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 2px 0 8px; min-height: 40px; margin-bottom: 6px;
+  }
+  .ppEditorialTitle {
+    margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 800;
+    letter-spacing: -0.01em; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1;
+  }
+  .ppHeadActions { display: flex; align-items: center; gap: 8px; flex: none; }
+  .catTextBtn {
+    min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-block);
+    background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700;
+    cursor: pointer; white-space: nowrap;
+  }
+  .catTextBtn:hover { background: var(--surface2); }
+
+  .viewport.narrow .tabBarRow { gap: 10px; padding-bottom: 10px; }
+  .viewport.narrow .viewTabs { margin-bottom: 0; border-bottom: 1px solid var(--seam-hairline); }
+  .viewport.narrow .searchBand { max-width: 100%; flex: 1 1 100%; }
+
+  /* ===== Buttons ===== */
+  .ghostBtn {
+    min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-block);
+    background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer;
+  }
+  .iconBtn {
+    width: 36px; height: 36px; display: inline-grid; place-items: center;
+    border: 0; border-radius: var(--radius-block); background: transparent; color: var(--ink); cursor: pointer; font-size: 18px;
+  }
+  .iconBtn:hover { background: var(--surface2); }
+  .primaryBtn {
+    min-height: 36px; padding: 0 14px; border: 1px solid var(--ink); border-radius: var(--radius-block);
+    background: var(--ink); color: var(--surface); font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+
+  /* ===== Main Grid (YOUTUBE vs SCORES, iframe DOM 고정) ===== */
+  .ppMain { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) 360px; }
+  .ppMain[data-view="score"] { grid-template-columns: minmax(0, 1fr) 380px; }
+  .ppStage { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .ppVideo {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    background: var(--media-bg); border: 1px solid var(--seam-hairline); border-radius: var(--radius-card);
+    display: grid; place-items: center; color: #c5ccd8; font-family: var(--font-mono); font-size: 13px;
+  }
+  .ppVideo.empty { background: var(--surface); color: var(--ink); font-family: var(--font-sans); text-align: center; padding: 20px; }
+  .ppVideo .badge {
+    position: absolute; top: 8px; left: 8px; padding: 2px 6px; background: rgba(0,0,0,0.65);
+    color: #fff; font-size: 11px; border-radius: 2px;
+  }
+  .ppSeek { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+  .ppBar { flex: 1; height: 6px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+  .ppBar > i { display: block; width: 34%; height: 100%; background: var(--now); }
+  .ppCard { padding: 12px; background: var(--surface); border: 1px solid var(--seam-hairline); border-radius: var(--radius-block); }
+  .transport { display: flex; gap: 6px; flex-wrap: wrap; }
+  .transport .ghostBtn { flex: 1; min-width: 44px; font-weight: 700; }
+
+  .ppMain[data-view="video"] .ppStage { grid-column: 1; grid-row: 1; }
+  .ppMain[data-view="video"] .ppActions { grid-column: 1; grid-row: 2; }
+  .ppMain[data-view="video"] .ppSide { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 12px; }
+  .ppMain[data-view="video"] .scoreCard { display: none; }
+
+  .ppMain[data-view="score"] .scoreCard { grid-column: 1; grid-row: 1 / span 3; }
+  .ppMain[data-view="score"] .ppStage { grid-column: 2; grid-row: 1; }
+  .ppMain[data-view="score"] .ppActions { grid-column: 2; grid-row: 2; }
+  .ppMain[data-view="score"] .ppSide { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; gap: 12px; }
+  .ppMain[data-view="score"] .folderOnly { display: none; }
+
+  .viewport.narrow .ppMain, .viewport.narrow .ppMain[data-view="score"] { display: flex; flex-direction: column; }
+  .viewport.narrow .ppMain[data-view="score"] .ppStage { order: 1; }
+  .viewport.narrow .ppMain[data-view="score"] .ppActions { order: 2; }
+  .viewport.narrow .ppMain[data-view="score"] .scoreCard { order: 3; }
+  .viewport.narrow .ppMain[data-view="score"] .ppSide { order: 4; }
+  .viewport.narrow .measuresGrid { grid-template-columns: 1fr; }
+
+  /* ===== ScoreCard ===== */
+  .scoreCard {
+    display: flex; flex-direction: column; gap: 12px; padding: 14px;
+    background: var(--surface); border: 1px solid var(--seam-hairline); border-radius: var(--radius-block);
+    min-width: 0; position: relative;
+  }
+  .scoreHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .scoreMeta { flex: 1 1 160px; min-width: 0; display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--muted); }
+  .scoreMeta b { color: var(--ink); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tempoBtn { border: 0; background: none; color: var(--ink); font-family: var(--font-mono); font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 6px; white-space: nowrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-block); overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); color: var(--muted); padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .seg button[aria-checked="true"] { background: var(--ink); color: var(--surface); }
+
+  .measuresGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .measureBox {
+    position: relative; padding: 10px; border-radius: var(--radius-block);
+    background: var(--paper); border: 1px solid var(--seam-hairline); display: flex; flex-direction: column; gap: 6px;
+  }
+  .measureBox.current { border: 1.5px solid var(--ink); }
+  .measureBox.next { opacity: 0.55; }
+  .measureTop { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
+  .staffMock {
+    height: 120px; background: #fff; border: 1px solid #e6e9ef; border-radius: 2px;
+    position: relative; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 12px;
+  }
+  .staffLines { height: 32px; background: repeating-linear-gradient(to bottom, #333 0 1px, transparent 1px 8px); }
+  .tabLines { height: 40px; background: repeating-linear-gradient(to bottom, #666 0 1px, transparent 1px 8px); }
+  .beatsRow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+  .beatDot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .beatDot.active { background: var(--now); transform: scale(1.25); }
+  .beatLabel { font-size: 12px; color: var(--muted); font-family: var(--font-mono); margin-left: 4px; }
+  .ctlRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-block); }
+  .stepper span { padding: 0 8px; font-family: var(--font-mono); font-size: 13px; font-weight: 700; min-width: 52px; text-align: center; }
+  .grow { flex: 1; }
+  .navGrp { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; font-family: var(--font-mono); font-size: 13px; }
+  .statusLine { margin: 0; font-size: 13px; color: var(--muted); border-top: 1px solid var(--seam-hairline); padding-top: 8px; }
+
+  /* ===== FEED VIEW ===== */
+  .feedHeader {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 14px;
+  }
+  .feedTitle { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 800; letter-spacing: 0.04em; }
+  .feedRight { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; justify-content: flex-end; }
+  .feedChipsRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .chips { display: flex; gap: 8px; }
+  .chip {
+    min-height: 36px; padding: 0 16px; border-radius: var(--radius-pill);
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .chip.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .feedCards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .viewport.narrow .feedCards { grid-template-columns: 1fr; }
+  .feedCard { height: 110px; border: 1px solid var(--seam-hairline); border-radius: var(--radius-block); background: var(--surface); padding: 12px; color: var(--muted); font-size: 13px; }
+  .feedMobileSearchToggle { display: none; }
+  .viewport.mobile .feedHeader .searchBand { display: none; }
+  .viewport.mobile .feedMobileSearchToggle { display: inline-grid; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="grp">
+      <span class="lbl">화면:</span>
+      <button class="tbtn" data-screen="player-empty" aria-pressed="true" onclick="setScreen('player-empty')">PLAYER (빈 상태)</button>
+      <button class="tbtn" data-screen="player-video" aria-pressed="false" onclick="setScreen('player-video')">PLAYER (곡 열림·YOUTUBE)</button>
+      <button class="tbtn" data-screen="player-score" aria-pressed="false" onclick="setScreen('player-score')">PLAYER (SCORES 연습)</button>
+      <button class="tbtn" data-screen="feed-1" aria-pressed="false" onclick="setScreen('feed-1')">FEED 안 1 (추천: 헤더 아이콘 좌측)</button>
+      <button class="tbtn" data-screen="feed-2" aria-pressed="false" onclick="setScreen('feed-2')">FEED 안 2 (칩 줄 우측)</button>
+    </div>
+    <div class="grp">
+      <span class="lbl">폭:</span>
+      <button class="tbtn" data-w="1280" aria-pressed="true" onclick="setW(1280)">1280</button>
+      <button class="tbtn" data-w="1150" aria-pressed="false" onclick="setW(1150)">1150</button>
+      <button class="tbtn" data-w="768" aria-pressed="false" onclick="setW(768)">768</button>
+      <button class="tbtn" data-w="390" aria-pressed="false" onclick="setW(390)">390</button>
+    </div>
+    <div class="grp">
+      <button class="tbtn" id="btnTheme" aria-pressed="false" onclick="toggleTheme()">다크</button>
+    </div>
+  </div>
+
+  <div class="noteBanner" id="banner"></div>
+
+  <div class="stageWrap">
+    <div class="viewport" id="vp">
+      <nav class="siteNav">
+        <span>RE:DO</span>
+        <div class="links">
+          <span class="navPlayer">▶ PLAYER</span>
+          <span>PRACTICE</span>
+          <span>TRAILS</span>
+          <span>FEED</span>
+          <span>NOTES</span>
+        </div>
+        <span>SC</span>
+      </nav>
+
+      <!-- ===== PLAYER VIEW ===== -->
+      <div id="screenPlayer">
+        <!-- 1줄: 상위 탭(YOUTUBE | SCORES) + 우측 끝 FEED 동일 디자인 검색 필 -->
+        <div class="tabBarRow">
+          <div class="viewTabs" role="tablist">
+            <button class="viewTab" id="tabV" aria-selected="true" onclick="setScreen('player-video')">YOUTUBE</button>
+            <button class="viewTab" id="tabS" aria-selected="false" onclick="setScreen('player-score')">SCORES</button>
+          </div>
+          <form class="searchBand" id="urlPillForm" onsubmit="event.preventDefault(); setScreen('player-video');">
+            <svg class="searchIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m16 16 5 5" />
+            </svg>
+            <input type="url" class="searchInput" placeholder="YouTube 주소 붙여넣기" aria-label="YouTube URL" />
+          </form>
+        </div>
+
+        <!-- 2줄: 평면 제목 (박스 없음) + 분류·2 글자 버튼 + 리스트 버튼 -->
+        <header class="ppEditorialHead">
+          <h1 class="ppEditorialTitle" id="ppTitleText">연습 플레이어</h1>
+          <div class="ppHeadActions">
+            <button class="catTextBtn" id="catBtn" hidden>분류·2</button>
+            <button class="iconBtn" title="곡 목록">☰</button>
+          </div>
+        </header>
+
+        <div class="ppMain" id="ppMain" data-view="video">
+          <section class="scoreCard">
+            <div class="scoreHead">
+              <div class="scoreMeta"><b>Autumn_Leaves_Tab.pdf</b><span>18쪽 · 225마디</span></div>
+              <button class="tempoBtn">♩ = 120 · 4/4</button>
+              <div class="seg" role="radiogroup"><button aria-checked="true">메트로놈</button><button aria-checked="false">영상 맞춤</button></div>
+              <button class="iconBtn" title="더 보기">⋯</button>
+            </div>
+            <div class="measuresGrid">
+              <div class="measureBox current">
+                <div class="measureTop"><span>지금 · 12마디 (2쪽)</span><button class="iconBtn" style="width:28px;height:28px;font-size:14px">✎</button></div>
+                <div class="staffMock"><div class="staffLines"></div><div class="tabLines"></div></div>
+                <div class="beatsRow"><span class="beatDot"></span><span class="beatDot active"></span><span class="beatDot"></span><span class="beatDot"></span><span class="beatLabel">2 / 4박</span></div>
+              </div>
+              <div class="measureBox next">
+                <div class="measureTop"><span>다음 · 13마디 (2쪽)</span><span></span></div>
+                <div class="staffMock"><div class="staffLines"></div><div class="tabLines"></div></div>
+                <div class="beatsRow" style="visibility:hidden"><span class="beatDot"></span></div>
+              </div>
+            </div>
+            <div class="ctlRow">
+              <button class="primaryBtn">❚❚ 정지</button>
+              <div class="stepper"><button class="iconBtn">−</button><span>100%</span><button class="iconBtn">+</button></div>
+              <span class="grow"></span>
+              <span class="navGrp"><button class="iconBtn">‹</button><span>12 / 225</span><button class="iconBtn">›</button></span>
+            </div>
+            <p class="statusLine">메트로놈 연습 중 · 예비 박 켬 · 클릭 소리 켬</p>
+          </section>
+
+          <section class="ppStage">
+            <div class="ppVideo empty" id="videoBox">
+              <div><b>영상을 골라 연습을 시작하세요</b><div style="font-size:12px;color:var(--muted);margin-top:4px">위 검색창에 YouTube 주소를 붙여넣고 Enter를 누르세요</div></div>
+            </div>
+            <div class="ppSeek"><span>0:00</span><div class="ppBar"><i></i></div><span>3:42</span></div>
+          </section>
+
+          <div class="ppActions">
+            <section class="ppCard">
+              <div class="transport">
+                <button class="ghostBtn">⏮</button><button class="ghostBtn">−5</button>
+                <button class="primaryBtn" style="flex:1.4">▶</button>
+                <button class="ghostBtn">+5</button><button class="ghostBtn">녹음</button><button class="ghostBtn">반복</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="ppSide">
+            <section class="ppCard">
+              <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700">속도 · A-B 구간</div>
+              <div class="transport"><button class="ghostBtn">0.5</button><button class="ghostBtn">0.75</button><button class="primaryBtn">1.0</button></div>
+            </section>
+            <section class="ppCard folderOnly">
+              <div style="font-size:12px;color:var(--muted);font-weight:700">곡 목록 (YOUTUBE 탭 전용)</div>
+              <p style="margin:6px 0 0;font-size:12px;color:var(--muted)">SCORES 탭에서는 숨겨집니다.</p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== FEED VIEW ===== -->
+      <div id="screenFeed" hidden>
+        <header class="feedHeader">
+          <h1 class="feedTitle">FEED</h1>
+          <div class="feedRight">
+            <div class="searchBand" id="feedSearchInHeader" style="max-width:340px">
+              <svg class="searchIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m16 16 5 5" />
+              </svg>
+              <input type="search" class="searchInput" placeholder="폴더명, 아티스트 또는 수록곡 검색" />
+            </div>
+            <button class="iconBtn feedMobileSearchToggle" id="feedMobSearchBtn" title="검색" onclick="toggleMobSearch()">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+            </button>
+            <button class="iconBtn" title="공유">↗</button>
+            <button class="iconBtn" title="운영 관리">⚙</button>
+          </div>
+        </header>
+
+        <div id="feedMobSearchBar" hidden style="margin-bottom:12px">
+          <div class="searchBand" style="max-width:100%">
+            <svg class="searchIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+            <input type="search" class="searchInput" placeholder="폴더명, 아티스트 또는 수록곡 검색" />
+          </div>
+        </div>
+
+        <div class="feedChipsRow">
+          <div class="chips">
+            <button class="chip on">전체</button>
+            <button class="chip">연습 기록</button>
+          </div>
+          <div class="searchBand" id="feedSearchInChips" hidden style="max-width:340px">
+            <svg class="searchIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+            <input type="search" class="searchInput" placeholder="폴더명, 아티스트 또는 수록곡 검색" />
+          </div>
+        </div>
+
+        <div class="feedCards">
+          <div class="feedCard"><b>이달의 곡 선반</b><br />별도 검색 줄이 사라져 콘텐츠가 위로 올라옴</div>
+          <div class="feedCard"><b>인기 연습 폴더</b><br />FEED 원본 검색 필 그대로 헤더에 통합</div>
+          <div class="feedCard"><b>최근 연습 기록</b><br />TRAILS·NOTES·PLAYER와 일관된 톤</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  function setScreen(sc) {
+    document.querySelectorAll('[data-screen]').forEach(b => b.setAttribute('aria-pressed', b.dataset.screen === sc));
+    const isFeed = sc.startsWith('feed-');
+    document.getElementById('screenPlayer').hidden = isFeed;
+    document.getElementById('screenFeed').hidden = !isFeed;
+
+    if (!isFeed) {
+      const isEmpty = sc === 'player-empty';
+      const isScore = sc === 'player-score';
+      document.getElementById('ppTitleText').textContent = isEmpty ? '연습 플레이어' : 'Autumn Leaves — Solo Guitar Arrangement';
+      document.getElementById('catBtn').hidden = isEmpty;
+      document.getElementById('urlPillForm').hidden = !isEmpty;
+      document.getElementById('tabV').setAttribute('aria-selected', !isScore);
+      document.getElementById('tabS').setAttribute('aria-selected', isScore);
+      document.getElementById('ppMain').setAttribute('data-view', isScore ? 'score' : 'video');
+      const vb = document.getElementById('videoBox');
+      vb.classList.toggle('empty', isEmpty);
+      vb.innerHTML = isEmpty
+        ? '<div><b>영상을 골라 연습을 시작하세요</b><div style="font-size:12px;color:var(--muted);margin-top:4px">위 검색창에 YouTube 주소를 붙여넣고 Enter를 누르세요</div></div>'
+        : '<span class="badge">YouTube iframe (재마운트 없음 · 0:34.8)</span>16:9 VIDEO STAGE';
+      document.getElementById('banner').innerHTML =
+        '<b>PLAYER 상단 확정안:</b> 1줄 <b>YOUTUBE | SCORES</b> ··· (FEED 동일 디자인 검색창) / 2줄 <b>제목(박스 없음)</b> ··· <b>분류·2(글자 버튼)</b> <b>☰</b>';
+    } else {
+      const opt1 = sc === 'feed-1';
+      document.getElementById('feedSearchInHeader').hidden = !opt1;
+      document.getElementById('feedMobSearchBtn').style.display = opt1 ? '' : 'none';
+      document.getElementById('feedSearchInChips').hidden = opt1;
+      document.getElementById('feedMobSearchBar').hidden = true;
+      document.getElementById('banner').innerHTML = opt1
+        ? '<b>FEED 안 1 (추천):</b> FEED 원본 검색창을 헤더 아이콘 좌측에 배치(390px는 돋보기 토글).'
+        : '<b>FEED 안 2:</b> FEED 원본 검색창을 칩 줄 우측에 배치.';
+    }
+  }
+
+  function setW(w) {
+    const vp = document.getElementById('vp');
+    vp.style.width = w + 'px';
+    vp.classList.toggle('narrow', w <= 960);
+    vp.classList.toggle('mobile', w <= 600);
+    document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', b.dataset.w == w));
+  }
+
+  function toggleMobSearch() {
+    const bar = document.getElementById('feedMobSearchBar');
+    bar.hidden = !bar.hidden;
+  }
+
+  function toggleTheme() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? '' : 'dark');
+    document.getElementById('btnTheme').setAttribute('aria-pressed', !dark);
+  }
+
+  setScreen('player-video');
+</script>
+</body>
+</html>

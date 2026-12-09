@@ -1,7 +1,7 @@
 // frontend/src/pages/PracticePage.tsx
 import React, { useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
-import { ScoreCard } from '../components/score/ScoreCard';
+import { ScoreCard, type VideoBridge } from '../components/score/ScoreCard';
 import { ScoreViewTabs, type PlayerView } from '../components/score/ScoreViewTabs';
 import { SafeAudio } from '../components/common/SafeAudio';
 import { SafeLink } from '../components/common/SafeLink';
@@ -446,6 +446,13 @@ export function PracticePage(): React.ReactElement {
       return 0;
     }
   };
+
+  // SC-4: 악보 카드에 넘기는 영상 다리. ref만 읽는 안정 참조라 영상 시각이 바뀌어도 카드 효과가 다시 돌지 않는다
+  const videoBridge = useRef<VideoBridge>({
+    getTime: () => safePlayerTime(),
+    isPlaying: () => stRef.current.playing,
+    pause: () => { try { playerRef.current?.pause(); } catch { /* 플레이어 준비 전 */ } },
+  }).current;
 
   const getVideoTitle = (): string => {
     try {
@@ -2748,8 +2755,20 @@ export function PracticePage(): React.ReactElement {
       }
     >
       <div className={`pp-wrap ${styles.playerWrap}`}>
-        <ScoreViewTabs view={effectiveView} onChange={changeView} scoresLocked={scoresLocked} />
-        {effectiveView === 'score' && <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} />}
+        <ScoreViewTabs view={effectiveView} onChange={changeView} scoresLocked={scoresLocked}
+          rightSlot={!videoId ? (
+            <form className={`pp-url ${styles.urlPill}`} id="urlForm" onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
+              <svg className={styles.urlPillIcon} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m16 16 5 5" />
+              </svg>
+              <input type="text" id="urlInput" className={`inpField ${styles.urlPillInput}`} placeholder={t('practice.urlSearchPlaceholder')}
+                data-align-group="url-add:top,bottom,height"
+                inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}
+                onChange={(event) => setUrlInput1(event.target.value)}
+                onPaste={handleUrlPaste(() => setUrlInput1(''))} />
+            </form>
+          ) : null} />
         <header className={`pp-head ${styles.ppHead}`}>
           <div className={`pp-title ${styles.ppTitle}`}>
             {song ? (
@@ -2779,7 +2798,7 @@ export function PracticePage(): React.ReactElement {
               <div className={styles.ppCatWrap} ref={catWrapRef}>
                 <button
                   type="button"
-                  className="ghostBtn"
+                  className={styles.ppCatTextBtn}
                   id="songCatBtn"
                   data-align-group="ppHeadCenter:center-y@601"
                   aria-expanded={catPopOpen}
@@ -2879,20 +2898,15 @@ export function PracticePage(): React.ReactElement {
           </div>
         </header>
 
-        {!videoId && (
-          <form className={`pp-url ${styles.urlAdd}`} id="urlForm"
-            onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
-            <input type="text" id="urlInput" className={styles.ppUrlInput} placeholder="https://youtu.be/…"
-              data-align-group="url-add:top,bottom,height"
-              inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}
-              onChange={(event) => setUrlInput1(event.target.value)}
-              onPaste={handleUrlPaste(() => setUrlInput1(''))} />
-            <button className="pillBtn" type="submit" data-align-group="url-add:top,bottom,height">{t('practice.btnOpen')}</button>
-          </form>
-        )}
-        <div className={`pp-main ${styles.ppMain}`} data-wide={wide}>
+        <div className={`pp-main ${styles.ppMain}`} data-wide={effectiveView === 'video' ? wide : false} data-view={effectiveView}>
+          {/* 영상 iframe은 어느 탭에서도 같은 자리(slot 1)에 두어 다시 만들지 않는다. 악보 카드만 slot 0에서 켜고 끈다 */}
+          {effectiveView === 'score' ? (
+            <div className={styles.ppScore}>
+              <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} video={videoBridge} />
+            </div>
+          ) : null}
           <section className={`pp-stage ${styles.ppStage}`} data-align-group="sr-left:left">
-            <div className={`pp-video ${styles.ppVideo}`} id="videoBox" data-align-group={wide ? undefined : 'practice-top:top@961'}>
+            <div className={`pp-video ${styles.ppVideo}`} id="videoBox" data-align-group={wide || effectiveView === 'score' ? undefined : 'practice-top:top@961'}>
               <div className={styles.playerMount} ref={youtubeMount}>
                 <div id="player" />
               </div>
@@ -3195,7 +3209,7 @@ export function PracticePage(): React.ReactElement {
               id="ppCtl"
               className={`pp-ctl ${styles.ppCtl}`}
               aria-label={t('practice.ariaPracticeControls')}
-              data-align-group={wide ? 'practice-wide:top,bottom@961' : 'practice-top:top@961; practice-side:left,right@961'}
+              data-align-group={wide ? 'practice-wide:top,bottom@961' : effectiveView === 'score' ? undefined : 'practice-top:top@961; practice-side:left,right@961'}
             >
             <div className={`pp-group ${styles.ppGroup}`}>
               <div className={`pp-lab ${styles.ppLab}`}>{t('practice.labSpeed')}</div>
@@ -3564,7 +3578,7 @@ export function PracticePage(): React.ReactElement {
         </div>
 
         {videoId && (
-          <section id="songRecord" className={styles.songRecord} aria-label={t('practice.ariaSongRecord')}>
+          <section id="songRecord" className={styles.songRecord} aria-label={t('practice.ariaSongRecord')} hidden={effectiveView === 'score'}>
             <SongRecordPanel
               songId={song?.id ?? null}
               loggedIn={Boolean(activeUid) && apiClient.isLoggedIn()}

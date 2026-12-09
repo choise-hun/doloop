@@ -1,0 +1,88 @@
+.dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-width: 680px;
+  padding: 0;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--card-shadow);
+}
+.dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+
+.panel { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+
+.head { display: flex; align-items: center; gap: 8px; }
+.titles { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.title { margin: 0; font-size: 18px; font-weight: 800; }
+.sub { margin: 0; font-size: 13px; color: var(--muted); }
+
+.body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; }
+
+/* 단 그림: 좁은 폭에서는 단이 화면보다 넓어 가로로 밀어 본다(스크롤바는 숨김) */
+.stage {
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--seam-hairline);
+  background: var(--paper);
+}
+.stage::-webkit-scrollbar { display: none; }
+.sys { position: relative; min-width: 560px; }
+.crop { display: block; width: 100%; height: auto; }
+
+.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.snack { margin: 0; font-size: 13px; color: var(--muted); }
+
+.foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.grow { flex: 1 1 auto; }
+
+.textBtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.outlineBtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.outlineBtn:hover:not(:disabled) { border-color: var(--ink); }
+.outlineBtn:disabled { opacity: 0.4; cursor: default; }
+.primaryBtn {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 좁은 폭: 아래에서 올라오는 시트 */
+@media (max-width: 768px) {
+  .dialog {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto 0 0;
+    border-radius: 0;
+    max-height: 92vh;
+  }
+}

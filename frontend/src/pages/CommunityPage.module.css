@@ -11,13 +11,14 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   border-bottom: 1px solid var(--line);
   padding-bottom: 12px;
 }
 
 .title {
+  flex: 1 1 auto;
   font-family: var(--font-display);
   font-size: 24px;
   font-weight: 800;
@@ -219,6 +220,16 @@
   position: relative;
   width: 100%;
   max-width: 460px;
+}
+
+/* SC-4: 머리 줄 아이콘 왼쪽의 검색 필. 600px 이하는 돋보기(.searchToggle)로 펼치고, 펼치면 머리 아래 한 줄을 다 쓴다 */
+.headerSearch { flex: 0 1 360px; min-width: 0; }
+.searchToggle { display: none; }
+@media (max-width: 600px) {
+  .searchToggle { display: inline-flex; }
+  .headerSearch { display: none; }
+  .headerSearch[data-open] { display: block; order: 3; flex: 1 0 100%; }
+  .headerSearch .searchBand { max-width: none; }
 }
 
 .searchIcon {

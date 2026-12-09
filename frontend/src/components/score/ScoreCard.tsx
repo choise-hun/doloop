@@ -1,18 +1,33 @@
-// SC-3: PLAYER `SCORES` 탭의 악보 카드 — 올리기·마디 찾기 진행·실패·0단·자른 뒤 안내·템포·`⋯`(화면 계약 §1.1·§4).
-// 연습 재생(메트로놈·영상 맞춤·지금/다음 마디 표시)은 SC-4 범위라 여기에 없다.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+// PLAYER `SCORES` 탭의 악보 카드. SC-3: 올리기·마디 찾기 진행·실패·0단·자른 뒤 안내·템포·`⋯`.
+// SC-4: 지금·다음 마디 표시, 메트로놈(예비 박·속도), 영상 맞춤(맞춤점·보간), 바로 고치기 창, NOTES에도 저장(화면 계약 §1.1·§4).
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiClient, type ScoreDto } from '../../lib/apiClient';
+import { apiClient, type NoteFolderDto, type ScoreAnchorDto, type ScoreDto, type ScoreRelocatedDto } from '../../lib/apiClient';
 import type { MeProfile } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
+import { Metronome, SCHEDULER_MS, SPEED_MAX, SPEED_MIN, SPEED_STEP, clampSpeed, createScoreAudioContext, playScoreClick, type BeatEvent } from '../../lib/score/scoreMetronome';
+import { PageCache } from '../../lib/score/scorePageCache';
 import {
   ImportError, SCORE_ACCEPT, classifyScoreError, cutExistingScore, importScoreFile, type ImportFail, type ImportPhase,
 } from '../../lib/score/scoreImport';
+import { fetchScoreBytes, openScoreSource } from '../../lib/score/scoreCut';
 import {
-  DEFAULT_TEMPO, activeReview, dismissHint, measureCount, validateTempoField, TEMPO_DENS, type ScoreTempo,
+  DEFAULT_TEMPO, activeReview, dismissHint, measureCount, measureOrder, validateTempoField, TEMPO_DENS, type ScoreLayout, type ScoreTempo,
 } from '../../lib/score/scoreLayout.mts';
-import { IconButton } from '../common/IconButton';
+import {
+  NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
+} from '../../lib/score/scoreSync.mts';
+import { IconButton, NavIcon } from '../common/IconButton';
+import { ScoreMeasureView } from './ScoreMeasureView';
+import { ScoreQuickFixDialog, type QuickFixResult } from './ScoreQuickFixDialog';
 import styles from './ScoreCard.module.css';
+
+/** PLAYER가 넘기는 영상 다리. 안정된 참조(ref 기반)라 영상 시각이 바뀌어도 카드 효과가 다시 돌지 않는다 */
+export interface VideoBridge {
+  getTime: () => number;
+  isPlaying: () => boolean;
+  pause: () => void;
+}
 
 export interface ScoreCardProps {
   uid: string | null;
@@ -20,9 +35,15 @@ export interface ScoreCardProps {
   /** 지금 열린 곡(서버 곡 ID). 없으면 `?score=`로 받은 악보만 보여 준다 */
   songId: string | null;
   scoreParam: string | null;
+  video: VideoBridge;
 }
 
 interface Failure { fail: ImportFail | 'notFound'; score?: ScoreDto }
+type Mode = 'metro' | 'sync';
+type MenuView = 'main' | 'anchors' | 'notes';
+interface Notice { text: string; undo?: () => void; href?: string; linkLabel?: string }
+type AnchorSave = 'idle' | 'saving' | 'saved' | 'failed';
+interface FixSession { uid: string; songId: string | null; scoreId: string; measureId: string; signal: AbortSignal }
 
 const failKey = {
   type: 'score.fail.type', size: 'score.fail.size', tier: 'score.fail.tier', quota: 'score.fail.quota', format: 'score.fail.format',
@@ -53,6 +74,21 @@ function takeChangeSummary(scoreId: string): string | null {
   } catch { return null; }
 }
 
+/** 맞춤점 저장이 실패하면 이 기기에 임시 보관하고, 다시 열면 이어서 저장한다(화면 계약 §4) */
+const backupKey = (uid: string, songId: string, scoreId: string) => `ulp:score-anchors:${uid}:${songId}:${scoreId}`;
+function readBackup(key: string): ScoreAnchorDto[] | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const list = raw ? JSON.parse(raw) as ScoreAnchorDto[] : null;
+    return Array.isArray(list) ? list.filter((a) => typeof a?.measureId === 'string' && Number.isFinite(a?.videoSec)) : null;
+  } catch { return null; }
+}
+function writeBackup(key: string, anchors: ScoreAnchorDto[] | null): void {
+  try {
+    if (anchors) window.localStorage.setItem(key, JSON.stringify(anchors)); else window.localStorage.removeItem(key);
+  } catch { /* 저장 불가(사생활 모드): 이번 화면에서만 유지 */ }
+}
+
 function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLElement>) {
   useEffect(() => {
     if (!open) return;
@@ -64,29 +100,94 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
-export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): React.ReactElement {
+export function ScoreCard({ uid, me, songId, scoreParam, video }: ScoreCardProps): React.ReactElement {
   const [score, setScore] = useState<ScoreDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [phase, setPhase] = useState<ImportPhase | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [justCut, setJustCut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuView, setMenuView] = useState<MenuView>('main');
   const [tempoOpen, setTempoOpen] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const seq = useRef(0);
   // `?score=`는 한 번만 쓴다: 곡에 붙이거나 곡이 이미 다른 악보를 가진 걸 보면 그 뒤 곡 바꿈에는 곡의 연결을 따른다
   const paramConsumed = useRef(false);
   const job = useRef<AbortController>();
+  const loadScope = useRef<AbortController>();
   const fileInput = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const tempoRef = useRef<HTMLDivElement>(null);
   const tempoButton = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const fixButton = useRef<HTMLButtonElement>(null);
 
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  // ---- SC-4 연습 상태 ----
+  const [mode, setMode] = useState<Mode>('metro');
+  const [cur, setCur] = useState(0);
+  const [speed, setSpeed] = useState(100);
+  const [running, setRunning] = useState(false);
+  const [beat, setBeat] = useState<{ beat: number; countIn: boolean } | null>(null);
+  const [clickPref, setClickPref] = useState<boolean | null>(null);
+  const [countIn, setCountIn] = useState(true);
+  const [anchors, setAnchors] = useState<ScoreAnchorDto[]>([]);
+  const [anchorSave, setAnchorSave] = useState<AnchorSave>('idle');
+  const [cache, setCache] = useState<PageCache | null>(null);
+  const [audioFail, setAudioFail] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [fix, setFix] = useState<FixSession | null>(null);
+  const [folders, setFolders] = useState<NoteFolderDto[] | null>(null);
+  const [foldersFail, setFoldersFail] = useState(false);
+  const [noteDocId, setNoteDocId] = useState<string | null>(null);
+  const metro = useRef<Metronome | null>(null);
+  const syncAudio = useRef<AudioContext | null>(null);
+  const anchorsRef = useRef<ScoreAnchorDto[]>([]);
+  const linkRev = useRef(0);
+  const anchorRecovery = useRef<string | null>(null);
+  const anchorDirty = useRef(false);
+  const anchorFlight = useRef<Promise<void>>();
+  const anchorFailed = useRef(false);
+  const scoreRef = useRef<ScoreDto | null>(null);
+  const songIdRef = useRef<string | null>(songId);
+  const uidRef = useRef<string | null>(uid);
+  const curId = useRef<string | null>(null);
+  scoreRef.current = score;
+  songIdRef.current = songId;
+  uidRef.current = uid;
+
+  const clickOn = clickPref ?? mode === 'metro';
+
+  const closeMenu = useCallback(() => { setMenuOpen(false); setMenuView('main'); }, []);
   const closeTempo = useCallback(() => { setTempoOpen(false); tempoButton.current?.focus(); }, []);
   useDismiss(menuOpen, closeMenu, menuRef);
   useDismiss(tempoOpen, closeTempo, tempoRef);
+
+  const layout: ScoreLayout | null = score?.layout ?? null;
+  const tempo: ScoreTempo = score?.tempo ?? DEFAULT_TEMPO;
+  const order = useMemo(() => (layout ? measureOrder(layout) : []), [layout]);
+  const timings = useMemo(() => (layout ? buildMeasureTimings(layout, tempo) : []), [layout, tempo]);
+  const total = order.length;
+  const hasMeasures = total > 0;
+
+  // 알림: 되돌리기 안내는 8초 뒤 사라진다
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
+  const stopMetro = useCallback(() => {
+    metro.current?.dispose();
+    metro.current = null;
+    setRunning(false);
+    setBeat(null);
+  }, []);
+
+  const closeSyncAudio = useCallback(() => {
+    const ctx = syncAudio.current;
+    syncAudio.current = null;
+    void ctx?.close().catch(() => undefined);
+  }, []);
 
   const runJob = useCallback(async (work: (signal: AbortSignal, onPhase: (p: ImportPhase) => void) => Promise<ScoreDto>) => {
     job.current?.abort();
@@ -99,7 +200,10 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
       const done = await work(controller.signal, (p) => { if (current()) setPhase(p); });
       if (!current()) return;
       setScore(done); setJustCut(true); setPhase(null);
-      if (songId) await apiClient.scores.link(songId, done.id, controller.signal).catch(() => undefined);
+      if (songId) {
+        const linked = await apiClient.scores.link(songId, done.id, controller.signal).catch(() => undefined);
+        if (current() && linked) { anchorsRef.current = linked.link.anchors; setAnchors(linked.link.anchors); linkRev.current = linked.link.rev; }
+      }
       if (!songId) {
         const q = new URLSearchParams(window.location.search);
         q.set('score', done.id);
@@ -113,18 +217,42 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
     }
   }, [songId]);
 
+  /** 곡 연결의 맞춤점·rev를 서버에서 다시 읽는다(마디 합치기로 맞춤점이 옮겨졌을 때) */
+  const refreshLink = useCallback(async () => {
+    const sid = songIdRef.current;
+    const scoreId = scoreRef.current?.id;
+    const signal = loadScope.current?.signal;
+    if (!sid || !scoreId || !signal || signal.aborted) return;
+    const mine = uidRef.current;
+    try {
+      const res = await apiClient.scores.songLink(sid, signal);
+      if (signal.aborted || songIdRef.current !== sid || uidRef.current !== mine || scoreRef.current?.id !== scoreId || res.link?.scoreId !== scoreId) return;
+      linkRev.current = res.link.rev;
+      anchorsRef.current = res.link.anchors;
+      setAnchors(res.link.anchors);
+    } catch { /* 다음 저장 때 충돌 처리로 다시 읽는다 */ }
+  }, []);
+
+  useEffect(() => { setFolders(null); setFoldersFail(false); }, [uid]);
+
   // 곡·악보 주소가 바뀌면 다시 읽는다(uid + seq 캡처: 늦게 온 응답·다른 계정 응답은 버린다)
   useEffect(() => {
     job.current?.abort();
     const mySeq = ++seq.current;
-    setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setTempoOpen(false);
-    if (!uid) { setScore(null); setLoading(false); return; }
+    setScore(null); setNotice(null);
+    setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setMenuView('main'); setTempoOpen(false); setFix(null);
+    setCur(0); curId.current = null; setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
+    anchorRecovery.current = null; anchorDirty.current = false; anchorFailed.current = false; anchorFlight.current = undefined;
+    stopMetro(); closeSyncAudio(); setClickPref(null);
+    if (!uid) { setLoading(false); return; }
     const controller = new AbortController();
+    loadScope.current = controller;
     const { signal } = controller;
     const current = () => mySeq === seq.current && !signal.aborted;
     setLoading(true);
     void (async () => {
       let found: ScoreDto | null = null;
+      let link: { anchors: ScoreAnchorDto[]; rev: number } | null = null;
       let missing = false;
       try {
         if (scoreParam && !paramConsumed.current) {
@@ -134,11 +262,15 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
             const existing = await apiClient.scores.songLink(songId, signal);
             if (!current()) return;
             paramConsumed.current = true;
-            if (!existing.link) await apiClient.scores.link(songId, found.id, signal).catch(() => undefined);
-            else found = existing.score ?? found;
+            if (!existing.link) {
+              const linked = await apiClient.scores.link(songId, found.id, signal).catch(() => undefined);
+              if (linked) link = { anchors: linked.link.anchors, rev: linked.link.rev };
+            } else { found = existing.score ?? found; link = { anchors: existing.link.anchors, rev: existing.link.rev }; }
           }
         } else if (songId) {
-          found = (await apiClient.scores.songLink(songId, signal)).score ?? null;
+          const res = await apiClient.scores.songLink(songId, signal);
+          found = res.score ?? null;
+          if (res.link) link = { anchors: res.link.anchors, rev: res.link.rev };
         }
       } catch (error) {
         if (!current()) return;
@@ -149,15 +281,275 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
       }
       if (!current()) return;
       setScore(found); setLoading(false);
-      if (found) setNotice(takeChangeSummary(found.id));
+      if (found) {
+        const summary = takeChangeSummary(found.id);
+        if (summary) setNotice({ text: summary });
+        if (link && link.anchors) {
+          linkRev.current = link.rev;
+          // 저장에 실패해 이 기기에 남겨 둔 맞춤점이 있으면 이어서 저장한다
+          const backup = songId ? readBackup(backupKey(uid, songId, found.id)) : null;
+          const next = backup ?? link.anchors;
+          anchorsRef.current = next; setAnchors(next);
+          if (backup) anchorRecovery.current = found.id;
+        }
+      }
       if (missing) setFailure({ fail: 'notFound' });
       // NOTES에서 복사했거나 중간에 끊긴 악보: 자르기 결과가 없으면 지금 자른다
       if (found && !found.layout) void runJob((s, onPhase) => cutExistingScore(found as ScoreDto, s, onPhase));
     })();
     return () => { controller.abort(); };
-  }, [uid, songId, scoreParam, runJob]);
+  }, [uid, songId, scoreParam, runJob, stopMetro, closeSyncAudio]);
 
-  useEffect(() => () => { job.current?.abort(); }, []);
+  useEffect(() => () => { seq.current++; job.current?.abort(); metro.current?.dispose(); closeSyncAudio(); }, [closeSyncAudio]);
+
+  // 원본 쪽 그림 캐시: 마디가 있는 악보를 열면 원본을 내려받아 연다(악보·계정이 바뀌면 이전 것은 닫는다)
+  const scoreId = score?.id ?? null;
+  const mime = score?.mime ?? '';
+  useEffect(() => {
+    if (!uid || !scoreId || !hasMeasures) { setCache(null); return; }
+    const controller = new AbortController();
+    const { signal } = controller;
+    let created: PageCache | null = null;
+    setAudioFail(false);
+    void (async () => {
+      try {
+        const { url } = await apiClient.scores.getUrl(scoreId, signal);
+        const bytes = await fetchScoreBytes(url, signal);
+        const source = await openScoreSource(bytes, mime, signal);
+        if (signal.aborted) { source.close(); return; }
+        created = new PageCache(source);
+        setCache(created);
+      } catch {
+        if (!signal.aborted) { setCache(null); setNotice({ text: t('score.fail.open') }); }
+      }
+    })();
+    return () => { controller.abort(); created?.close(); setCache(null); };
+  }, [uid, scoreId, mime, hasMeasures]);
+
+  // 지금 마디 이름표: 마디가 합쳐지거나 나뉘어도 같은 마디(ID)를 따라간다
+  useEffect(() => {
+    if (!order.length) { setCur(0); return; }
+    const at = curId.current ? order.findIndex((m) => m.measure.id === curId.current) : -1;
+    setCur((c) => (at >= 0 ? at : Math.min(c, order.length - 1)));
+  }, [order]);
+  useEffect(() => { curId.current = order[cur]?.measure.id ?? null; if (cache && order[cur + 1]) cache.prefetch(order[cur + 1].page.page); }, [cur, order, cache]);
+
+  // 모드·악보가 바뀌면 메트로놈은 멈춘다
+  useEffect(() => { stopMetro(); }, [mode, scoreId, stopMetro]);
+
+  // ---- 메트로놈 ----
+  const startMetro = async (from: number, withCountIn: boolean) => {
+    if (!timings.length) return;
+    metro.current?.dispose();
+    const m = new Metronome({
+      timings, startIndex: from, speedPct: speed, click: clickOn, countIn: withCountIn,
+      onBeat: (e: BeatEvent) => { setBeat({ beat: e.beat, countIn: e.countIn }); if (!e.countIn) setCur(e.measureIndex); },
+      onEnd: stopMetro,
+    });
+    metro.current = m;
+    const ok = await m.start().catch(() => false);
+    if (metro.current !== m) return;
+    if (!ok) { stopMetro(); setAudioFail(true); return; }
+    setAudioFail(false);
+    setRunning(true);
+  };
+  const toggleMetro = () => { if (running) stopMetro(); else void startMetro(cur, countIn); };
+  const changeSpeed = (delta: number) => {
+    const next = clampSpeed(speed + delta);
+    setSpeed(next);
+    metro.current?.setSpeed(next);
+  };
+  useEffect(() => { metro.current?.setClick(clickOn); }, [clickOn]);
+
+  const toggleClick = () => {
+    setClickPref(!clickOn);
+    if (mode !== 'sync') return;
+    setAudioFail(false);
+    if (clickOn) { closeSyncAudio(); return; }
+    try {
+      const ctx = createScoreAudioContext();
+      if (!ctx) throw new Error('AudioContext unavailable');
+      syncAudio.current = ctx;
+      void ctx.resume().catch(() => {
+        if (syncAudio.current !== ctx) return;
+        closeSyncAudio();
+        setClickPref(false);
+        setAudioFail(true);
+      });
+    } catch {
+      setClickPref(false);
+      setAudioFail(true);
+    }
+  };
+
+  const go = (index: number) => {
+    if (!total) return;
+    const next = Math.min(total - 1, Math.max(0, index));
+    setCur(next);
+    setBeat(null);
+    if (running) void startMetro(next, false); // 연습 중 넘기면 그 마디부터 다시(예비 박 없이)
+  };
+
+  // ---- 영상 맞춤: 영상 시각이 움직이면 그 위치의 마디·박으로 따라간다(멈춘 채 마디를 직접 넘기면 그대로 둔다) ----
+  useEffect(() => {
+    if (mode !== 'sync' || !anchors.length || !timings.length) { setFollowing(false); return; }
+    let lastTime = Number.NaN;
+    let lastPosition: SyncPosition | null = null;
+    const tick = () => {
+      const time = video.getTime();
+      const delta = time - lastTime;
+      if (Math.abs(delta) < 0.001) return;
+      lastTime = time;
+      const pos = locateAtVideoSec(timings, anchors, time);
+      if (!pos) return;
+      setCur(pos.index);
+      setBeat((previous) => previous?.beat === pos.beat ? previous : { beat: pos.beat, countIn: false });
+      if (lastPosition && (pos.index !== lastPosition.index || pos.beat !== lastPosition.beat || lastPosition.beforeFirst)) {
+        // 정지·되감기·큰 탐색 이동에서는 클릭하지 않는다.
+        const ctx = syncAudio.current;
+        if (clickOn && ctx?.state === 'running' && video.isPlaying() && delta > 0 && delta <= 0.25 &&
+            !pos.beforeFirst && !pos.afterLast) playScoreClick(ctx, { beat: pos.beat, countIn: false });
+      }
+      lastPosition = pos;
+      setFollowing(true);
+    };
+    tick();
+    const id = window.setInterval(tick, clickOn ? SCHEDULER_MS : 100);
+    return () => { window.clearInterval(id); setFollowing(false); setBeat(null); };
+  }, [mode, anchors, timings, video, clickOn]);
+
+  // ---- 맞춤점 저장(한 번에 하나씩, rev 낙관적 잠금) ----
+  const flushAnchors = useCallback(() => {
+    const sid = songIdRef.current;
+    const scoreIdNow = scoreRef.current?.id;
+    const mine = uidRef.current;
+    const signal = loadScope.current?.signal;
+    if (!sid || !scoreIdNow || !mine || !signal || signal.aborted || anchorFlight.current) return;
+    const live = () => !signal.aborted && songIdRef.current === sid && scoreRef.current?.id === scoreIdNow && uidRef.current === mine;
+    setAnchorSave('saving');
+    anchorFailed.current = false;
+    anchorFlight.current = (async () => {
+      let outcome: AnchorSave = 'saved';
+      let tries = 0;
+      try {
+        while (anchorDirty.current && live()) {
+          anchorDirty.current = false;
+          const snapshot = anchorsRef.current;
+          try {
+            const res = await apiClient.scores.putAnchors(sid, { rev: linkRev.current, anchors: snapshot }, signal);
+            if (!live()) return;
+            linkRev.current = res.link.rev;
+          } catch (error) {
+            if (!live()) return;
+            anchorDirty.current = true;
+            const status = (error as { status?: number })?.status;
+            if (status === 409 && tries++ < 3) {
+              // 다른 곳에서 먼저 고쳤다: 서버 rev만 다시 받고 지금 맞춤점을 다시 보낸다
+              const cur = await apiClient.scores.songLink(sid, signal);
+              if (!live()) return;
+              if (cur.link?.scoreId !== scoreIdNow) throw error;
+              linkRev.current = cur.link.rev;
+              continue;
+            }
+            throw error;
+          }
+        }
+        if (live()) writeBackup(backupKey(mine, sid, scoreIdNow), null);
+      } catch {
+        if (!live()) return;
+        outcome = 'failed';
+        anchorFailed.current = true;
+        writeBackup(backupKey(mine, sid, scoreIdNow), anchorsRef.current);
+      }
+      if (live()) setAnchorSave(outcome);
+    })().finally(() => {
+      if (signal.aborted) return;
+      anchorFlight.current = undefined;
+      // 실패한 뒤에는 저절로 다시 보내지 않는다(`다시 시도`를 눌렀을 때만). 보내는 동안 새로 찍은 맞춤점만 이어서 보낸다
+      if (anchorDirty.current && !anchorFailed.current) flushAnchors();
+    });
+  }, []);
+
+  useEffect(() => {
+    // 복구한 악보가 렌더된 뒤 저장에 쓰는 scoreRef를 읽는다.
+    if (!scoreId || anchorRecovery.current !== scoreId) return;
+    anchorRecovery.current = null;
+    anchorDirty.current = true;
+    flushAnchors();
+  }, [scoreId, uid, songId, flushAnchors]);
+
+  const commitAnchors = (next: ScoreAnchorDto[], undoFrom?: ScoreAnchorDto[], text?: string) => {
+    anchorsRef.current = next;
+    setAnchors(next);
+    anchorDirty.current = true;
+    if (uid && songId && scoreId) writeBackup(backupKey(uid, songId, scoreId), next);
+    flushAnchors();
+    if (text) {
+      setNotice({
+        text,
+        undo: undoFrom ? () => { setNotice(null); commitAnchors(undoFrom); } : undefined,
+      });
+    }
+  };
+
+  const mark = () => {
+    if (!songId || !timings.length) return;
+    const index = anchors.length === 0 ? 0 : cur;
+    const target = timings[index];
+    if (!target) return;
+    const done = upsertAnchor(timings, anchors, target.id, video.getTime());
+    if (!done) return;
+    if (anchors.length === 0) setCur(0);
+    const text = done.dropped > 0 ? t('score.sync.dropped', { n: done.dropped }) : t('score.sync.marked', { n: done.anchors.length });
+    commitAnchors(done.anchors, anchors, text);
+  };
+  const nudge = (delta: number) => {
+    const target = nearestAnchorAtOrBefore(timings, anchors, cur);
+    if (!target) return;
+    const next = nudgeAnchor(timings, anchors, target.measureId, delta);
+    if (next) commitAnchors(next);
+  };
+  const dropAnchor = (measureId: string) => commitAnchors(removeAnchor(anchors, measureId), anchors, t('score.anchors.removed'));
+
+  // ---- 바로 고치기 ----
+  const openFix = (measureId: string) => {
+    const signal = loadScope.current?.signal;
+    if (!uid || !scoreId || !signal || signal.aborted) return;
+    stopMetro();
+    video.pause();
+    setNotice(null);
+    setFix({ uid, songId, scoreId, measureId, signal });
+  };
+  const isCurrentFix = useCallback((session: FixSession) =>
+    !session.signal.aborted && session.uid === uidRef.current && session.songId === songIdRef.current &&
+    session.scoreId === scoreRef.current?.id, []);
+  const onFixSaved = useCallback((next: ScoreDto, relocated: ScoreRelocatedDto) => {
+    if (!fix || !isCurrentFix(fix)) return;
+    setScore(next);
+    if (relocated && (relocated.anchorsMoved > 0 || relocated.anchorsDropped > 0)) void refreshLink();
+  }, [fix, isCurrentFix, refreshLink]);
+  const onFixClosed = (result: QuickFixResult) => {
+    if (!fix || !isCurrentFix(fix)) return;
+    setFix(null);
+    window.setTimeout(() => { if (isCurrentFix(fix)) fixButton.current?.focus(); }, 0);
+    if (!result.changed) return;
+    const undo = () => {
+      const latest = scoreRef.current;
+      if (!latest || !isCurrentFix(fix)) return;
+      setNotice(null);
+      void apiClient.scores.putLayout(fix.scoreId, { rev: latest.rev, layout: result.before }, fix.signal)
+        .then((res) => {
+          if (!isCurrentFix(fix)) return;
+          setScore(res.score);
+          void refreshLink();
+        })
+        .catch(() => { if (isCurrentFix(fix)) setNotice({ text: t('score.fail.save') }); });
+    };
+    setNotice({
+      text: result.later ? t('score.snack.later', { n: result.measureNumber }) : t('score.snack.fixed', { n: result.measureNumber }),
+      undo,
+    });
+  };
 
   const pick = (file: File | undefined) => {
     if (fileInput.current) fileInput.current.value = '';
@@ -168,10 +560,12 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
     else fileInput.current?.click();
   };
   const unlink = async () => {
-    setMenuOpen(false);
+    closeMenu();
     if (!songId) return;
-    try { await apiClient.scores.unlink(songId); setScore(null); setJustCut(false); }
-    catch { setNotice(t('score.fail.upload')); }
+    try {
+      await apiClient.scores.unlink(songId);
+      stopMetro(); setNotice(null); setScore(null); setJustCut(false); setAnchors([]); anchorsRef.current = [];
+    } catch { setNotice({ text: t('score.fail.upload') }); }
   };
   const closeHint = async () => {
     if (!score?.layout) return;
@@ -180,6 +574,42 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
       const saved = await apiClient.scores.putLayout(score.id, { rev: score.rev, layout: dismissHint(score.layout) });
       setScore(saved.score);
     } catch { /* 안내만 닫는 일이라 저장이 안 돼도 이번 화면에서는 닫힌 채로 둔다 */ }
+  };
+
+  // NOTES에도 저장: 노트북 고르기
+  const openNotes = async () => {
+    setMenuView('notes');
+    setFoldersFail(false);
+    if (folders) return;
+    const mySeq = seq.current;
+    try {
+      const list = await apiClient.noteWorkspace.listNoteFolders();
+      if (mySeq === seq.current) setFolders(list);
+    } catch { if (mySeq === seq.current) setFoldersFail(true); }
+  };
+  const saveToNotes = async (folder: NoteFolderDto | null) => {
+    if (!score) return;
+    const mySeq = seq.current;
+    closeMenu();
+    try {
+      const res = await apiClient.scores.copyToNotes(score.id, { folderId: folder?.id ?? null });
+      if (mySeq !== seq.current) return;
+      setScore((s) => (s ? { ...s, noteFileId: res.fileId } : s));
+      setNoteDocId(res.docId);
+      setNotice({
+        text: folder ? t('score.notes.saved', { name: folder.name }) : t('score.notes.savedNone'),
+        href: '/note.html?doc=' + encodeURIComponent(res.docId), linkLabel: t('score.notes.open'),
+      });
+    } catch (error) {
+      if (mySeq !== seq.current) return;
+      setNotice({ text: classifyScoreError(error) === 'tier' ? t('score.fail.tier') : t('score.notes.fail') });
+    }
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (mode !== 'metro' || event.key !== ' ' || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    toggleMetro();
   };
 
   const locked = me?.limits?.scores === false;
@@ -214,55 +644,176 @@ export function ScoreCard({ uid, me, songId, scoreParam }: ScoreCardProps): Reac
       <details className={styles.formats}><summary>{t('score.formats.summary')}</summary>{t('score.formats.body')}</details>
     </div>;
   } else {
-    const layout = score.layout;
-    const measures = layout ? measureCount(layout) : 0;
-    const review = layout ? activeReview(layout).length : 0;
-    const tempo: ScoreTempo = score.tempo ?? DEFAULT_TEMPO;
+    const lay = score.layout;
+    const review = lay ? activeReview(lay).length : 0;
     const full = '/score.html?id=' + encodeURIComponent(score.id) + '&return=' + encodeURIComponent(returnUrl(score.id));
+    const now = order[cur] ?? null;
+    const next = order[cur + 1] ?? null;
+    const timing = timings[cur];
+    const nearest = nearestAnchorAtOrBefore(timings, anchors, cur);
+    const noteSaved = Boolean(score.noteFileId);
+    const markN = anchors.length === 0 ? 1 : cur + 1;
+    const anchorList = [...anchors].map((a) => ({ a, n: (order.findIndex((m) => m.measure.id === a.measureId)) + 1 }))
+      .filter((x) => x.n > 0).sort((x, y) => x.n - y.n);
+
+    let status: string;
+    if (audioFail) status = t('score.state.audioFail');
+    else if (anchorSave === 'failed') status = t('score.sync.failed');
+    else if (running) status = beat?.countIn ? t('score.state.countIn') : t('score.state.running', { pct: speed });
+    else if (mode === 'sync') {
+      status = !songId ? t('score.sync.needSong') : anchors.length === 0 ? t('score.sync.first')
+        : anchorSave === 'saving' ? t('score.sync.saving') : following ? t('score.sync.following', { n: anchors.length }) : t('score.sync.saved', { n: anchors.length });
+    } else status = review > 0 ? t('score.status.review', { n: review }) : t('score.status.ok');
+
     body = <>
-      <div className={styles.head} data-align-group="scoreHead:center-y">
-        <span className={styles.meta} data-align-group="scoreHead:center-y">
+      <div className={styles.head}>
+        <span className={styles.meta} data-align-group="scoreHead:center-y@601">
           <b className={styles.name} title={score.title}>{score.title}</b>
-          <span>{t('score.meta', { pages: score.pageCount ?? layout?.pages.length ?? 0, measures })}</span>
+          <span>{t('score.meta', { pages: score.pageCount ?? lay?.pages.length ?? 0, measures: total })}</span>
         </span>
         <div className={styles.tempoWrap} ref={tempoRef}>
           <button type="button" ref={tempoButton} className={styles.tempoBtn} id="scoreTempoBtn" aria-expanded={tempoOpen} aria-haspopup="dialog"
-            aria-label={t('score.tempo.aria')} data-align-group="scoreHead:center-y"
+            aria-label={t('score.tempo.aria')} data-align-group="scoreHead:center-y@601"
             onClick={() => setTempoOpen((v) => !v)}>{t('score.tempo.label', { bpm: tempo.base.bpm, num: tempo.base.num, den: tempo.base.den })}</button>
-          {tempoOpen && <TempoPopover score={score} onSaved={(next) => { setScore(next); setNotice(t('score.tempo.saved')); closeTempo(); }} />}
+          {tempoOpen && <TempoPopover score={score} onSaved={(saved) => { stopMetro(); setScore(saved); setNotice({ text: t('score.tempo.saved') }); closeTempo(); }} />}
         </div>
+        {hasMeasures && <ModeSwitch mode={mode} onChange={(m) => {
+          if (m === mode) return;
+          closeSyncAudio(); setAudioFail(false); setMode(m); setClickPref(null);
+        }} />}
         <div className={styles.menuWrap} ref={menuRef}>
           <IconButton ref={menuButton} icon="more" label={t('score.menu.aria')} aria-expanded={menuOpen} aria-haspopup="menu"
-            data-align-group="scoreHead:center-y" onClick={() => setMenuOpen((v) => !v)} />
-          {menuOpen && <div className={styles.menu} role="menu">
+            data-align-group="scoreHead:center-y@601" onClick={() => { setMenuOpen((v) => !v); setMenuView('main'); }} />
+          {menuOpen && menuView === 'main' && <div className={styles.menu} role="menu"
+            data-layout-ignore="G1: 카드 밖으로 펼쳐지는 팝오버" // i18n-keep: G1 레이아웃 무시 속성(SC-4)
+          >
             <Link role="menuitem" to={full} onClick={closeMenu}>{review > 0 ? t('score.menu.fullCount', { n: review }) : t('score.menu.full')}</Link>
-            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); fileInput.current?.click(); }}>{t('score.menu.replace')}</button>
+            <Link role="menuitem" to={full + '&tab=tempo'} onClick={closeMenu}>{t('score.menu.tempo')}</Link>
+            {songId && <button type="button" role="menuitem" onClick={() => setMenuView('anchors')}>{t('score.menu.anchors', { n: anchors.length })}</button>}
+            <hr className={styles.sep} />
+            <button type="button" role="menuitemcheckbox" aria-checked={clickOn} onClick={toggleClick}>
+              {t('score.menu.click')} · {clickOn ? t('score.on') : t('score.off')}</button>
+            <button type="button" role="menuitemcheckbox" aria-checked={countIn} onClick={() => setCountIn((v) => !v)}>
+              {t('score.menu.countIn')} · {countIn ? t('score.on') : t('score.off')}</button>
+            <hr className={styles.sep} />
+            {noteSaved
+              ? <Link role="menuitem" to={noteDocId ? '/note.html?doc=' + encodeURIComponent(noteDocId) : '/notes.html'} onClick={closeMenu}>{t('score.menu.notesOpen')}</Link>
+              : <button type="button" role="menuitem" id="scoreSaveNotes" onClick={() => void openNotes()}>{t('score.menu.notes')}</button>}
+            <button type="button" role="menuitem" onClick={() => { closeMenu(); fileInput.current?.click(); }}>{t('score.menu.replace')}</button>
             {songId && <button type="button" role="menuitem" onClick={() => void unlink()}>{t('score.menu.unlink')}</button>}
+          </div>}
+          {menuOpen && menuView === 'anchors' && <div className={styles.menu} role="group" aria-label={t('score.anchors.title')} id="scoreAnchorList"
+            data-layout-ignore="G1: 카드 밖으로 펼쳐지는 팝오버" // i18n-keep: G1 레이아웃 무시 속성(SC-4)
+          >
+            <div className={styles.menuHead}>
+              <IconButton icon="prev" label={t('score.back')} onClick={() => setMenuView('main')} />
+              <b>{t('score.anchors.title')}</b>
+            </div>
+            {anchorList.length === 0 && <p className={styles.menuNote}>{t('score.anchors.empty')}</p>}
+            {anchorList.map(({ a, n }) => <div key={a.measureId} className={styles.anchorRow}>
+              <button type="button" className={styles.pickRow + ' ' + styles.anchorGo} onClick={() => { go(n - 1); closeMenu(); }}>{t('score.anchors.row', { n, time: formatSec(a.videoSec) })}</button>
+              <IconButton icon="delete" label={t('score.anchors.remove', { n })} onClick={() => dropAnchor(a.measureId)} />
+            </div>)}
+          </div>}
+          {menuOpen && menuView === 'notes' && <div className={styles.menu} role="group" aria-label={t('score.notes.title')} id="scoreNotesPick"
+            data-layout-ignore="G1: 카드 밖으로 펼쳐지는 팝오버" // i18n-keep: G1 레이아웃 무시 속성(SC-4)
+          >
+            <div className={styles.menuHead}>
+              <IconButton icon="prev" label={t('score.back')} onClick={() => setMenuView('main')} />
+              <b>{t('score.notes.title')}</b>
+            </div>
+            {foldersFail && <p role="alert" className={styles.menuNote}>{t('score.notes.fail')}</p>}
+            {!folders && !foldersFail && <p role="status" className={styles.menuNote}>{t('score.loading')}</p>}
+            {folders && <>
+              {folders.map((f) => <button key={f.id} type="button" className={styles.pickRow} onClick={() => void saveToNotes(f)}>{f.name}</button>)}
+              <button type="button" className={styles.pickRow} onClick={() => void saveToNotes(null)}>{t('score.notes.none')}</button>
+            </>}
           </div>}
         </div>
       </div>
-      {justCut && layout && !layout.hintDismissed && measures > 0 && <div className={styles.hint} role="group" aria-label={t('score.hint.aria')} id="scoreHint">
-        <p>{review > 0 ? t('score.hint.review', { measures, review }) : t('score.hint.clean', { measures })}</p>
+      {justCut && lay && !lay.hintDismissed && total > 0 && <div className={styles.hint} role="group" aria-label={t('score.hint.aria')} id="scoreHint">
+        <p>{review > 0 ? t('score.hint.review', { measures: total, review }) : t('score.hint.clean', { measures: total })}</p>
         <Link className={styles.textBtn} to={full}>{t('score.hint.open')}</Link>
         <IconButton icon="close" label={t('score.hint.close')} onClick={() => void closeHint()} />
       </div>}
-      {measures === 0
+      {total === 0
         ? <div className={styles.empty}>
           <p role="status" className={styles.line}>{t('score.zero.title')}</p>
           <Link className={styles.outlineBtn} to={full} id="scoreManualCut">{t('score.zero.manual')}</Link>
         </div>
-        : <div className={styles.readyBody}>
-          <p role="status" className={styles.line} id="scoreStatus">{review > 0 ? t('score.status.review', { n: review }) : t('score.status.ok')}</p>
-          <Link className={styles.textBtn} to={full} id="scoreOpenFull">{t('score.menu.full')}</Link>
-        </div>}
+        : <>
+          <div className={styles.measures}>
+            <ScoreMeasureView cache={cache} measure={now} kind="now" beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
+              beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton} />
+            <ScoreMeasureView cache={cache} measure={next} kind="next" />
+          </div>
+          <div className={styles.ctl}>
+            {mode === 'metro'
+              ? <>
+                <button type="button" className={styles.startBtn} id="scoreStart" data-primary-cta="true" aria-pressed={running}
+                  data-align-group="scoreCtl:center-y@601" onClick={toggleMetro}>
+                  <NavIcon icon={running ? 'pause' : 'play'} size={16} />{running ? t('score.practice.stop') : t('score.practice.go')}
+                </button>
+                <div className={styles.stepper} role="group" aria-label={t('score.speed.aria')} data-align-group="scoreCtl:center-y@601">
+                  <IconButton icon="minus" label={t('score.speed.down')} disabled={speed <= SPEED_MIN} onClick={() => changeSpeed(-SPEED_STEP)} id="scoreSpeedDown" />
+                  <span className={styles.speed} id="scoreSpeed">{t('score.speed.value', { pct: speed })}</span>
+                  <IconButton icon="add" label={t('score.speed.up')} disabled={speed >= SPEED_MAX} onClick={() => changeSpeed(SPEED_STEP)} id="scoreSpeedUp" />
+                </div>
+              </>
+              : <>
+                <button type="button" className={styles.outlineBtn} id="scoreMark" disabled={!songId} data-align-group="scoreCtl:center-y@601" onClick={mark}>
+                  {t('score.sync.here', { n: markN })}</button>
+                {anchors.length > 0 && <span className={styles.nudge} data-align-group="scoreCtl:center-y@601">
+                  <IconButton icon="prev" label={t('score.sync.earlier')} disabled={!nearest} onClick={() => nudge(-NUDGE_SEC)} id="scoreNudgeEarlier" />
+                  <IconButton icon="disclosure" label={t('score.sync.later')} disabled={!nearest} onClick={() => nudge(NUDGE_SEC)} id="scoreNudgeLater" />
+                </span>}
+              </>}
+            <span className={styles.grow} />
+            <span className={styles.nav} data-align-group="scoreCtl:center-y@601">
+              <IconButton icon="prev" label={t('score.nav.prev')} disabled={cur <= 0} onClick={() => go(cur - 1)} id="scorePrev" />
+              <span className={styles.pos} id="scorePos">{t('score.nav.pos', { n: cur + 1, total })}</span>
+              <IconButton icon="disclosure" label={t('score.nav.next')} disabled={cur >= total - 1} onClick={() => go(cur + 1)} id="scoreNext2" />
+            </span>
+          </div>
+          <p role="status" className={styles.statusLine} id="scoreStatus">{status}</p>
+          {anchorSave === 'failed' && <button type="button" className={styles.textBtn} onClick={() => { anchorDirty.current = true; flushAnchors(); }}>{t('score.save.retry')}</button>}
+        </>}
+      {fix && cache && isCurrentFix(fix) && <ScoreQuickFixDialog score={score} cache={cache} measureId={fix.measureId}
+        signal={fix.signal} returnTo={returnUrl(score.id)} onSaved={onFixSaved} onClose={onFixClosed} />}
     </>;
   }
 
-  return <section id="scorePanel" className={styles.card} aria-label={t('score.card.aria')} role="tabpanel" aria-labelledby="playerTab-score">
+  return <section id="scorePanel" className={styles.card} aria-label={t('score.card.aria')} role="tabpanel" aria-labelledby="playerTab-score"
+    tabIndex={-1} onKeyDown={onKeyDown}>
     {input}
     {body}
-    {notice && <p role="status" className={styles.line}>{notice}</p>}
+    {notice && <p role="status" className={styles.notice} id="scoreNotice">
+      <span>{notice.text}</span>
+      {notice.undo && <button type="button" className={styles.textBtn} onClick={notice.undo}>{t('score.undo')}</button>}
+      {notice.href && <Link className={styles.textBtn} to={notice.href}>{notice.linkLabel}</Link>}
+    </p>}
   </section>;
+}
+
+function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }): React.ReactElement {
+  const items: Array<{ id: Mode; label: string }> = [
+    { id: 'metro', label: t('score.mode.metro') },
+    { id: 'sync', label: t('score.mode.sync') },
+  ];
+  const onKey = (event: React.KeyboardEvent, index: number) => {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const target = items[(index + step + items.length) % items.length];
+    onChange(target.id);
+    document.getElementById('scoreMode-' + target.id)?.focus();
+  };
+  return <div className={styles.seg} role="radiogroup" aria-label={t('score.mode.aria')} data-align-group="scoreHead:center-y@601">
+    {items.map((item, index) => (
+      <button key={item.id} type="button" role="radio" id={'scoreMode-' + item.id} aria-checked={mode === item.id}
+        tabIndex={mode === item.id ? 0 : -1} onClick={() => onChange(item.id)} onKeyDown={(event) => onKey(event, index)}>{item.label}</button>
+    ))}
+  </div>;
 }
 
 function TempoPopover({ score, onSaved }: { score: ScoreDto; onSaved: (next: ScoreDto) => void }): React.ReactElement {

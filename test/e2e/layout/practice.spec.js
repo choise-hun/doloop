@@ -435,10 +435,10 @@ test('DS23-P1 카드: 재생·구간·폴더·곡 기록 네 변 1px(SB-1) (1280
     expect(b.shadow, sel).toContain(tk.shadowAmbient);
     expect(b.shadow, sel).not.toContain(tk.reliefBottomMid);
   }
+  // SC-4: 곡 제목 줄은 TRAILS·FEED·NOTES 머리처럼 박스 없는 평면 줄이다
   const head = await page.locator('header.pp-head').evaluate(ds23Box);
-  expect(head.radius).toBe('3px');
-  expect(head.left).toBe('1px');
-  expect(head.leftColor).toBe(tk.seamHairline);
+  expect(head.widths).toBe('0px');
+  expect(head.bgImage).toBe('none');
   const video = await page.locator('#videoBox').evaluate(ds23Box);
   expect(video.radius).toBe('0px');
   expect(video.left).toBe('1px');
@@ -462,8 +462,10 @@ test('DS23-P2 영상 있음: 필 0개, 트랜스포트·보조 버튼 3px, 속�
     expect(await page.locator(sel).evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius), sel).toBe('3px');
   }
   // 공용 .ghostBtn을 덮은 보조 버튼: 줄눈 테두리 + cream 배경(필·먹색 테두리 잔존 금지)
+  // SC-4: 분류는 상자 없는 글자 버튼(`분류·2`) — 테두리·배경 없음
   const cat = await page.locator('#songCatBtn').evaluate(ds23Box);
-  expect(cat.topColor).toBe(tk.seamHairline);
+  expect(cat.top).toBe('0px');
+  expect(cat.border).toBe('none');
   // C3: 구간을 지정하면 높이 44px의 테두리 아이콘을 표시한다.
   await expect(page.locator('#saveBtn')).toHaveCount(0);
   await page.locator('#setA').click();
@@ -492,14 +494,14 @@ test('DS23-P3 영상 없음: #urlForm 열기만 필, 서랍 열기는 3px, 입�
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html', { waitUntil: 'load' });
   await page.locator('#urlForm').waitFor();
-  const submit = page.locator('#urlForm button[type="submit"]');
-  expect(await submit.evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
+  // SC-4: 탭 줄 오른쪽 끝의 주소 필은 FEED 검색 필과 같은 모양(열기 버튼 없음)
+  await expect(page.locator('#urlForm button')).toHaveCount(0);
   expect(await page.locator('header.pp-head').evaluate((el) => [...el.parentElement.querySelectorAll('a, button')].filter((b) => {
     const r = b.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && window.getComputedStyle(b).borderTopLeftRadius === '9999px';
-  }).length)).toBe(1);
+  }).length)).toBe(0);
   const input = await page.locator('#urlInput').evaluate((el) => ({ r: window.getComputedStyle(el).borderTopLeftRadius, f: window.getComputedStyle(el).fontSize }));
-  expect(input).toEqual({ r: '3px', f: '16px' });
+  expect(input).toEqual({ r: '9999px', f: '16px' });
   await page.locator('#libBtn').click();
   await expect(page.locator('#lib')).toBeVisible();
   expect(await page.locator('#urlForm2 button[type="submit"]').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
@@ -1195,7 +1197,7 @@ test('UXR3-PL10: guest / Drive 미연결 / 녹음 상태 가드', async ({ page 
 
 // UXN-Z: URL focus must not trigger iOS's small-input auto zoom.
 for (const width of [390, 768, 1150, 1280]) {
-  test(`UXN-Z ${width}: both video URL inputs use 16px without crowding the open button`, async ({ page }) => {
+  test(`UXN-Z ${width}: both video URL inputs use 16px without crowding the open button (SC-4: 탭 줄 필은 열기 버튼 없음)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, STATES.guest);
     await page.goto('/practice.html', { waitUntil: 'load' });
@@ -1211,9 +1213,8 @@ for (const width of [390, 768, 1150, 1280]) {
       expect(size.minHeight).toBeGreaterThanOrEqual(44);
     }
     const box = await input.boundingBox();
-    const open = await page.locator('#urlForm button[type="submit"]').boundingBox();
-    expect(box.x + box.width).toBeLessThanOrEqual(open.x);
-    expect(open.x + open.width).toBeLessThanOrEqual(width);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
     if (process.env.LAYOUT_SHOTS) {
       await input.scrollIntoViewIfNeeded();
       await page.locator('#urlForm').screenshot({ path: `test-results/uxn-input/form-${width}.png` });
@@ -1658,7 +1659,7 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   await expect(pop.locator(`[data-category="${CAT_POP}"]`)).toHaveCount(0);
   await expect(page.locator('#folderSelect')).toHaveAttribute('data-value', '__all');
   await expect(page.locator('#folderList li button')).toHaveCount(3);
-  await expect(page.locator('#songCatBtn')).toHaveText('분류 1');
+  await expect(page.locator('#songCatBtn')).toHaveText('분류·1');
 });
 
 // ============================================================

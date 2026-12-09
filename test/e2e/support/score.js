@@ -62,6 +62,9 @@ function scoreServer(options = {}) {
     [(url) => url.origin === storage && url.pathname.startsWith('/test-score/'), (route) => route.fulfill({
       contentType: 'application/pdf', headers: { 'Access-Control-Allow-Origin': '*' }, body: state.pdf,
     })],
+    [(url) => url.pathname === '/api/v1/note-folders', (route) => json(route, { folders: options.noteFolders || [
+      { id: '00000000-0000-4000-8000-000000008801', name: '악보', color: null, sortOrder: 0, docCount: 0, aiNoteCount: 0, createdAt: '', updatedAt: '' },
+    ] })],
     [(url) => url.pathname.startsWith('/api/v1/scores') || /\/api\/v1\/songs\/[^/]+\/score/.test(url.pathname), async (route) => {
       const req = route.request();
       const url = new URL(req.url());
@@ -71,6 +74,15 @@ function scoreServer(options = {}) {
       if (parts[0] === 'songs') {
         const songId = parts[1];
         const link = state.links.get(songId);
+        if (parts[3] === 'anchors' && method === 'PUT') {
+          const body = req.postDataJSON();
+          record({ body });
+          if (options.anchorsHook) { const out = await options.anchorsHook(route, body, link); if (out) return out; }
+          if (!link) return json(route, { code: 'SCORE_LINK_NOT_FOUND', message: 'no link' }, 404);
+          if (body.rev !== link.rev) return json(route, { code: 'SCORE_LINK_REV_CONFLICT', message: 'conflict', detail: { rev: link.rev } }, 409);
+          link.anchors = body.anchors; link.rev += 1;
+          return json(route, { link });
+        }
         record();
         if (method === 'GET') return json(route, link ? { link, score: state.scores.get(link.scoreId) } : { link: null });
         if (method === 'DELETE') { state.links.delete(songId); return json(route, { ok: true }); }
@@ -108,6 +120,13 @@ function scoreServer(options = {}) {
         score.tempo = body.tempo; score.rev += 1;
         return json(route, { score });
       }
+      if (parts[2] === 'copy-to-notes' && method === 'POST') {
+        const body = req.postDataJSON();
+        record({ body });
+        if (options.copyError) return json(route, options.copyError.body, options.copyError.status);
+        score.noteFileId = '00000000-0000-4000-8000-000000009901';
+        return json(route, { docId: '00000000-0000-4000-8000-000000009902', fileId: score.noteFileId }, 201);
+      }
       if (method === 'PATCH') { const body = req.postDataJSON(); record({ body }); score.title = body.title; return json(route, { score }); }
       record();
       return json(route, { score });
@@ -130,7 +149,17 @@ async function openWithScore(page, { server, me = meScores(true), extra = [], ..
   });
 }
 
-module.exports = { SCORE_ID, scorePdf, scoreServer, meScores, openWithScore, storage };
+/** 영상 시험용 YT 스텁: 실제 YouTube처럼 #player를 iframe으로 바꾼다. window.__ytTime으로 영상 시각을 정하고 __ytPauses로 일시정지 횟수를 센다 */
+const YT_SCRIPT = `window.__ytTime=0;window.__ytPauses=0;window.YT={PlayerState:{PLAYING:1,PAUSED:2},Player:function(el,opts){
+  var node=typeof el==='string'?document.getElementById(el):el;var f=document.createElement('iframe');f.id='player';f.setAttribute('data-stub','1');node.replaceWith(f);
+  var api={getCurrentTime:function(){return window.__ytTime},getDuration:function(){return 200},getAvailablePlaybackRates:function(){return [1]},getPlaybackRate:function(){return 1},
+  setPlaybackRate:function(){},seekTo:function(t){window.__ytTime=t},playVideo:function(){opts.events.onStateChange({data:1})},
+  pauseVideo:function(){window.__ytPauses++;opts.events.onStateChange({data:2})},destroy:function(){},getVideoData:function(){return {title:'T',author:'A'}},
+  getPlayerState:function(){return 2},cueVideoById:function(){},loadVideoById:function(){}};
+  queueMicrotask(function(){opts.events.onReady({target:api})});return api;}};window.onYouTubeIframeAPIReady&&window.onYouTubeIframeAPIReady();`;
+const ytRoute = [(url) => /(^|\.)youtube\.com$/.test(url.hostname), (route) => route.fulfill({ contentType: 'application/javascript', body: YT_SCRIPT })];
+
+module.exports = { SCORE_ID, scorePdf, scoreServer, meScores, openWithScore, storage, ytRoute };
 
 /** 편집 화면 시험용 layout: 2쪽(1쪽 단 2개·마디 3개씩, 2쪽 단 1개 마디 2개), 1쪽 둘째 단에 살펴볼 곳 */
 function seedLayout() {

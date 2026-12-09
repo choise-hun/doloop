@@ -204,11 +204,11 @@ test('P4b-5 현재 곡 분류 붙이기·떼기 → 서랍 폴더에 반영, Esc
   expect(await pop.locator('input').first().evaluate((el) => getComputedStyle(el).accentColor)).not.toMatch(/rgb\(31, 63, 195\)|auto/);
 
   await pop.locator(`li[data-category="${CAT.pop}"] input`).check();
-  await expect(btn).toHaveText('분류 1');
+  await expect(btn).toHaveText('분류·1');
   await pop.locator(`li[data-category="${CAT.jazz}"] input`).check();
-  await expect(btn).toHaveText('분류 2');
+  await expect(btn).toHaveText('분류·2');
   await pop.locator(`li[data-category="${CAT.pop}"] input`).uncheck();
-  await expect(btn).toHaveText('분류 1');
+  await expect(btn).toHaveText('분류·1');
   expect(store.patches.map((b) => b.categoryIds)).toEqual([[CAT.pop], [CAT.pop, CAT.jazz], [CAT.jazz]]);
 
   await page.keyboard.press('Escape');
