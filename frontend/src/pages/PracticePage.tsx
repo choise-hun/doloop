@@ -1,6 +1,8 @@
 // frontend/src/pages/PracticePage.tsx
 import React, { useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
+import { ScoreCard } from '../components/score/ScoreCard';
+import { ScoreViewTabs, type PlayerView } from '../components/score/ScoreViewTabs';
 import { SafeAudio } from '../components/common/SafeAudio';
 import { SafeLink } from '../components/common/SafeLink';
 import { AppSelect } from '../components/common/AppSelect';
@@ -100,6 +102,18 @@ export function buildPlayerResumeSearch(s: {
   return `?${q.toString()}`;
 }
 
+/** SC-3: 영상 주소를 다시 쓸 때도 보기 탭(`view=score`)과 악보(`score`)가 남게 한다 */
+export function withScoreParams(search: string, from: string = typeof window === 'undefined' ? '' : window.location.search): string {
+  const current = new URLSearchParams(from);
+  const next = new URLSearchParams(search);
+  for (const name of ['view', 'score']) {
+    const value = current.get(name);
+    if (value) next.set(name, value);
+  }
+  const text = next.toString();
+  return text ? `?${text}` : '';
+}
+
 export function sanitizeDownloadName(date: string, time: string, title: string, mime: string): string {
   const base = `${date} ${time.replace(':', '')} ${title || t('practice.recFileDefaultTitle')}`.replace(/[\\/:*?"<>|]+/g, ' ');
   const ext = REC_EXT[mime] || 'webm';
@@ -175,6 +189,18 @@ export function PracticePage(): React.ReactElement {
     }
   };
   const [song, setSong] = useState<SongDto | null>(null);
+  // SC-3: 보기 탭(YOUTUBE | SCORES). 영상 요소는 그대로 두고 악보 카드만 더한다(배치 개편은 SC-4)
+  const [view, setView] = useState<PlayerView>(() => (new URLSearchParams(window.location.search).get('view') === 'score' ? 'score' : 'video'));
+  const [scoreParam] = useState<string | null>(() => new URLSearchParams(window.location.search).get('score'));
+  const scoresLocked = Boolean(authState.me && authState.me.limits?.scores === false);
+  const effectiveView: PlayerView = scoresLocked ? 'video' : view;
+  const changeView = (next: PlayerView) => {
+    setView(next);
+    const q = new URLSearchParams(window.location.search);
+    if (next === 'score') q.set('view', 'score'); else q.delete('view');
+    const text = q.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (text ? '?' + text : ''));
+  };
   const [wide, setWide] = useState<boolean>(readPlayerWide);
   const toggleWide = () => {
     setWide((v) => {
@@ -468,7 +494,7 @@ export function PracticePage(): React.ReactElement {
     if (vid) json.set(`ulp:v:${vid}`, { ...snap, date: getTodayStr() });
     try {
       const search = buildPlayerResumeSearch(snap);
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}`);
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${withScoreParams(search)}`);
     } catch {
       /* ignore */
     }
@@ -788,7 +814,7 @@ export function PracticePage(): React.ReactElement {
     if (!history) return;
     const search = new URLSearchParams(window.location.search);
     if (search.get('v') === id && !search.has('song')) return;
-    const url = buildPlayerResumeSearch({ videoId: id });
+    const url = withScoreParams(buildPlayerResumeSearch({ videoId: id }));
     window.history.pushState(window.history.state, '', url);
   };
 
@@ -2717,6 +2743,8 @@ export function PracticePage(): React.ReactElement {
       }
     >
       <div className={`pp-wrap ${styles.playerWrap}`}>
+        <ScoreViewTabs view={effectiveView} onChange={changeView} scoresLocked={scoresLocked} />
+        {effectiveView === 'score' && <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} />}
         <header className={`pp-head ${styles.ppHead}`}>
           <div className={`pp-title ${styles.ppTitle}`}>
             {song ? (

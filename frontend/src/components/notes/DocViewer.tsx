@@ -46,6 +46,9 @@ const message = {
   saving: 'notes.viewer.saving', saved: 'notes.viewer.saved', merged: 'notes.viewer.merged', limit: 'notes.viewer.limit',
   writeFailed: 'notes.viewer.writeFailed', cleared: 'notes.viewer.cleared',
 } as const;
+const practiceErrorKey = {
+  tier: 'score.fail.tier', quota: 'score.fail.quota', size: 'score.fail.size', failed: 'score.practice.failed',
+} as const;
 type LoadError = 'missing' | 'drive' | 'download' | 'pdf';
 const fitZoom = 100;
 // NT-3: 블록 노트 에디터(Tiptap)는 블록 노트를 열 때만 내려받는다
@@ -147,6 +150,8 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   const [previewZoom, setPreviewZoom] = useState(fitZoom);
   const [width, setWidth] = useState(0);
   const [input, setInput] = useState<string>();
+  const [practiceBusy, setPracticeBusy] = useState(false);
+  const [practiceError, setPracticeError] = useState<'tier' | 'quota' | 'size' | 'failed'>();
   const stage = useRef<HTMLDivElement>(null);
   const viewer = useRef<HTMLElement>(null);
   const fileRequest = useRef<{ id: string; controller: AbortController }>();
@@ -459,6 +464,47 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       setAction(undefined);
     });
   };
+  // SC-3 T5: 연습 모드 — NOTES의 PDF·이미지를 악보로 복사해 PLAYER `SCORES` 탭으로 간다(D2). 자르기는 그 화면이 이어서 한다
+  const startPractice = () => {
+    if (!file) return;
+    const target = file;
+    void (async () => {
+      if (!live() || busy || practiceBusy) return;
+      setPracticeBusy(true);
+      setPracticeError(undefined);
+      const controller = new AbortController();
+      try {
+        let scoreId: string;
+        try {
+          if (target.storage === 'drive') throw Object.assign(new Error('drive'), { code: 'SCORE_SOURCE_DRIVE' });
+          scoreId = (await apiClient.scores.fromNoteFile(target.id, controller.signal)).id;
+        } catch (error) {
+          const failure = error as ApiClientError;
+          if (failure.code !== 'SCORE_SOURCE_DRIVE') throw error;
+          // Drive에 있는 파일은 서버가 읽을 수 없으니 브라우저가 받아 올린다(A1 + noteFileId)
+          const bytes = await fetchNoteFileBytes(uid, target, controller.signal);
+          const upload = new File([bytes], target.fileName, { type: target.mime });
+          try {
+            scoreId = (await apiClient.scores.upload(upload, controller.signal, { noteFileId: target.id })).id;
+          } catch (uploadError) {
+            const known = uploadError as ApiClientError & { data?: { detail?: { scoreId?: string } } };
+            const existing = known.code === 'SCORE_ALREADY_EXISTS' ? known.data?.detail?.scoreId : undefined;
+            if (!existing) throw uploadError;
+            scoreId = existing;
+          }
+        }
+        if (live()) navigate('/practice.html?view=score&score=' + encodeURIComponent(scoreId));
+      } catch (error) {
+        if (!live()) return;
+        const failure = error as ApiClientError;
+        setPracticeError(failure.code === 'TIER_UPGRADE_REQUIRED' || failure.status === 403 ? 'tier'
+          : failure.code === 'FILE_QUOTA_EXCEEDED' ? 'quota'
+          : failure.code === 'SCORE_FILE_TOO_LARGE' ? 'size' : 'failed');
+      } finally {
+        if (live()) setPracticeBusy(false);
+      }
+    })();
+  };
   const applyPage = () => {
     const number = Number(input);
     if (source && input?.trim() && Number.isSafeInteger(number)) {
@@ -487,6 +533,11 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       <h1 data-align-group="docBar:center-y">
         <button type="button" className={styles.title} onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>
       </h1>
+      {file && view === 'canvas' && ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(file.mime) && (
+        <button type="button" id="docPracticeMode" data-align-group="docBar:center-y"
+          disabled={busy || practiceBusy || me?.limits?.scores === false}
+          title={me?.limits?.scores === false ? t('score.tabs.locked') : undefined}
+          onClick={startPractice}>{practiceBusy ? t('score.practice.busy') : t('score.practice.start')}</button>)}
       <button type="button" id="docAddFile" data-align-group="docBar:center-y" disabled={!canUpload || busy}
         onClick={(event) => setUpload(event.currentTarget)}>{t('notes.viewer.addFile')}</button>
       <details className={styles.menu} data-align-group="docBar:center-y">
@@ -513,6 +564,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       <button type="button" onClick={() => setAction(undefined)}>{t('notes.ws.cancel')}</button>
     </form>}
     {notice && <p role="status">{t(message[notice])}</p>}
+    {practiceError && <p role="alert" id="docPracticeError">{t(practiceErrorKey[practiceError])}</p>}
     {doc.files.length > 0 && <div className={styles.files} aria-label={t('notes.viewer.files')}>
       {doc.files.map((item, index) => <div className={styles.file} key={item.id}>
         <div className={styles.fileRow}>
