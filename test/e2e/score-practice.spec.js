@@ -236,6 +236,32 @@ test.describe('영상 맞춤(T2)', () => {
     await expect(page.locator('#scoreStatus')).toContainText('곡을 열면 맞춤점을 저장할 수 있어요');
   });
 
+  test('SC4-E19 곡이 계정에 없어도 영상이 열려 있으면 첫 맞춤점을 찍을 때 곡을 저장하고 바로 찍는다', async ({ page }) => {
+    const server = scoreServer();
+    const score = server.state.make({ title: 's', layout: seedLayout(), status: 'ready', rev: 5, pageCount: 2 });
+    await openWithScore(page, { server, songs: [] });
+    const created = [];
+    await page.route((url) => url.pathname === '/api/v1/songs', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      created.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { song: SONGS[0], created: true } });
+    });
+    await page.route(...ytRoute);
+    await page.goto(`/practice.html?v=jNQXAC9IVRw&view=score&score=${score.id}`);
+    await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+    await page.locator('#scoreMode-sync').click();
+    await expect(page.locator('#scoreMark')).toBeEnabled();
+    await expect(page.locator('#scoreStatus')).toContainText('곡도 내 목록에 함께 저장돼요');
+    await setVideoTime(page, 5);
+    await page.locator('#scoreMark').click();
+    await expect.poll(() => anchorCalls(server).length, { timeout: 10000 }).toBeGreaterThan(0);
+    expect(created).toHaveLength(1);
+    expect(created[0].videoId).toBe('jNQXAC9IVRw');
+    expect(anchorCalls(server).at(-1).body.anchors).toEqual([{ measureId: 'ma1', videoSec: 5 }]);
+    await expect(page.locator('#scoreNotice')).toContainText('곡을 내 목록에 저장했어요');
+    await expect(page.locator('#scoreStatus')).toContainText('맞춤점 1개');
+  });
+
   test('SC4-R1 다시 열면 이 기기에 남긴 맞춤점을 자동 저장한다', async ({ page }) => {
     let fail = true;
     const server = scoreServer({

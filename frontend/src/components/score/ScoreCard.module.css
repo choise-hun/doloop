@@ -273,6 +273,25 @@
 .menu .pickRow:hover { background: var(--surface2); }
 .menu [aria-checked='true'] { font-weight: 700; }
 
+/* 데스크탑: 지금 + 다음 2마디 + 4번째 마디 절반(오른쪽 끝에서 흐려짐) = 3.5마디를 한 줄에 보여 준다 */
+@media (min-width: 1200px) {
+  .measures {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .measures > * {
+    flex: 0 0 calc((100% - 30px) / 3.5);
+    min-width: 0;
+  }
+  .measures > [data-kind='later'], .measures > [data-kind='peek'] { display: flex; }
+  .measures > [data-kind='peek'] {
+    -webkit-mask-image: linear-gradient(to right, color-mix(in srgb, var(--ink) 70%, transparent) 0%, color-mix(in srgb, var(--ink) 12%, transparent) 50%);
+    mask-image: linear-gradient(to right, color-mix(in srgb, var(--ink) 70%, transparent) 0%, color-mix(in srgb, var(--ink) 12%, transparent) 50%);
+  }
+}
+
 @media (max-width: 600px) {
   .measures { grid-template-columns: minmax(0, 1fr); }
   .head { flex-wrap: wrap; }

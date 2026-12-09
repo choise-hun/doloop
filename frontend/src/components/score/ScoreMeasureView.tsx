@@ -9,7 +9,8 @@ import styles from './ScoreMeasureView.module.css';
 export interface ScoreMeasureViewProps {
   cache: PageCache | null;
   measure: MeasureRef | null;
-  kind: 'now' | 'next';
+  /** now 지금 · next 다음 · later/peek: 넓은 화면에서만 보이는 3번째·4번째(4번째는 절반만 보이고 흐림) */
+  kind: 'now' | 'next' | 'later' | 'peek';
   /** 지금 마디만: 현재 박(0부터), 박 수. 박 점 표시용 */
   beat?: number;
   beats?: number;
@@ -50,8 +51,11 @@ export function ScoreMeasureView(props: ScoreMeasureViewProps): React.ReactEleme
   }
   const label = kind === 'now'
     ? t('score.practice.now', { n: measure.number, page: measure.page.page })
-    : t('score.practice.next', { n: measure.number, page: measure.page.page });
-  return <div className={styles.box} data-kind={kind} data-measure={measureId} id={kind === 'now' ? 'scoreNow' : 'scoreNext'}>
+    : kind === 'next'
+      ? t('score.practice.next', { n: measure.number, page: measure.page.page })
+      : t('score.practice.later', { n: measure.number });
+  const id = kind === 'now' ? 'scoreNow' : kind === 'next' ? 'scoreNext' : undefined;
+  return <div className={styles.box} data-kind={kind} data-measure={measureId} id={id} aria-hidden={kind === 'peek' ? 'true' : undefined}>
     <div className={styles.top} data-align-group={`measureTop-${kind}:center-y`}>
       <span className={styles.label} data-align-group={`measureTop-${kind}:center-y`}>{label}</span>
       {kind === 'now' && onEdit && <IconButton ref={editRef} icon="edit" label={t('score.practice.fix', { n: measure.number })} id="scoreFixBtn"

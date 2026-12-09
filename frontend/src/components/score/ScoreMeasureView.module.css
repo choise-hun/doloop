@@ -13,6 +13,9 @@
 }
 .box[data-kind='now'] { border: 1.5px solid var(--ink); }
 .box[data-kind='next'] { opacity: 0.55; }
+/* 3번째·4번째 마디는 넓은 화면(ScoreCard.module.css .measures)에서만 보인다 */
+.box[data-kind='later'] { display: none; opacity: 0.4; }
+.box[data-kind='peek'] { display: none; opacity: 0.4; }
 .box[data-empty] { align-items: center; justify-content: center; min-height: 140px; }
 
 .top {
