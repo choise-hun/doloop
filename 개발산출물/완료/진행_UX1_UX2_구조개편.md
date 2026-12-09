@@ -9,7 +9,7 @@
   - [UIUX_전면재검토.md](../UIUX_전면재검토.md) §1·§3·§4·§5·§6(D1~D7)·§7
   - [결과/NF.md](../결과/NF.md) §사용자 지적 수정 사항(1~5번)·§병행 확인된 기존 화면 결함(PLAYER `#saveBtn`·`#btnSavePreset`)
   - [완료/진행_UX0_기반정리.md](진행_UX0_기반정리.md) §UX0-1·§UX0-2 시니어 구현 기록(알려진 실패 `TAB_WRAP_KNOWN`·`share-dialog` G9a·`#saveBtn` 보류 메모)
-  - [진행_TX_TAB폐기_NOTES형식.md](../진행_TX_TAB폐기_NOTES형식.md) §NF 통합 마감 기록
+  - [진행_TX_TAB폐기_NOTES형식.md](진행_TX_TAB폐기_NOTES형식.md) §NF 통합 마감 기록
 - 시작: 2026-12-07 / Windows / 시니어 (Gemini 임시 운용) — 전역 규칙 3건 반영 + 문제 정의·`file:line` 전제 고정·단계 배치·사용자 결정 항목 도출(제품/테스트 코드 변경 및 빌드·시안·명세 실행 없음)
 - 담당·게이트 원칙:
   - 모든 화면·배치·문구·컨트롤 변경 Step은 `.team_docs/rules/ui-preview.md`에 따라 **HTML 시안(`drawyourhtml`) → 사용자 확정 → 화면 계약(`화면계약_<화면>.md`)·구현 명세(`<Step>_구현명세.md`) → 구현·로컬 앱 직접 조작 확인** 순서를 따른다.

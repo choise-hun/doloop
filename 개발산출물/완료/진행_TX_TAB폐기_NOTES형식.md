@@ -1,7 +1,9 @@
 # 진행 — TAB 폐기(TX) + NOTES 첨부 형식 확대(NF)
 
+> **완료 2026-12-09** — 마지막 PR #139 시점 정리. TX-1·TX-2·NF-1·NF-2 머지·운영 배포 완료. 남은 운영 작업(버킷 `takes` `tabs/` 고아 객체 확인)은 계획 §4 대기 목록.
+
 - 목표: ① 운영에서 재생되지 않고 자원만 쓰는 TAB 악보 기능을 걷어 낸다. ② 구매 악보 PDF 등은 NOTES에서 보도록, NOTES가 웬만한 문서 파일과 이미지 zip을 받게 한다
-- 근거: [결과/UX0-T_TAB존폐검토.md](결과/UX0-T_TAB존폐검토.md) §0·§1·§4·§6
+- 근거: [결과/UX0-T_TAB존폐검토.md](../결과/UX0-T_TAB존폐검토.md) §0·§1·§4·§6
 - 시작: 2026-12-02 / win / Claude 시니어. 진행 파일 작성만 함(코드 변경 없음)
 - **승인 근거(2026-12-02 사용자):** "그냥 폐기로 결정하자 … NOTES에서 pdf 받으니까 거기서 보려면 보는걸로. 그리고 NOTES에 md, hwp 같은 어지간한 문서 파일은 전부 넣을 수 있게 해줘. 이미지도 zip 정도는 지원해서 zip 안에 여러 이미지(한도 내에서) 한번에 넣는 기능". TAB 폐기와 NOTES 형식 확대는 사용자 요청 범위다. 아래 **계약 변경**은 이 요청에서 직접 따라오는 것이라 범위 안이지만, 각 Step 착수 때 표의 변경 목록을 다시 보고한다
 - 담당: NF-1·NF-2는 시니어가 구현·검증 후 커밋·push·PR까지 올린다. CI 대기와 머지는 사용자 담당이며, 주니어 4단계 인계는 대분류 NF에서만 적용한다. TX 기록은 당시 분담을 보존한다.
@@ -21,8 +23,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | TX-1 | TAB 프런트·정적 자원·의존성 제거 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-1 → `결과/TX-1.md` | `@coderline/alphatab` 제거, `dist/at` 없음, TAB 진입점 0, 기존 TAB 곡은 목록에서 안 보임, `npm test`·관련 e2e 통과 | high | 완료(PR #110 머지됨, `beb1388`) |
 | TX-2 | TAB 서버·DB·저장소 정리 | 시니어 → 주니어 4단계 | UX0-T §4.2 TX-2·§4.3 + T1 결정 → `결과/TX-2.md` | `POST /songs/tab`·`GET /songs/{id}/tab-file` 제거, 새 마이그레이션으로 TAB 행·칸·CHECK 정리, 버킷 `tabs/` 비움, `./gradlew test` 통과 | high | 완료(PR #112 main 머지 `ce8fc6b`, CI [run 47016225242](https://github.com/choise-hun/doloop/actions/runs/47016225242) 통과). 버킷 `tabs/` 고아 확인은 운영 작업으로 사용자에게 남김 |
-| NF-1 | NOTES 첨부 형식 확대(서버 + 업로드 창 + 보기 분기) | 시니어 직접 구현·PR | [NF-1 구현 명세](명세/NF-1_구현명세.md) + N1 → `결과/NF-1.md` | 허용 형식 업로드·다운로드, MD·TXT·CSV 앱 안 보기, 형식 검증, 화면 spec 통과 | high | [PR #115](https://github.com/choise-hun/doloop/pull/115) main 머지 완료 |
-| NF-2 | 이미지 zip 일괄 추가 | 시니어 직접 구현·PR | §NF-2 + N2 → [NF-2 구현 명세](명세/NF-2_구현명세.md) → [결과](결과/NF-2.md) | zip 안 이미지가 각각 첨부됨, 한도 초과·이미지 아님·손상 zip 안내, zip 폭탄 방어 테스트 | medium | [PR #116](https://github.com/choise-hun/doloop/pull/116) main 머지 `20b1971`, 운영 배포(`ulevelp-00035-v2m`), [사용자 수정 사항 5건 기록](결과/NF.md#사용자-지적-수정-사항-2026-12-07-운영-확인-기반) → `UX1`·전역 규칙으로 연계 |
+| NF-1 | NOTES 첨부 형식 확대(서버 + 업로드 창 + 보기 분기) | 시니어 직접 구현·PR | [NF-1 구현 명세](../명세/NF-1_구현명세.md) + N1 → `결과/NF-1.md` | 허용 형식 업로드·다운로드, MD·TXT·CSV 앱 안 보기, 형식 검증, 화면 spec 통과 | high | [PR #115](https://github.com/choise-hun/doloop/pull/115) main 머지 완료 |
+| NF-2 | 이미지 zip 일괄 추가 | 시니어 직접 구현·PR | §NF-2 + N2 → [NF-2 구현 명세](../명세/NF-2_구현명세.md) → [결과](../결과/NF-2.md) | zip 안 이미지가 각각 첨부됨, 한도 초과·이미지 아님·손상 zip 안내, zip 폭탄 방어 테스트 | medium | [PR #116](https://github.com/choise-hun/doloop/pull/116) main 머지 `20b1971`, 운영 배포(`ulevelp-00035-v2m`), [사용자 수정 사항 5건 기록](../결과/NF.md#사용자-지적-수정-사항-2026-12-07-운영-확인-기반) → `UX1`·전역 규칙으로 연계 |
 
 - 순서: TX-1 → TX-2, NF-1 → NF-2. TX와 NF는 서로 의존하지 않으므로 병행 가능(각각 최신 main에서 브랜치, PR 쌓기 금지)
 - 화면 변경(NF-1 업로드 창 문구·파일 카드, NF-2 zip 진행 안내)은 `.team_docs/rules/ui-preview.md`에 따라 **HTML 시안 → drawyourhtml 검토 → 사용자 확정 → 구현**. NF-1은 2026-12-06 사용자 지시에 따라 브라우저 시안으로 확정했다
@@ -106,7 +108,7 @@
 
 - 목표와 입력: AGENTS.md, 인수인계 §2, 이 파일 §NF와 N1, UI 시안 규칙을 기준으로 NF-1 초기 계약과 검토안을 작성한다. 완료는 대상 프로젝트에서 시안을 열어 후보·상태를 확인하고 사용자에게 계약·시안 확정을 요청하는 시점이다.
 - Git: 작업 시작 시 `docs/nf-1-drawyourhtml-preview`가 깨끗했다. `gh pr view 114 --json state,mergedAt,mergeCommit,url,baseRefName`에서 [PR #114](https://github.com/choise-hun/doloop/pull/114) main 머지(2026-12-05 12:05 KST, `b429e20`)를 확인했다. `git fetch origin`, 머지 커밋 포함 확인, `git switch main`, `git merge --ff-only origin/main` 순으로 동기화했다. `git rev-list --left-right --count main...origin/main` 결과는 `0  0`이다. 현재 초안은 `docs/nf-1-spec`의 작업 트리에 있다. 이 초안의 커밋·push·PR은 미실행이다.
-- 산출물: [NF-1 HTML 시안](명세/NF-1_시안.html), [NF-1 구현 명세](명세/NF-1_구현명세.md). 사용자 결정으로 B(상세 접힘)를 채택했다. 닫기·올리기는 같은 3px 곡률과 높이, 파일 보기에는 각 파일 행에 저장·제거 아이콘을 적용했다. 2026-12-06 사용자 지시로 명세 §1의 GIF 단일 프레임, 텍스트 미리보기 1 MiB 상한과 Drive 검증 경계를 포함한 구현 계약을 확정했다.
+- 산출물: [NF-1 HTML 시안](../명세/NF-1_시안.html), [NF-1 구현 명세](../명세/NF-1_구현명세.md). 사용자 결정으로 B(상세 접힘)를 채택했다. 닫기·올리기는 같은 3px 곡률과 높이, 파일 보기에는 각 파일 행에 저장·제거 아이콘을 적용했다. 2026-12-06 사용자 지시로 명세 §1의 GIF 단일 프레임, 텍스트 미리보기 1 MiB 상한과 Drive 검증 경계를 포함한 구현 계약을 확정했다.
 - 시안 검토: drawyourhtml MCP의 `list_projects`가 성공했으며 응답은 `{"projects":[]}`였다. 2026-12-06 사용자가 브라우저 HTML 시안으로 B를 확정했다. NF-1의 시안 검토는 완료다.
 - 미실행: 제품 소스·테스트 코드 변경, 제품 빌드·테스트, 실제 파일 업로드·다운로드 및 공급자 응답 헤더 검증. NF-1 구현 세션에서 명세대로 확인한다.
 - Git 처리: 2026-12-06 사용자 상시 지시에 따라 NF-1 구현자는 검증 후 작업 브랜치에 커밋·push하고 main 대상 PR을 생성하거나 갱신한다. CI 대기와 머지는 사용자 담당이다. PR 보고에 다음 구현 세션 시작 멘트를 포함한다.
@@ -115,13 +117,13 @@
 
 - PR #114가 `b429e20`으로 머지됐고 로컬 `main`과 `origin/main`이 같은 커밋을 가리켰다. 기존 진행 파일과 NF-1 명세·HTML 시안을 유지한 채 `step/NF-1`에서 구현했다.
 - Git 승인 범위는 사용자 NF-1 구현 지시의 커밋·push·main 대상 PR이다. CI 종료 대기·머지·배포는 제외한다. 테스트 Storage 실측에서 `nosniff`가 빠진 것을 확인해 사용자 승인 후 RE:DO 앱 다운로드 응답을 같은 PR에 추가했다.
-- 구현·검증·미실행 범위는 [NF-1 결과](결과/NF-1.md)에 기록한다. 본문 미리보기와 원본 다운로드 계약은 [NF-1 구현 명세](명세/NF-1_구현명세.md)를 따른다.
+- 구현·검증·미실행 범위는 [NF-1 결과](../결과/NF-1.md)에 기록한다. 본문 미리보기와 원본 다운로드 계약은 [NF-1 구현 명세](../명세/NF-1_구현명세.md)를 따른다.
 - NF-2는 NF-1 PR 머지와 `main` 안전 동기화가 선행 조건이다. 아래 세션에서 NF-2의 시안과 상세 검증 계약을 확정한다.
 
 ## NF-2 명세·시안 작업 기록 (2026-12-07 / Windows / GPT 시니어)
 
 - 시작 시 `main`의 작업 트리가 깨끗했다. [PR #115](https://github.com/choise-hun/doloop/pull/115)의 base `main`, 상태 `MERGED`, 머지 커밋 `0da7632ebd3729dce465bc273134a451d7a23791`을 확인했다. `git fetch origin` → `git merge --ff-only origin/main` 결과는 `Already up to date.`였다.
-- 산출물은 [NF-2 구현 명세](명세/NF-2_구현명세.md)와 [drawyourhtml 가져오기용 시안 원본](명세/NF-2_시안.html)이다.
+- 산출물은 [NF-2 구현 명세](../명세/NF-2_구현명세.md)와 [drawyourhtml 가져오기용 시안 원본](../명세/NF-2_시안.html)이다.
 - 사용자가 제공한 공식 설정 절차에 따라 drawyourhtml 프로젝트 MCP를 Codex 사용자 범위에 등록했다. `get_project_context`에서 발급된 연결 ID가 일치하며 `state=unprovisioned`, `projectId=null`임을 확인했다. NF-2 HTML을 신규 게시하려 했으나 `publish_design`과 `get_publish_status` 모두 `RENDER_UNAVAILABLE` (“서버 설정이 완료되지 않았습니다.”)를 반환했다. 연결은 확인됐고 프로젝트 생성·시안 검토·사용자 확정은 대기다. 서버 복구 후 동일 게시 작업 ID와 내용으로 재개한다(`6c8c25f4-ea47-4da3-b79e-49bbe2561397`).
 - 운영 서버 복구 후 동일 작업 ID로 다시 조회해 `NOT_FOUND`를 확인하고 원본을 게시했다. 작업 `succeeded`, 기존 연결 `bound`·`owner`, 문서 리비전 1·프레임 12개를 MCP에서 확인했다. `부분 서식 1곳을 문단 서식으로 합쳤어요` 경고 1건이 반환됐다. [NF-2 운영 시안](https://drawhtml-516701.web.app/?projectId=ed2d7374-946a-4194-851f-ba01f1666902&documentId=1308157d-a9b7-4c2e-967d-4d04de5411aa). 사용자 검토·확정은 대기다.
 - 2026-12-07 사용자 결정으로 **B · 한 선택 영역**을 확정했다. 사용자가 drawyourhtml 프로젝트에서 수정 후 정상 연결을 확인했다. MCP 재조회에서도 `bound` 및 연결 ID 일치, [NF-2 시안](https://drawhtml-516701.web.app/?projectId=ed2d7374-946a-4194-851f-ba01f1666902&documentId=1308157d-a9b7-4c2e-967d-4d04de5411aa) 문서 리비전 3을 확인했다. B안 네 프레임은 리비전 1, 사용자 수정이 기록된 프레임은 C 기본 화면 리비전 3이다. 구현 근거를 명세 §4에 기록했다.
@@ -134,16 +136,16 @@
 
 - 사용자 승인 범위는 NF-1 머지 확인, main fast-forward only 동기화, B안과 ZIP 계약의 구현·V1–V5 검증·기록, `step/NF-2` 커밋·push·main PR 게시 및 게시 시점 상태 확인이다. 신규 서버 API·DB 변경, 머지·배포는 범위 밖이다. CI 종료 대기와 머지는 사용자가 담당한다.
 - [PR #115](https://github.com/choise-hun/doloop/pull/115) `MERGED`, main `0da7632`. `git fetch origin` → `git merge --ff-only origin/main`은 `Already up to date.` 기존 진행 문서와 미추적 승인 명세·시안을 보존하고 `step/NF-2`에서 구현했다.
-- 브라우저 검사, 문서별 남은 칸, 첨부 순차 등록, 중단·부분 성공·결과 미확정과 늦은 응답 차단을 검증했다. 승인 상태의 결과와 명령, 로컬 Ktor·격리 PostgreSQL 직접 조작, 저장소별 연동 범위 및 Q1–Q13 검토 요청은 [결과](결과/NF-2.md)에 있다.
+- 브라우저 검사, 문서별 남은 칸, 첨부 순차 등록, 중단·부분 성공·결과 미확정과 늦은 응답 차단을 검증했다. 승인 상태의 결과와 명령, 로컬 Ktor·격리 PostgreSQL 직접 조작, 저장소별 연동 범위 및 Q1–Q13 검토 요청은 [결과](../결과/NF-2.md)에 있다.
 - 다음 행동은 소단계 PR의 CI 결과와 리뷰를 사용자가 확인해 머지한 뒤 NF 대분류 통합 마감이다. 머지 커밋을 확인하고 작업트리를 보존한 채 `git fetch origin` 및 `git merge --ff-only origin/main`으로 main을 동기화한다. NF-1/NF-2 구현과 개별 표적 검증은 완료 근거를 사용하고, NF 첨부 흐름 전체 회귀와 결과·진행 기록 마감을 수행한다.
 
 ## NF 통합 마감 기록 (2026-12-07 / Windows / GPT 시니어 → Gemini 주니어)
 
 - 목표와 승인 범위는 PR #116 머지 확인, main fast-forward, NF-1·NF-2 통합 회귀, 리뷰 대응 확인, 4단계 결과 기록이다. 발견한 결함의 수정·검증·게시가 승인 범위다. 머지·배포는 별도다.
-- `git fetch origin`, `git switch main`, `git merge --ff-only origin/main`을 실행했다. 머지된 `20b1971`에서 웹·앱 번들, Node·Kotlin·NOTES 브라우저 회귀와 main 전체 CI를 확인했다. 명령과 결과, #115 P2 두 건의 처리 근거, #116 최신 head의 리뷰, Q1–Q13 관찰, 실연동 미확인은 [결과/NF.md](결과/NF.md)에 기록했다.
+- `git fetch origin`, `git switch main`, `git merge --ff-only origin/main`을 실행했다. 머지된 `20b1971`에서 웹·앱 번들, Node·Kotlin·NOTES 브라우저 회귀와 main 전체 CI를 확인했다. 명령과 결과, #115 P2 두 건의 처리 근거, #116 최신 head의 리뷰, Q1–Q13 관찰, 실연동 미확인은 [결과/NF.md](../결과/NF.md)에 기록했다.
 - **2026-12-07 운영 배포 및 사용자 화면 판정 반영(Gemini 주니어)**:
   - 사용자 명시 승인으로 `main` `20b1971`을 Cloud Run `ulevelp-00035-v2m` 및 `analyze` Job에 배포했다(`env` 11개·`ALLOWED_ORIGINS` 4개 보존, 비로그인 스모크 통과).
-  - 사용자가 운영 화면을 확인하고 Q1–Q13 체크리스트 기준으로 **수정 사항 5건**(① 업로드 박스 안내 텍스트 `지원 형식 보기`로 숨김 ② 파일 선택 취소 시 상위 모달 닫힘 방지 ③ 블록 노트 Notion/GoodNote 기준 전면 재검토 + NOTES 상단 `UPLOAD` 단일화·`+ 노트북` 사이드바 이동 ④ 대형 사각 글자 버튼 축소 및 테두리 없는 아이콘 버튼 원칙 ⑤ `.md` 문서 텍스트 노트화 검토)과 **PLAYER 저장 버튼 배치·동작 혼선**을 지적했다. 지적 외 항목은 정상, Q7–Q10은 수정 후 재평가한다. 상세는 [결과/NF.md](결과/NF.md#사용자-지적-수정-사항-2026-12-07-운영-확인-기반)에 기록했다.
+  - 사용자가 운영 화면을 확인하고 Q1–Q13 체크리스트 기준으로 **수정 사항 5건**(① 업로드 박스 안내 텍스트 `지원 형식 보기`로 숨김 ② 파일 선택 취소 시 상위 모달 닫힘 방지 ③ 블록 노트 Notion/GoodNote 기준 전면 재검토 + NOTES 상단 `UPLOAD` 단일화·`+ 노트북` 사이드바 이동 ④ 대형 사각 글자 버튼 축소 및 테두리 없는 아이콘 버튼 원칙 ⑤ `.md` 문서 텍스트 노트화 검토)과 **PLAYER 저장 버튼 배치·동작 혼선**을 지적했다. 지적 외 항목은 정상, Q7–Q10은 수정 후 재평가한다. 상세는 [결과/NF.md](../결과/NF.md#사용자-지적-수정-사항-2026-12-07-운영-확인-기반)에 기록했다.
   - 사용자 지시에 따라 제품 코드 수정과 진행 파일 `완료/` 이동은 보류하고, 전역 규칙 보강(1·2·4번)과 `UX1-1`~`UX2-2` 착수(시안·명세)에서 함께 처리한다.
 
 ## 다음 세션 시작 지시

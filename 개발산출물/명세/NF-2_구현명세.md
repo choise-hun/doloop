@@ -1,6 +1,6 @@
 # NF-2 NOTES 이미지 ZIP 일괄 추가
 
-상태 · 2026-12-07 사용자 확정. UI B안과 §2–3 상세 처리 계약을 구현 기준으로 사용한다. [진행 파일의 §NF-2와 N2](../진행_TX_TAB폐기_NOTES형식.md), [NF-1 계약](NF-1_구현명세.md), [NF-1 결과](../결과/NF-1.md)를 따른다. [drawyourhtml 확정 시안](https://drawhtml-516701.web.app/?projectId=ed2d7374-946a-4194-851f-ba01f1666902&documentId=1308157d-a9b7-4c2e-967d-4d04de5411aa)의 B안과 [가져오기 원본](NF-2_시안.html)을 참조한다.
+상태 · 2026-12-07 사용자 확정. UI B안과 §2–3 상세 처리 계약을 구현 기준으로 사용한다. [진행 파일의 §NF-2와 N2](../완료/진행_TX_TAB폐기_NOTES형식.md), [NF-1 계약](NF-1_구현명세.md), [NF-1 결과](../결과/NF-1.md)를 따른다. [drawyourhtml 확정 시안](https://drawhtml-516701.web.app/?projectId=ed2d7374-946a-4194-851f-ba01f1666902&documentId=1308157d-a9b7-4c2e-967d-4d04de5411aa)의 B안과 [가져오기 원본](NF-2_시안.html)을 참조한다.
 
 ## 1. 범위와 전제
 
