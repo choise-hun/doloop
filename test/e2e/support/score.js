@@ -161,17 +161,20 @@ const ytRoute = [(url) => /(^|\.)youtube\.com$/.test(url.hostname), (route) => r
 
 module.exports = { SCORE_ID, scorePdf, scoreServer, meScores, openWithScore, storage, ytRoute };
 
-/** 편집 화면 시험용 layout: 2쪽(1쪽 단 2개·마디 3개씩, 2쪽 단 1개 마디 2개), 1쪽 둘째 단에 살펴볼 곳 */
+/**
+ * 편집 화면 시험용 layout: 2쪽(1쪽 단 2개·마디 3개씩, 2쪽 단 1개 마디 2개), 1쪽 둘째 단에 살펴볼 곳.
+ * 단마다 TAB 기준(tab)을 합성 PDF의 TAB 아랫줄·간격에 맞춰 넣는다(없으면 열 때 다시 재며 layout을 한 번 더 저장한다 — SC5-A1이 따로 본다)
+ */
 function seedLayout() {
   const measures = (prefix, xs) => xs.slice(0, -1).map((x0, i) => ({ id: prefix + (i + 1), x0, x1: xs[i + 1] }));
   return {
     v: 1,
     pages: [
       { page: 1, excluded: false, systems: [
-        { id: 's1', box: [0.07, 0.10, 0.92, 0.22], measures: measures('ma', [0.07, 0.35, 0.63, 0.92]) },
-        { id: 's2', box: [0.07, 0.40, 0.92, 0.52], measures: measures('mb', [0.07, 0.35, 0.63, 0.92]) },
+        { id: 's1', box: [0.07, 0.10, 0.92, 0.22], measures: measures('ma', [0.07, 0.35, 0.63, 0.92]), tab: { b: 0.21717, g: 0.00758 } },
+        { id: 's2', box: [0.07, 0.40, 0.92, 0.52], measures: measures('mb', [0.07, 0.35, 0.63, 0.92]), tab: { b: 0.49495, g: 0.00758 } },
       ] },
-      { page: 2, excluded: false, systems: [{ id: 's3', box: [0.07, 0.10, 0.92, 0.22], measures: measures('mc', [0.07, 0.50, 0.92]) }] },
+      { page: 2, excluded: false, systems: [{ id: 's3', box: [0.07, 0.10, 0.92, 0.22], measures: measures('mc', [0.07, 0.50, 0.92]), tab: { b: 0.21717, g: 0.00758 } }] },
     ],
     review: [{ systemId: 's2', why: 'narrow-merged', src: 'auto' }],
     nextId: 40, hintDismissed: false,

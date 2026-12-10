@@ -89,7 +89,11 @@ object ScoreLayout {
                     val x0 = m["x0"].number()
                     val x1 = m["x1"].number()
                     if (x0 == null || x1 == null || x0 < 0.0 || x1 > 1.0 || x0 >= x1) throw layoutInvalid("마디 $mid 의 x0·x1이 올바르지 않습니다.")
-                    if (!excluded) measureOrder.add(mid)
+                    m["skip"]?.let {
+                        if (it !is JsonPrimitive || it.isString || it.booleanOrNull == null) throw layoutInvalid("마디 $mid 의 skip은 true/false여야 합니다.")
+                    }
+                    val skipped = (m["skip"] as? JsonPrimitive)?.booleanOrNull == true
+                    if (!excluded && !skipped) measureOrder.add(mid)
                 }
             }
         }

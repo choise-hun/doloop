@@ -201,3 +201,69 @@ test('SC3-L11 템포 범위(서버 SC-2 §3.2와 같음)', async () => {
   assert.equal(L.validateTempoField('den', 8), null);
   assert.equal(L.validateTempoField('bpm', Number.NaN), 'range');
 });
+
+test('SC3-L12 구간 빼기: 번호 건너뜀·나누기 상속·합치기 거절·마지막 하나 보호·되살리기', async () => {
+  const L = await load();
+  const layout = L.layoutFromDetections([detection([sys([[60, 300], [300, 600], [600, 900], [900, 1100]])])]);
+  const ids = L.measureOrder(layout).map((m) => m.measure.id);
+  const skipped = L.setMeasuresSkipped(layout, ids.slice(1, 3), true);
+  assertServerShape(skipped);
+  assert.deepEqual(L.measureOrder(skipped).map((m) => m.measure.id), [ids[0], ids[3]]);
+  assert.equal(L.measureOrder(skipped)[1].number, 2, '뺀 뒤 번호가 이어진다');
+  assert.equal(L.findMeasure(skipped, ids[1]), undefined);
+  assert.equal(L.findMeasureAny(skipped, ids[1]).skipped, true);
+  assert.equal(L.findMeasureAny(skipped, ids[1]).number, null);
+  assert.deepEqual(L.measureIdsBetween(skipped, ids[3], ids[1]), ids.slice(1));
+  // 뺀 구간끼리만 합치고, 뺀/연습 구간은 합치지 않는다
+  assert.equal(L.mergeWithPrevious(skipped, ids[1]), null);
+  assert.ok(L.mergeWithPrevious(skipped, ids[2]));
+  // 뺀 구간은 나눌 수 없고, 연습 구간을 나누면 조각에 skip이 붙지 않는다
+  assert.equal(L.splitMeasure(skipped, ids[1], 0.35), null);
+  assert.ok(L.splitMeasure(skipped, ids[0], 0.1).layout.pages[0].systems[0].measures.every((m) => !m.skip || ids.slice(1, 3).includes(m.id)));
+  // 하나도 안 남기는 변경은 거절
+  assert.equal(L.setMeasuresSkipped(layout, ids, true), null);
+  // 되살리기: skip 필드가 사라진다
+  const back = L.setMeasuresSkipped(skipped, ids.slice(1, 3), false);
+  assert.deepEqual(back.pages, layout.pages.map((p) => ({ ...p, systems: p.systems.map((s) => ({ ...s })) })));
+  assert.equal(L.setMeasuresSkipped(layout, ids, false), layout, '바뀐 게 없으면 그대로');
+});
+
+test('SC3-L13 TAB 기준: 검출 결과에서 저장 · 예전 악보 채우기 · 띠 정렬 계산', async () => {
+  const L = await load();
+  const A = await import('../frontend/src/lib/score/scoreAlign.mts');
+  // sys(): tab.bottom 585, gap 17, 쪽 1200x1600 → b = 585/1600, g = 17/1600
+  const layout = L.layoutFromDetections([detection([sys([[60, 600], [600, 1100]])])]);
+  const sy = layout.pages[0].systems[0];
+  assert.deepEqual(sy.tab, { b: 0.36563, g: 0.01063 });
+  assertServerShape(layout);
+  // 예전 악보(tab 없음)는 다시 잰 결과로 채운다. 상자 밖의 검출은 붙이지 않는다
+  const old = { ...layout, pages: layout.pages.map((p) => ({ ...p, systems: p.systems.map(({ tab, ...rest }) => rest) })) };
+  assert.deepEqual(L.pagesMissingTab(old), [1]);
+  const filled = L.fillTabRefs(old, 1, detection([sys([[60, 600], [600, 1100]])]));
+  assert.deepEqual(filled.pages[0].systems[0].tab, sy.tab);
+  assert.equal(filled.pages[0].systems[0].box, old.pages[0].systems[0].box, '상자는 그대로');
+  assert.deepEqual(L.pagesMissingTab(filled), []);
+  const far = detection([{ ...sys([[60, 600]]), tab: { ...sys([]).tab, bottom: 1500 } }]);
+  assert.equal(L.fillTabRefs(old, 1, far), old);
+  // 띠 정렬: 줄 간격이 다른 두 단 → 배율이 기준(중앙값)에 맞고, 높이는 가장 큰 단에 맞춘다
+  const two = {
+    ...layout,
+    pages: [{ ...layout.pages[0], systems: [
+      { id: 's1', box: [0.05, 0.2, 0.9, 0.4], tab: { b: 0.38, g: 0.01 }, measures: [{ id: 'm1', x0: 0.05, x1: 0.4 }] },
+      { id: 's2', box: [0.05, 0.5, 0.9, 0.8], tab: { b: 0.78, g: 0.02 }, measures: [{ id: 'm2', x0: 0.05, x1: 0.4 }] },
+    ] }],
+  };
+  const order = L.measureOrder(two);
+  const geo = A.alignGeo(order);
+  assert.ok(Math.abs(geo.gRef - 0.015) < 1e-9);
+  assert.ok(geo.up >= (0.38 - 0.2 + 0.0) / 0.01 - 14 && geo.up <= A.ALIGN_UP_MAX);
+  assert.equal(A.alignScale(order[0], geo), 1.4, '작은 단은 키운다(상한 1.4)');
+  assert.ok(Math.abs(A.alignScale(order[1], geo) - 0.75) < 1e-9, '큰 단은 줄인다');
+  const c = A.alignedCrop(order[1], geo);
+  assert.ok(c.y1 <= 0.8 && c.y0 < c.b && c.y1 > c.b);
+  // 기준이 없는 악보는 예전 방식
+  const none = L.measureOrder(old);
+  assert.equal(A.alignGeo(none), null);
+  assert.equal(A.alignedCrop(none[0], null), null);
+  assert.equal(A.alignScale(none[0], null), 1);
+});

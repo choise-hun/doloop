@@ -1,8 +1,9 @@
 // SC-5: TAB 띠 — 자른 마디를 한 줄로 이어 붙여 가로 전체에 알맞은 만큼만 보여 준다(쪽 넘김). 지금 마디는 바탕색으로 표시.
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../lib/i18n.mts';
 import type { MeasureRef } from '../../lib/score/scoreLayout.mts';
-import { drawCrop, measureCrop, type CropBox, type PageCache } from '../../lib/score/scorePageCache';
+import { alignGeo, alignScale, alignedCrop, type AlignGeo } from '../../lib/score/scoreAlign.mts';
+import { drawAligned, drawCrop, measureCrop, type CropBox, type PageCache } from '../../lib/score/scorePageCache';
 import { flipStart, groupScale, itemWidth, packEnd, type StripItem } from '../../lib/score/scoreStrip.mts';
 import { IconButton } from '../common/IconButton';
 import styles from './ScoreStrip.module.css';
@@ -28,13 +29,14 @@ function stripCrop(m: MeasureRef): CropBox {
 }
 
 /** 마디 한 칸: 쪽 캔버스에서 그 마디만 잘라 그린다 */
-function Cell({ cache, m, width, current, onPick }: { cache: PageCache | null; m: MeasureRef; width: number; current: boolean; onPick: () => void }): React.ReactElement {
+function Cell({ cache, m, geo, width, current, onPick }: { cache: PageCache | null; m: MeasureRef; geo: AlignGeo | null; width: number; current: boolean; onPick: () => void }): React.ReactElement {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cellRef = useRef<HTMLButtonElement>(null);
   // CSP 때문에 style 속성 대신 CSSOM으로 폭을 쓴다
   useLayoutEffect(() => { if (cellRef.current) cellRef.current.style.width = width + 'px'; }, [width]);
   const [state, setState] = useState<'idle' | 'ready' | 'failed'>('idle');
-  const key = `${m.page.page}:${m.system.id}:${m.measure.x0}:${m.measure.x1}`;
+  const tab = m.system.tab;
+  const key = `${m.page.page}:${m.system.id}:${m.measure.x0}:${m.measure.x1}:${tab ? tab.b + ',' + tab.g : ''}:${geo ? geo.gRef + ',' + geo.up : ''}`;
   useEffect(() => {
     if (!cache || !canvas.current) { setState('idle'); return; }
     let alive = true;
@@ -42,7 +44,8 @@ function Cell({ cache, m, width, current, onPick }: { cache: PageCache | null; m
     setState('idle');
     void cache.get(m.page.page).then((source) => {
       if (!alive) return;
-      setState(drawCrop(source, target, stripCrop(m)) ? 'ready' : 'failed');
+      const aligned = alignedCrop(m, geo);
+      setState((aligned ? drawAligned(source, target, aligned) : drawCrop(source, target, stripCrop(m))) ? 'ready' : 'failed');
     }).catch((error) => {
       if (alive && !(error instanceof DOMException && error.name === 'AbortError')) setState('failed');
     });
@@ -74,7 +77,9 @@ export function ScoreStrip(props: ScoreStripProps): React.ReactElement {
     return () => observer.disconnect();
   }, []);
 
-  const items: StripItem[] = order.map((m) => ({ frac: m.measure.x1 - m.measure.x0 + 0.008 }));
+  // TAB 줄 간격을 모든 마디에서 같게 맞추므로 가로 폭도 같은 배율을 따른다
+  const geo = useMemo(() => alignGeo(order), [order]);
+  const items: StripItem[] = order.map((m) => ({ frac: (m.measure.x1 - m.measure.x0 + 0.008) * alignScale(m, geo) }));
   const start = flipStart(items, startRef.current, cur, width);
   startRef.current = start;
   const end = width > 0 ? packEnd(items, start, width) : start;
@@ -98,7 +103,7 @@ export function ScoreStrip(props: ScoreStripProps): React.ReactElement {
       <span className={styles.range}>{shown.length > 0 ? t('score.strip.range', { from: shown[0].number, to: shown[shown.length - 1].number }) : ''}</span>
     </div>
     <div className={styles.row} ref={box}>
-      {width > 0 && shown.map((m) => <Cell key={m.measure.id} cache={cache} m={m} width={Math.floor(itemWidth(items[m.number - 1], width) * scale)}
+      {width > 0 && shown.map((m) => <Cell key={m.measure.id} cache={cache} m={m} geo={geo} width={Math.floor(itemWidth(items[m.number - 1], width) * scale)}
         current={m.number - 1 === cur} onPick={() => onPick(m.number - 1)} />)}
     </div>
   </div>;

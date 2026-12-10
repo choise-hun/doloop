@@ -302,3 +302,24 @@ test('SC3 리뷰: 한 쪽을 다시 자르는 동안 다른 쪽을 나눠도 두
   expect(last.pages[0].systems).toHaveLength(2);
   expect(last.pages[1].systems[0].measures).toHaveLength(3);
 });
+
+test('SC3-S20 구간 제거: Shift로 범위를 골라 빼면 번호가 건너뛰고 저장되며, 되살리면 돌아온다', async ({ page }) => {
+  const { server } = await open(page);
+  await page.locator('[data-measure="ma2"]').click();
+  await page.locator('[data-measure="mb1"]').click({ modifiers: ['Shift'] });
+  await expect(page.locator('#scoreSelBar')).toContainText('3마디 고름');
+  await expect(page.locator('#scoreSplit')).toBeDisabled();
+  await page.locator('#scoreSkip').click();
+  await expect(page.locator('#scoreSaveState')).toHaveText('자동 저장됨', { timeout: 10000 });
+  const put = layoutCalls(server);
+  expect(put).toHaveLength(1);
+  const skipped = put[0].body.layout.pages.flatMap((p) => p.systems.flatMap((s) => s.measures.filter((m) => m.skip).map((m) => m.id)));
+  expect(skipped).toEqual(['ma2', 'ma3', 'mb1']);
+  await expect(page.locator('[data-measure="ma2"]')).toHaveAttribute('data-skipped', 'true');
+  await expect(page.locator('#scoreFooter')).toContainText('5마디');
+  await expect(page.locator('[data-measure="mb2"] span').first()).toHaveText('2'); // 7번째 → 2번
+  await page.locator('[data-measure="ma3"]').click();
+  await expect(page.locator('#scoreSkip')).toHaveText('구간 되살리기');
+  await page.locator('#scoreSkip').click();
+  await expect(page.locator('#scoreFooter')).toContainText('6마디');
+});

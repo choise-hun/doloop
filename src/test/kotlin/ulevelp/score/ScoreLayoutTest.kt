@@ -41,6 +41,16 @@ class ScoreLayoutTest {
     }
 
     @Test
+    fun `skip 마디는 연습 순서와 맞춤점 대상에서 빠지고 skip은 true·false만 허용한다`() {
+        val raw = """{"v":1,"pages":[{"page":1,"excluded":false,"systems":[{"id":"s1","box":[0.05,0.1,0.95,0.2],"measures":[
+            {"id":"m1","x0":0.05,"x1":0.2},{"id":"m2","x0":0.2,"x1":0.4,"skip":true},{"id":"m3","x0":0.4,"x1":0.6}]}]}]}"""
+        val ok = ScoreLayout.validateLayout(Json.parseToJsonElement(raw))
+        assertEquals(listOf("m1", "m3"), ok.measureOrder)
+        assertBad("SCORE_ANCHORS_INVALID") { ScoreLayout.parseAnchors(anchors("m2" to 1.0), ok) }
+        assertBad("SCORE_LAYOUT_INVALID") { ScoreLayout.validateLayout(Json.parseToJsonElement(raw.replace("\"skip\":true", "\"skip\":\"yes\""))) }
+    }
+
+    @Test
     fun `정상 layout은 마디 순서와 쪽 수를 돌려준다`() {
         val i = info(listOf("m1", "m2"), listOf("m3"))
         assertEquals(1, i.pageCount)
