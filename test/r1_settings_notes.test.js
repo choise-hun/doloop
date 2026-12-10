@@ -65,7 +65,7 @@ test('R1-S4: SettingsPage, NotesPage, NoteDetailPage, PrivacyPage 및 App.tsx �
   for (const id of [
     'account', 'accEmail', 'accName', 'quotaBar', 'driveStoragePanel',
     'nx', 'inpImportZip', 'btnPreviewZip', 'nxPreviewBox', 'nxPreviewList',
-    'credits', 'creditTier', 'creditMsg', 'creditTotal', 'creditBuckets', 'creditNext', 'notionKeyStatus', 'ntnSongsDb', 'ntnSessionsDb',
+    'credits', 'creditTier', 'creditMsg', 'creditTotal', 'creditBuckets', 'creditNext',
   ]) {
     assert.ok(settingsTsx.includes(`id="${id}"`), 'SettingsPage.tsx 누락 ID: ' + id);
   }
@@ -136,37 +136,13 @@ function loadNotionDbIdFromInput() {
   return mod.exports;
 }
 
-test('R1-S10: 노션 DB 링크를 붙여넣어도 DB ID만 저장하고, 템플릿 기준 연결 안내가 있다', () => {
-  const f = loadNotionDbIdFromInput();
-  const id = '8f539d9f76f84014af586a19f965d862';
-  const view = '0123456789abcdef0123456789abcdef';
-  assert.equal(f(`https://www.notion.so/${id}?v=${view}`), id, '?v= 보기 ID가 아니라 경로의 DB ID');
-  assert.equal(f(`https://www.notion.so/myspace/Cafe-${id}?v=${view}&pvs=4`), id, '워크스페이스·제목 slug 포함');
-  assert.equal(f(`https://app.notion.com/p/${id}?pvs=204`), id);
-  assert.equal(f('https://www.notion.so/8f539d9f-76f8-4014-af58-6a19f965d862'), '8f539d9f-76f8-4014-af58-6a19f965d862');
-  assert.equal(f(`  ${id}  `), id, 'ID 직접 입력은 공백만 제거');
-  // 잘못된 입력: ID가 없는 링크는 그대로 넘겨 서버 400(32자리 형식 오류)으로
-  assert.equal(f('https://www.notion.so/no-id-here'), 'https://www.notion.so/no-id-here');
-  assert.equal(f(''), '');
-
-  const src = readText('frontend/src/pages/SettingsPage.tsx');
-  assert.match(src, /songsDb: notionDbIdFromInput\(ntnSongsDb\)/);
-  assert.match(src, /sessionsDb: notionDbIdFromInput\(ntnSessionsDb\)/);
-  assert.match(src, /notesDb: notionDbIdFromInput\(ntnNotesDb\) \|\| null/);
-  const guide = src.match(/<ol className=[^>]* id="ntnGuide">[\s\S]*?<\/ol>/);
-  assert.ok(guide, '노션 연결 안내 목록');
-  assert.match(guide[0], /href=\{templateHref\}/, '안내 1단계가 공식 템플릿 링크');
-  assert.equal((guide[0].match(/<li>/g) || []).length, 5);
-  assert.match(readText('public/config.js'), /notionTemplateUrl: 'https:\/\/app\.notion\.com\/p\/4097a337e26f8167aa10eb435edb676e\?source=copy_link'/);
-});
-
-test('CH-7b: 노션 연동은 설정 맨 아래 고급 접힘 안으로 은닉(계획/앱_명세.md §5), 다른 화면의 노션 유도 없음', () => {
+test('CH-7b: 노션 바로가기·ZIP 가져오기는 설정 맨 아래 고급 접힘 안으로 은닉(계획/앱_명세.md §5), 다른 화면의 노션 유도 없음', () => {
   const src = readText('frontend/src/pages/SettingsPage.tsx');
   const a = src.indexOf('id="advNotion"');
   const end = src.indexOf('</details>', a);
   assert.ok(a > 0 && end > a, '고급 설정 details가 있어야 함');
   assert.ok(src.indexOf('id="screen"') < a, '고급 설정은 화면 섹션 뒤(맨 아래)');
-  for (const id of ['btnNotionTemplate', 'ntnGuide', 'ntnToken', 'btnSyncEnable', 'inpImportZip', 'nlPractice']) {
+  for (const id of ['inpImportZip', 'nlPractice']) {
     const i = src.indexOf(`id="${id}"`);
     assert.ok(i > a && i < end, `${id}는 고급 설정 안에 있어야 함`);
   }

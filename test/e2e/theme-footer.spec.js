@@ -3,7 +3,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 
-const PAGES = ['index.html', 'chords.html', 'practice.html', 'log.html', 'notes.html', 'note.html?id=x', 'settings.html', 'privacy.html'];
+const PAGES = ['index.html', 'chords.html', 'practice.html', 'log.html', 'notes.html', 'note.html?id=x', 'privacy.html'];
 
 async function open(page, path) {
   await page.route(/youtube\.com|ytimg\.com|doubleclick\.net/, (route) => route.abort());
@@ -28,15 +28,14 @@ for (const path of PAGES) {
   });
 }
 
-test('T settings.html 푸터·화면 섹션 눌림 표시 일치', async ({ page }) => {
+// UI 정리: SETTING은 바닥 꼬리를 두지 않는다(화면 섹션에 같은 전환이 있어 중복). 나머지 화면은 꼬리 유지
+test('T settings.html 바닥 꼬리 없음 · 화면 섹션 전환이 적용된다', async ({ page }) => {
   test.skip(!(await open(page, 'settings.html')), 'legacy 모드: React 화면 아님');
-  await expect(page.locator('[data-setting-disclosure="appearanceLanguage"]')).not.toHaveAttribute('open', '');
-  await page.locator('footer #theme-dark').click();
-  await expect(page.locator('#screen [data-theme="dark"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#screen')).toBeHidden();
+  await expect(page.locator('footer #theme-light')).toHaveCount(0);
   await page.locator('[data-setting-disclosure="appearanceLanguage"] > summary').click();
+  await page.locator('#screen [data-theme="dark"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('#screen [data-theme="dark"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#screen [data-theme="light"]').click();
-  await expect(page.locator('footer #theme-light')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('footer #theme-dark')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });

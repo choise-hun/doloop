@@ -997,12 +997,12 @@ for (const width of WIDTHS) {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const problems = await page.evaluate(collectGapProblems, SCALE);
     expect(problems).toEqual([]);
-    // 노션 연동은 고급 설정 접힘 안(계획/앱_명세.md §5) — 기본 접힘, 펼쳐도 간격 규칙 같음
+    // 노션 바로가기·ZIP 가져오기는 고급 설정 접힘 안 — 기본 접힘, 펼쳐도 간격 규칙 같음
     await page.locator('[data-setting-disclosure="advancedData"] > summary').click();
     await expect(page.locator('[data-setting-disclosure="advancedData"]')).not.toHaveAttribute('open', '');
-    await expect(page.locator('#ntnToken')).toBeHidden();
+    await expect(page.locator('#nlSave')).toBeHidden();
     await page.locator('[data-setting-disclosure="advancedData"] > summary').click();
-    await expect(page.locator('#ntnToken')).toBeVisible();
+    await expect(page.locator('#nlSave')).toBeVisible();
     expect(await page.evaluate(collectGapProblems, SCALE)).toEqual([]);
   });
 }
@@ -1039,7 +1039,7 @@ const ST1_RENDERED = [
   { renderKey: 'language', targetId: 'langSec', availability: 'always', kind: 'fixed',
     descendantIds: ["hLang", "langDesc", "langSelect"] },
   { renderKey: 'advanced', targetId: 'advanced', availability: 'always', kind: 'fixed',
-    descendantIds: ["advNotion", "hAdvanced", "btnNotionTemplate", "notion", "notionKeyStatus", "ntnGuide", "ntnToken", "ntnSongsDb", "ntnSessionsDb", "ntnNotesDb", "btnSaveNotionKey", "btnCheckNotionKey", "btnDelNotionKey", "ntnKeyMsg", "notionSyncPanel", "syncStatusText", "syncErrorText", "btnSyncEnable", "btnSyncDisable", "btnSyncPull", "btnSyncPush", "syncMsg", "inpImportZip", "btnPreviewZip", "nxPreviewBox", "nxPreviewSummary", "nxPreviewList", "btnConfirmZip", "btnCancelZip", "links", "hLinks", "nlPractice", "nlNotes", "nlSave", "nlMsg"] },
+    descendantIds: ["advNotion", "hAdvanced", "inpImportZip", "btnPreviewZip", "nxPreviewBox", "nxPreviewSummary", "nxPreviewList", "btnConfirmZip", "btnCancelZip", "links", "hLinks", "nlPractice", "nlNotes", "nlSave", "nlMsg"] },
   { renderKey: 'opsHost', targetId: 'ops', availability: 'owner', kind: 'dynamicHost',
     descendantIds: ["opsDetails", "hOps", "opsForbidden", "opsCreator", "opsEmail", "opsSearch", "opsNoUser", "opsCreatorForm", "opsUserInfo", "opsIsCreator", "opsBadge", "opsBio", "opsReason", "opsCreatorSave", "opsMsg", "opsVerifiedChannels", "opsFolders"] },
 ];
