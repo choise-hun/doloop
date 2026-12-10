@@ -74,7 +74,7 @@ function SearchPanel({ trigger, onCommunity, onNavigate }: {
   const [slow, setSlow] = useState(false);
   const seq = useRef(0);
   const queryCtl = useRef<AbortController | null>(null);
-  const listCtl = useRef(new AbortController());
+  const listCtl = useRef<AbortController>(new AbortController());
   const songsReq = useRef<Promise<SongDto[]> | null>(null);
   const notesReq = useRef<Promise<NoteDocSummaryDto[]> | null>(null);
   const withCommunity = communityEnabled();
@@ -97,10 +97,16 @@ function SearchPanel({ trigger, onCommunity, onNavigate }: {
   }, [trigger]);
 
   // 닫힘(언마운트): 늦은 응답을 버리고 요청을 끊는다
-  useEffect(() => () => {
-    seq.current += 1;
-    queryCtl.current?.abort();
-    listCtl.current.abort();
+  // StrictMode(개발)는 설정→정리→설정을 되풀이하므로 컨트롤러는 설정 때마다 새로 만든다
+  useEffect(() => {
+    const ctl = new AbortController();
+    listCtl.current = ctl;
+    notesReq.current = null;
+    return () => {
+      seq.current += 1;
+      queryCtl.current?.abort();
+      ctl.abort();
+    };
   }, []);
 
   const loadSongs = (): Promise<SongDto[]> => {

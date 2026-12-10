@@ -423,6 +423,29 @@ test('UR2A-07 Esc·X로 닫힘·포커스 복귀, 배경 누름은 닫지 않음
   await expect(page.locator('#navUploadBtn')).toBeFocused();
 });
 
+test('UR2A-08 느린 POST 중 닫으면 늦은 성공 응답이 와도 PLAYER로 이동하지 않는다', async ({ page }) => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  let settled = false;
+  await openUser(page, { extra: [[(url) => url.pathname === '/api/v1/songs', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    settled = true;
+    return route.fulfill({ status: 201, json: { song: SONGS[0], created: true } });
+  }]] });
+  const startUrl = page.url();
+  await openAddSong(page);
+  await page.locator('#addSongUrl').fill('https://youtu.be/abcdefghij1');
+  await page.locator('#addSongSubmit').click();
+  await expect(page.locator('#addSongSubmit')).toBeDisabled();
+  await page.locator('#addSongDialog').getByRole('button', { name: '닫기' }).click();
+  await expect(page.locator('#addSongDialog')).toHaveCount(0);
+  release();
+  await expect.poll(() => settled).toBe(true);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(page.url()).toBe(startUrl);
+});
+
 // ---------------------------------------------------------------------------
 // NOTES ?action=upload
 // ---------------------------------------------------------------------------

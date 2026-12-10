@@ -2,14 +2,14 @@
 // 링크: songs.create(서버가 같은 영상이면 기존 곡을 돌려준다) → PLAYER. TAB: SCORES 카드와 같은 importScoreFile → PLAYER SCORES.
 // 배경 클릭으로 닫지 않는다(S-04). 처리 중 X·Esc = 취소 후 닫힘(S-10). 하위 cancel 버블링 차단(frontend-state.md §7).
 import React, { useEffect, useRef, useState } from 'react';
-import { apiClient } from '../../lib/apiClient';
+import { apiClient, type ScoreDto } from '../../lib/apiClient';
 import { auth, type MeProfile } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
 import { videoIdFrom } from '../../lib/security';
 import { isMultiYoutubeInput } from '../../lib/smartPaste.mts';
 import { playlistUrlFrom } from '../../lib/community.mts';
 import {
-  ImportError, SCORE_ACCEPT, classifyScoreError, importScoreFile, validateScoreFile, type ImportFail, type ImportPhase,
+  ImportError, SCORE_ACCEPT, classifyScoreError, cutExistingScore, importScoreFile, validateScoreFile, type ImportFail, type ImportPhase,
 } from '../../lib/score/scoreImport';
 import { DialogCloseButton } from '../common/IconButton';
 import styles from './AddSongDialog.module.css';
@@ -34,6 +34,10 @@ export function AddSongDialog({ me, trigger, onClose }: AddSongDialogProps): Rea
   const urlInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
+  // 링크 제출은 취소 신호를 못 받으므로 열림 단위 세대값으로 무효화한다(닫기·언마운트 때 +1)
+  const linkGen = useRef(0);
+  // 올라간 뒤 처리(마디 감지·저장)만 실패한 악보. 같은 파일로 다시 누르면 새로 올리지 않고 이어 처리한다
+  const kept = useRef<{ file: File; score: ScoreDto } | null>(null);
   const [tab, setTab] = useState<Tab>('link');
   const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -50,6 +54,7 @@ export function AddSongDialog({ me, trigger, onClose }: AddSongDialogProps): Rea
     if (el && !el.open && typeof el.showModal === 'function') el.showModal();
     urlInput.current?.focus();
     return () => {
+      linkGen.current += 1;
       job.current?.abort();
       el?.close();
       if (opened.current.generation === auth.getSessionGeneration() && trigger?.isConnected) trigger.focus();
@@ -60,6 +65,7 @@ export function AddSongDialog({ me, trigger, onClose }: AddSongDialogProps): Rea
     opened.current.uid === (auth.getUser()?.id ?? null) && opened.current.generation === auth.getSessionGeneration();
 
   const close = () => {
+    linkGen.current += 1;
     job.current?.abort();
     onClose();
   };
@@ -88,14 +94,15 @@ export function AddSongDialog({ me, trigger, onClose }: AddSongDialogProps): Rea
       urlInput.current?.focus();
       return;
     }
+    const gen = ++linkGen.current;
     setBusy(true);
     setError('');
     try {
       await apiClient.songs.create({ videoId });
-      if (!stillSame()) return;
+      if (gen !== linkGen.current || !stillSame()) return;
       window.location.assign('practice.html?v=' + encodeURIComponent(videoId));
     } catch (err) {
-      if (!stillSame() || !dialog.current?.isConnected) return;
+      if (gen !== linkGen.current || !stillSame() || !dialog.current?.isConnected) return;
       setError(err instanceof Error && err.message ? err.message : t('score.fail.upload'));
       setBusy(false);
     }
@@ -115,12 +122,17 @@ export function AddSongDialog({ me, trigger, onClose }: AddSongDialogProps): Rea
     setError('');
     setPhase({ kind: 'uploading' });
     try {
-      const score = await importScoreFile(file, ctl.signal, (p) => { if (!ctl.signal.aborted) setPhase(p); });
+      const onPhase = (p: ImportPhase) => { if (!ctl.signal.aborted) setPhase(p); };
+      const keep = kept.current;
+      const score = keep && keep.file === file
+        ? await cutExistingScore(keep.score, ctl.signal, onPhase)
+        : await importScoreFile(file, ctl.signal, onPhase);
       if (ctl.signal.aborted || !stillSame()) return;
       window.location.assign('practice.html?view=score&score=' + encodeURIComponent(score.id));
     } catch (err) {
       if (ctl.signal.aborted || !stillSame()) return;
       const fail = err instanceof ImportError ? err.fail : classifyScoreError(err);
+      if (err instanceof ImportError && err.score) kept.current = { file, score: err.score };
       setError(t(FAIL_KEY[fail]));
       setPhase(null);
       setBusy(false);
@@ -134,6 +146,7 @@ export function AddSongDialog({ me, trigger, onClose }: AddSongDialogProps): Rea
   };
 
   const chooseFile = (next: File | null) => {
+    kept.current = null;
     setFile(next);
     setError('');
   };
