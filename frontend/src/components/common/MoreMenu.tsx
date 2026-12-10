@@ -44,7 +44,7 @@ export function MoreMenu({ label, items, id, alignGroup, size = 40 }: MoreMenuPr
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey, true);
-    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus();
+    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"]):not(:disabled)')?.focus();
     return () => {
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey, true);
@@ -54,7 +54,7 @@ export function MoreMenu({ label, items, id, alignGroup, size = 40 }: MoreMenuPr
   const moveFocus = (event: React.KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
-    const nodes = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const nodes = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"]):not(:disabled)') ?? []);
     const at = nodes.indexOf(document.activeElement as HTMLElement);
     const next = nodes[(at + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length];
     next?.focus();
