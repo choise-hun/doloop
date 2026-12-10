@@ -1,0 +1,340 @@
+/* UR2-1 상단 우측 통합 내비 공용 스타일 — 개발산출물/명세/UR2_구현명세.md §3.1~§3.5
+   업로드 메뉴·전역 검색·계정 메뉴가 함께 쓴다. 상자 없는 아이콘 버튼 + 바로 아래 팝오버(S-32) */
+
+.anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 데스크톱 36×36, 상자·테두리 없음. hover·열림 때만 옅은 면 */
+.iconTrigger {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.iconTrigger:hover,
+.iconTrigger[aria-expanded="true"] {
+  background: var(--surface2);
+}
+
+/* 계정 메뉴 버튼: 이니셜 원형 34px. 누르는 자리는 데스크톱 36, ≤820px 44 */
+.avatarTrigger {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.avatarTrigger:hover .avatar,
+.avatarTrigger[aria-expanded="true"] .avatar,
+.avatarTrigger[aria-current="page"] .avatar {
+  border-color: var(--ink);
+}
+
+/* 팝오버 공통: 트리거 바로 아래 8px, 오른쪽 끝 맞춤 */
+.panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 14px;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.uploadPanel {
+  width: 216px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 0;
+}
+
+.profilePanel {
+  width: 296px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 0;
+}
+
+/* 메뉴 세로 목록: 행 전체가 누르는 자리, 평소 테두리·채움 없음(frontend-ux.md §3-2) */
+.menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: var(--surface2);
+}
+
+.menuItem:focus-visible {
+  outline: 2px solid var(--fill1);
+  outline-offset: -2px;
+}
+
+.menuItem:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menuDanger {
+  color: var(--bad);
+}
+
+.sep {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--seam-hairline);
+}
+
+.profileHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 12px;
+  min-width: 0;
+}
+
+.profileHead .avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.profileText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profileName {
+  font-size: 15px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileEmail {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuAlert {
+  margin: 4px 16px 6px;
+  font-size: 13px;
+  color: var(--bad);
+}
+
+/* 전역 검색 패널(비모달) — ≥821px 트리거 아래 420px */
+.searchPanel {
+  width: 420px;
+  max-width: calc(100vw - 48px);
+  max-height: min(70dvh, 560px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+}
+
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.searchField svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.searchStatus {
+  margin: 0;
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.searchResults {
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 -12px -12px;
+  padding: 0 0 8px;
+}
+
+.searchGroup + .searchGroup {
+  border-top: 1px solid var(--seam-hairline);
+}
+
+.searchGroupTitle {
+  margin: 0;
+  padding: 10px 12px 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.searchList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.searchRow {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.searchRow:hover,
+.searchRow:focus-visible {
+  background: var(--surface2);
+}
+
+.searchRow:focus-visible {
+  outline: 2px solid var(--fill1);
+  outline-offset: -2px;
+}
+
+.searchRowTitle {
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searchRowSub {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.searchFail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 12px 8px;
+  font-size: 13px;
+  color: var(--bad);
+}
+
+.textBtn {
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 820px) {
+  /* DS-3: 탭 바가 있는 폭의 누르는 자리는 44px */
+  .iconTrigger,
+  .avatarTrigger {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* 상단 바 바로 아래 좌우 8px 전체 폭. 하단 탭 바를 가리지 않는다(--search-top은 GlobalSearch가 정한다) */
+  .searchPanel {
+    position: fixed;
+    top: var(--search-top, 72px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - var(--search-top, 72px) - var(--tabbar-real-height, 56px) - env(safe-area-inset-bottom, 0px) - 16px);
+  }
+}

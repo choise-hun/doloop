@@ -299,8 +299,8 @@ layoutSuite({
     me: { ...COMMUNITY_PRO_ME, role: 'owner' },
   } }],
   ready: async (page) => {
-    await expect(page.locator('#communityOwnerEntry')).toBeVisible();
-    await page.locator('#communityOwnerEntry').click();
+    // UR2-1: 운영 화면 진입점이 계정 메뉴로 옮겨 가서 직접 주소로 준비한다
+    await page.goto('/community.html#ops');
     await expect(page.locator('#communityOpsPane')).toBeVisible();
   },
   dark: 'communityOwner',

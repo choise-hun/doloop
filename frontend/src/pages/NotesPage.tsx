@@ -589,6 +589,18 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
     const trigger = uploadTrigger.current;
     setModal({ kind, trigger });
   };
+
+  // UR2-1: 상단 업로드 메뉴 `노트북 업로드` → notes.html?action=upload (NOTES 계약 §6, UR2 명세 §2.2·§3.6)
+  // 로그인·권한 확인이 끝나면 `파일 업로드`를 누른 것처럼 한 번 열고 action을 지운다(replace — 새로고침·뒤로가기로 다시 안 열림)
+  useEffect(() => {
+    const q = new URLSearchParams(search);
+    if (q.get('action') !== 'upload' || !authState.restored) return;
+    if (activeUid && (!loggedIn || permissionsPending)) return;
+    if (loggedIn) openUploadItem('upload');
+    q.delete('action');
+    navigate({ pathname, search: q.toString(), hash }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openUploadItem은 매 렌더 새로 만들어지는 setState 묶음이다
+  }, [authState.restored, activeUid, loggedIn, permissionsPending, pathname, search, hash, navigate]);
   const openFolderCreate = (trigger: HTMLElement) => {
     if (folderLocked) setModal({ kind: 'pro', feature: 'folders', trigger });
     else setModal({ kind: 'folder', mode: 'create', trigger });

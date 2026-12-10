@@ -366,6 +366,17 @@ test('E6 설정 화면(settings.html) 계정 프로필 표시', async ({ page })
   await assertNoXssOrCsp(page);
 });
 
+test('UR2N-08 계정 메뉴 머리의 이름·이메일은 글자로만 보인다', async ({ page }) => {
+  await setupMockAuthAndApi(page);
+  await page.goto('/settings.html');
+  await page.locator('#navAuth').click();
+  await expect(page.locator('#navProfileMenu')).toBeVisible();
+  await expect(page.locator('#navProfileName')).toHaveText('"><svg onload="window.__xss=1">');
+  await expect(page.locator('#navProfileEmail')).toHaveText('<img src=x onerror="window.__xss=1">@example.com');
+  await expect(page.locator('#navProfileMenu img, #navProfileMenu svg[onload]')).toHaveCount(0);
+  await assertNoXssOrCsp(page);
+});
+
 test('E7 대조군(검출기 작동 확인)', async ({ page }) => {
   await setupMockAuthAndApi(page);
   await page.goto('/');

@@ -81,6 +81,11 @@
   flex-wrap: wrap;
 }
 
+/* UR2-1: 로그인 상단 우측(업로드·검색·계정)은 8px 간격 */
+.navLinks.navLinksUser {
+  gap: 8px;
+}
+
 .navItem {
   color: var(--ink);
   text-decoration: none;
@@ -102,19 +107,10 @@
   background: var(--surface2);
 }
 
-/* UR-1(2026-12-10 사용자 결정): PLAYER는 상자 없이 ▶ + 주황 글자(--point-text). 현재 위치는 다른 메뉴처럼 밑줄.
-   display를 정하므로 ≤820px의 .navMainItem(display: none)보다 앞에 둔다 */
+/* UR2-1(2026-12-10 요구 §2.2-1): PLAYER도 다른 메뉴와 같은 검정 글자. ▶·주황(UR-1)은 지웠다.
+   클래스는 정렬 검사 묶음(navRow:center-y@821)을 위해 남긴다 */
 .navPlayer {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--point-text);
-}
-
-.navPlayer::before {
-  content: "▶";
-  content: "▶" / "";
-  font-size: 12px;
+  color: var(--ink);
 }
 
 .siteFoot {
