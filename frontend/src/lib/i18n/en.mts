@@ -2263,6 +2263,6 @@ export const EN: Record<I18nKey, string> = {
   "score.fix.done": "Done",
   "score.snack.fixed": "Fixed the cut at measure {n}",
   "score.snack.later": "Marked measure {n} to fix later",
-  'practice.urlSearchPlaceholder': "+ Add link",
+  'practice.pageSub': "Loop, slow down and practice with scores",
   'community.searchOpen': 'Open search',
 };

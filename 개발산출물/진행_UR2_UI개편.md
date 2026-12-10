@@ -1,6 +1,6 @@
 # 진행 — UR2 UI 개편 (통합 내비 · 전역 검색 · 업로드 · PLAYER · PRACTICE · FEED)
 
-> **상태:** 명세 PR #156 머지. **`UR2-1` 구현·검증·주니어 마감 완료 — [PR #157](https://github.com/choise-hun/doloop/pull/157) 머지 대기**(`step/UR2-1`) (2026-12-10 · Mac · Claude 시니어 구현 / Gemini 주니어 마감)
+> **상태:** 명세 PR #156 머지. `UR2-1` [PR #157](https://github.com/choise-hun/doloop/pull/157) 머지 완료. **`UR2-2` 구현·검증 완료 — PR 머지 대기**(`step/UR2-2`) (2026-12-10 · Mac · Claude 시니어)
 
 - **목표:** 상단 내비 우측 통합(프로필 메뉴·전역 검색·업로드 메뉴) 및 PLAYER·PRACTICE·FEED 머리·탭 디자인 일관성 완성.
 - **근거 문서:**
@@ -45,8 +45,8 @@
 
 | Step | 범위 | 담당 | 입력 파일 → 결과 파일 | 완료 기준 | 권장 effort | 상태 | 결과 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `UR2-1` | 상단 우측 통합(프로필 메뉴·업로드 메뉴·전역 검색) + 곡 추가 모달 + NOTES `?action=upload` + FEED 운영자 진입 이전 + 상단 `PLAYER` 검정 | 시니어 직접 구현 → 마감(커밋·push·PR) 주니어 | 이 파일 + 명세 §2·§3·§6.1·§7(`UR2N/S/A/U`) + 내비 계약 §9 → `결과/UR2-1.md` | 명세 §3.8 | 높음 | [PR #157](https://github.com/choise-hun/doloop/pull/157) 머지 대기(2026-12-10) | [결과/UR2-1](결과/UR2-1.md) |
-| `UR2-2` | PLAYER 머리 TRAILS 기조(`PLAYER`·설명·밑줄 탭·사각 URL 칸·곡 목록·곡 제목 행) + 세로 예산 | 시니어 직접 구현 | 이 파일 + 명세 §4·§6.2·§7(`UR2P`) + 내비 계약 §9 → `결과/UR2-2.md` | 명세 §4.7 | 높음 | 대기(`UR2-1` 머지 후) | — |
+| `UR2-1` | 상단 우측 통합(프로필 메뉴·업로드 메뉴·전역 검색) + 곡 추가 모달 + NOTES `?action=upload` + FEED 운영자 진입 이전 + 상단 `PLAYER` 검정 | 시니어 직접 구현 → 마감(커밋·push·PR) 주니어 | 이 파일 + 명세 §2·§3·§6.1·§7(`UR2N/S/A/U`) + 내비 계약 §9 → `결과/UR2-1.md` | 명세 §3.8 | 높음 | [PR #157](https://github.com/choise-hun/doloop/pull/157) **머지 완료**(2026-12-10) | [결과/UR2-1](결과/UR2-1.md) |
+| `UR2-2` | PLAYER 머리 TRAILS 기조(`PLAYER`·설명·밑줄 탭·사각 URL 칸·곡 목록·곡 제목 행) + 세로 예산 | 시니어 직접 구현 | 이 파일 + 명세 §4·§6.2·§7(`UR2P`) + 내비 계약 §9 → `결과/UR2-2.md` | 명세 §4.7 | 높음 | 구현·검증 완료, PR 머지 대기(2026-12-10) | [결과/UR2-2](결과/UR2-2.md) |
 | `UR2-3` | PRACTICE `CORE`/`PRO` + FEED 밑줄 탭 + 공유 진입점 이전(`+`·`UPLOAD`) | 시니어 직접 구현(사용자가 주니어 지정 시 이관) | 이 파일 + 명세 §5·§6.3·§7(`UR2C/F`) + FEED 계약 §7 → `결과/UR2-3.md` | 명세 §5.4 | 중간 | 대기(`UR2-2` 머지 후) | — |
 
 - 배정은 프로젝트 기본 배정(시니어 원스톱). 초안의 `UR2-3` 주니어 배정은 사용자 지정이 아니어서 바꿨다.
@@ -72,20 +72,12 @@
 - 시안의 FEED 검색 사각 입력칸·`LOGS` 사각 `UPLOAD`처럼 요구사항에 없는 모양 변경이 섞여 있었다. `UPLOAD`는 사용자 지시로 NOTES 디자인, FEED 검색은 기존 유지(명세 §9-2).
 - 검색 팝오버의 Esc·바깥 클릭 닫기는 표준 사전에 없어 MDN Popover API 원문을 확인해 `S-32`로 추가했다.
 - (UR2-1) i18n 키 형식 검사(`I0-3`, 첫 마디 소문자만)로 `addSong.*`를 `upload.*`로 바꿨다. 숨긴 메뉴가 다른 화면 테스트의 `[role="menu"]`에 걸려 메뉴는 열릴 때만 렌더한다. FEED는 계정마다 화면을 다시 만들어 로그아웃 포커스 플래그를 모듈 수준에 뒀다. 상세 [결과/UR2-1 §2](결과/UR2-1.md#2-명세와-다른-점구현-중-결정).
+- (UR2-2) 머리가 +75px 커져 1280×800·1440×900은 재생 줄이 첫 화면 아래(폭 바닥 1120). 1920×1080 이상에서 예산 511이 맞음. 상세 [결과/UR2-2 §4](결과/UR2-2.md).
 - (UR2-1) 포트 3000에 2026-12-08부터 떠 있는 낡은 `node server.js`를 Playwright가 재사용해 `score-editor` 17건이 404로 실패했다. 새 포트 임시 설정으로 돌려 통과 확인. 전체 E2E 전에 확인한다.
 
 ---
 
 ## 6. 다음 세션 시작 지시
 
-- **지금:** [PR #157](https://github.com/choise-hun/doloop/pull/157) CI·머지 대기(사용자).
-- **그다음:** `UR2-1` PR #157 머지 뒤 `main` 동기화 → `step/UR2-2`(PLAYER 머리). 아래 멘트로 시작한다.
-
-```text
-UR2-2 PLAYER 머리 TRAILS 기조 개편(PLAYER 제목·설명·밑줄 탭·사각 URL 칸·곡 목록·곡 제목 행·세로 예산)을 시작해.
-먼저 읽어: 개발산출물/인수인계_메모.md, 개발산출물/진행_UR2_UI개편.md, 개발산출물/결과/UR2-1.md, 개발산출물/명세/UR2_구현명세.md §4·§6.2·§7(UR2P)·§8, 개발산출물/명세/화면계약_내비_PLAYER.md §9.
-git: UR2-1 PR이 머지된 뒤 main으로 전환해 git pull --ff-only, 새 브랜치 step/UR2-2. gh 계정은 choise-hun 그대로.
-시작하기 전에 확인: 포트 3000에 낡은 node server.js가 떠 있는지(lsof -iTCP:3000) — 있으면 끄거나 다른 포트로 E2E, practice.spec.js의 세로 예산 단언(grep 436) 위치.
-범위: PracticePage.tsx 머리(#playerHeader)·PracticePage.module.css, ScoreViewTabs.tsx/.module.css, AppShell.module.css .playerShell 상수, i18n practice.pageSub 3개, 테스트(명세 §6.2·§7 UR2P). FEED 탭·CORE/PRO·상단 내비는 건드리지 말 것. 서버·API 변경이 필요해 보이면 먼저 묻기.
-끝나면: 로컬 앱 직접 조작·스크린샷, 결과/UR2-2.md(F1~F5·4폭 Q1~Q13·세로 예산 실측), 진행 파일 상태 칸, 인수인계 메모 갱신 후 커밋·push·main PR. UR2-3은 아직 시작하지 말 것.
-```
+- **지금:** `UR2-2` PR CI·머지 대기(사용자).
+- **그다음:** 머지 뒤 `main` 동기화 → `step/UR2-3`(PRACTICE `CORE`/`PRO` + FEED 밑줄 탭 + 공유 진입점 이전). 마지막 Step이라 이 파일을 `완료/`로 옮긴다. 시작 전 포트 3000 낡은 서버 확인(`lsof -iTCP:3000`), 코드 수정 뒤 `npx vite build` 후 E2E.
