@@ -187,9 +187,19 @@ test.describe('악보 연습 본문', () => {
       if (m) seen.add(Number(m[1]));
       return seen.has(2) && seen.has(3) && (await page.locator('#playBtn').getAttribute('aria-pressed')) === 'true';
     }, { timeout: 8000, intervals: [50] }).toBe(true);
-    await page.waitForTimeout(1500); // 한 마디 0.3초 → 구간을 몇 바퀴 돈다
-    const m = /지금 · (\d+)마디/.exec(await page.locator('#scoreStrip').innerText());
-    expect([2, 3]).toContain(Number(m[1]));
+    // 한 마디 0.3초 → 구간(2·3마디)을 한 바퀴 돌아 3 → 2로 되돌아올 때까지 기다린다
+    let prev = 0;
+    let wrapped = false;
+    await expect.poll(async () => {
+      const m = /지금 · (\d+)마디/.exec(await page.locator('#scoreStrip').innerText());
+      if (m) {
+        const n = Number(m[1]);
+        expect([2, 3]).toContain(n);
+        if (prev === 3 && n === 2) wrapped = true;
+        prev = n;
+      }
+      return wrapped;
+    }, { timeout: 8000, intervals: [50] }).toBe(true);
     await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'true'); // 끝까지 가서 멈추지 않는다
     await page.locator('#playBtn').click();
     await page.locator('#scoreStrip [data-measure]').nth(0).click();

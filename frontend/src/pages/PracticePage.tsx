@@ -3322,6 +3322,19 @@ export function PracticePage(): React.ReactElement {
                     })}
                   </div>
                 </div>
+                {/* 보관함에 없는 영상은 악보 연습 중에도 곡 추가가 가능해야 한다(자동 저장은 계정 곡만) */}
+                {showAddSong && (
+                  <button
+                    type="button"
+                    className={`pp-toggle ${styles.ppToggle} ${styles.ppSaveRowBtn} ${dirty ? styles.ppSaveDirty : ''}`}
+                    id="saveBtn"
+                    aria-disabled={addSongPending || undefined}
+                    aria-busy={addSongPending || undefined}
+                    onClick={() => { if (!addSongPending) void saveProgressNow('manual'); }}
+                  >
+                    {addSongPending ? t('practice.addingSong') : t('practice.btnAddSong')}
+                  </button>
+                )}
               </>
             ) : (
               <>

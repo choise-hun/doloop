@@ -101,7 +101,20 @@ export class Metronome {
 
   setSpeed(pct: number): void { this.opts = { ...this.opts, speedPct: Math.min(PCT_MAX, Math.max(PCT_MIN, pct)) }; }
   /** 재생 중에도 바꿀 수 있다. 지금 마디가 새 구간 밖이면 다음 마디 경계에서 구간 처음으로 간다 */
-  setLoop(loop: { from: number; to: number } | null): void { this.opts = { ...this.opts, loop }; }
+  setLoop(loop: { from: number; to: number } | null): void {
+    this.opts = { ...this.opts, loop };
+    if (!this.running || !loop || loop.from > loop.to || this.beat !== 0 || this.inCountIn) return;
+    // 마지막 박을 이미 예약해 다음 마디가 악보 밖이거나 새 구간 밖이면, 다음 경계에서 구간 처음으로 간다
+    if (this.measure > loop.to || this.measure < loop.from) {
+      this.measure = loop.from;
+      if (this.endTime !== Infinity) {
+        // 끝 처리가 이미 잡혔으면 취소하고 예약을 이어 간다
+        this.endTime = Infinity;
+        window.clearInterval(this.timer);
+        this.timer = window.setInterval(() => this.schedule(), SCHEDULER_MS);
+      }
+    }
+  }
   setClick(on: boolean): void { this.opts = { ...this.opts, click: on }; }
   setTimings(timings: readonly MeasureTiming[]): void { this.opts = { ...this.opts, timings }; }
 
