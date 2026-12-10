@@ -233,6 +233,11 @@ function OwnedCommunityPage(): React.ReactElement | null {
                     </a>
                   </>
                 }
+                emptyShare={
+                  <a href={SHARE_HREF} id="communityEmptyShareCta" className={`ghostBtn ${styles.emptyShareCta}`} onClick={onShareClick}>
+                    {t('community.shareCta')}
+                  </a>
+                }
                 postsSlot={
                   <section
                     id="communityPostsRow"
