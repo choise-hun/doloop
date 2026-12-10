@@ -599,3 +599,46 @@
   color: var(--page-paper);
   font-weight: 700;
 }
+
+/* UR-3: 텍스트 파일(.md·.txt) 넣는 방식 고르기 — 대표 행동(노트로 변환) 채움 1개 + 보조(파일 그대로) 아웃라인, 곡률 통일 */
+.textChoice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--cream);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+}
+
+.textChoice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.textChoiceActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.textChoiceActs button {
+  min-height: 44px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 15px;
+  border-radius: var(--radius-block);
+  cursor: pointer;
+}
+
+.textChoiceActs .textChoicePrimary {
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+}
+
+.textChoiceHint {
+  font-size: 13px;
+  color: var(--muted);
+}
