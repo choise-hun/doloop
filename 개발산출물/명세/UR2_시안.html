@@ -298,13 +298,30 @@
   .p-card strong { font-family: var(--font-display); font-size: 18px; font-weight: 800; }
   .p-card span { font-size: 13px; color: var(--muted); }
 
-  /* FEED 기존 필 칩 (Before 비교용) */
+  /* FEED 기존 필 칩 (Before 비교용) & 본문 공유 버튼 */
   .old-chips { display: flex; gap: 8px; margin-top: 14px; }
   .old-chip {
     padding: 6px 16px; border-radius: var(--radius-pill);
     border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 700;
   }
   .old-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .feed-panel { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .feed-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .feed-sec-title { margin: 0; font-size: 15px; font-weight: 700; }
+  .feed-upload-btn {
+    padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--radius-block);
+    background: var(--surface); color: var(--ink); font-family: var(--font-display);
+    font-size: 12px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer;
+  }
+  .feed-upload-btn:hover { border-color: var(--ink); background: var(--surface2); }
+  .feed-upload-btn.pill { border-radius: var(--radius-pill); }
+  .feed-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .feed-card {
+    padding: 12px 14px; background: var(--surface); border: 1px solid var(--seam-hairline);
+    border-radius: var(--radius-block); font-size: 13px;
+  }
+  .feed-card strong { display: block; margin-bottom: 4px; }
+  .feed-card span { font-size: 12px; color: var(--muted); }
 
   /* 곡 추가 모달 (링크 | TAB) */
   .modal-scrim {
@@ -402,15 +419,9 @@
           <!-- 프로필 아바타 버튼 -->
           <button type="button" class="avatar-btn" id="btnProfile" aria-label="계정 메뉴" title="계정 메뉴" aria-expanded="true">IC</button>
 
-          <!-- 업로드 드롭다운 -->
+          <!-- 업로드 드롭다운 (노트북 업로드 · 곡 추가 2개) -->
           <div class="popover upload-pop" id="popUpload" hidden>
             <ul class="pop-menu">
-              <li>
-                <button type="button" onclick="alert('→ log.html?action=share 이동 후 공유 시트 자동 오픈')">
-                  <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
-                  <span>연습 기록 공유</span>
-                </button>
-              </li>
               <li>
                 <button type="button" onclick="alert('→ notes.html?action=upload 이동 후 업로드 모달 자동 오픈')">
                   <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -688,7 +699,7 @@
       </div>
 
       <div id="fAfter">
-        <div class="frame-label"><span id="fAfterLabel">After — TRAILS 밑줄 탭 + 설정 중복 제거</span><span>상단 내비는 [⊞][🔍][IC]</span></div>
+        <div class="frame-label"><span id="fAfterLabel">After — TRAILS 밑줄 탭 + 설정·헤더 공유 중복 제거</span><span>상단 내비는 [⊞][🔍][IC]</span></div>
         <header class="page-head" style="padding-top: 4px;">
           <div class="page-head-row">
             <div>
@@ -697,9 +708,6 @@
             </div>
             <div class="page-head-right">
               <input type="search" class="sq-input" style="width: 260px;" placeholder="폴더명, 아티스트 또는 수록곡 검색" />
-              <button type="button" class="icon-btn" aria-label="내 연습 공유하기" title="내 연습 공유하기">
-                <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
-              </button>
               <button type="button" class="icon-btn" id="fMoreBtn" aria-label="더 보기" title="더 보기 (운영자 관리)" hidden>
                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
               </button>
@@ -707,11 +715,37 @@
           </div>
           <div class="tab-row">
             <div class="tabs" role="tablist">
-              <button type="button" class="tab-btn" role="tab" aria-selected="true">모두</button>
-              <button type="button" class="tab-btn" role="tab" aria-selected="false">LOGS</button>
+              <button type="button" class="tab-btn" id="fTabAll" role="tab" aria-selected="true">모두</button>
+              <button type="button" class="tab-btn" id="fTabLogs" role="tab" aria-selected="false">LOGS</button>
             </div>
           </div>
         </header>
+
+        <!-- 모두 탭: 최근 공유 섹션 우측 상단 + 버튼 -->
+        <div class="feed-panel" id="fPanelAll">
+          <div class="feed-sec-head">
+            <h3 class="feed-sec-title">최근 공유된 연습 기록</h3>
+            <button type="button" class="icon-btn" onclick="alert('→ log.html?action=share 이동 (닉네임 가드 통과 시)')" aria-label="내 연습 공유하기" title="내 연습 공유하기">
+              <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+          </div>
+          <div class="feed-cards">
+            <div class="feed-card"><strong>Autumn Leaves — 80 BPM 루프</strong><span>민수 · 오늘 19:20</span></div>
+            <div class="feed-card"><strong>2-5-1 코드 톤 워킹 15분</strong><span>지수 · 어제</span></div>
+          </div>
+        </div>
+
+        <!-- LOGS 탭: 우측 상단 UPLOAD 버튼 (NOTES UPLOAD 디자인 활용) -->
+        <div class="feed-panel" id="fPanelLogs" hidden>
+          <div class="feed-sec-head">
+            <span style="font-size: 12px; color: var(--muted);">범위 필터: 전체 | 내 기록</span>
+            <button type="button" class="feed-upload-btn" onclick="alert('→ log.html?action=share 이동 (사각 --radius-block 3px 추천 / NOTES 필 버튼 톤)')" title="내 연습 공유하기">UPLOAD</button>
+          </div>
+          <div class="feed-cards">
+            <div class="feed-card"><strong>Autumn Leaves — 80 BPM 루프</strong><span>민수 · 4마디 구간 반복</span></div>
+            <div class="feed-card"><strong>Stella by Starlight — 인트로</strong><span>현우 · 메트로놈 72 BPM</span></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -856,9 +890,25 @@
       document.getElementById('fAfter').hidden = m === 'before';
       document.getElementById('fMoreBtn').hidden = m !== 'b';
       document.getElementById('fAfterLabel').textContent =
-        m === 'a' ? 'After — Q2 안 A: 운영자 관리는 프로필 팝오버로 이동 (FEED 헤더 톱니 제거)' :
+        m === 'a' ? 'After — Q2 안 A: 운영자 관리는 프로필 팝오버로 이동 (FEED 헤더 톱니·공유 제거)' :
         'After — Q2 안 B: 운영자 관리는 FEED 헤더 ⋯ 메뉴 안으로 이동';
     });
+  });
+
+  // 섹션 4 FEED 모두 | LOGS 탭 전환
+  const fTabAll = document.getElementById('fTabAll');
+  const fTabLogs = document.getElementById('fTabLogs');
+  fTabAll.addEventListener('click', () => {
+    fTabAll.setAttribute('aria-selected', 'true');
+    fTabLogs.setAttribute('aria-selected', 'false');
+    document.getElementById('fPanelAll').hidden = false;
+    document.getElementById('fPanelLogs').hidden = true;
+  });
+  fTabLogs.addEventListener('click', () => {
+    fTabAll.setAttribute('aria-selected', 'false');
+    fTabLogs.setAttribute('aria-selected', 'true');
+    document.getElementById('fPanelAll').hidden = true;
+    document.getElementById('fPanelLogs').hidden = false;
   });
 </script>
 </body>
