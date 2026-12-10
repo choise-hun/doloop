@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>UR2 UI 개편 시안 — RE:DO (ULevelP)</title>
+<style>
+  /* tokens.css 쿨 라이트 / 다크 토큰 그대로 반영 (순백 #fff 금지) */
+  :root {
+    --bg: #ECEEF0;
+    --surface: #F1F4F7;
+    --surface2: #DCE0E5;
+    --cream: #EDF0F3;
+    --ink: #1D1D1F;
+    --muted: #61656C;
+    --line: #C7CCD3;
+    --seam-hairline: #CBCDCF;
+    --accent: #1D1D1F;
+    --accent-ink: #F1F4F7;
+    --fill1: #E64D01;
+    --point-text: #B83D00;
+    --select-bg: rgba(127, 147, 168, 0.14);
+    --bad: #B3261E;
+    --good: #2F6B3A;
+    --scrim: rgba(0, 0, 0, 0.45);
+    --shadow-ambient: rgba(24, 28, 36, 0.11);
+    --card-shadow: 0 6px 18px var(--shadow-ambient);
+    --radius-pill: 9999px;
+    --radius-block: 3px;
+    --radius-card: 0px;
+    --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #141517;
+    --surface: #1C1E22;
+    --surface2: #282B30;
+    --cream: #202328;
+    --ink: #ECEEF0;
+    --muted: #9AA0A8;
+    --line: #343840;
+    --seam-hairline: #2F333B;
+    --accent: #ECEEF0;
+    --accent-ink: #141517;
+    --fill1: #FF6B2B;
+    --point-text: #FF8A50;
+    --select-bg: rgba(127, 147, 168, 0.18);
+    --bad: #F28B82;
+    --good: #81C995;
+    --shadow-ambient: rgba(0, 0, 0, 0.45);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 20px 80px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .wrap { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+
+  /* 상단 시안 컨트롤 바 */
+  .doc-bar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    padding: 14px 18px; background: var(--surface); border: 1px solid var(--seam-hairline);
+    border-radius: var(--radius-block); box-shadow: var(--card-shadow);
+    position: sticky; top: 12px; z-index: 40;
+  }
+  .doc-title { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+  .doc-sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .doc-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ctrl-btn {
+    font: inherit; font-size: 12px; font-weight: 600;
+    padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-block);
+    background: var(--cream); color: var(--ink); cursor: pointer;
+  }
+  .ctrl-btn:hover { border-color: var(--ink); }
+  .ctrl-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+  /* 섹션 컨테이너 */
+  .sec {
+    display: flex; flex-direction: column; gap: 16px;
+    padding: 22px; background: var(--surface); border: 1px solid var(--seam-hairline);
+    border-radius: var(--radius-block);
+  }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--seam-hairline); padding-bottom: 10px; }
+  .sec-num { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  .sec-h2 { margin: 2px 0 0; font-size: 18px; font-weight: 700; }
+  .ref-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ref-tag {
+    font-family: var(--font-mono); font-size: 12px; padding: 2px 8px;
+    border: 1px solid var(--seam-hairline); border-radius: var(--radius-block);
+    color: var(--muted); background: var(--cream);
+  }
+
+  /* 선택지 전환 바 */
+  .opt-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .opt-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-right: 4px; }
+  .opt-btn {
+    font: inherit; font-size: 12px; padding: 5px 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-block);
+    background: var(--bg); color: var(--ink); cursor: pointer;
+  }
+  .opt-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+
+  /* 크기/비율 명시 노트 */
+  .spec-note {
+    font-size: 12px; color: var(--muted); background: var(--cream);
+    border: 1px solid var(--seam-hairline); border-radius: var(--radius-block);
+    padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 14px;
+  }
+  .spec-note strong { color: var(--ink); }
+
+  /* 모의 앱 프레임 */
+  .frame {
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-block);
+    padding: 16px 22px 24px; position: relative; min-height: 160px;
+  }
+  .frame-mobile { max-width: 390px; margin: 0 auto; padding: 12px 14px 20px; }
+  .frame-label {
+    font-family: var(--font-mono); font-size: 12px; color: var(--muted);
+    margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* 공통 상단 내비게이션 (AppShell) */
+  .site-nav {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    min-height: 48px; padding-bottom: 12px; border-bottom: 1px solid var(--seam-hairline);
+    font-family: var(--font-display); font-weight: 800; font-size: 14px; letter-spacing: 0.02em;
+    position: relative;
+  }
+  .nav-main { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .brand { font-weight: 900; font-size: 17px; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
+  .nav-item { color: var(--ink); text-decoration: none; padding: 6px 2px; cursor: pointer; }
+  .nav-item.active { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  .nav-item.old-player { color: var(--point-text); display: inline-flex; align-items: center; gap: 4px; }
+  .nav-right { display: flex; align-items: center; gap: 8px; position: relative; }
+
+  /* 테두리 없는 아이콘 버튼 (32px / 40px) */
+  .icon-btn {
+    display: inline-grid; place-items: center; width: 36px; height: 36px;
+    border: 0; border-radius: var(--radius-block); background: transparent;
+    color: var(--ink); cursor: pointer; position: relative;
+  }
+  .icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--surface2); }
+  .icon-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 프로필 원형 아바타 트리거 */
+  .avatar-btn {
+    display: inline-grid; place-items: center; width: 34px; height: 34px;
+    border-radius: 50%; border: 1px solid var(--line);
+    background: var(--surface2); color: var(--ink);
+    font-family: var(--font-display); font-size: 13px; font-weight: 800;
+    cursor: pointer;
+  }
+  .avatar-btn:hover, .avatar-btn[aria-expanded="true"] { border-color: var(--ink); }
+
+  /* 팝오버 공통 (Google 프로필 레퍼런스 05 + 업로드 드롭다운) */
+  .popover {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 30;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius-block); box-shadow: var(--card-shadow);
+    color: var(--ink); font-family: var(--font-body); font-weight: 400;
+  }
+  .popover[hidden] { display: none; }
+
+  /* 프로필 팝오버 (폭 296px) */
+  .profile-pop { width: 296px; padding: 14px 0 8px; }
+  .profile-pop-head { display: flex; align-items: center; gap: 12px; padding: 0 16px 12px; }
+  .avatar-lg {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--surface2);
+    border: 1px solid var(--line); display: grid; place-items: center;
+    font-family: var(--font-display); font-weight: 800; font-size: 16px; flex-shrink: 0;
+  }
+  .profile-name { font-size: 15px; font-weight: 700; margin: 0; }
+  .profile-email { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+  .pop-cta-wrap { padding: 0 16px 12px; }
+  .pop-cta {
+    width: 100%; padding: 8px 12px; font: inherit; font-size: 13px; font-weight: 600;
+    background: var(--cream); color: var(--ink); border: 1px solid var(--line);
+    border-radius: var(--radius-block); cursor: pointer; text-align: center;
+  }
+  .pop-cta:hover { border-color: var(--ink); }
+  .pop-div { height: 1px; background: var(--seam-hairline); margin: 6px 0; }
+  .pop-menu { list-style: none; margin: 0; padding: 0; }
+  .pop-menu button {
+    width: 100%; display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; border: 0; background: transparent; color: var(--ink);
+    font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+  }
+  .pop-menu button:hover { background: var(--surface2); }
+  .pop-menu button.danger { color: var(--bad); }
+  .pop-menu svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.75; flex-shrink: 0; }
+  .pop-badge {
+    margin-left: auto; font-family: var(--font-mono); font-size: 12px;
+    color: var(--muted); padding: 1px 6px; border: 1px solid var(--seam-hairline); border-radius: var(--radius-block);
+  }
+
+  /* 업로드 드롭다운 (폭 216px) */
+  .upload-pop { width: 216px; right: 86px; padding: 6px 0; }
+  .upload-pop .pop-menu button { padding: 10px 14px; font-size: 13px; }
+
+  /* 전역 검색 팝오버 (폭 420px) */
+  .search-pop { width: 420px; max-width: calc(100vw - 48px); right: 42px; padding: 12px; }
+  .search-inp-row { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-block); background: var(--cream); padding: 0 10px; height: 40px; }
+  .search-inp-row input { flex: 1; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+  .search-ctx-bar { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 8px; font-size: 12px; color: var(--muted); }
+  .search-group-title {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--muted);
+    letter-spacing: 0.06em; text-transform: uppercase; padding: 8px 4px 4px;
+    border-top: 1px solid var(--seam-hairline); margin-top: 6px;
+  }
+  .search-group-title:first-of-type { border-top: 0; margin-top: 0; }
+  .search-hit {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 8px; border-radius: var(--radius-block); cursor: pointer; font-size: 13px;
+  }
+  .search-hit:hover { background: var(--surface2); }
+  .search-hit-sub { font-size: 12px; color: var(--muted); }
+
+  /* 페이지 헤더 (TRAILS 기조, 참고 03) */
+  .page-head { padding-top: 18px; }
+  .page-head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .page-title {
+    margin: 0; font-family: var(--font-display); font-weight: 900;
+    font-size: clamp(28px, 4vw, 38px); line-height: 1.05; letter-spacing: -0.02em;
+  }
+  .page-sub { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+  .page-head-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+  /* 밑줄 탭 (TRAILS 기준, 참고 03) */
+  .tab-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    margin-top: 18px; border-bottom: 1px solid var(--seam-hairline);
+  }
+  .tabs { display: flex; align-items: center; gap: 20px; }
+  .tab-btn {
+    border: 0; background: transparent; padding: 10px 2px; cursor: pointer;
+    font-family: var(--font-display); font-size: 14px; font-weight: 700;
+    color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tab-btn[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .tab-meta { font-size: 13px; color: var(--muted); display: flex; gap: 14px; }
+  .tab-meta strong { color: var(--ink); }
+
+  /* 홈 UI 사각 URL 입력칸 (아이콘 없음, --radius-block 3px) */
+  .sq-input {
+    height: 40px; width: 300px; max-width: 100%; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-block);
+    background: var(--surface); color: var(--ink);
+    font-family: var(--font-body); font-size: 14px;
+  }
+  .sq-input::placeholder { color: var(--muted); }
+  .sq-input:focus { outline: none; border-color: var(--ink); }
+
+  /* PLAYER 곡 제목 줄 (곡 선택 시) */
+  .song-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 0 4px;
+  }
+  .song-title { font-size: 18px; font-weight: 700; margin: 0; }
+  .song-meta-actions { display: flex; align-items: center; gap: 10px; }
+  .text-btn { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; padding: 6px 8px; }
+  .text-btn:hover { text-decoration: underline; }
+
+  /* 비교 2단 그리드 */
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+
+  /* Before 회색 탭 띠 (참고 01 재현) */
+  .old-band {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface2); padding: 6px 12px; margin-top: 12px; border-radius: var(--radius-block);
+  }
+  .old-pill-input {
+    height: 32px; width: 170px; padding: 0 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-pill);
+    background: var(--surface); color: var(--muted); font-size: 13px;
+  }
+
+  /* PRACTICE 하위 헤더 & 카드 */
+  .sub-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0 14px; border-bottom: 1px solid var(--seam-hairline);
+  }
+  .sub-head-left { display: flex; align-items: center; gap: 8px; }
+  .practice-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .p-card {
+    padding: 18px; background: var(--surface); border: 1px solid var(--seam-hairline);
+    border-radius: var(--radius-block); display: flex; flex-direction: column; gap: 6px;
+  }
+  .p-card strong { font-family: var(--font-display); font-size: 18px; font-weight: 800; }
+  .p-card span { font-size: 13px; color: var(--muted); }
+
+  /* FEED 기존 필 칩 (Before 비교용) */
+  .old-chips { display: flex; gap: 8px; margin-top: 14px; }
+  .old-chip {
+    padding: 6px 16px; border-radius: var(--radius-pill);
+    border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 700;
+  }
+  .old-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+  /* 곡 추가 모달 (링크 | TAB) */
+  .modal-scrim {
+    position: fixed; inset: 0; background: var(--scrim); z-index: 60;
+    display: grid; place-items: center; padding: 20px;
+  }
+  .modal-scrim[hidden] { display: none; }
+  .modal-box {
+    width: 100%; max-width: 460px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: var(--radius-block);
+    box-shadow: var(--card-shadow); padding: 18px 20px 20px;
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; }
+  .modal-title { margin: 0; font-size: 17px; font-weight: 700; }
+  .modal-body { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .dropzone {
+    border: 1px dashed var(--line); border-radius: var(--radius-block);
+    padding: 24px 16px; text-align: center; background: var(--cream); color: var(--muted); font-size: 13px;
+  }
+  .modal-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+  .primary-btn {
+    padding: 10px 18px; border: 0; border-radius: var(--radius-block);
+    background: var(--fill1); color: #F1F4F7; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="doc-bar">
+    <div>
+      <h1 class="doc-title">UR2 UI 개편 인터랙티브 시안</h1>
+      <p class="doc-sub">참고 이미지 6장(01~06) 전수 반영 · Q1~Q6 선택지 비교 · 실제 토큰(--bg #ECEEF0, --radius-block 3px) 적용</p>
+    </div>
+    <div class="doc-controls">
+      <button type="button" class="ctrl-btn" id="themeToggle" aria-pressed="false">다크 모드 보기</button>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- 섹션 1: 우측 상단 통합 내비게이션 (프로필 팝오버 · 전역 검색 · 업로드) -->
+  <!-- ====================================================================== -->
+  <section class="sec" id="sec1">
+    <div class="sec-head">
+      <div>
+        <div class="sec-num">Section 1 · §2.1 우측 상단 통합 내비게이션</div>
+        <h2 class="sec-h2">프로필 팝오버 · 전역 검색 · 업로드 드롭다운 (Q1 · Q2 · Q3 · Q4)</h2>
+      </div>
+      <div class="ref-tags">
+        <span class="ref-tag">참고 05 Google 프로필 팝오버</span>
+        <span class="ref-tag">참고 06 업로드 아이콘(SquarePlus)</span>
+      </div>
+    </div>
+
+    <div class="opt-bar">
+      <span class="opt-label">상태 전환:</span>
+      <button type="button" class="opt-btn" data-s1="signed-in" aria-pressed="true">로그인 상태 ([업로드] [검색] [프로필])</button>
+      <button type="button" class="opt-btn" data-s1="guest-a" aria-pressed="false">Q1 안 A(추천): 비로그인 ([설정] [로그인])</button>
+      <button type="button" class="opt-btn" data-s1="guest-b" aria-pressed="false">Q1 안 B: 비로그인 ([검색] [설정] [로그인])</button>
+    </div>
+
+    <div class="spec-note">
+      <span><strong>적용 대상·치수:</strong></span>
+      <span>상단 내비 아이콘 버튼 <strong>36×36px</strong> (상자·테두리 없음, hover 시 --surface2)</span>
+      <span>프로필 아바타 원형 <strong>34×34px</strong></span>
+      <span>프로필 팝오버 가로 <strong>296px</strong> · 업로드 드롭다운 가로 <strong>216px</strong> · 전역 검색 팝오버 가로 <strong>420px</strong></span>
+      <span>PLAYER 메뉴: <strong>▶ 아이콘·주황색 제거 → 검정 14px 800</strong></span>
+    </div>
+
+    <div class="frame" style="min-height: 410px;">
+      <div class="frame-label">
+        <span>인터랙티브 미리보기 — 우측 상단 아이콘([+] [🔍] [IC])을 직접 클릭해 보세요</span>
+        <span id="s1Status">로그인 상태 (owner)</span>
+      </div>
+
+      <nav class="site-nav">
+        <span class="nav-main">
+          <a class="brand" href="#sec1">RE:DO</a>
+          <a class="nav-item active" href="#sec1">PLAYER</a>
+          <a class="nav-item" href="#sec1">PRACTICE</a>
+          <a class="nav-item" href="#sec1">TRAILS</a>
+          <a class="nav-item" href="#sec1">FEED</a>
+          <a class="nav-item" href="#sec1">NOTES</a>
+        </span>
+
+        <!-- 로그인 상태 우측 -->
+        <span class="nav-right" id="navRightSignedIn">
+          <!-- 업로드 버튼 (참고 06: 둥근 사각 +) -->
+          <button type="button" class="icon-btn" id="btnUpload" aria-label="업로드" title="업로드" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+          </button>
+          <!-- 전역 검색 버튼 -->
+          <button type="button" class="icon-btn" id="btnSearch" aria-label="전역 검색" title="전역 검색" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <!-- 프로필 아바타 버튼 -->
+          <button type="button" class="avatar-btn" id="btnProfile" aria-label="계정 메뉴" title="계정 메뉴" aria-expanded="true">IC</button>
+
+          <!-- 업로드 드롭다운 -->
+          <div class="popover upload-pop" id="popUpload" hidden>
+            <ul class="pop-menu">
+              <li>
+                <button type="button" onclick="alert('→ log.html?action=share 이동 후 공유 시트 자동 오픈')">
+                  <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
+                  <span>연습 기록 공유</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" onclick="alert('→ notes.html?action=upload 이동 후 업로드 모달 자동 오픈')">
+                  <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span>노트북 업로드</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" id="openAddSongModal">
+                  <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                  <span>곡 추가 (링크 · TAB)</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <!-- 전역 검색 팝오버 -->
+          <div class="popover search-pop" id="popSearch" hidden>
+            <div class="search-inp-row">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input type="text" id="globalSearchInp" value="Autumn" placeholder="내 곡, 노트북, 커뮤니티 검색..." />
+            </div>
+            <div class="search-ctx-bar">
+              <span>정렬 컨텍스트: <strong id="searchCtxLabel">일반 페이지 (내 곡 &gt; 커뮤니티 &gt; 노트북)</strong></span>
+              <button type="button" class="ctrl-btn" id="toggleSearchCtx">FEED 기준 전환</button>
+            </div>
+            <div id="searchResults"></div>
+          </div>
+
+          <!-- Google 스타일 프로필 팝오버 (참고 05) -->
+          <div class="popover profile-pop" id="popProfile">
+            <div class="profile-pop-head">
+              <div class="avatar-lg">IC</div>
+              <div>
+                <p class="profile-name">IO Choi</p>
+                <p class="profile-email">user@example.com</p>
+              </div>
+            </div>
+            <div class="pop-cta-wrap">
+              <button type="button" class="pop-cta" onclick="alert('→ settings.html#account')">계정 설정</button>
+            </div>
+            <div class="pop-div"></div>
+            <ul class="pop-menu">
+              <li>
+                <button type="button" onclick="alert('→ profile.html')">
+                  <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                  <span>커뮤니티 활동 이력</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" onclick="alert('→ settings.html')">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  <span>설정</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" onclick="alert('→ community.html#ops (owner 전용)')">
+                  <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  <span>운영자 관리</span>
+                  <span class="pop-badge">Q2 안 A</span>
+                </button>
+              </li>
+            </ul>
+            <div class="pop-div"></div>
+            <ul class="pop-menu">
+              <li>
+                <button type="button" class="danger" onclick="alert('로그아웃 실행')">
+                  <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                  <span>로그아웃</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </span>
+
+        <!-- 비로그인 상태 우측 (Q1) -->
+        <span class="nav-right" id="navRightGuest" hidden>
+          <button type="button" class="icon-btn" id="guestSearchBtn" aria-label="전역 검색" title="전역 검색" hidden>
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <button type="button" class="icon-btn" aria-label="설정" title="설정">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <a class="nav-item" href="#sec1">로그인</a>
+        </span>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- 섹션 2: PLAYER 상단 개편 (TRAILS 기조 + 홈 사각 URL 입력칸 + FEED 배치) -->
+  <!-- ====================================================================== -->
+  <section class="sec" id="sec2">
+    <div class="sec-head">
+      <div>
+        <div class="sec-num">Section 2 · §2.2 PLAYER 상단 개편</div>
+        <h2 class="sec-h2">TRAILS 방식 헤더·밑줄 탭 + 홈 사각 URL 입력칸 + 리스트 버튼 (Q6)</h2>
+      </div>
+      <div class="ref-tags">
+        <span class="ref-tag">참고 01 PLAYER 현재</span>
+        <span class="ref-tag">참고 03 TRAILS 기준</span>
+        <span class="ref-tag">참고 04 FEED 헤더 줄</span>
+      </div>
+    </div>
+
+    <div class="opt-bar">
+      <span class="opt-label">상태/선택지:</span>
+      <button type="button" class="opt-btn" data-s2="empty" aria-pressed="true">곡 미선택 (빈 플레이어)</button>
+      <button type="button" class="opt-btn" data-s2="playing-a" aria-pressed="false">Q6 안 A(추천): 곡 선택 시 PLAYER 헤더 유지 + 아래 곡 제목</button>
+      <button type="button" class="opt-btn" data-s2="playing-b" aria-pressed="false">Q6 안 B: 곡 선택 시 디스플레이 헤더 → 곡 제목 교체 (세로 절약)</button>
+      <button type="button" class="opt-btn" data-s2="before" aria-pressed="false">Before (참고 01 현재)</button>
+    </div>
+
+    <div class="spec-note">
+      <span><strong>적용 대상·치수:</strong></span>
+      <span>제목 <strong>clamp(28px, 4vw, 38px)</strong> (TRAILS 동일)</span>
+      <span>URL 입력칸 가로 <strong>300px</strong>(모바일 100%) × 세로 <strong>40px</strong>, 곡률 <strong>--radius-block (3px)</strong>, 아이콘 제거, placeholder <code>유튜브 링크 붙여넣기</code>(홈과 동일)</span>
+      <span>세로 예산: 안 A는 곡 선택 시 상단 높이 약 +76px, 안 B는 기존과 유사(영상 16:9 영역 최대화)</span>
+    </div>
+
+    <div class="frame">
+      <!-- Before (참고 01) -->
+      <div id="pBefore" hidden>
+        <div class="frame-label"><span>Before (참고 01 현재 상태)</span><span>▶ 주황 + 회색 탭 띠 + 필 입력칸</span></div>
+        <nav class="site-nav">
+          <span class="nav-main">
+            <span class="brand">RE:DO</span>
+            <span class="nav-item active old-player">▶ PLAYER</span>
+            <span class="nav-item">PRACTICE</span><span class="nav-item">TRAILS</span><span class="nav-item">FEED</span><span class="nav-item">NOTES</span>
+          </span>
+          <span class="nav-right"><span class="nav-item">⚙</span><span class="nav-item">IC</span></span>
+        </nav>
+        <div class="old-band">
+          <div class="tabs"><button class="tab-btn" aria-selected="true">YOUTUBE</button><button class="tab-btn" aria-selected="false">SCORES</button></div>
+          <input class="old-pill-input" value="+ 링크 추가" readonly />
+        </div>
+        <div class="song-bar"><h3 class="song-title">연습 플레이어</h3><span>≡</span></div>
+      </div>
+
+      <!-- After -->
+      <div id="pAfter">
+        <div class="frame-label"><span id="pAfterLabel">After — 곡 미선택 상태 (TRAILS 헤더 + FEED 줄 배치)</span><span>상단 PLAYER 검정 통일</span></div>
+        <nav class="site-nav">
+          <span class="nav-main">
+            <span class="brand">RE:DO</span>
+            <span class="nav-item active">PLAYER</span>
+            <span class="nav-item">PRACTICE</span><span class="nav-item">TRAILS</span><span class="nav-item">FEED</span><span class="nav-item">NOTES</span>
+          </span>
+          <span class="nav-right">
+            <button type="button" class="icon-btn" aria-label="업로드"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg></button>
+            <button type="button" class="icon-btn" aria-label="검색"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+            <button type="button" class="avatar-btn">IC</button>
+          </span>
+        </nav>
+
+        <!-- TRAILS 기조 헤더 + FEED 스타일 우측 입력칸·리스트 버튼 -->
+        <header class="page-head" id="pTopHeader">
+          <div class="page-head-row">
+            <div>
+              <h1 class="page-title" id="pTitleText">PLAYER</h1>
+              <p class="page-sub" id="pSubText">구간 반복·속도 조절·악보 연습 플레이어</p>
+            </div>
+            <div class="page-head-right">
+              <input type="url" class="sq-input" id="pUrlBox" placeholder="유튜브 링크 붙여넣기" />
+              <button type="button" class="icon-btn" aria-label="곡 목록" title="곡 목록">
+                <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- TRAILS 동일 밑줄 탭 -->
+          <div class="tab-row">
+            <div class="tabs" role="tablist">
+              <button type="button" class="tab-btn" role="tab" aria-selected="true">YOUTUBE</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false">SCORES</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Q6 안 A: 곡 선택 시 하단 곡 제목 줄 -->
+        <div class="song-bar" id="pSongRowA" hidden>
+          <h3 class="song-title">Autumn Leaves — Chet Baker (Guitar Backing Track)</h3>
+          <div class="song-meta-actions">
+            <button type="button" class="text-btn">분류 2</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- 섹션 3: PRACTICE 하위 헤더 영어 통일 (CORE / PRO) -->
+  <!-- ====================================================================== -->
+  <section class="sec" id="sec3">
+    <div class="sec-head">
+      <div>
+        <div class="sec-num">Section 3 · §2.3 PRACTICE</div>
+        <h2 class="sec-h2">하위 화면 헤더 영어 통일: CORE · PRO (Q5)</h2>
+      </div>
+      <div class="ref-tags">
+        <span class="ref-tag">참고 02 기본기 연습 현재 헤더</span>
+      </div>
+    </div>
+
+    <div class="opt-bar">
+      <span class="opt-label">Q5 적용 범위:</span>
+      <button type="button" class="opt-btn" data-s3="a" aria-pressed="true">Q5 안 A(추천): 상위 카드 제목 + 하위 헤더 모두 CORE / PRO 통일</button>
+      <button type="button" class="opt-btn" data-s3="b" aria-pressed="false">Q5 안 B: 하위 헤더만 CORE / PRO (상위 카드는 기본기 연습 / 심화 연습 유지)</button>
+    </div>
+
+    <div class="grid-2">
+      <div class="frame">
+        <div class="frame-label"><span>상위 PRACTICE 진입 화면</span><span id="s3TopLabel">Q5 안 A (CORE / PRO)</span></div>
+        <header class="page-head" style="padding-top: 4px;">
+          <div class="page-head-row">
+            <div>
+              <h1 class="page-title">PRACTICE</h1>
+              <p class="page-sub">스케일·코드 톤·2-5-1·더블스톱 가이드 연습</p>
+            </div>
+            <button type="button" class="icon-btn" aria-label="연습 설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          </div>
+        </header>
+        <div class="practice-cards">
+          <div class="p-card"><strong id="cardBasicsTitle">CORE</strong><span>스케일 · 2-5-1 기본기 연습</span></div>
+          <div class="p-card"><strong id="cardAdvTitle">PRO</strong><span>코드 톤 · 더블스톱 심화 연습</span></div>
+        </div>
+      </div>
+
+      <div class="frame">
+        <div class="frame-label"><span>하위 화면 헤더 (참고 02 개선)</span><span>← 기본기 연습 → ‹ CORE</span></div>
+        <div class="sub-head">
+          <div class="sub-head-left">
+            <button type="button" class="icon-btn" aria-label="PRACTICE로 돌아가기"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <h1 class="page-title" style="font-size: 28px;">CORE</h1>
+          </div>
+          <button type="button" class="icon-btn" aria-label="연습 설정"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        </div>
+        <p class="page-sub" style="margin-top: 12px;">심화 연습 진입 시 동일하게 <strong>‹ PRO</strong>로 표시 (ko/en/ja 전 로케일 동일 영문)</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================================== -->
+  <!-- 섹션 4: FEED 밑줄 탭 + 설정 중복 정리 -->
+  <!-- ====================================================================== -->
+  <section class="sec" id="sec4">
+    <div class="sec-head">
+      <div>
+        <div class="sec-num">Section 4 · §2.4 FEED</div>
+        <h2 class="sec-h2">모두 | LOGS 밑줄 탭 전환 &amp; 설정 톱니바퀴 중복 제거 (Q2)</h2>
+      </div>
+      <div class="ref-tags">
+        <span class="ref-tag">참고 03 TRAILS 탭 기준</span>
+        <span class="ref-tag">참고 04 FEED 설정 중복</span>
+      </div>
+    </div>
+
+    <div class="opt-bar">
+      <span class="opt-label">Q2 운영자 관리 진입점:</span>
+      <button type="button" class="opt-btn" data-s4="a" aria-pressed="true">Q2 안 A(추천): 프로필 팝오버로 이동 (FEED 헤더 톱니 완전 제거)</button>
+      <button type="button" class="opt-btn" data-s4="b" aria-pressed="false">Q2 안 B: FEED 헤더 우측 ⋯ 메뉴 안으로 이동</button>
+      <button type="button" class="opt-btn" data-s4="before" aria-pressed="false">Before (참고 04 현재 중복)</button>
+    </div>
+
+    <div class="frame">
+      <div id="fBefore" hidden>
+        <div class="frame-label"><span>Before (참고 04)</span><span>상단 ⚙ + FEED 헤더 ⚙ 중복 · 필 버튼 모두|LOGS</span></div>
+        <div class="page-head-row">
+          <h1 class="page-title">FEED</h1>
+          <div class="page-head-right">
+            <input class="old-pill-input" style="width: 240px;" value="🔍 폴더명, 아티스트 또는 수록곡 검색" readonly />
+            <span>공유</span><span>⚙ (중복)</span>
+          </div>
+        </div>
+        <div class="old-chips"><span class="old-chip on">모두</span><span class="old-chip">LOGS</span></div>
+      </div>
+
+      <div id="fAfter">
+        <div class="frame-label"><span id="fAfterLabel">After — TRAILS 밑줄 탭 + 설정 중복 제거</span><span>상단 내비는 [⊞][🔍][IC]</span></div>
+        <header class="page-head" style="padding-top: 4px;">
+          <div class="page-head-row">
+            <div>
+              <h1 class="page-title">FEED</h1>
+              <p class="page-sub">다른 연주자들의 추천 곡과 연습 기록</p>
+            </div>
+            <div class="page-head-right">
+              <input type="search" class="sq-input" style="width: 260px;" placeholder="폴더명, 아티스트 또는 수록곡 검색" />
+              <button type="button" class="icon-btn" aria-label="내 연습 공유하기" title="내 연습 공유하기">
+                <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="fMoreBtn" aria-label="더 보기" title="더 보기 (운영자 관리)" hidden>
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="tab-row">
+            <div class="tabs" role="tablist">
+              <button type="button" class="tab-btn" role="tab" aria-selected="true">모두</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false">LOGS</button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 곡 추가 모달 (업로드 드롭다운 -> '곡 추가' 클릭 시 팝업, Q4) -->
+<div class="modal-scrim" id="addSongModal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="addSongTitle">
+    <div class="modal-head">
+      <h2 class="modal-title" id="addSongTitle">곡 추가</h2>
+      <button type="button" class="icon-btn" id="closeAddSong" aria-label="닫기"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="tab-row" style="margin-top: 8px;">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn" id="mTabLink" role="tab" aria-selected="true">링크</button>
+        <button type="button" class="tab-btn" id="mTabScore" role="tab" aria-selected="false">TAB (악보)</button>
+      </div>
+    </div>
+    <div class="modal-body" id="mPanelLink">
+      <input type="url" class="sq-input" style="width: 100%;" placeholder="유튜브 링크 붙여넣기" />
+      <p class="page-sub" style="font-size: 12px; margin: 0;">추가 완료 시 PLAYER에서 해당 곡 화면으로 이동합니다.</p>
+    </div>
+    <div class="modal-body" id="mPanelScore" hidden>
+      <div class="dropzone">PDF 악보 파일을 끌어다 놓거나 클릭해서 선택하세요</div>
+      <p class="page-sub" style="font-size: 12px; margin: 0;">업로드 완료 시 PLAYER SCORES 탭에서 해당 악보로 이동합니다.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="primary-btn" id="submitAddSong">추가하고 열기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 다크 모드 토글
+  const themeToggle = document.getElementById('themeToggle');
+  themeToggle.addEventListener('click', () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? '' : 'dark');
+    themeToggle.setAttribute('aria-pressed', String(!dark));
+    themeToggle.textContent = dark ? '다크 모드 보기' : '라이트 모드 보기';
+  });
+
+  // 섹션 1 팝오버 토글
+  const pops = { btnUpload: 'popUpload', btnSearch: 'popSearch', btnProfile: 'popProfile' };
+  function closeAllPops(exceptId) {
+    Object.entries(pops).forEach(([btnId, popId]) => {
+      const pop = document.getElementById(popId);
+      const btn = document.getElementById(btnId);
+      const open = popId === exceptId ? pop.hidden : false;
+      pop.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    });
+  }
+  Object.entries(pops).forEach(([btnId, popId]) => {
+    document.getElementById(btnId).addEventListener('click', () => closeAllPops(popId));
+  });
+
+  // 섹션 1 Q1 상태 전환
+  document.querySelectorAll('[data-s1]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-s1]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      const mode = btn.dataset.s1;
+      const signedIn = mode === 'signed-in';
+      document.getElementById('navRightSignedIn').hidden = !signedIn;
+      document.getElementById('navRightGuest').hidden = signedIn;
+      document.getElementById('guestSearchBtn').hidden = mode !== 'guest-b';
+      document.getElementById('s1Status').textContent = signedIn ? '로그인 상태 (owner)' : mode === 'guest-a' ? '비로그인 — Q1 안 A ([설정][로그인])' : '비로그인 — Q1 안 B ([검색][설정][로그인])';
+    });
+  });
+
+  // 전역 검색 컨텍스트 우선순위 시뮬레이션
+  let isFeedCtx = false;
+  const groups = {
+    songs: { label: '내 곡', items: [['Autumn Leaves Backing Track', 'YouTube · 3일 전'], ['Autumn in New York', 'YouTube · 지난주']] },
+    community: { label: '커뮤니티', items: [['Autumn Leaves 재즈 표준 폴더', '아티스트 · JazzLab'], ['Autumn 스탠다드 입문', '추천 곡 · 12회 담기']] },
+    notes: { label: '노트북', items: [['Autumn Leaves II-V-I 분석', '재즈 스탠다드 노트북']] },
+  };
+  function renderSearch() {
+    const order = isFeedCtx ? ['community', 'songs', 'notes'] : ['songs', 'community', 'notes'];
+    document.getElementById('searchCtxLabel').textContent = isFeedCtx ? 'FEED 페이지 (커뮤니티 최상단)' : '일반 페이지 (내 곡 > 커뮤니티 > 노트북)';
+    document.getElementById('toggleSearchCtx').textContent = isFeedCtx ? '일반 페이지 전환' : 'FEED 기준 전환';
+    document.getElementById('searchResults').innerHTML = order.map(k =>
+      `<div class="search-group-title">${groups[k].label}</div>` +
+      groups[k].items.map(([t, s]) => `<div class="search-hit"><span>${t}</span><span class="search-hit-sub">${s}</span></div>`).join('')
+    ).join('');
+  }
+  renderSearch();
+  document.getElementById('toggleSearchCtx').addEventListener('click', () => { isFeedCtx = !isFeedCtx; renderSearch(); });
+
+  // 곡 추가 모달
+  const modal = document.getElementById('addSongModal');
+  document.getElementById('openAddSongModal').addEventListener('click', () => { closeAllPops(''); modal.hidden = false; });
+  document.getElementById('closeAddSong').addEventListener('click', () => { modal.hidden = true; });
+  document.getElementById('submitAddSong').addEventListener('click', () => { alert('추가 완료 → practice.html로 이동'); modal.hidden = true; });
+  document.getElementById('mTabLink').addEventListener('click', () => {
+    document.getElementById('mTabLink').setAttribute('aria-selected', 'true');
+    document.getElementById('mTabScore').setAttribute('aria-selected', 'false');
+    document.getElementById('mPanelLink').hidden = false;
+    document.getElementById('mPanelScore').hidden = true;
+  });
+  document.getElementById('mTabScore').addEventListener('click', () => {
+    document.getElementById('mTabLink').setAttribute('aria-selected', 'false');
+    document.getElementById('mTabScore').setAttribute('aria-selected', 'true');
+    document.getElementById('mPanelLink').hidden = true;
+    document.getElementById('mPanelScore').hidden = false;
+  });
+
+  // 섹션 2 PLAYER 전환
+  document.querySelectorAll('[data-s2]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-s2]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      const m = btn.dataset.s2;
+      document.getElementById('pBefore').hidden = m !== 'before';
+      document.getElementById('pAfter').hidden = m === 'before';
+      document.getElementById('pSongRowA').hidden = m !== 'playing-a';
+      document.getElementById('pTitleText').textContent = m === 'playing-b' ? 'Autumn Leaves — Chet Baker' : 'PLAYER';
+      document.getElementById('pSubText').hidden = m === 'playing-b';
+      document.getElementById('pAfterLabel').textContent =
+        m === 'empty' ? 'After — 곡 미선택 상태 (TRAILS 헤더 + FEED 줄 배치)' :
+        m === 'playing-a' ? 'After — Q6 안 A: PLAYER 헤더 유지 + 아래 곡 제목 행' :
+        'After — Q6 안 B: 곡 선택 시 디스플레이 제목을 곡 제목으로 교체';
+    });
+  });
+
+  // 섹션 3 PRACTICE Q5 전환
+  document.querySelectorAll('[data-s3]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-s3]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      const isA = btn.dataset.s3 === 'a';
+      document.getElementById('cardBasicsTitle').textContent = isA ? 'CORE' : '기본기 연습';
+      document.getElementById('cardAdvTitle').textContent = isA ? 'PRO' : '심화 연습';
+      document.getElementById('s3TopLabel').textContent = isA ? 'Q5 안 A (CORE / PRO 통일)' : 'Q5 안 B (상위 카드 한글 유지)';
+    });
+  });
+
+  // 섹션 4 FEED Q2 전환
+  document.querySelectorAll('[data-s4]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-s4]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      const m = btn.dataset.s4;
+      document.getElementById('fBefore').hidden = m !== 'before';
+      document.getElementById('fAfter').hidden = m === 'before';
+      document.getElementById('fMoreBtn').hidden = m !== 'b';
+      document.getElementById('fAfterLabel').textContent =
+        m === 'a' ? 'After — Q2 안 A: 운영자 관리는 프로필 팝오버로 이동 (FEED 헤더 톱니 제거)' :
+        'After — Q2 안 B: 운영자 관리는 FEED 헤더 ⋯ 메뉴 안으로 이동';
+    });
+  });
+</script>
+</body>
+</html>
