@@ -1815,33 +1815,23 @@
 .ppMain { position: relative; }
 
 /* SC-4: 탭 줄 오른쪽 끝 YouTube 주소 필 — FEED 검색 필과 같은 모양(돋보기 + 둥근 입력칸), 열기 버튼 없이 Enter·붙여넣기로 연다 */
+/* UR-1: 띠 안의 작은 링크 입력 — 돋보기 없이 `+ 링크 추가`. 띠(44px) 안 세로 가운데는 .wrap의 align-items가 맡는다 */
 .urlPill {
-  position: relative;
-  flex: 0 1 380px;
-  width: 100%;
-  max-width: 380px;
+  flex: 0 1 180px;
   min-width: 0;
-  /* 탭 줄(탭 높이 56px) 안에서 위·아래 여백이 같게 가운데에 둔다 */
-  margin-block: 6px;
-}
-.urlPillIcon {
-  position: absolute;
-  inset-inline-start: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
-  pointer-events: none;
+  margin: 0;
 }
 .urlPill .urlPillInput {
+  display: block;
   width: 100%;
-  min-height: 44px;
-  padding-inline-start: 40px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 14px;
   border-radius: var(--radius-pill);
+  background: var(--surface);
 }
-@media (max-width: 600px) {
-  .urlPill { flex: 1 1 0; max-width: none; }
-  .urlPill .urlPillInput { padding-inline-end: 10px; }
-}
+.urlPill .urlPillInput::placeholder { color: var(--muted); }
 
 /* SC-4: SCORES 탭 배치. 영상(iframe)은 두 탭에서 같은 DOM 자리를 지키고 CSS 배치만 바뀐다 */
 .ppScore { min-width: 0; }

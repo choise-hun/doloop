@@ -5,20 +5,21 @@
   gap: 8px;
 }
 
+/* UR-1: TRAILS 머리 기조(layout/PageHeader와 같은 값) */
 .pageTitle {
   font-family: var(--font-display);
   font-weight: 900;
-  font-stretch: 112%;
-  font-size: clamp(36px, 7vw, 56px);
-  line-height: 1;
+  font-size: clamp(24px, 5vw, 38px);
+  line-height: 1.1;
   letter-spacing: -0.02em;
-  margin: 12px 0 0;
+  margin: 0;
   text-transform: uppercase;
 }
 
 .pageSub {
   margin: 0;
   color: var(--muted);
+  font-size: 14px;
   max-width: 60ch;
 }
 

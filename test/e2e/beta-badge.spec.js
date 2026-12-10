@@ -16,23 +16,20 @@ async function open(page, path, width, state) {
   return (await page.locator('#root').count()) > 0;
 }
 
-test('B1 1280 notes: 위 메뉴 NOTES·제목 옆 BETA, 버튼 아래 안내', async ({ page }) => {
+// UR-1(2026-12-10 사용자 결정): 위 메뉴·NOTES 머리의 BETA 필은 없앤다. AI 안내 문구는 그대로
+test('B1 1280 notes: 위 메뉴·제목에 BETA 필 없음, 버튼 아래 안내', async ({ page }) => {
   test.skip(!(await open(page, '/notes.html', 1280, STATES.user)), 'legacy 모드: React 화면 아님');
-  const navBadge = page.locator('nav[aria-label="사이트"] a[href="notes.html"] [data-beta]');
-  await expect(navBadge).toBeVisible();
-  await expect(navBadge).toHaveText('BETA');
-  await expect(page.locator('h1.page-title + [data-beta]')).toHaveText('BETA');
+  await expect(page.locator('nav[aria-label="사이트"] [data-beta]')).toHaveCount(0);
+  await expect(page.locator('h1.page-title + [data-beta]')).toHaveCount(0);
   await page.locator('#noteAiBtn').click();
   await page.locator('#noteAiCreate').click();
   await expect(page.locator('#notesBetaNotice')).toContainText(NOTICE_HEAD);
-  // 다른 메뉴에는 배지가 없다
-  await expect(page.locator('nav[aria-label="사이트"] [data-beta]')).toHaveCount(1);
 });
 
-test('B2 390 notes: 탭 바에는 배지 없음, 제목 배지·안내는 보임', async ({ page }) => {
+test('B2 390 notes: 탭 바·제목에 배지 없음, 안내는 보임', async ({ page }) => {
   test.skip(!(await open(page, '/notes.html', 390, STATES.guest)), 'legacy 모드: React 화면 아님');
   await expect(page.locator('[data-tabbar] [data-beta]')).toHaveCount(0);
-  await expect(page.locator('h1.page-title + [data-beta]')).toBeVisible();
+  await expect(page.locator('h1.page-title + [data-beta]')).toHaveCount(0);
   await page.locator('#noteAiBtn').click();
   await page.locator('#noteAiCreate').click();
   await expect(page.locator('#notesBetaNotice')).toBeVisible();

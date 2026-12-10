@@ -3,7 +3,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject
 import { auth, useAuth } from '../../lib/auth';
 import { audioEngine, CT } from '../../lib/musicEngine';
 import { AppShell } from '../layout/AppShell';
-import { IconButton, NavIcon } from '../common/IconButton';
+import { PageHeader, pageBackClass } from '../layout/PageHeader';
+import { IconButton } from '../common/IconButton';
 import { KeyboardDiagramSvg, NeckSvg, type DiagramNote } from './ChordDiagrams';
 import { GuidedSelect, GuidedSettingsDialog } from './GuidedSettingsDialog';
 import { nextPosition, practiceFrame, qualities, searchGuided251, tempos, tuningFor, type Position } from './guidedMusic';
@@ -80,7 +81,7 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
     if (restoreGear.current) {
       restoreGear.current = false;
       gear.current?.focus();
-    } else title.current?.focus();
+    }
     return clearTransport;
   }, [clearTransport, gear, restoreGear]);
 
@@ -218,14 +219,17 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
   const boardLabel = keyboard ? t('chords.instrumentKeyboard') : preferences.instrument === 'bass' ? t('guided.bassBoard') : t('guided.guitarBoard');
 
   return <div className={styles.pane}>
-    <header className={styles.header}>
-      {group ? <IconButton className={styles.icon} icon="back" label={t('guided.back')} onClick={() => choose(null)}
-        data-align-group="guidedHeader:center-y" />
-        : <a className={styles.icon} aria-label={t('guided.backPlayer')} href="/practice.html" data-align-group="guidedHeader:center-y"><NavIcon icon="back" /></a>}
-      <h1 ref={title} tabIndex={-1} data-align-group="guidedHeader:center-y">{t('chords.pageTitle')}</h1>
-      <IconButton ref={gear} className={styles.icon} icon="settings" label={t('guided.settings')}
-        data-align-group="guidedHeader:center-y" onClick={() => { stop(); settings.show(); }} />
-    </header>
+    {group ? <PageHeader
+      back={<IconButton className={pageBackClass} icon="back" label={t('guided.back')} onClick={() => choose(null)}
+        data-align-group="guidedHeader:center-y" />}
+      title={groupName(group)} titleId="guided-group-heading" titleRef={sectionTitle} titleTabIndex={-1}
+      titleAlignGroup="guidedHeader:center-y"
+      actions={<IconButton ref={gear} className={styles.icon} icon="settings" label={t('guided.settings')}
+        data-align-group="guidedHeader:center-y" onClick={() => { stop(); settings.show(); }} />} />
+      : <PageHeader title={t('nav.practice')} sub={t('guided.pageSub')} titleRef={title} titleTabIndex={-1}
+        titleAlignGroup="guidedHeader:center-y"
+        actions={<IconButton ref={gear} className={styles.icon} icon="settings" label={t('guided.settings')}
+          data-align-group="guidedHeader:center-y" onClick={() => { stop(); settings.show(); }} />} />}
     {!group && <div className={styles.cards}>
       {(['basics', 'advanced'] as const).map(id => <button key={id} className={styles.card} onClick={() => choose(id)}
         data-align-group="guidedCards:top,height@601">
@@ -234,7 +238,6 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
     </div>}
     {group && current && frame && tempo && <section className={styles.run} aria-labelledby="guided-group-heading">
       <header className={styles.runHeader}>
-        <h2 id="guided-group-heading" ref={sectionTitle} tabIndex={-1}>{groupName(group)}</h2>
         <p data-testid="guided-position">{practiceName(current.id)} · {stateText}
           {current.id === 'tf' && frame.chordNames?.length ? ` · ${frame.chordNames[activeStep ?? 0]}` : ''}
         </p>

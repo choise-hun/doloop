@@ -74,6 +74,8 @@
   --surface3: #C7CCD3;
   --ink-strong: #1D1D1F;
   --fill1: #E64D01;
+  /* UR-1: 주황 글자(PLAYER 메뉴). --fill1은 라이트 바탕 대비 3.3이라 글자용은 한 단계 짙게(대비 4.8) */
+  --point-text: #B83D00;
   --fill2: #7F93A8;
   --fill3: #8BA1A8;
   /* SB-1: 목록 선택의 옅은 면(위 글자는 --ink)과 옅은 1px 선 */
@@ -134,6 +136,7 @@
     --surface3: #3A3935;
     --ink-strong: #ECECE4;
     --fill1: #FF6B2B;
+    --point-text: #FF6B2B;
     --fill2: #ECECE4;
     --fill3: #6C7D72;
     --select-bg: color-mix(in srgb, var(--fill2) 7%, transparent);
@@ -193,6 +196,7 @@
   --surface3: #3A3935;
   --ink-strong: #ECECE4;
   --fill1: #FF6B2B;
+  --point-text: #FF6B2B;
   --fill2: #ECECE4;
   --fill3: #6C7D72;
   --select-bg: color-mix(in srgb, var(--fill2) 7%, transparent);

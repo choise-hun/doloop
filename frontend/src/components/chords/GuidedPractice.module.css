@@ -130,7 +130,7 @@
   color: var(--ink);
 }
 
-.actions button, .order button {
+.actions button {
   min-height: 44px;
   padding: 4px 12px;
   border: 1px solid var(--seam-hairline);
@@ -145,7 +145,7 @@
   color: var(--accent-ink);
 }
 
-.actions button:disabled, .order button:disabled {
+.actions button:disabled {
   opacity: 0.55;
 }
 
@@ -170,15 +170,11 @@
   overflow-y: auto;
 }
 
+/* UR-1: 악기·튜닝은 다른 설정 칸처럼 내용 폭(fit-content) — 반 폭씩 늘이면 열린 목록이 창을 덮는다 */
 .instrumentFields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.instrumentFields .field {
-  min-width: 0;
-  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .dialog::backdrop {
@@ -226,16 +222,27 @@
   margin: 0;
 }
 
+/* UR-1: 줄 전체를 끌어 순서를 바꾼다(노트북 목록과 같은 startRowDrag). 손잡이는 표시용 */
 .order li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  display: flex;
   align-items: center;
   gap: 4px;
+  border-radius: var(--radius-block);
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
 }
 
-.order button {
-  border-color: transparent;
-  background: transparent;
+.order li[data-dragging] {
+  background: var(--select-bg);
+  cursor: grabbing;
+}
+
+.grip {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  color: var(--muted);
 }
 
 .order label, .check, .tools a, .settingsSection summary {

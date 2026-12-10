@@ -140,6 +140,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
           <h1 className={styles.title} id="communityTitle" data-align-group="communityHead:center-y">
             {t('episode.heading')}
           </h1>
+          <p className={`page-sub ${styles.sub}`}>{t('community.pageSub')}</p>
           {readyMe && !ops && (
             <div className={styles.headerSearch} id="communitySearchSlot" ref={setSearchSlot} data-open={searchOpen || undefined} />
           )}

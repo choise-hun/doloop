@@ -2784,10 +2784,6 @@ export function PracticePage(): React.ReactElement {
         <ScoreViewTabs view={effectiveView} onChange={changeView} scoresLocked={scoresLocked}
           rightSlot={!videoId ? (
             <form className={`pp-url ${styles.urlPill}`} id="urlForm" onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
-              <svg className={styles.urlPillIcon} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m16 16 5 5" />
-              </svg>
               <input type="text" id="urlInput" className={`inpField ${styles.urlPillInput}`} placeholder={t('practice.urlSearchPlaceholder')}
                 data-align-group="url-add:top,bottom,height"
                 inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}

@@ -1,7 +1,8 @@
 import { t } from '../../lib/i18n.mts';
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { startRowDrag } from '../../lib/listDrag';
 import { CT } from '../../lib/musicEngine';
-import { DialogCloseButton } from '../common/IconButton';
+import { DialogCloseButton, NavIcon } from '../common/IconButton';
 import { getDoubleStopPairs, getSafeDoubleStopPair } from './ChordDiagrams';
 import { groupName, groupOrder, practiceName, supports, type Group, type PracticePreferences } from './practicePreferences';
 import type { usePracticeSettings } from './usePracticeSettings';
@@ -37,7 +38,10 @@ export function GuidedSettingsDialog({ settings, uid, restored, scaleId, onClose
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
-  const dragIndex = useRef<{ group: Group; index: number } | null>(null);
+  // UR-1: 노트북 순서 바꾸기와 같은 줄 끌기(startRowDrag) + Alt+↑↓
+  const drag = useRef<(() => void) | null>(null);
+  const [draft, setDraft] = useState<{ group: Group; id: string; ids: string[] } | null>(null);
+  useEffect(() => () => drag.current?.(), []);
   const firstField = useRef<HTMLFieldSetElement>(null);
   const enteredEditor = useRef(false);
   const { issue, edit, saving, loading, lookupFailed, online, unauthorized, overwrite } = settings;
@@ -75,12 +79,19 @@ export function GuidedSettingsDialog({ settings, uid, restored, scaleId, onClose
     (!uid || (online && !lookupFailed)) && issue?.type !== 'conflict' && issue?.type !== 'uncertain';
   const field = (name: string) => `preferences.${name}`;
 
+  function reorder(group: Group, ids: string[]) {
+    if (!prefs) return;
+    const entries = ids.map(id => prefs.groups[group].find(entry => entry.id === id)).filter(Boolean) as typeof prefs.groups[typeof group];
+    if (entries.length !== prefs.groups[group].length) return;
+    settings.change({ ...prefs, groups: { ...prefs.groups, [group]: entries } });
+  }
+
   function move(group: Group, from: number, to: number) {
     if (!prefs || from === to || to < 0 || to >= prefs.groups[group].length) return;
-    const entries = [...prefs.groups[group]];
-    const [item] = entries.splice(from, 1);
-    entries.splice(to, 0, item);
-    settings.change({ ...prefs, groups: { ...prefs.groups, [group]: entries } });
+    const ids = prefs.groups[group].map(entry => entry.id);
+    const [item] = ids.splice(from, 1);
+    ids.splice(to, 0, item);
+    reorder(group, ids);
   }
 
   let message = uid ? '' : t('guided.guest');
@@ -125,31 +136,46 @@ export function GuidedSettingsDialog({ settings, uid, restored, scaleId, onClose
         {groups.map(group => <section key={group} className={styles.settingsSection}>
           <h3>{groupName(group)}</h3>
           <ul className={styles.order}>
-            {prefs.groups[group].map(({ id, enabled }, index) => {
+            {(draft?.group === group
+              ? draft.ids.map(id => prefs.groups[group].find(entry => entry.id === id)!).filter(Boolean)
+              : prefs.groups[group]).map(({ id, enabled }, index) => {
               const available = supports(prefs.instrument, id);
-              return <li key={id} draggable={!saving} onDragStart={event => {
-                dragIndex.current = { group, index };
-                event.dataTransfer.effectAllowed = 'move';
-                event.dataTransfer.setData('text/plain', id);
-              }} onDragEnd={() => { dragIndex.current = null; }}
-                onDragOver={event => { if (dragIndex.current?.group === group) event.preventDefault(); }}
-                onDrop={event => {
-                  event.preventDefault();
-                  if (dragIndex.current?.group === group) move(group, dragIndex.current.index, index);
-                  dragIndex.current = null;
+              return <li key={id} data-guided-order-row={id} data-dragging={draft?.id === id || undefined}
+                onPointerDown={event => {
+                  if (event.button !== 0 || saving || drag.current) return;
+                  const listEl = event.currentTarget.parentElement;
+                  if (!listEl) return;
+                  const base = prefs.groups[group].map(entry => entry.id);
+                  drag.current = startRowDrag(event, {
+                    id, base,
+                    rows: () => Array.from(listEl.querySelectorAll<HTMLElement>('[data-guided-order-row]'))
+                      .filter(row => row.dataset.guidedOrderRow !== id),
+                    scroll: null,
+                    preview: ids => setDraft({ group, id, ids }),
+                    finish: ids => {
+                      drag.current = null;
+                      setDraft(null);
+                      if (ids) reorder(group, ids);
+                    },
+                  });
                 }}>
+                <span className={styles.grip} aria-hidden="true"><NavIcon icon="reorder" size={16} /></span>
                 <label>
                   <input type="checkbox" checked={enabled} disabled={!available}
-                    data-settings-field={field(`groups.${group}`)} onChange={event => {
+                    data-settings-field={field(`groups.${group}`)}
+                    aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                    onKeyDown={event => {
+                      if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+                      event.preventDefault();
+                      move(group, index, index + (event.key === 'ArrowUp' ? -1 : 1));
+                    }}
+                    onChange={event => {
                       const checked = event.currentTarget.checked;
                       settings.change({ ...prefs, groups: { ...prefs.groups, [group]: prefs.groups[group].map(entry =>
                         entry.id === id ? { id, enabled: checked } : entry) } });
                     }} />
                   {practiceName(id)}{!available && ` (${t('guided.unavailable')})`}
                 </label>
-                <button type="button" aria-label={t('guided.moveUp', { name: practiceName(id) })} disabled={index === 0} onClick={() => move(group, index, index - 1)}>↑</button>
-                <button type="button" aria-label={t('guided.moveDown', { name: practiceName(id) })} disabled={index === prefs.groups[group].length - 1}
-                  onClick={() => move(group, index, index + 1)}>↓</button>
               </li>;
             })}
           </ul>

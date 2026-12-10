@@ -17,14 +17,24 @@
   padding-bottom: 12px;
 }
 
+/* UR-1: TRAILS 머리 기조(layout/PageHeader와 같은 값). 설명은 제목 줄 아래 한 줄 */
 .title {
   flex: 1 1 auto;
   font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: clamp(24px, 5vw, 38px);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--ink);
+}
+
+.sub {
+  order: 2;
+  flex: 1 0 100%;
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .opsPane {

@@ -113,6 +113,7 @@ export function ProfilePage(): React.ReactElement {
     <AppShell variant="narrow" activeNav="profile">
       <div className={styles.headerBlock} data-align-group="profileCol:left; profileEdges:right">
         <h1 id="profileTitle" className={`page-title ${styles.pageTitle}`}>Profile</h1>
+        <p className={`page-sub ${styles.pageSub}`}>{t('profile.pageSub')}</p>
       </div>
 
       <section
