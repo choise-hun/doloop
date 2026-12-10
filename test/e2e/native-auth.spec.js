@@ -7,7 +7,13 @@ async function nativeApp(page) {
   await mockApp(page, STATES.guest);
   await page.addInitScript(() => {
     window.CapacitorCustomPlatform = { name: 'ios' };
-    window.__nativeEvents = {};
+    const listeners = new Map();
+    let nextListenerId = 0;
+    window.__emitNativeEvent = (plugin, eventName, event) => {
+      for (const listener of listeners.values()) {
+        if (listener.plugin === plugin && listener.eventName === eventName) listener.callback(event);
+      }
+    };
     window.__nativeCalls = [];
     window.Capacitor = {
       PluginHeaders: ['App', 'Browser'].map(name => ({ name, methods: [
@@ -15,10 +21,15 @@ async function nativeApp(page) {
         ...['removeListener','getLaunchUrl','open','close'].map(name => ({ name, rtype:'promise' })),
       ] })),
       nativeCallback(plugin, method, options, callback) {
-        window.__nativeEvents[options.eventName] = callback;
-        return options.eventName;
+        const callbackId = String(++nextListenerId);
+        listeners.set(callbackId, { plugin, eventName: options.eventName, callback });
+        return callbackId;
       },
-      nativePromise: async (plugin, method, options) => { window.__nativeCalls.push({plugin,method,options}); return {}; },
+      nativePromise: async (plugin, method, options) => {
+        window.__nativeCalls.push({ plugin, method, options });
+        if (method === 'removeListener') listeners.delete(options.callbackId);
+        return {};
+      },
     };
   });
   await page.route('**/supabase.js', route => route.fulfill({ contentType:'application/javascript', body: `
@@ -58,12 +69,14 @@ for (const width of [390, 768, 1150, 1280]) {
     expect(box.x).toBeGreaterThanOrEqual(main.x);expect(box.x+box.width).toBeLessThanOrEqual(main.x+main.width+1);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if(process.env.LAYOUT_SHOTS){fs.mkdirSync('test-results/m1a3',{recursive:true});await page.screenshot({path:`test-results/m1a3/pending-${width}.png`,fullPage:true});}
-    await page.evaluate(()=>window.__nativeEvents.browserFinished({}));
+    await page.evaluate(() => window.__emitNativeEvent('Browser', 'browserFinished', {}));
     await expect(status).toContainText('취소');
     await expect(page.locator('#btnLogin')).toBeEnabled();
     await page.locator('#btnLogin').click();
     await expect(page.locator('#btnLogin')).toBeDisabled();
-    await page.evaluate(()=>window.__nativeEvents.appUrlOpen({url:'ulevelp://auth/callback?code=e2e-code'}));
+    await expect.poll(() => page.evaluate(() => window.__nativeCalls.filter(call =>
+      call.plugin === 'Browser' && call.method === 'open').length)).toBe(2);
+    await page.evaluate(() => window.__emitNativeEvent('App', 'appUrlOpen', { url: 'ulevelp://auth/callback?code=e2e-code' }));
     await expect(page.locator('#navAuth')).toHaveAttribute('data-auth-state','signed-in');
     await expect(status).toBeHidden();
     expect(await page.evaluate(()=>window.__exchanged.options.flowId)).toBe('e2e-flow');
@@ -83,7 +96,7 @@ test('M1A3 native navigation login cancellation stays on the current page and an
  await expect(dialog.getByRole('tab', { name: '회원가입' })).toBeDisabled();
  await expect(dialog.locator('#authDialogGoogleBtn')).toBeDisabled();
  expect(await page.evaluate(() => window.__nativeEmailSignIn)).toBeUndefined();
- await page.evaluate(()=>window.__nativeEvents.browserFinished({}));
+ await page.evaluate(() => window.__emitNativeEvent('Browser', 'browserFinished', {}));
  await expect(page.locator('#nativeAuthStatus')).toContainText('취소');
  await expect(dialog.getByRole('button', { name: '로그인', exact: true })).toBeEnabled();
  expect(new URL(page.url()).pathname).toBe('/');
