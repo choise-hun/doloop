@@ -13,8 +13,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 12px;
 }
 
 /* UR-1: TRAILS 머리 기조(layout/PageHeader와 같은 값). 설명은 제목 줄 아래 한 줄 */
@@ -55,33 +53,36 @@
   gap: 12px;
 }
 
-.chipRow {
+/* UR2-3: TRAILS 개요 줄·PLAYER 탭과 같은 밑줄 탭(ScoreViewTabs.module.css와 같은 값) */
+.feedTabs {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 18px;
+  border-bottom: 1px solid var(--seam-hairline);
 }
 
-.chipBtn {
-  font-family: var(--font-display);
-  font-size: 13px;
+.feedTab {
+  font: inherit;
   font-weight: 700;
-  padding: 8px 18px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  font-size: 14px;
+  min-height: 40px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
   cursor: pointer;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  transition: all 0.15s ease;
 }
 
-.chipBtnOn {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+.feedTab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.feedTab:focus-visible {
+  outline: 2px solid var(--fill1);
+  outline-offset: 2px;
 }
 
 .guestCard {
@@ -210,20 +211,27 @@
   .emptyShareCta { width: auto; }
 }
 
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.logsShareLink {
-  align-self: flex-end;
-  color: var(--ink);
-  min-height: 44px;
+/* UR2-3: 최근 공유 머리 오른쪽 끝 `+`(상자 없는 40px 아이콘 링크) */
+.postsShareBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  text-underline-offset: 3px;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-block);
+  color: var(--ink);
+}
+
+.postsShareBtn:hover {
+  background: var(--surface2);
+}
+
+/* UR2-3: LOGS UPLOAD = NOTES #noteUploadBtn과 같은 값(.pillBtn + 48px·17px·좌우 clamp) */
+.logsUpload {
+  min-height: 48px;
+  font-size: 17px;
+  padding-inline: clamp(14px, 4vw, 24px);
 }
 
 .searchBand {
