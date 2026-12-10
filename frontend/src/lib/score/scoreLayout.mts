@@ -2,8 +2,11 @@
 // 모든 함수는 입력을 바꾸지 않고 새 layout을 돌려준다(순수 함수, Node 테스트 대상).
 import type { DetectResult } from './measureDetect.mts';
 
-export interface ScoreMeasure { id: string; x0: number; x1: number }
-export interface ScoreSystem { id: string; box: [number, number, number, number]; measures: ScoreMeasure[] }
+/** `skip`: 연주가 없어 연습·맞춤에서 뺀 구간(화면에는 흐리게 남겨 되살릴 수 있다) */
+export interface ScoreMeasure { id: string; x0: number; x1: number; skip?: true }
+/** `tab`: TAB 맨 아랫줄 위치(b)와 줄 간격(g). 모두 쪽 높이 대비 0~1. 연습 띠에서 단마다 높이·크기를 맞추는 기준(없으면 다시 재서 채운다) */
+export interface ScoreTabRef { b: number; g: number }
+export interface ScoreSystem { id: string; box: [number, number, number, number]; measures: ScoreMeasure[]; tab?: ScoreTabRef }
 export interface ScorePage { page: number; excluded: boolean; systems: ScoreSystem[] }
 export interface ReviewItem { systemId: string; measureId?: string; why: string; src: 'auto' | 'user' }
 export interface ScoreLayout {
@@ -22,6 +25,14 @@ export const MIN_MEASURE_W = 0.012;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
+const round5 = (v: number) => Math.round(v * 100000) / 100000;
+
+/** 검출한 단의 TAB 기준(픽셀 → 쪽 높이 대비). 값이 이상하면 undefined */
+function tabRefOf(tab: { bottom: number; gap: number } | undefined, height: number): ScoreTabRef | undefined {
+  if (!tab || !(height > 0) || !(tab.gap > 0)) return undefined;
+  const b = round5(clamp01(tab.bottom / height)), g = round5(tab.gap / height);
+  return g > 0 && b > 0 ? { b, g } : undefined;
+}
 
 export const WHY = {
   narrow: 'narrow-merged',
@@ -75,7 +86,8 @@ export function layoutFromDetections(pages: readonly PageDetection[]): ScoreLayo
         [mid, layout] = takeId(layout, 'm');
         measures.push({ id: mid, ...m });
       }
-      out[pageIndex].systems.push({ id: sid, box: [ms[0].x0, top, ms[ms.length - 1].x1, bottom], measures });
+      const tab = tabRefOf(sys.tab, p.height);
+      out[pageIndex].systems.push({ id: sid, box: [ms[0].x0, top, ms[ms.length - 1].x1, bottom], measures, ...(tab ? { tab } : {}) });
       const whys = new Set<string>();
       for (const w of sys.warnings) { const code = warningCode(w); if (code) whys.add(code); }
       if (anyStaff && !sys.staff) whys.add(WHY.noStaff);
@@ -95,7 +107,7 @@ export function measureOrder(layout: ScoreLayout): MeasureRef[] {
   for (const page of layout.pages) {
     if (page.excluded) continue;
     for (const system of page.systems) {
-      system.measures.forEach((measure, index) => out.push({ measure, system, page, index, number: out.length + 1 }));
+      system.measures.forEach((measure, index) => { if (!measure.skip) out.push({ measure, system, page, index, number: out.length + 1 }); });
     }
   }
   return out;
@@ -106,6 +118,36 @@ export const systemCount = (layout: ScoreLayout) => layout.pages.reduce((n, p) =
 export function findMeasure(layout: ScoreLayout, measureId: string): MeasureRef | undefined {
   return measureOrder(layout).find((m) => m.measure.id === measureId);
 }
+export type MeasureAny = Omit<MeasureRef, 'number'> & { number: number | null; skipped: boolean };
+
+/** 뺀 구간(`skip`)까지 포함해 찾는다. 뺀 구간은 번호가 없다(null). 제외한 쪽의 마디는 찾지 않는다 */
+export function findMeasureAny(layout: ScoreLayout, measureId: string): MeasureAny | undefined {
+  const numbers = new Map(measureOrder(layout).map((m) => [m.measure.id, m.number]));
+  for (const page of layout.pages) {
+    if (page.excluded) continue;
+    for (const system of page.systems) {
+      const index = system.measures.findIndex((m) => m.id === measureId);
+      if (index >= 0) {
+        const measure = system.measures[index];
+        return { measure, system, page, index, number: numbers.get(measureId) ?? null, skipped: !!measure.skip };
+      }
+    }
+  }
+  return undefined;
+}
+
+/** 두 마디 사이(양 끝 포함)의 마디 ID를 인쇄 순서로. 뺀 구간도 센다. 둘 중 하나라도 없으면 빈 배열 */
+export function measureIdsBetween(layout: ScoreLayout, a: string, b: string): string[] {
+  const ids: string[] = [];
+  for (const page of layout.pages) {
+    if (page.excluded) continue;
+    for (const system of page.systems) for (const m of system.measures) ids.push(m.id);
+  }
+  const i = ids.indexOf(a), j = ids.indexOf(b);
+  if (i < 0 || j < 0) return [];
+  return ids.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+
 export function findSystem(layout: ScoreLayout, systemId: string): { system: ScoreSystem; page: ScorePage } | undefined {
   for (const page of layout.pages) {
     const system = page.systems.find((s) => s.id === systemId);
@@ -157,7 +199,7 @@ export function splitMeasure(layout: ScoreLayout, measureId: string, x: number):
   const out = mapSystem(next, system.id, (s) => ({
     ...s,
     measures: s.measures.flatMap((m) => (m.id === measureId
-      ? [{ id: m.id, x0: m.x0, x1: cut }, { id: newId, x0: cut, x1: m.x1 }]
+      ? [{ ...m, x1: cut }, { ...m, id: newId, x0: cut }]
       : [m])),
   }));
   return { layout: touched(out, system.id), newId };
@@ -170,9 +212,10 @@ export function mergeWithPrevious(layout: ScoreLayout, measureId: string): { lay
       const at = system.measures.findIndex((m) => m.id === measureId);
       if (at < 1) continue;
       const left = system.measures[at - 1], right = system.measures[at];
+      if (!!left.skip !== !!right.skip) return null; // 뺀 구간과 연습 구간은 합치지 않는다
       const out = mapSystem(layout, system.id, (s) => ({
         ...s,
-        measures: s.measures.flatMap((m) => (m.id === left.id ? [{ id: left.id, x0: left.x0, x1: right.x1 }] : m.id === right.id ? [] : [m])),
+        measures: s.measures.flatMap((m) => (m.id === left.id ? [{ ...left, x1: right.x1 }] : m.id === right.id ? [] : [m])),
       }));
       // 나중 표시(user)가 합친 마디를 가리키면 남은 마디로 옮긴다
       const review = out.review.map((r) => (r.measureId === right.id ? { ...r, measureId: left.id } : r));
@@ -194,6 +237,39 @@ export function moveBar(layout: ScoreLayout, systemId: string, index: number, x:
     ...s, measures: s.measures.map((m, i) => (i === index ? { ...m, x1: at } : i === index + 1 ? { ...m, x0: at } : m)),
   }));
   return touched(out, systemId);
+}
+
+/**
+ * 구간 빼기/되살리기: 마디 여러 개의 `skip`을 한꺼번에 바꾼다. 연습할 마디가 하나도 안 남으면 null.
+ * 빼면 그 마디를 가리키는 사용자 표시(나중에 고치기)는 지운다
+ */
+export function setMeasuresSkipped(layout: ScoreLayout, measureIds: readonly string[], skip: boolean): ScoreLayout | null {
+  const ids = new Set(measureIds);
+  let changed = false;
+  const touchedSystems: string[] = [];
+  const pages = layout.pages.map((p) => ({
+    ...p,
+    systems: p.systems.map((s) => {
+      if (!s.measures.some((m) => ids.has(m.id) && !!m.skip !== skip)) return s;
+      changed = true;
+      touchedSystems.push(s.id);
+      return {
+        ...s,
+        measures: s.measures.map((m) => {
+          if (!ids.has(m.id) || !!m.skip === skip) return m;
+          if (skip) return { ...m, skip: true as const };
+          const { skip: _removed, ...rest } = m;
+          return rest;
+        }),
+      };
+    }),
+  }));
+  if (!changed) return layout;
+  let out: ScoreLayout = { ...layout, pages };
+  if (skip) out = { ...out, review: out.review.filter((r) => !(r.measureId && ids.has(r.measureId))) };
+  if (measureCount(out) === 0) return null;
+  for (const id of touchedSystems) out = touched(out, id);
+  return out;
 }
 
 /** 쪽 위에 단 하나를 더한다(box는 0~1). 마디 하나로 시작하니 나누기로 마저 자른다 */
@@ -244,6 +320,42 @@ export function replacePage(layout: ScoreLayout, page: number, detection: PageDe
     pages: l.pages.map((p) => (p.page === page ? { ...p, systems } : p)),
     review: [...l.review, ...review],
   };
+}
+
+/**
+ * 저장된 악보(TAB 기준이 없는 단)에 다시 잰 검출 결과로 `tab`을 채운다. 단 상자 안에 TAB 맨 아랫줄이 들어오는 검출 단과 짝짓는다.
+ * 마디·상자는 건드리지 않는다. 채울 곳이 없으면 같은 layout을 돌려준다
+ */
+export function fillTabRefs(layout: ScoreLayout, page: number, detection: PageDetection): ScoreLayout {
+  const target = layout.pages.find((p) => p.page === page);
+  if (!target || !target.systems.some((s) => !s.tab)) return layout;
+  const found = detection.result.systems
+    .map((d) => tabRefOf(d.tab, detection.height))
+    .filter((t): t is ScoreTabRef => !!t);
+  if (!found.length) return layout;
+  const used = new Set<ScoreTabRef>();
+  let changed = false;
+  const systems = target.systems.map((s) => {
+    if (s.tab) return s;
+    const hit = found.filter((t) => !used.has(t) && t.b >= s.box[1] && t.b <= s.box[3])
+      .sort((a, b) => Math.abs(a.b - s.box[3]) - Math.abs(b.b - s.box[3]))[0];
+    if (!hit) return s;
+    used.add(hit);
+    changed = true;
+    return { ...s, tab: hit };
+  });
+  if (!changed) return layout;
+  return { ...layout, pages: layout.pages.map((p) => (p.page === page ? { ...p, systems } : p)) };
+}
+
+/** TAB 기준이 아직 없는 단 수(제외한 쪽은 뺀다) */
+export function missingSystems(layout: ScoreLayout): number {
+  return layout.pages.reduce((n, p) => n + (p.excluded ? 0 : p.systems.filter((s) => !s.tab).length), 0);
+}
+
+/** TAB 기준이 아직 없는 단이 있는 쪽 번호(제외한 쪽은 뺀다) */
+export function pagesMissingTab(layout: ScoreLayout): number[] {
+  return layout.pages.filter((p) => !p.excluded && p.systems.some((s) => !s.tab)).map((p) => p.page);
 }
 
 /** 연습 중 `나중에 고치기(표시만)` — 사용자 표시. 같은 마디에 이미 있으면 그대로 */

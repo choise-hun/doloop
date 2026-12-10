@@ -10,9 +10,9 @@ import { PageCache } from '../../lib/score/scorePageCache';
 import {
   ImportError, SCORE_ACCEPT, classifyScoreError, cutExistingScore, importScoreFile, type ImportFail, type ImportPhase,
 } from '../../lib/score/scoreImport';
-import { fetchScoreBytes, openScoreSource } from '../../lib/score/scoreCut';
+import { detectOnePage, fetchScoreBytes, openScoreSource } from '../../lib/score/scoreCut';
 import {
-  DEFAULT_TEMPO, activeReview, dismissHint, measureCount, measureOrder, validateTempoField, TEMPO_DENS, type ScoreLayout, type ScoreTempo,
+  DEFAULT_TEMPO, activeReview, dismissHint, fillTabRefs, measureCount, measureOrder, missingSystems, pagesMissingTab, validateTempoField, TEMPO_DENS, type ScoreLayout, type ScoreTempo,
 } from '../../lib/score/scoreLayout.mts';
 import {
   NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
@@ -330,6 +330,43 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     return () => { controller.abort(); created?.close(); setCache(null); };
   }, [uid, scoreId, mime, hasMeasures]);
 
+  // 연습 띠 정렬용 TAB 기준(맨 아랫줄·줄 간격)이 없는 예전 악보: 열 때 한 번 다시 재서 채우고 저장한다(실패해도 예전 모양으로 보인다)
+  const fixRef = useRef(fix);
+  fixRef.current = fix;
+  const tabTried = useRef<string | null>(null);
+  const tabSaving = useRef(false); // 재측정 저장이 진행 중이면 고치기 창을 열지 않는다(창이 옛 rev를 잡아 409가 나는 것을 막는다)
+  useEffect(() => {
+    if (!cache || !scoreId || tabTried.current === scoreId) return;
+    const first = scoreRef.current;
+    if (!first || first.id !== scoreId || !first.layout) return;
+    const missing = pagesMissingTab(first.layout);
+    const before = missingSystems(first.layout);
+    if (!missing.length) return;
+    tabTried.current = scoreId;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      try {
+        for (const page of missing) {
+          const detection = await detectOnePage(cache.source, page, signal);
+          if (signal.aborted) return;
+          if (fixRef.current) return; // 고치기 창이 열려 있으면 그 창의 저장과 겹치지 않게 다음에 다시 한다
+          setScore((s) => (s && s.id === scoreId && s.layout ? { ...s, layout: fillTabRefs(s.layout, page, detection) } : s));
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 50)); // 위 setScore가 화면에 반영된 뒤의 값을 읽는다
+        const latest = scoreRef.current;
+        if (signal.aborted || fixRef.current || !latest || latest.id !== scoreId || !latest.layout) return;
+        // 쪽이 아니라 채워진 단 수로 비교한다(한 쪽에 못 채운 단이 남아도 채운 것은 저장)
+        if (missingSystems(latest.layout) >= before) return;
+        tabSaving.current = true;
+        const saved = await apiClient.scores.putLayout(scoreId, { rev: latest.rev, layout: latest.layout }, signal);
+        if (!signal.aborted) setScore((s) => (s && s.id === scoreId && s.rev === latest.rev ? saved.score : s));
+      } catch { /* 재측정·저장 실패는 조용히 넘긴다(예전 방식으로 그려진다) */ }
+      finally { tabSaving.current = false; }
+    })();
+    return () => { controller.abort(); if (tabTried.current === scoreId) tabTried.current = null; };
+  }, [cache, scoreId]);
+
   // 지금 마디 이름표: 마디가 합쳐지거나 나뉘어도 같은 마디(ID)를 따라간다
   useEffect(() => {
     if (!order.length) { setCur(0); return; }
@@ -540,7 +577,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   // ---- 바로 고치기 ----
   const openFix = (measureId: string) => {
     const signal = loadScope.current?.signal;
-    if (!uid || !scoreId || !signal || signal.aborted) return;
+    if (!uid || !scoreId || !signal || signal.aborted || tabSaving.current) return;
     stopMetro();
     video.pause();
     setNotice(null);

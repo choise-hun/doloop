@@ -13,8 +13,8 @@ import { t } from '../lib/i18n.mts';
 import type { DocumentSurface } from '../lib/pdfDoc';
 import { cutScore, detectOnePage, fetchScoreBytes, openScoreSource } from '../lib/score/scoreCut';
 import {
-  DEFAULT_TEMPO, activeReview, addSystem, computeMoved, createHistory, dismissReview, findMeasure, findSystem, measureCount,
-  mergeWithPrevious, moveBar, pushHistory, redoHistory, replacePage, setPageExcluded, splitMeasure, undoHistory,
+  DEFAULT_TEMPO, activeReview, addSystem, computeMoved, createHistory, dismissReview, findMeasure, findMeasureAny, findSystem, measureCount,
+  measureIdsBetween, mergeWithPrevious, moveBar, pushHistory, redoHistory, replacePage, setMeasuresSkipped, setPageExcluded, splitMeasure, undoHistory,
   type History, type MovedMeasure, type ReviewItem, type ScoreLayout, type ScoreTempo,
 } from '../lib/score/scoreLayout.mts';
 import styles from '../components/score/ScorePage.module.css';
@@ -55,7 +55,7 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
   const [tempoKey, setTempoKey] = useState(0);
   const [tab, setTab] = useState<Tab>(params.get('tab') === 'tempo' ? 'tempo' : 'cut');
   const [pageNo, setPageNo] = useState(1);
-  const [selected, setSelected] = useState<{ id: string; x?: number }>();
+  const [selected, setSelected] = useState<{ id: string; x?: number; to?: string }>();
   const [drawMode, setDrawMode] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [snack, setSnack] = useState<string>();
@@ -252,13 +252,29 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
   const page = layout?.pages.find((p) => p.page === pageNo);
   const pageSystemIds = useMemo(() => new Set(page?.systems.map((s) => s.id) ?? []), [page]);
   const pageReview = review.filter((r) => pageSystemIds.has(r.systemId));
-  const selectedRef = layout && selected ? findMeasure(layout, selected.id) : undefined;
+  const selectedRef = layout && selected ? findMeasureAny(layout, selected.id) : undefined;
+  // 고른 마디(Shift+누름으로 끝 마디까지 이으면 그 사이 전부, 뺀 구간 포함)
+  const selectedIds = useMemo(
+    () => new Set(layout && selected ? (selected.to ? measureIdsBetween(layout, selected.id, selected.to) : [selected.id]) : []),
+    [layout, selected],
+  );
+  const allSkipped = !!layout && selectedIds.size > 0 && [...selectedIds].every((id) => findMeasureAny(layout, id)?.skipped);
   const count = layout ? measureCount(layout) : 0;
 
   // ---- 연산 ----
-  const onSelect = (measureId: string, x: number) => setSelected({ id: measureId, x });
+  const onSelect = (measureId: string, x: number, extend: boolean) => {
+    setSelected((cur) => (extend && cur ? { id: cur.id, to: measureId } : { id: measureId, x }));
+  };
+  const doSkip = () => {
+    if (!layout || selectedIds.size === 0) return;
+    const skip = !allSkipped;
+    const next = setMeasuresSkipped(layout, [...selectedIds], skip);
+    if (!next) { setSnack(t('score.snack.skipLast')); return; }
+    edit(next);
+    setSnack(t(skip ? 'score.snack.skipped' : 'score.snack.unskipped'));
+  };
   const doSplit = () => {
-    if (!layout || !selectedRef) return;
+    if (!layout || !selectedRef || selectedRef.skipped || selected?.to) return;
     const m = selectedRef.measure;
     const at = selected?.x !== undefined && selected.x > m.x0 && selected.x < m.x1 ? selected.x : (m.x0 + m.x1) / 2;
     const done = splitMeasure(layout, m.id, at);
@@ -267,7 +283,7 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
     setSelected({ id: m.id });
   };
   const doMerge = () => {
-    if (!layout || !selectedRef) return;
+    if (!layout || !selectedRef || selectedRef.skipped || selected?.to) return;
     const done = mergeWithPrevious(layout, selectedRef.measure.id);
     if (!done) return;
     edit(done.layout, done.moved);
@@ -302,7 +318,7 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
       if (!current() || !latest) return;
       const next = replacePage(latest, targetPage, detection);
       edit(next);
-      setSelected((selection) => selection && findMeasure(next, selection.id) ? selection : undefined);
+      setSelected((selection) => selection && findMeasureAny(next, selection.id) ? { id: selection.id } : undefined);
       setSnack(t('score.snack.recut'));
     } catch { if (current()) setSnack(t('score.fail.detect')); }
     finally {
@@ -435,12 +451,14 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
           </ul>}
           {drawMode && <p role="status" className={styles.drawHint}>{t('score.page.drawHint')}</p>}
           {selectedRef && <div className={styles.selbar} role="toolbar" aria-label={t('score.sel.aria')} id="scoreSelBar">
-            <span className={styles.selLabel}>{t('score.sel.label', { n: selectedRef.number })}</span>
-            <button type="button" className={styles.outlineBtn} id="scoreSplit" onClick={doSplit}>{t('score.sel.split')}</button>
-            <button type="button" className={styles.outlineBtn} id="scoreMerge" disabled={first} onClick={doMerge}>{t('score.sel.merge')}</button>
+            <span className={styles.selLabel}>{selectedIds.size > 1 ? t('score.sel.range', { n: selectedIds.size })
+              : selectedRef.skipped ? t('score.sel.skippedLabel') : t('score.sel.label', { n: selectedRef.number ?? 0 })}</span>
+            <button type="button" className={styles.outlineBtn} id="scoreSplit" disabled={selectedIds.size > 1 || selectedRef.skipped} onClick={doSplit}>{t('score.sel.split')}</button>
+            <button type="button" className={styles.outlineBtn} id="scoreMerge" disabled={first || selectedIds.size > 1 || selectedRef.skipped} onClick={doMerge}>{t('score.sel.merge')}</button>
+            <button type="button" className={styles.outlineBtn} id="scoreSkip" onClick={doSkip}>{allSkipped ? t('score.sel.unskip') : t('score.sel.skip')}</button>
           </div>}
           {page && <ScorePageCanvas source={source} page={page} layout={layout} review={review}
-            selectedId={selectedRef?.measure.id} splitX={selected?.x} drawMode={drawMode}
+            selectedIds={selectedIds} splitX={selected?.x} drawMode={drawMode}
             onSelect={onSelect} onClear={() => setSelected(undefined)} onMoveBar={doMoveBar} onDraw={doDraw} />}
         </div>
       </div>}
@@ -456,7 +474,7 @@ function Editor({ uid }: { uid: string }): React.ReactElement {
     </footer>
     {snack && <div className={styles.snack} role="status" id="scoreSnack">
       <span>{snack}</span>
-      {snack !== t('score.snack.tooNarrow') && snack !== t('score.snack.drawTooSmall') && (
+      {snack !== t('score.snack.tooNarrow') && snack !== t('score.snack.drawTooSmall') && snack !== t('score.snack.skipLast') && (
         <button type="button" className={styles.textBtn} onClick={() => { undo(); setSnack(undefined); }}>{t('score.undo')}</button>
       )}
     </div>}

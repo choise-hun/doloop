@@ -18,10 +18,11 @@ export interface ScorePageCanvasProps {
   page: ScorePage;
   layout: ScoreLayout;
   review: ReviewItem[];
-  selectedId?: string;
+  /** 고른 마디(범위를 골랐으면 여러 개) */
+  selectedIds?: ReadonlySet<string>;
   splitX?: number;
   drawMode: boolean;
-  onSelect: (measureId: string, x: number) => void;
+  onSelect: (measureId: string, x: number, extend: boolean) => void;
   onClear: () => void;
   onMoveBar: (systemId: string, index: number, x: number) => void;
   onDraw: (box: [number, number, number, number]) => void;
@@ -38,7 +39,7 @@ const geo = (v: { l?: string; t?: string; w?: string; h?: string }) => (el: HTML
 };
 
 export function ScorePageCanvas(props: ScorePageCanvasProps): React.ReactElement {
-  const { source, page, layout, review, selectedId, splitX, drawMode, onSelect, onClear, onMoveBar, onDraw } = props;
+  const { source, page, layout, review, selectedIds, splitX, drawMode, onSelect, onClear, onMoveBar, onDraw } = props;
   const paper = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ratio, setRatio] = useState<number>();
@@ -147,16 +148,18 @@ export function ScorePageCanvas(props: ScorePageCanvasProps): React.ReactElement
               {t('score.badge', { n: sysIndex + 1, why: reasons.map((r) => whyText(r.why)).join(', ') })}
             </span>}
             {sys.measures.map((m, i) => {
-              const selected = m.id === selectedId;
+              const selected = !!selectedIds?.has(m.id);
+              const skipped = !!m.skip;
               return (
                 <button key={m.id} type="button" className={styles.measure} data-selected={selected || undefined}
+                  data-skipped={skipped || undefined}
                   data-measure={m.id}
                   aria-pressed={selected}
-                  aria-label={t('score.measure.aria', { n: numbers.get(m.id) ?? 0 })}
+                  aria-label={skipped ? t('score.measure.skippedAria') : t('score.measure.aria', { n: numbers.get(m.id) ?? 0 })}
                   ref={geo({ l: pct((m.x0 - bx0) / bw), w: pct((m.x1 - m.x0) / bw) })}
-                  onClick={(event) => { event.stopPropagation(); onSelect(m.id, xOf(event)); }}>
-                  <span className={styles.num}>{numbers.get(m.id)}</span>
-                  {selected && splitX !== undefined && splitX > m.x0 && splitX < m.x1 && (
+                  onClick={(event) => { event.stopPropagation(); onSelect(m.id, xOf(event), event.shiftKey); }}>
+                  {!skipped && <span className={styles.num}>{numbers.get(m.id)}</span>}
+                  {selected && !skipped && splitX !== undefined && splitX > m.x0 && splitX < m.x1 && (
                     <span className={styles.splitMark} ref={geo({ l: pct((splitX - m.x0) / (m.x1 - m.x0)) })} aria-hidden="true" />
                   )}
                 </button>
