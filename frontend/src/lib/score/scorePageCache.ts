@@ -92,5 +92,5 @@ export function drawAligned(source: HTMLCanvasElement, target: HTMLCanvasElement
 export function measureCrop(system: { box: [number, number, number, number] }, measure: { x0: number; x1: number }): CropBox {
   const [, by0, , by1] = system.box;
   const padY = (by1 - by0) * 0.06;
-  return { x0: Math.max(0, measure.x0 - 0.004), x1: Math.min(1, measure.x1 + 0.004), y0: Math.max(0, by0 - padY), y1: Math.min(1, by1 + padY) };
+  return { x0: measure.x0, x1: measure.x1, y0: Math.max(0, by0 - padY), y1: Math.min(1, by1 + padY) };
 }

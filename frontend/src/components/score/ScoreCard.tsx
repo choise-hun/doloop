@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { apiClient, type NoteFolderDto, type ScoreAnchorDto, type ScoreDto, type ScoreRelocatedDto } from '../../lib/apiClient';
 import type { MeProfile } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
-import { Metronome, SCHEDULER_MS, SPEED_MAX, SPEED_MIN, SPEED_STEP, clampSpeed, createScoreAudioContext, playScoreClick, type BeatEvent } from '../../lib/score/scoreMetronome';
+import { BPM_STEP, Metronome, SCHEDULER_MS, bpmSpeedPct, clampPracticeBpm, createScoreAudioContext, playScoreClick, type BeatEvent } from '../../lib/score/scoreMetronome';
 import { PageCache } from '../../lib/score/scorePageCache';
 import {
   ImportError, SCORE_ACCEPT, classifyScoreError, cutExistingScore, importScoreFile, type ImportFail, type ImportPhase,
@@ -18,7 +18,7 @@ import {
   NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
 } from '../../lib/score/scoreSync.mts';
 import { IconButton, NavIcon } from '../common/IconButton';
-import { ScoreStrip } from './ScoreStrip';
+import { ScoreStrip, type StripRange } from './ScoreStrip';
 import { ScoreQuickFixDialog, type QuickFixResult } from './ScoreQuickFixDialog';
 import styles from './ScoreCard.module.css';
 
@@ -29,6 +29,40 @@ export interface VideoBridge {
   pause: () => void;
 }
 
+/**
+ * SC-6: PLAYER의 재생 줄·속도·구간 반복이 악보(메트로놈 모드) 기준으로 동작하도록 카드가 넘기는 상태와 동작.
+ * 마디 번호는 1부터. 동작 함수는 늘 최신 상태를 쓴다(카드 안 ref를 거쳐 부른다).
+ */
+export interface ScoreTransport {
+  mode: 'metro' | 'sync';
+  running: boolean;
+  cur: number;
+  total: number;
+  canPrevPage: boolean;
+  canNextPage: boolean;
+  loop: { a: number | null; b: number | null; on: boolean; ready: boolean };
+  bpm: number;
+  baseBpm: number;
+  canBpmDown: boolean;
+  canBpmUp: boolean;
+  act: ScoreTransportActions;
+}
+export interface ScoreTransportActions {
+  togglePlay: () => void;
+  prevPage: () => void;
+  nextPage: () => void;
+  toLoopStart: () => void;
+  setPoint: (which: 'a' | 'b') => void;
+  nudgePoint: (which: 'a' | 'b', delta: number) => void;
+  clearLoop: () => void;
+  toggleLoop: () => void;
+  changeBpm: (delta: number) => void;
+  resetBpm: () => void;
+}
+
+const TAB_ONLY_KEY = 'ulevelp.score.tabOnly';
+const readTabOnly = () => { try { return window.localStorage.getItem(TAB_ONLY_KEY) === '1'; } catch { return false; } };
+
 export interface ScoreCardProps {
   uid: string | null;
   me: MeProfile | null;
@@ -38,6 +72,8 @@ export interface ScoreCardProps {
   video: VideoBridge;
   /** 곡이 계정에 없을 때 첫 맞춤점을 찍으면 곡을 저장한다(영상이 열려 있을 때만 있음) */
   ensureSong?: (() => Promise<string>) | null;
+  /** SC-6: PLAYER 재생 줄·속도·구간 반복 연결. 연습할 마디가 없으면 null */
+  onTransport?: (transport: ScoreTransport | null) => void;
 }
 
 interface Failure { fail: ImportFail | 'notFound'; score?: ScoreDto }
@@ -102,7 +138,7 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
-export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = null }: ScoreCardProps): React.ReactElement {
+export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = null, onTransport }: ScoreCardProps): React.ReactElement {
   const [score, setScore] = useState<ScoreDto | null>(null);
   const [loading, setLoading] = useState(false);
   // 마지막으로 읽기를 끝낸 곡(곡을 새로 저장한 뒤 연결이 끝났는지 알기 위함)
@@ -129,7 +165,14 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   // ---- SC-4 연습 상태 ----
   const [mode, setMode] = useState<Mode>('metro');
   const [cur, setCur] = useState(0);
-  const [speed, setSpeed] = useState(100);
+  /** 연습 BPM(null = 악보 기본 BPM 그대로) */
+  const [bpmPick, setBpmPick] = useState<number | null>(null);
+  /** 구간 반복: 시작·끝 마디 ID(마디가 합쳐지거나 나뉘어도 같은 마디를 따라간다) */
+  const [loopA, setLoopA] = useState<string | null>(null);
+  const [loopB, setLoopB] = useState<string | null>(null);
+  const [loopOn, setLoopOn] = useState(false);
+  const [range, setRange] = useState<StripRange>({ start: 0, end: 0, prev: 0 });
+  const [tabOnly, setTabOnly] = useState(readTabOnly);
   const [running, setRunning] = useState(false);
   const [beat, setBeat] = useState<{ beat: number; countIn: boolean } | null>(null);
   const [clickPref, setClickPref] = useState<boolean | null>(null);
@@ -245,7 +288,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     const mySeq = ++seq.current;
     setScore(null); setNotice(null); setLoadedFor(null);
     setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setMenuView('main'); setTempoOpen(false); setFix(null);
-    setCur(0); curId.current = null; setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
+    setCur(0); curId.current = null; setLoopA(null); setLoopB(null); setLoopOn(false); setBpmPick(null); setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
     anchorRecovery.current = null; anchorDirty.current = false; anchorFailed.current = false; anchorFlight.current = undefined;
     stopMetro(); closeSyncAudio(); setClickPref(null);
     if (!uid) { setLoading(false); return; }
@@ -378,12 +421,29 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   // 모드·악보가 바뀌면 메트로놈은 멈춘다
   useEffect(() => { stopMetro(); }, [mode, scoreId, stopMetro]);
 
+  // ---- 연습 BPM·구간 반복(SC-6) ----
+  const baseBpm = tempo.base.bpm;
+  const bpm = bpmPick ?? baseBpm;
+  const speedPct = bpmSpeedPct(bpm, baseBpm);
+  // 악보 기본 BPM이 바뀌면(템포 저장) 고른 연습 BPM은 원래대로 돌린다(새 기본 BPM 기준 범위를 벗어날 수 있다)
+  useEffect(() => { setBpmPick(null); }, [baseBpm]);
+  const indexOf = (id: string | null) => { if (!id) return null; const i = order.findIndex((m) => m.measure.id === id); return i >= 0 ? i : null; };
+  const loopAi = indexOf(loopA);
+  const loopBi = indexOf(loopB);
+  const loopRange = loopAi !== null && loopBi !== null ? { from: Math.min(loopAi, loopBi), to: Math.max(loopAi, loopBi) } : null;
+  const loopActive = loopOn && loopRange !== null;
+  const loopFrom = loopActive ? loopRange.from : -1;
+  const loopTo = loopActive ? loopRange.to : -1;
+  useEffect(() => { metro.current?.setLoop(loopFrom >= 0 ? { from: loopFrom, to: loopTo } : null); }, [loopFrom, loopTo]);
+
   // ---- 메트로놈 ----
   const startMetro = async (from: number, withCountIn: boolean) => {
     if (!timings.length) return;
     metro.current?.dispose();
+    const loop = loopFrom >= 0 ? { from: loopFrom, to: loopTo } : null;
+    if (loop && (from < loop.from || from > loop.to)) from = loop.from; // 구간 밖에서 시작하면 구간 처음부터
     const m = new Metronome({
-      timings, startIndex: from, speedPct: speed, click: clickOn, countIn: withCountIn,
+      timings, startIndex: from, speedPct, click: clickOn, countIn: withCountIn, loop,
       onBeat: (e: BeatEvent) => { setBeat({ beat: e.beat, countIn: e.countIn }); if (!e.countIn) setCur(e.measureIndex); },
       onEnd: stopMetro,
     });
@@ -395,11 +455,12 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     setRunning(true);
   };
   const toggleMetro = () => { if (running) stopMetro(); else void startMetro(cur, countIn); };
-  const changeSpeed = (delta: number) => {
-    const next = clampSpeed(speed + delta);
-    setSpeed(next);
-    metro.current?.setSpeed(next);
+  const changeBpm = (delta: number) => {
+    const next = clampPracticeBpm(bpm + delta, baseBpm);
+    setBpmPick(next === baseBpm ? null : next);
+    metro.current?.setSpeed(bpmSpeedPct(next, baseBpm));
   };
+  const resetBpm = () => { setBpmPick(null); metro.current?.setSpeed(100); };
   useEffect(() => { metro.current?.setClick(clickOn); }, [clickOn]);
 
   const toggleClick = () => {
@@ -430,6 +491,64 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     setBeat(null);
     if (running) void startMetro(next, false); // 연습 중 넘기면 그 마디부터 다시(예비 박 없이)
   };
+
+  // ---- SC-6 구간 반복(마디)·쪽 넘김 ----
+  const idAt = (index: number) => order[Math.min(total - 1, Math.max(0, index))]?.measure.id ?? null;
+  const setPoint = (which: 'a' | 'b') => {
+    if (!total) return;
+    const id = idAt(cur);
+    // 시작이 끝보다 뒤로 가면 둘을 같은 마디로 맞춘다(그 반대도)
+    if (which === 'a') { setLoopA(id); if (loopBi !== null && loopBi < cur) setLoopB(id); }
+    else { setLoopB(id); if (loopAi !== null && loopAi > cur) setLoopA(id); }
+  };
+  const nudgePoint = (which: 'a' | 'b', delta: number) => {
+    if (!total) return;
+    if (which === 'a') {
+      const next = Math.min(total - 1, Math.max(0, (loopAi ?? cur) + delta));
+      setLoopA(idAt(loopBi !== null ? Math.min(next, loopBi) : next));
+    } else {
+      const next = Math.min(total - 1, Math.max(0, (loopBi ?? cur) + delta));
+      setLoopB(idAt(loopAi !== null ? Math.max(next, loopAi) : next));
+    }
+  };
+  const clearLoop = () => { setLoopA(null); setLoopB(null); setLoopOn(false); };
+  const toggleLoop = () => { if (loopRange) setLoopOn((v) => !v); };
+  const toLoopStart = () => go(loopAi ?? 0);
+  const prevPage = () => go(range.prev);
+  const nextPage = () => { if (range.end < total) go(range.end); };
+  const toggleTabOnly = () => setTabOnly((v) => {
+    try { window.localStorage.setItem(TAB_ONLY_KEY, v ? '0' : '1'); } catch { /* 저장 못 해도 이번 화면에서는 바뀐다 */ }
+    return !v;
+  });
+
+  // PLAYER에 넘기는 동작: 늘 최신 상태로 부르도록 ref를 거친다(참조는 한 번 만든 것을 그대로 쓴다)
+  const actImpl = useRef<ScoreTransportActions | null>(null);
+  actImpl.current = { togglePlay: () => toggleMetro(), prevPage, nextPage, toLoopStart, setPoint, nudgePoint, clearLoop, toggleLoop, changeBpm, resetBpm };
+  const act = useMemo<ScoreTransportActions>(() => ({
+    togglePlay: () => actImpl.current?.togglePlay(),
+    prevPage: () => actImpl.current?.prevPage(),
+    nextPage: () => actImpl.current?.nextPage(),
+    toLoopStart: () => actImpl.current?.toLoopStart(),
+    setPoint: (w) => actImpl.current?.setPoint(w),
+    nudgePoint: (w, d) => actImpl.current?.nudgePoint(w, d),
+    clearLoop: () => actImpl.current?.clearLoop(),
+    toggleLoop: () => actImpl.current?.toggleLoop(),
+    changeBpm: (d) => actImpl.current?.changeBpm(d),
+    resetBpm: () => actImpl.current?.resetBpm(),
+  }), []);
+  const practiceReady = Boolean(uid) && me?.limits?.scores !== false && !phase && !loading && !failure && Boolean(score) && hasMeasures;
+  const canBpmDown = clampPracticeBpm(bpm - BPM_STEP, baseBpm) < bpm;
+  const canBpmUp = clampPracticeBpm(bpm + BPM_STEP, baseBpm) > bpm;
+  const loopReady = loopRange !== null;
+  useEffect(() => {
+    if (!onTransport) return;
+    onTransport(practiceReady ? {
+      mode, running, cur: cur + 1, total, canPrevPage: range.start > 0, canNextPage: range.end < total,
+      loop: { a: loopAi === null ? null : loopAi + 1, b: loopBi === null ? null : loopBi + 1, on: loopActive, ready: loopReady },
+      bpm: Math.round(bpm), baseBpm, canBpmDown, canBpmUp, act,
+    } : null);
+  }, [onTransport, practiceReady, mode, running, cur, total, range.start, range.end, loopAi, loopBi, loopActive, loopReady, bpm, baseBpm, canBpmDown, canBpmUp, act]);
+  useEffect(() => () => onTransport?.(null), [onTransport]);
 
   // ---- 영상 맞춤: 영상 시각이 움직이면 그 위치의 마디·박으로 따라간다(멈춘 채 마디를 직접 넘기면 그대로 둔다) ----
   useEffect(() => {
@@ -721,7 +840,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     let status: string;
     if (audioFail) status = t('score.state.audioFail');
     else if (anchorSave === 'failed') status = t('score.sync.failed');
-    else if (running) status = beat?.countIn ? t('score.state.countIn') : t('score.state.running', { pct: speed });
+    else if (running) status = beat?.countIn ? t('score.state.countIn') : t('score.state.running', { bpm: Math.round(bpm) });
     else if (mode === 'sync') {
       status = !songId ? (ensureSong ? t('score.sync.firstNoSong') : t('score.sync.needSong')) : anchors.length === 0 ? t('score.sync.first')
         : anchorSave === 'saving' ? t('score.sync.saving') : following ? t('score.sync.following', { n: anchors.length }) : t('score.sync.saved', { n: anchors.length });
@@ -757,6 +876,8 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
               {t('score.menu.click')} · {clickOn ? t('score.on') : t('score.off')}</button>
             <button type="button" role="menuitemcheckbox" aria-checked={countIn} onClick={() => setCountIn((v) => !v)}>
               {t('score.menu.countIn')} · {countIn ? t('score.on') : t('score.off')}</button>
+            <button type="button" role="menuitemcheckbox" aria-checked={tabOnly} id="scoreTabOnly" onClick={toggleTabOnly}>
+              {t('score.menu.tabOnly')} · {tabOnly ? t('score.on') : t('score.off')}</button>
             <hr className={styles.sep} />
             {noteSaved
               ? <Link role="menuitem" to={noteDocId ? '/note.html?doc=' + encodeURIComponent(noteDocId) : '/notes.html'} onClick={closeMenu}>{t('score.menu.notesOpen')}</Link>
@@ -806,35 +927,23 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
         : <>
           <ScoreStrip cache={cache} order={order} cur={cur} beat={beat?.beat ?? 0} beats={timing?.num ?? 0}
             beatOn={Boolean(beat) && (running || following)} onEdit={now ? () => openFix(now.measure.id) : undefined} editRef={fixButton}
-            onPick={(index) => go(index)} />
-          <div className={styles.ctl}>
-            {mode === 'metro'
-              ? <>
-                <button type="button" className={styles.startBtn} id="scoreStart" data-primary-cta="true" aria-pressed={running}
-                  data-align-group="scoreCtl:center-y@601" onClick={toggleMetro}>
-                  <NavIcon icon={running ? 'pause' : 'play'} size={16} />{running ? t('score.practice.stop') : t('score.practice.go')}
-                </button>
-                <div className={styles.stepper} role="group" aria-label={t('score.speed.aria')} data-align-group="scoreCtl:center-y@601">
-                  <IconButton icon="minus" label={t('score.speed.down')} disabled={speed <= SPEED_MIN} onClick={() => changeSpeed(-SPEED_STEP)} id="scoreSpeedDown" />
-                  <span className={styles.speed} id="scoreSpeed">{t('score.speed.value', { pct: speed })}</span>
-                  <IconButton icon="add" label={t('score.speed.up')} disabled={speed >= SPEED_MAX} onClick={() => changeSpeed(SPEED_STEP)} id="scoreSpeedUp" />
-                </div>
-              </>
-              : <>
-                <button type="button" className={styles.outlineBtn} id="scoreMark" disabled={(!songId && !ensureSong) || savingSong} data-align-group="scoreCtl:center-y@601" onClick={mark}>
-                  {t('score.sync.here', { n: markN })}</button>
-                {anchors.length > 0 && <span className={styles.nudge} data-align-group="scoreCtl:center-y@601">
-                  <IconButton icon="prev" label={t('score.sync.earlier')} disabled={!nearest} onClick={() => nudge(-NUDGE_SEC)} id="scoreNudgeEarlier" />
-                  <IconButton icon="disclosure" label={t('score.sync.later')} disabled={!nearest} onClick={() => nudge(NUDGE_SEC)} id="scoreNudgeLater" />
-                </span>}
-              </>}
+            onPick={(index) => go(index)} tabOnly={tabOnly} onRange={setRange} />
+          {/* SC-6: 메트로놈 모드의 연습 시작·쪽 넘김·속도는 PLAYER 재생 줄과 속도 섹션으로 옮겼다. 영상 맞춤 모드의 맞춤점 도구·마디 이동만 여기 남는다 */}
+          {mode === 'sync' && <div className={styles.ctl}>
+            <button type="button" className={styles.outlineBtn} id="scoreMark" disabled={(!songId && !ensureSong) || savingSong} data-align-group="scoreCtl:center-y@601" onClick={mark}>
+              {t('score.sync.here', { n: markN })}</button>
+            {anchors.length > 0 && <span className={styles.nudge} data-align-group="scoreCtl:center-y@601">
+              <IconButton icon="prev" label={t('score.sync.earlier')} disabled={!nearest} onClick={() => nudge(-NUDGE_SEC)} id="scoreNudgeEarlier" />
+              <IconButton icon="disclosure" label={t('score.sync.later')} disabled={!nearest} onClick={() => nudge(NUDGE_SEC)} id="scoreNudgeLater" />
+            </span>}
             <span className={styles.grow} />
+            {/* 영상 맞춤에서는 PLAYER 재생 줄이 영상용이라 맞춤점을 찍을 마디로 가는 이동은 카드에 남긴다 */}
             <span className={styles.nav} data-align-group="scoreCtl:center-y@601">
               <IconButton icon="prev" label={t('score.nav.prev')} disabled={cur <= 0} onClick={() => go(cur - 1)} id="scorePrev" />
               <span className={styles.pos} id="scorePos">{t('score.nav.pos', { n: cur + 1, total })}</span>
               <IconButton icon="disclosure" label={t('score.nav.next')} disabled={cur >= total - 1} onClick={() => go(cur + 1)} id="scoreNext2" />
             </span>
-          </div>
+          </div>}
           <p role="status" className={styles.statusLine} id="scoreStatus">{status}</p>
           {anchorSave === 'failed' && <button type="button" className={styles.textBtn} onClick={() => { anchorDirty.current = true; flushAnchors(); }}>{t('score.save.retry')}</button>}
         </>}

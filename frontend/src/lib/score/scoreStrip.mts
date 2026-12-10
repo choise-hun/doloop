@@ -7,10 +7,11 @@ export interface StripItem { frac: number }
 /** 쪽 한 장의 가로가 화면에서 차지하는 픽셀(= 악보 확대 배율). 좁은 화면은 마디 1개가 들어오도록 키운다 */
 export const STRIP_MIN_PAGE_PX = 800;
 export const STRIP_MAX_PAGE_PX = 1500;
-export const STRIP_GAP = 6;
-/** 마디를 하나 더 담으려고 줄여도 되는 한계(18%)와, 모자랄 때 늘려도 되는 한계(25%) */
-export const STRIP_SHRINK = 0.82;
-export const STRIP_GROW = 1.25;
+/** 마디는 마디선에서 잘라 틈 없이 붙인다(양쪽 칸의 마디선 반쪽이 이어져 한 줄 악보처럼 보인다) */
+export const STRIP_GAP = 0;
+/** 숫자 크기가 묶음마다 달라지지 않게, 가로를 채우려고 줄이거나 늘리는 폭은 5%까지만. 남는 가로는 비워 둔다 */
+export const STRIP_SHRINK = 0.95;
+export const STRIP_GROW = 1.05;
 
 export function stripPagePx(containerWidth: number): number {
   return Math.min(STRIP_MAX_PAGE_PX, Math.max(STRIP_MIN_PAGE_PX, containerWidth));
@@ -45,6 +46,23 @@ export function groupScale(items: StripItem[], start: number, end: number, conta
   const gaps = (end - start - 1) * STRIP_GAP;
   const scale = (containerWidth - gaps) / used;
   return Math.min(STRIP_GROW, scale);
+}
+
+/** 이전 쪽의 첫 마디: start 바로 앞에서 거꾸로, 가로가 찰 때까지 담는다(최소 1마디) */
+export function prevStart(items: StripItem[], start: number, containerWidth: number): number {
+  if (start <= 0) return 0;
+  if (containerWidth <= 0) return start - 1;
+  const limit = containerWidth / STRIP_SHRINK;
+  let used = 0;
+  let from = start;
+  while (from > 0) {
+    const w = itemWidth(items[from - 1], containerWidth);
+    const next = used + (from < start ? STRIP_GAP : 0) + w;
+    if (from < start && next > limit) break;
+    used = next;
+    from--;
+  }
+  return Math.min(from, start - 1);
 }
 
 /** 쪽 넘김: 지금 마디가 보이는 묶음 안에 있으면 그대로, 벗어나면 지금 마디부터 새 묶음 */

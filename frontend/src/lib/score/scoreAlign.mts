@@ -10,6 +10,8 @@ export const ALIGN_SCALE_MAX = 1.4;
 export const ALIGN_BELOW = 1.5;
 /** TAB 맨 아랫줄 위로 담는 높이의 상한(줄 간격 단위) */
 export const ALIGN_UP_MAX = 40;
+/** TAB만 보기: TAB 6줄(5칸) 위로 초킹·코드 이름 자리 3.5칸만 담는다(줄 간격 단위, TAB 맨 아랫줄부터) */
+export const TAB_ONLY_UP = 8.5;
 
 export interface AlignGeo {
   /** 기준 줄 간격(쪽 높이 대비) */
@@ -44,7 +46,7 @@ const cropTop = (m: MeasureRef) => {
 };
 
 /** 띠 전체의 기준. TAB 기준이 있는 단이 하나도 없으면 null(예전 방식으로 그린다) */
-export function alignGeo(order: readonly MeasureRef[]): AlignGeo | null {
+export function alignGeo(order: readonly MeasureRef[], opts: { tabOnly?: boolean } = {}): AlignGeo | null {
   const tabs: { m: MeasureRef; g: number; b: number }[] = [];
   const seen = new Set<string>();
   for (const m of order) {
@@ -62,6 +64,7 @@ export function alignGeo(order: readonly MeasureRef[]): AlignGeo | null {
     up = Math.max(up, Math.min(ALIGN_UP_MAX, Math.max(0, ((t.b - cropTop(t.m)) * scale) / gRef)));
     down = Math.max(down, (ALIGN_BELOW * t.g * scale) / gRef);
   }
+  if (opts.tabOnly) up = Math.min(up, TAB_ONLY_UP);
   return { gRef, up, down };
 }
 
@@ -82,7 +85,8 @@ export function alignedCrop(m: MeasureRef, geo: AlignGeo | null): AlignedCrop | 
   const bottom = Math.min(by1, tab.b + ALIGN_BELOW * tab.g);
   if (!(bottom > top)) return null;
   return {
-    x0: Math.max(0, m.measure.x0 - 0.004), x1: Math.min(1, m.measure.x1 + 0.004),
+    // 가로는 마디선 중심에서 자른다(여백을 두면 이웃 마디의 오선 꼬리가 칸 끝에 남는다)
+    x0: m.measure.x0, x1: m.measure.x1,
     y0: top, y1: bottom, b: tab.b, g: tab.g, scale, geo,
   };
 }

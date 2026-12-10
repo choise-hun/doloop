@@ -2173,3 +2173,7 @@
     flex: 1 1 auto;
   }
 }
+
+/* SC-6: SCORES 탭 속도(BPM)는 칸 하나를 가로 전체로 */
+.ppPtWide { grid-column: 1 / -1; }
+.ppScoreLoopInfo { display: inline-flex; align-items: center; gap: 4px; }

@@ -7,6 +7,13 @@ export const LOOKAHEAD_SEC = 0.1;
 export const SPEED_MIN = 50;
 export const SPEED_MAX = 150;
 export const SPEED_STEP = 5;
+/** 연습 속도는 BPM으로 고른다(악보 기본 BPM 대비 배율로 바꿔 쓴다). 한 번 누를 때 5 BPM */
+export const BPM_STEP = 5;
+export const BPM_MIN = 20;
+export const BPM_MAX = 400;
+/** BPM으로 고른 속도의 배율 한계(%) — 기본 BPM이 아주 크거나 작아도 박이 지나치게 몰리지 않게 */
+export const PCT_MIN = 25;
+export const PCT_MAX = 300;
 
 export interface BeatEvent {
   /** AudioContext 시각(초) */
@@ -29,6 +36,21 @@ export interface MetronomeOptions {
   onBeat: (event: BeatEvent) => void;
   /** 마지막 마디를 지나 저절로 멈췄을 때 */
   onEnd?: () => void;
+  /** 구간 반복: to 마디를 마치면 from 마디로 돌아간다(마디 인덱스, 포함) */
+  loop?: { from: number; to: number } | null;
+}
+
+/** 고른 BPM을 기본 BPM 대비 배율(%)로. 반올림하지 않아 화면의 BPM과 실제 박 간격이 같다 */
+export function bpmSpeedPct(targetBpm: number, baseBpm: number): number {
+  if (!(baseBpm > 0) || !(targetBpm > 0)) return 100;
+  return Math.min(PCT_MAX, Math.max(PCT_MIN, (targetBpm / baseBpm) * 100));
+}
+
+/** 연습 BPM의 허용 범위(기본 BPM 대비 배율 한계와 BPM_MIN~MAX를 함께 지킨다) */
+export function clampPracticeBpm(bpm: number, baseBpm: number): number {
+  const lo = Math.max(BPM_MIN, Math.ceil((baseBpm * PCT_MIN) / 100));
+  const hi = Math.min(BPM_MAX, Math.floor((baseBpm * PCT_MAX) / 100));
+  return Math.min(hi, Math.max(lo, Math.round(bpm)));
 }
 
 export const clampSpeed = (pct: number) => Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(pct / SPEED_STEP) * SPEED_STEP));
@@ -77,7 +99,9 @@ export class Metronome {
 
   get isRunning(): boolean { return this.running; }
 
-  setSpeed(pct: number): void { this.opts = { ...this.opts, speedPct: clampSpeed(pct) }; }
+  setSpeed(pct: number): void { this.opts = { ...this.opts, speedPct: Math.min(PCT_MAX, Math.max(PCT_MIN, pct)) }; }
+  /** 재생 중에도 바꿀 수 있다. 지금 마디가 새 구간 밖이면 다음 마디 경계에서 구간 처음으로 간다 */
+  setLoop(loop: { from: number; to: number } | null): void { this.opts = { ...this.opts, loop }; }
   setClick(on: boolean): void { this.opts = { ...this.opts, click: on }; }
   setTimings(timings: readonly MeasureTiming[]): void { this.opts = { ...this.opts, timings }; }
 
@@ -142,7 +166,12 @@ export class Metronome {
       this.beat++;
       if (this.beat >= m.num) {
         this.beat = 0;
-        if (this.inCountIn) this.inCountIn = false; else this.measure++;
+        if (this.inCountIn) this.inCountIn = false;
+        else {
+          this.measure++;
+          const loop = this.opts.loop;
+          if (loop && loop.from <= loop.to && (this.measure > loop.to || this.measure < loop.from)) this.measure = loop.from;
+        }
       }
     }
   }
