@@ -52,7 +52,6 @@ test('PP2 진행 → 연습실 → 돌아오기 (시드 행)', async ({ page }) 
   const errors = await open(page, '/progressions.html?scope=all');
   test.skip(errors === null, 'legacy 모드: React 화면 아님');
   const row = page.locator('#p-ref-seed-2');
-  await row.locator('button[aria-expanded]').click();
   await row.locator('[data-act="play"]').click();
   await page.waitForURL(/chords\.html#prog\?/);
   await expect(tab(page, 'prog')).toHaveAttribute('aria-selected', 'true');
@@ -69,7 +68,7 @@ test('PP2 진행 → 연습실 → 돌아오기 (시드 행)', async ({ page }) 
   await expect(page.locator('#pp-back')).toHaveAttribute('href', 'progressions.html?scope=all#p-ref-seed-2');
   await page.locator('#pp-back').click();
   await page.waitForURL(/progressions\.html\?scope=all#p-ref-seed-2$/);
-  await expect(page.locator('#pd-ref-seed-2')).toBeVisible();
+  await expect(page.locator('#p-ref-seed-2')).toHaveAttribute('data-target', 'true');
   await expect(page.locator('#progScope [data-scope="all"]')).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });

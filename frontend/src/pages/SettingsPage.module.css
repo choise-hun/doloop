@@ -5,20 +5,21 @@
   gap: 8px;
 }
 
+/* UR-1: TRAILS 머리 기조(layout/PageHeader와 같은 값) */
 .pageTitle {
   font-family: var(--font-display);
   font-weight: 900;
-  font-stretch: 112%;
-  font-size: clamp(36px, 7vw, 56px);
-  line-height: 1;
+  font-size: clamp(24px, 5vw, 38px);
+  line-height: 1.1;
   letter-spacing: -0.02em;
-  margin: 12px 0 0;
+  margin: 0;
   text-transform: uppercase;
 }
 
 .pageSub {
   margin: 0;
   color: var(--muted);
+  font-size: 14px;
   max-width: 60ch;
 }
 
@@ -33,18 +34,36 @@
   gap: 16px;
 }
 
-/* UF-3: 접이식 섹션은 옛 위쪽 목록 카드 모양(1px 테두리·표면색, 그림자 없음)으로 남긴다 */
+/* UR-4: 그룹 상자를 없애고 위아래 가는 선으로 나눈 목록. 이웃 그룹 사이 간격(20px)을 접어 선 하나만 남긴다 */
 .serviceSection {
-  padding: 0 16px;
-  background: var(--paper);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--seam-hairline);
+  border-radius: 0;
   box-shadow: none;
+  gap: 0;
+}
+
+.serviceSection {
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
+.serviceSection + .serviceSection {
+  margin-top: -20px;
+  border-top: 0;
 }
 
 .groupItem {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
+}
+
+.groupItem + .groupItem {
+  padding-top: 20px;
+  border-top: 1px solid var(--seam-hairline);
 }
 
 .serviceDisclosure {
@@ -68,9 +87,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 28px 12px 0;
-  font-size: 14px;
+  gap: 2px;
+  padding: 16px 32px 16px 0;
+  font-size: 13px;
   font-weight: 400;
   list-style: none;
 }
@@ -79,26 +98,33 @@
   display: none;
 }
 
-/* 열림 표시: 닫힘 ⌄ / 열림 ⌃ */
+/* 열림 표시: 꺾쇠(닫힘 아래, 열림 위) */
 .serviceDisclosure > .serviceSummary::after {
-  content: "⌄";
+  content: "";
   position: absolute;
-  top: 10px;
-  right: 0;
-  color: var(--muted);
-  font-size: 16px;
+  top: 50%;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.serviceDisclosure[open] > .serviceSummary {
+  padding-bottom: 0;
 }
 
 .serviceDisclosure[open] > .serviceSummary::after {
-  content: "⌃";
-  top: 16px;
+  transform: translateY(-30%) rotate(-135deg);
 }
 
 .serviceSection .serviceBody {
-  padding-bottom: 16px;
+  padding-bottom: 24px;
 }
 
 .sumTitle {
+  font-size: 16px;
   font-weight: 700;
   color: var(--ink);
 }
@@ -123,9 +149,8 @@
 
 .setSec h2 {
   font-family: var(--font-body);
-  font-weight: 300;
-  font-size: 24px;
-  letter-spacing: -0.025em;
+  font-weight: 700;
+  font-size: 15px;
   color: var(--ink);
   margin: 0;
 }
@@ -182,11 +207,10 @@
   max-width: 100%;
 }
 
+/* UR-4: 안쪽 패널도 상자 없이 위 가는 선으로만 나눈다 */
 .panel {
-  background: var(--panel-frosted);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  padding: 16px 18px;
+  border-top: 1px solid var(--seam-hairline);
+  padding-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -412,3 +436,45 @@
 }
 
 /* ST-1: one column at every supported viewport; retain existing section styling. */
+
+/* UR-4: 한 항목짜리 그룹은 접이 제목줄이 이미 이름을 보여 준다 — 본문 바로 아래 h2는 화면에서 숨기고 섹션 이름으로만 둔다 */
+.serviceBody > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 커뮤니티 이름 편집 링크는 줄 전체로 늘이지 않는다 */
+.serviceBody :global(#settingsProfileLink) {
+  align-self: flex-start;
+}
+
+/* UR-4: 표시 이름 — 입력과 저장을 한 줄에 */
+.serviceBody :global(#accDisplayNameForm) > div:nth-child(2) {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.serviceBody :global(#accDisplayNameForm) > div:nth-child(2) > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 로그인 방식 관리 — 다른 패널처럼 위 가는 선만 */
+.serviceBody :global(#authMethodsPanel) {
+  border: 0;
+  border-top: 1px solid var(--seam-hairline);
+  border-radius: 0;
+  background: transparent;
+  padding: 16px 0 0;
+}
+
+/* 백업 미리 보기 상자 — 점선 틀 대신 옅은 면만 */
+.previewBox {
+  border-style: solid;
+  border-color: transparent;
+}

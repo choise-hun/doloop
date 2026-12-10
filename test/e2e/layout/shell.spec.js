@@ -236,7 +236,7 @@ function playerStyle(loc) {
 }
 
 for (const width of [1150, 1280]) {
-  test(`DS21-N1 ${width}px 위 메뉴 순서·PLAYER A안`, async ({ page }) => {
+  test(`DS21-N1 ${width}px 위 메뉴 순서·PLAYER 주황 글자(UR-1)`, async ({ page }) => {
     await open(page, '/privacy.html', width);
     const navMain = page.locator('nav.site-nav > span').first();
     const hrefs = await navMain.locator('a').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
@@ -245,11 +245,14 @@ for (const width of [1150, 1280]) {
     const player = navMain.locator('a[href="practice.html"]');
     await expect(player).toBeVisible();
     const st = await playerStyle(player);
-    expect(st.topWidth).toBe('1px');
-    expect(st.bottomWidth).toBe('2px');
-    expect(st.bottomColor).toBe('rgb(230, 77, 1)');
-    expect(st.radius).toBe('3px');
+    // UR-1(2026-12-10): 상자 없이 주황 글자(--point-text, 라이트 대비 4.8)
+    expect(st.topWidth).toBe('0px');
+    expect(st.bottomWidth).toBe('0px');
+    expect(st.background).toBe('rgba(0, 0, 0, 0)');
+    expect(st.color).toBe('rgb(184, 61, 0)');
     expect(st.before).toContain('▶');
+    // NOTES BETA 필 제거
+    await expect(navMain.locator('[data-beta]')).toHaveCount(0);
     await expect(player).not.toHaveAttribute('style', /./);
     expect(await axName(page, 'nav.site-nav a[href="practice.html"]'), '▶가 접근 이름에 섞이면 안 된다').toBe('PLAYER');
   });
@@ -275,11 +278,10 @@ test('DS21-N3 1280px 플레이어 화면에서 PLAYER 현재 표시', async ({ p
   const player = top.locator('a[href="practice.html"]');
   await expect(player).toHaveAttribute('aria-current', 'page');
   await expect(top.locator('[aria-current="page"]')).toHaveCount(1);
+  // UR-1: 현재 위치는 다른 메뉴처럼 밑줄(상자·배경 없음)
   const st = await playerStyle(player);
-  expect(st.decoration, '밑줄과 주황 밑선이 겹치면 안 된다').toBe('none');
-  expect(st.background).toBe('rgb(220, 224, 229)');
-  await player.hover();
-  expect((await playerStyle(player)).decoration).toBe('none');
+  expect(st.decoration).toBe('underline');
+  expect(st.background).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('DS21-N4 1280px 다크에서 바탕·PLAYER 색', async ({ page }) => {
@@ -288,8 +290,8 @@ test('DS21-N4 1280px 다크에서 바탕·PLAYER 색', async ({ page }) => {
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bodyBg).toBe('rgb(23, 23, 22)');
   const st = await playerStyle(page.locator('nav.site-nav a[href="practice.html"]'));
-  expect(st.bottomColor).toBe('rgb(255, 107, 43)');
-  expect(st.background).toBe('rgb(36, 36, 34)');
+  expect(st.color).toBe('rgb(255, 107, 43)');
+  expect(st.background).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('DS21-T1 1280px 라이트 바탕은 쿨 미네랄', async ({ page }) => {

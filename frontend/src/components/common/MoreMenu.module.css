@@ -1,0 +1,45 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: max-content;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  box-shadow: var(--card-shadow);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-block);
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--surface2);
+}
+
+.item:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}

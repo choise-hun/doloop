@@ -4,7 +4,8 @@
   min-width: 0;
 }
 
-.viewer button, .button, .menu > summary {
+/* UR-2: :where로 명시도를 낮춰 머리의 아이콘·⋯ 메뉴 항목(자기 클래스)이 상자를 받지 않게 한다 */
+:where(.viewer) button, .button, .menu > summary {
   min-height: 44px;
   padding: 0 8px;
   border: 1px solid var(--line);
@@ -14,7 +15,7 @@
   font-size: 14px;
 }
 
-.viewer button { cursor: pointer; }
+:where(.viewer) button { cursor: pointer; }
 .viewer button:disabled { opacity: 0.5; cursor: default; }
 .viewer button[aria-pressed="true"], .menu[open] > summary { border-color: var(--ink); }
 .button, .menu > summary {
@@ -24,30 +25,34 @@
   text-decoration: none;
 }
 
-.bar, .tools, .pager, .actions, .controlGroup {
+.tools, .pager, .actions, .controlGroup {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.bar, .tools, .actions {
+.tools, .actions {
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
-.bar h1 { flex: 1; min-width: 0; margin: 0; }
-.bar .title {
+/* 제목(누르면 이름 바꾸기)은 머리 제목 글꼴을 그대로 쓴다 */
+.title {
   display: block;
   max-width: 100%;
+  min-height: 0;
+  padding: 0;
   border: 0;
-  overflow-wrap: anywhere;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
   text-align: left;
-  font-size: 18px;
+  overflow-wrap: anywhere;
+  cursor: text;
 }
-.bar > a { max-width: 27%; overflow-wrap: anywhere; }
-.bar > button { flex: none; }
 .files { display: grid; gap: 2px; min-width: 0; }
 .file { min-width: 0; max-width: 100%; }
 .fileRow { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--line); }
@@ -200,10 +205,6 @@
 
 @media (max-width: 600px) {
   .save { margin-left: 0; }
-  /* SC-3: 연습 모드 버튼이 생겨 한 줄에 다 못 들어간다 → 제목은 아랫줄 전체 폭 */
-  .bar { flex-wrap: wrap; }
-  .bar .folderName { flex: 1 1 0; max-width: none; }
-  .bar h1 { order: 9; flex: 1 0 100%; }
 }
 .backIcon {
   display: inline-flex;

@@ -377,14 +377,14 @@ test('ST2-01-03 native disclosure, canonical hashes and mounted input', async ({
         await expect(inner).toHaveAttribute('open', '');
         await page.evaluate(() => { location.hash = 'commPracticeLog'; });
         await expect(page.locator('#hCommunity')).toBeFocused();
-        await expect(page.locator('#hCommunity')).toBeInViewport();
+        await expect(page.locator('#community > details > summary')).toBeInViewport(); // UR-4: 한 항목 그룹 h2는 화면에서 숨김, 제목줄이 보여야 한다
       }
       for (const id of ids) {
         await page.locator(`#${id} > details[open] > summary`).click();
         await page.evaluate(id => { location.hash = ''; location.hash = id; }, id);
         await expect(page.locator(`#${id}`)).toBeFocused();
         await expect(page.locator(`#${id} > details`)).toHaveAttribute('open', '');
-        await expect(page.locator(`#${id} h2`)).toBeInViewport();
+        await expect(page.locator(`#${id} > details > summary`)).toBeInViewport();
         await page.locator(`#${id} > details > summary`).click();
         await page.evaluate(id => { location.hash = ''; location.hash = id; }, id);
         await expect(page.locator(`#${id} h2`)).toBeVisible();

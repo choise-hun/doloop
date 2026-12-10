@@ -259,7 +259,9 @@ test('T5: NotesPage .noteCard 시안 구조 및 액션 텍스트 링크 검증',
   await expect(links.first()).toContainText('연습');
   // ▶는 사전 문구(notes.btnPractice)에 이미 있다 — 마크업에서 한 번 더 붙이면 깨진다
   expect(((await links.first().textContent()) || '').split('▶').length - 1).toBe(1);
-  await expect(links.last()).toContainText('상세');
+  // UR-2: 상세 보기는 카드 전체 링크(제목·내용)와 같아 뺐다
+  await expect(links).toHaveCount(1);
+  await expect(firstCard.locator('.note-card-title a')).toHaveAttribute('href', /note\.html\?id=/);
 });
 
 for (const width of [390, 768, 1150, 1280]) {

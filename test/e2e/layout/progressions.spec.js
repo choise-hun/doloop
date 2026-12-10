@@ -68,7 +68,7 @@ test('AS-3 progressions #progSort AppSelect 계약·열린 목록 캡처', async
     const s = getComputedStyle(el);
     return { radius: s.borderTopLeftRadius, height: s.height };
   });
-  expect(style1280).toEqual({ radius: '3px', height: '44px' });
+  expect(style1280).toEqual({ radius: '9999px', height: '44px' }); // UR-2: 정렬은 필
 
   await pickOption(page, 'progSort', 'title');
   await expectValue(page, 'progSort', 'title');

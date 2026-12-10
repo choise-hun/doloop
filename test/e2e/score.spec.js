@@ -134,6 +134,7 @@ test.describe('NOTES 연습 모드(T5)', () => {
       routes: [...base.routes, ...server.routes],
     });
     await page.goto(viewerPath);
+    await page.locator('#docMoreBtn').click(); // UR-2: 연습 모드는 머리 ⋯ 안
     const button = page.locator('#docPracticeMode');
     await expect(button).toBeVisible();
     await button.click();
@@ -150,12 +151,14 @@ test.describe('NOTES 연습 모드(T5)', () => {
     const base = viewerMock();
     await mockApp(page, { ...base, me: { ...base.me, limits: { ...base.me.limits, scores: false } }, routes: [...base.routes, ...server.routes] });
     await page.goto(viewerPath);
+    await page.locator('#docMoreBtn').click();
     await expect(page.locator('#docPracticeMode')).toBeDisabled();
     const paid = scoreServer({ fromNoteError: { status: 403, body: { code: 'TIER_UPGRADE_REQUIRED', message: 'x' } } });
     const p2 = await page.context().newPage();
     const base2 = viewerMock();
     await mockApp(p2, { ...base2, me: meScores(true), routes: [...base2.routes, ...paid.routes] });
     await p2.goto(viewerPath);
+    await p2.locator('#docMoreBtn').click();
     await p2.locator('#docPracticeMode').click();
     await expect(p2.locator('#docPracticeError')).toContainText('유료');
     await expect(p2).toHaveURL(/note\.html/);

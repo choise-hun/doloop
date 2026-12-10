@@ -4,7 +4,6 @@ import styles from './AppShell.module.css';
 import { useAuth, auth } from '../../lib/auth';
 import { getTheme, setTheme, THEME_EVENT } from '../../lib/security';
 import { t, type I18nKey } from '../../lib/i18n.mts';
-import { BetaBadge } from '../common/BetaBadge';
 import { BrandLogo } from '../common/BrandLogo';
 import { NavIcon, type IconName } from '../common/IconButton';
 import { communityEnabled } from '../../lib/features';
@@ -143,7 +142,6 @@ export function AppShell({
               data-align-group={item.key === 'play' ? 'navRow:center-y@821' : undefined}
             >
               <span>{t(item.labelKey)}</span>
-              {item.key === 'notes' && <BetaBadge />}
             </a>
           ))}
         </span>

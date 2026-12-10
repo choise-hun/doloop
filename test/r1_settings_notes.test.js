@@ -80,7 +80,7 @@ test('R1-S4: SettingsPage, NotesPage, NoteDetailPage, PrivacyPage 및 App.tsx �
   }
 
   for (const id of ['noteContent', 'noteHeader', 'noteTitle', 'noteMeta', 'noteHeadline', 'noteSections', 'notePractice', 'noteMemoInput', 'noteLoadingMsg']) {
-    assert.ok(detailTsx.includes(`id="${id}"`), 'NoteDetailPage.tsx 누락 ID: ' + id);
+    assert.ok(detailTsx.includes(`id="${id}"`) || (id === 'noteTitle' && detailTsx.includes('titleId="noteTitle"')), 'NoteDetailPage.tsx 누락 ID: ' + id);
   }
 
   for (const id of ['privH1', 'privH2', 'privH3', 'privH4']) {

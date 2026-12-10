@@ -245,11 +245,12 @@
   align-items: center;
   margin-bottom: 10px;
 }
+/* UR-2: 검색은 줄의 절반 폭, 정렬은 오른쪽 끝 필(같은 44px 높이) */
 .search {
   font: inherit;
-  flex: 1 1 200px;
+  flex: 0 1 50%;
   min-width: 0;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--seam-hairline);
   border-radius: var(--radius-block);
@@ -260,6 +261,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
   font-size: 13px;
   color: var(--muted);
 }
@@ -269,4 +271,6 @@
 /* AppSelect 기본 .trigger(width 100%)를 번들 순서와 무관하게 덮는다(명시도 0,2,0) */
 .sortLabel .sortSelect {
   width: auto;
+  padding: 0 14px 0 16px;
+  border-radius: var(--radius-pill);
 }

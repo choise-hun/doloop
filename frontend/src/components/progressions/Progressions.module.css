@@ -1,80 +1,144 @@
 /* CH-5: 코드 진행 모음 컴포넌트 공용 스타일 (행·폼·칩·붙여넣기·안내) */
 
-/* ── 행 ── */
+/* ── 행: UR-2 노트북 카드(notes.module.css .card·.head·.title·.row·.tag·.actions)와 같은 형태 ── */
 .row {
-  border-top: 1px solid var(--seam-hairline);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--seam-hairline);
 }
 
-.rowHead {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 0;
+/* 주소로 지목한 카드: 옅은 선택 면 */
+.row[data-target] {
+  background: var(--select-bg);
 }
 
-.rowToggle {
-  font: inherit;
-  text-align: left;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--ink);
-  cursor: pointer;
+.cardHead {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   min-width: 0;
 }
 
 .rowTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding-top: 6px;
+  font-size: 16px;
   font-weight: 700;
-  font-size: 17px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.rowSub {
-  font-size: 14px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.rowTitle a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rowTitle a:hover {
+  text-decoration: underline;
+}
+
+/* 노트가 있는 카드는 제목 링크를 카드 전체로 늘린다(제목·내용 누르기 = 노트). ⋯·연습·편집은 그 위 */
+.rowTitle a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.cardMenu,
+.rowActs,
+.detail,
+.row :global(.msg) {
+  position: relative;
+  z-index: 1;
+}
+
+.cardMenu {
+  flex: none;
 }
 
 .rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   color: var(--muted);
+}
+
+.rowSub {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .kindBadge {
   display: inline-block;
   font-size: 12px;
-  font-weight: 700;
-  padding: 1px 8px;
+  padding: 2px 6px;
   border: 1px solid var(--seam-hairline);
   border-radius: var(--radius-block);
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .rowChords {
+  margin: 4px 0 0;
   font-family: var(--font-mono);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  margin-top: 6px;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .rowRoman {
+  margin: 0;
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--accent-text);
+  overflow-wrap: anywhere;
+}
+
+.rowMemo {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 .rowActs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 4px 16px;
+  align-self: flex-start;
 }
 
+.rowActs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rowActs a:hover {
+  text-decoration: underline;
+}
+
+/* 취향 패널(TastePanel)의 연주·랜덤 버튼 — DS2-4 D8 텍스트 버튼(규칙 §2-3). 대표 필은 화면당 1개 */
 .rowActs :global(.ghostBtn) {
   min-height: 40px;
   font-size: 15px;
@@ -83,7 +147,6 @@
   text-align: center;
 }
 
-/* DS2-4 D8: 행·취향의 연주·랜덤 필 → 텍스트 버튼(규칙 §2-3 "연주하기 →"·"랜덤 ↻"). 대표 필은 화면당 1개 */
 .rowActs :global(.pillBtn) {
   min-height: 40px;
   font-size: 15px;

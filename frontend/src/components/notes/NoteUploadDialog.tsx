@@ -146,6 +146,8 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
   const [result, setResult] = useState<ZipUploadRow[] | null>(null);
   const [retryBlocked, setRetryBlocked] = useState(false);
   const [importPhase, setImportPhase] = useState<'reading' | 'creating' | null>(null);
+  // UR-3: .md·.txt 하나를 고르면 "노트로 변환 / 파일 그대로"를 먼저 묻는다
+  const [textPick, setTextPick] = useState<File | null>(null);
   const importRequest = useRef<{ controller: AbortController; sent: boolean } | null>(null);
   const [importUncertain, setImportUncertain] = useState(false);
   const [folderMissing, setFolderMissing] = useState(false);
@@ -278,13 +280,16 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     }
   };
 
-  const addFiles = async (list: FileList | null) => {
+  const addFiles = async (list: FileList | File[] | null, asFile = false) => {
     if (!list || request.current || importRequest.current || inspection.current || zipRun.current || result || uncertain || importUncertain || folderMissing) return;
     const selected = Array.from(list);
     if (!selected.length) return;
-    if (canImport && selected.some((file) => isTextNoteFile(file.name))) {
-      if (selected.length === 1 && !files.length && !zip && !docRef.current) await importText(selected[0]);
-      else setError({ text: t('notes.import.chooseOne'), upgrade: false, suggestDrive: false });
+    setTextPick(null);
+    if (!asFile && canImport && selected.some((file) => isTextNoteFile(file.name))) {
+      if (selected.length === 1 && !files.length && !zip && !docRef.current) {
+        setError(null);
+        setTextPick(selected[0]);
+      } else setError({ text: t('notes.import.chooseOne'), upgrade: false, suggestDrive: false });
       return;
     }
     if (filesLocked) {
@@ -629,6 +634,18 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
         </div>
         {canImport && <p>{t('notes.import.hint')}</p>}
         {importPhase && <p role="status">{t(importPhase === 'reading' ? 'notes.import.reading' : 'notes.import.creating')}</p>}
+        {textPick && !importPhase && (
+          <div className={styles.textChoice} id="noteTextChoice" role="group" aria-labelledby="noteTextChoiceTitle">
+            <p id="noteTextChoiceTitle"><b>{textPick.name}</b> · {t('notes.import.chooseHow')}</p>
+            <div className={styles.textChoiceActs}>
+              <button type="button" className={styles.textChoicePrimary} id="noteTextAsNote" data-primary-cta="true"
+                onClick={() => { const file = textPick; setTextPick(null); void importText(file); }}>{t('notes.import.asNote')}</button>
+              <button type="button" className="ghostBtn" id="noteTextAsFile"
+                onClick={() => { const file = textPick; setTextPick(null); void addFiles([file], true); }}>{t('notes.import.asFile')}</button>
+            </div>
+            <p className={styles.textChoiceHint}>{t('notes.import.asNoteHint')}</p>
+          </div>
+        )}
         {!result && <div
           className={zip?.files.length ? styles.compactDrop : styles.drop}
           data-over={over}

@@ -1,0 +1,71 @@
+/* UR-1: TRAILS 머리(LogPage.module.css .headerBlock·.pageTitle·.pageSub)와 같은 값 */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 5vw, 38px);
+  line-height: 1.1;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* 'Setting'·'Profile' */
+.upper {
+  text-transform: uppercase;
+}
+
+/* 프로그램으로 옮긴 포커스(tabIndex -1)는 상자를 그리지 않는다 — 제목은 조작 대상이 아니다 */
+.title[tabindex="-1"]:focus,
+.title[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ← 아이콘: 상자 없음, 터치 44px */
+.back {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-block);
+  cursor: pointer;
+}
+
+.back:hover {
+  background: var(--surface2);
+}

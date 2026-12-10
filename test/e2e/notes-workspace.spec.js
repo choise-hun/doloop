@@ -150,6 +150,7 @@ test('UX1-3b free text import starts on file drop with no attachment or Drive ca
     return transfer;
   });
   await page.locator('#noteUploadPick').dispatchEvent('drop', { dataTransfer: drop });
+  await page.locator('#noteTextAsNote').click(); // UR-3: 노트로 변환 / 파일 그대로 선택
   await expect(page).toHaveURL(/\/note\.html\?doc=/);
   await expect(page.locator('#blockDocTitle')).toHaveValue('memo');
   await expect(page.locator('#blockSaveStatus')).toHaveText('저장됨');
@@ -181,6 +182,7 @@ test('UX1-3b text selection rejects mixed and queued files and honors notebook c
   expect(calls.filter(([method]) => method !== 'GET')).toHaveLength(0);
   await page.locator('#noteUploadFiles button').click();
   await input.setInputFiles(text);
+  await page.locator('#noteTextAsNote').click();
   await expect(page).toHaveURL(/\/note\.html\?doc=/);
   expect(calls.filter(([method]) => method !== 'GET')).toEqual([['POST', '/api/v1/note-docs', {
     kind: 'block', title: '연습', folderId: FID(2),
@@ -201,12 +203,14 @@ test('UX1-3b cancelling a pending text read discards it and lets a fresh selecti
   await openMaterialPicker(page);
   const picker = page.locator('#noteUploadInput');
   await picker.setInputFiles({ name: 'delayed.md', mimeType: 'text/markdown', buffer: Buffer.from('stale') });
+  await page.locator('#noteTextAsNote').click();
   await expect(page.locator('#noteUploadDialog')).toContainText('텍스트 파일을 읽는 중');
   await page.locator('#noteUploadCancel').click();
   await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
   await page.evaluate(() => window.finishTextRead());
   await openMaterialPicker(page);
   await picker.setInputFiles({ name: 'fresh.md', mimeType: 'text/markdown', buffer: Buffer.from('fresh') });
+  await page.locator('#noteTextAsNote').click();
   await expect(page.locator('#blockDocTitle')).toHaveValue('fresh');
   expect(calls.filter(([method]) => method !== 'GET').map(([, , payload]) => payload.title)).toEqual(['fresh']);
 });
@@ -228,6 +232,7 @@ test('UX1-3b posted conversion locks selection and ignores the result after acco
   await openMaterialPicker(page);
   const file = { name: 'held.md', mimeType: 'text/markdown', buffer: Buffer.from('held') };
   await page.locator('#noteUploadInput').setInputFiles(file);
+  await page.locator('#noteTextAsNote').click();
   await entered.promise;
   await expect(page.locator('#noteUploadDialog')).toContainText('노트 만드는 중');
   await expect(page.locator('#noteUploadPick')).toBeDisabled();
@@ -258,12 +263,46 @@ for (const [status, code, message] of [
     await open(page, { calls, opts: { createDoc: (route) => json(route, { code, detail: { limit: 30 } }, status) } });
     await openMaterialPicker(page);
     await page.locator('#noteUploadInput').setInputFiles({ name: 'memo.txt', mimeType: 'text/plain', buffer: Buffer.from('memo') });
+    await page.locator('#noteTextAsNote').click();
     await expect(page.locator('#noteUploadError')).toContainText(message);
     await expect(page.locator('#noteUploadDialog')).toBeVisible();
     await expect(page.locator('#noteUploadPick'))[status === 503 ? 'toBeDisabled' : 'toBeEnabled']();
     expect(calls.filter(([method]) => method !== 'GET').map(([, path]) => path)).toEqual(['/api/v1/note-docs']);
   });
 }
+
+test('UR-3 md 하나를 고르면 먼저 넣는 방식을 묻고, 파일 그대로는 대기 목록 → 자료로 올린다', async ({ page }) => {
+  const calls = [];
+  await open(page, { calls });
+  await openMaterialPicker(page);
+  await page.locator('#noteUploadInput').setInputFiles({ name: 'Sound_Design.md', mimeType: 'text/markdown', buffer: Buffer.from('# 제목\n본문') });
+  const choice = page.locator('#noteTextChoice');
+  await expect(choice).toContainText('Sound_Design.md');
+  await expect(choice.locator('button')).toHaveText(['노트로 변환', '파일 그대로 올리기']);
+  expect(calls.filter(([method]) => method !== 'GET')).toHaveLength(0); // 고르기 전에는 아무것도 만들지 않는다
+  await page.locator('#noteTextAsFile').click();
+  await expect(choice).toHaveCount(0);
+  await expect(page.locator('#noteUploadFiles')).toContainText('Sound_Design.md');
+  await page.locator('#noteUploadSubmit').click();
+  await expect.poll(() => calls.filter(([method]) => method === 'POST').map(([, path, body]) => [path, body === 'multipart' ? 'multipart' : body?.kind])).toEqual([
+    ['/api/v1/note-docs', 'document'], [`/api/v1/note-docs/${DID(8)}/files`, 'multipart'],
+  ]);
+});
+
+test('UR-3 무료 계정이 파일 그대로를 고르면 업그레이드 안내, 노트로 변환은 그대로 된다', async ({ page }) => {
+  const calls = [];
+  const me = { ...PRO_ME, limits: { ...PRO_LIMITS, noteFiles: false } };
+  await open(page, { calls, me, db: { folders: [], docs: [], notes: [] } });
+  await openMaterialPicker(page);
+  await page.locator('#noteUploadInput').setInputFiles({ name: 'memo.md', mimeType: 'text/markdown', buffer: Buffer.from('memo') });
+  await page.locator('#noteTextAsFile').click();
+  await expect(page.locator('#noteProDialog')).toContainText('PRO부터');
+  expect(calls.filter(([method]) => method !== 'GET')).toHaveLength(0);
+  await page.locator('#noteProDialog button').click();
+  await page.locator('#noteUploadInput').setInputFiles({ name: 'memo.md', mimeType: 'text/markdown', buffer: Buffer.from('memo') });
+  await page.locator('#noteTextAsNote').click();
+  await expect(page).toHaveURL(/\/note\.html\?doc=/);
+});
 
 const archive = (entries, name = 'pages.ZIP') => ({ name, mimeType: 'application/zip', buffer: imageZip(entries) });
 const regular = { name: 'ordinary.csv', mimeType: 'text/plain', buffer: Buffer.from('ordinary') };

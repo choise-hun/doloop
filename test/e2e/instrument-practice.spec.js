@@ -60,7 +60,19 @@ test('비로그인 설정 순서, 사용 가능한 항목과 기기 비영속성
   await mockApp(page, STATES.guest);
   await page.goto(entry);
   await gear(page).click();
-  await page.getByRole('button', { name: '2-5-1 위로' }).click();
+  // UR-1: 화살표 버튼 대신 노트북 순서 바꾸기와 같은 줄 끌기 + Alt+↑↓
+  await expect(page.getByRole('button', { name: '2-5-1 위로' })).toHaveCount(0);
+  const from = await page.locator('[data-guided-order-row="tf"]').boundingBox();
+  const to = await page.locator('[data-guided-order-row="scale"]').boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByRole('dialog').getByRole('checkbox').first()).toHaveAccessibleName('2-5-1');
+  await expect(page.getByRole('checkbox', { name: '2-5-1', exact: true })).toBeChecked(); // 끌기 뒤 클릭으로 체크가 풀리지 않는다
+  await page.getByRole('checkbox', { name: '2-5-1', exact: true }).press('Alt+ArrowDown');
+  await expect(page.getByRole('dialog').getByRole('checkbox').first()).toHaveAccessibleName('스케일');
+  await page.getByRole('checkbox', { name: '2-5-1', exact: true }).press('Alt+ArrowUp');
   await expect(page.getByRole('dialog').getByRole('checkbox').first()).toHaveAccessibleName('2-5-1');
   await page.getByRole('checkbox', { name: '스케일', exact: true }).uncheck();
   await instrument(page).selectOption('bass');

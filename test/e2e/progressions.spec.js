@@ -235,9 +235,8 @@ test('P1 비로그인: NOTES 메뉴 활성, 기본 시드 범위 토글, 진행 
   await expect(rows(page)).toHaveCount(10);
   expect(page.url()).not.toContain('scope=');
   // 시드도 연습실 링크는 있고 수정은 없다
-  await rows(page).first().locator('button[aria-expanded]').click();
   await expect(rows(page).first().locator('[data-act="play"]')).toHaveAttribute('href', /^chords\.html#prog\?c=/);
-  await expect(rows(page).first().locator('[data-act="edit"]')).toHaveCount(0);
+  await expect(rows(page).first().locator('button[aria-haspopup="menu"]')).toHaveCount(0); // 시드: 구간·수정·삭제가 없어 ⋯도 없다
   await page.locator('#progAddBtn').click();
   await expect(page.locator('#progLoginGate')).toContainText('로그인하면 진행을 모을 수 있어요');
 });
@@ -292,11 +291,13 @@ test('P3 수정·삭제: 메모만 바꾸면 memo만 PATCH, 영상 행은 레퍼
   const r = rows(page).first();
   await expect(r).toContainText('네오소울 진행');
   await expect(r).toContainText('F Major · AI · 근거 화면');
-  await expect(r.locator('[data-act="loop"]')).toHaveAttribute('href', 'practice.html?v=jNQXAC9IVRw&t=42');
+  // UR-2: 제목 = 노트 링크, 구간 반복·수정·삭제는 ⋯ 안
   await expect(r.locator('[data-act="note"]')).toHaveAttribute('href', `note.html?id=${NOTE_ID}`);
-  await r.locator('button[aria-expanded]').click();
-  await expect(r).toContainText('0:42');
-  await r.locator('[data-act="edit"]').click();
+  await expect(r.locator('button[aria-expanded]')).toHaveAttribute('aria-haspopup', 'menu');
+  const menu = (item) => r.locator('button[aria-haspopup="menu"]').click().then(() => r.locator(`[data-menu-item="${item}"]`));
+  await expect(await menu('loop')).toHaveAttribute('href', 'practice.html?v=jNQXAC9IVRw&t=42');
+  await page.keyboard.press('Escape');
+  await (await menu('edit')).click();
   const pre = 'edit-00000000';
   await expect(page.getByRole('button', { name: '레퍼런스' }).last()).toBeDisabled();
   await page.locator(`#${pre}-memo`).fill('좋은 진행');
@@ -306,7 +307,7 @@ test('P3 수정·삭제: 메모만 바꾸면 memo만 PATCH, 영상 행은 레퍼
   expect(patch.body).toEqual({ memo: '좋은 진행' });
 
   // 코드를 바꾸면 "직접"으로 바뀐다는 확인 → 수락
-  await r.locator('[data-act="edit"]').click();
+  await (await menu('edit')).click();
   await page.locator(`#${pre}-chords`).fill('FM9 Bb7');
   page.once('dialog', (d) => d.accept());
   await page.locator(`#${pre}-submit`).click();
@@ -318,7 +319,7 @@ test('P3 수정·삭제: 메모만 바꾸면 memo만 PATCH, 영상 행은 레퍼
   ]);
 
   page.once('dialog', (d) => d.accept());
-  await r.locator('[data-act="delete"]').click();
+  await (await menu('delete')).click();
   await expect(rows(page)).toHaveCount(0);
   expect(store.items).toHaveLength(0);
 });
@@ -635,7 +636,6 @@ test('P14 노트에서 온 진행 → 연습실 링크에 n=<노트 id>, 진행 
   const store = fakeStore([AI_ROW]);
   await setupLoggedIn(page, store);
   test.skip(!(await open(page, '/progressions.html?scope=analysis')), 'legacy 모드: React 화면 아님');
-  await rows(page).first().locator('button[aria-expanded]').click();
   const play = rows(page).first().locator('[data-act="play"]');
   await expect(play).toHaveAttribute('href', new RegExp(`&n=${NOTE_ID}$`));
   await play.click();
@@ -655,7 +655,6 @@ for (const width of [1280, 1150, 768, 390]) {
     await setupLoggedIn(page, store);
     test.skip(!(await open(page, '/progressions.html?scope=all')), 'legacy 모드: React 화면 아님');
     await expect(rows(page)).toHaveCount(2);
-    await rows(page).nth(1).locator('button[aria-expanded]').click();
     await page.locator('#progAddBtn').click();
     await page.locator('#progTab-manual').click();
     await page.locator('#new-chords').fill('Cm7b5(#11) F7 Bbmaj7 Xq');
@@ -671,23 +670,23 @@ test('UX13A V6 NOTES views keep progression deep links, scope and history', asyn
   const entry = '/progressions.html?scope=analysis&test=1#p-' + AI_ROW.id;
   await open(page, entry);
   const row = page.locator('#p-' + AI_ROW.id);
-  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await expect(row).toHaveAttribute('data-target', 'true');
   await expect(page.locator('#progScope [data-scope="analysis"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#progScope [data-scope="all"]').click();
   const all = '/progressions.html?test=1#p-' + AI_ROW.id;
   expect(new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash).toBe(all);
-  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await expect(row).toHaveAttribute('data-target', 'true');
   await page.locator('#notesViews a[href="notes.html"]').click();
   await expect(page).toHaveURL(/\/notes\.html$/);
   await page.goBack();
   expect(new URL(page.url()).search + new URL(page.url()).hash).toBe('?test=1#p-' + AI_ROW.id);
-  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await expect(row).toHaveAttribute('data-target', 'true');
   await page.goForward();
   await expect(page).toHaveURL(/\/notes\.html$/);
 
   await open(page, '/progressions.html?scope=wrong&id=' + AI_ROW.id);
   await expect(page.locator('#progScope [data-scope="all"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(row.locator('[aria-expanded="true"]')).toBeVisible();
+  await expect(row).toHaveAttribute('data-target', 'true');
   await open(page, '/progressions.html?scope=reference&id=' + AI_ROW.id + '#progTaste');
   await expect(row).toHaveCount(0);
   await expect(page.locator('#progTaste')).toBeInViewport();
@@ -731,7 +730,7 @@ test('UX13A V7 opening progressions loads only its workspace; late A data cannot
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator('#progList')).toContainText('B의 진행');
   await expect(page.locator('#progList')).not.toContainText('A의 진행');
-  await expect(page.locator('#progList [aria-expanded="true"]')).toBeVisible();
+  await expect(page.locator('#progList [data-target]')).toBeVisible();
   expect(requests).not.toEqual(expect.arrayContaining(['/api/v1/notes']));
   expect(requests).not.toEqual(expect.arrayContaining(['/api/v1/note-folders']));
   expect(requests).not.toEqual(expect.arrayContaining(['/api/v1/note-docs']));

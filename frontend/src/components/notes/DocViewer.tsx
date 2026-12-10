@@ -14,6 +14,8 @@ import { openImage, openPdf, type DocumentSurface } from '../../lib/pdfDoc';
 import { IconButton, NavIcon } from '../common/IconButton';
 import { SafeLink } from '../common/SafeLink';
 import { AppShell } from '../layout/AppShell';
+import { PageHeader, pageBackClass } from '../layout/PageHeader';
+import { MoreMenu } from '../common/MoreMenu';
 import { AnnotationLayer, type DocTool } from './AnnotationLayer';
 import { DocCanvas } from './DocCanvas';
 import { NoteTextPreview } from './NoteTextPreview';
@@ -515,44 +517,35 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
     if (document.fullscreenElement) await document.exitFullscreen();
     else await viewer.current?.requestFullscreen();
   });
-  const closeMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.closest('details')?.removeAttribute('open');
-  };
 
   if (!doc) return <p role="status">{t('note.loading')}</p>;
   const canUpload = me !== null && me.limits?.noteFiles !== false && doc.files.length < NOTE_FILES_PER_DOC;
   const ready = Boolean(source && annotation.ready);
   const saveStatus = annotation.loadFailed ? 'failed' : annotation.status;
   return <section id="docViewer" className={styles.viewer} ref={viewer}>
-    <header id="docBar" className={styles.bar}>
-      <Link to={back} id="docBackBtn" className={styles.backIcon} data-align-group="docBar:center-y"
+    {/* UR-2: 하위 화면 머리 `← 제목 … ⋯`(상자 없음). 파일 추가·악보 연습·옮기기·삭제는 모두 ⋯ 안 */}
+    <PageHeader
+      id="docBar"
+      back={<Link to={back} id="docBackBtn" className={pageBackClass} data-align-group="docBar:center-y"
         aria-label={t('notes.block.backToFolder', { name: folderName })} title={t('notes.block.backToFolder', { name: folderName })}>
         <NavIcon icon="back" />
-      </Link>
-      <span className={styles.folderName} data-align-group="docBar:center-y">{folderName}</span>
-      <h1 data-align-group="docBar:center-y">
-        <button type="button" className={styles.title} onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>
-      </h1>
-      {file && view === 'canvas' && ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(file.mime) && (
-        <button type="button" id="docPracticeMode" data-align-group="docBar:center-y"
-          disabled={busy || practiceBusy || me?.limits?.scores === false}
-          title={me?.limits?.scores === false ? t('score.tabs.locked') : undefined}
-          onClick={startPractice}>{practiceBusy ? t('score.practice.busy') : t('score.practice.start')}</button>)}
-      <button type="button" id="docAddFile" data-align-group="docBar:center-y" disabled={!canUpload || busy}
-        onClick={(event) => setUpload(event.currentTarget)}>{t('notes.viewer.addFile')}</button>
-      <details className={styles.menu} data-align-group="docBar:center-y">
-        <summary aria-label={t('notes.viewer.noteActions')}>⋯</summary>
-        <div className={styles.menuItems}>
-          <button type="button" onClick={(event) => {
-            closeMenu(event); setField(doc.folderId ?? ''); setAction('move');
-          }}>{t('notes.ws.moveTo')}</button>
-          <button type="button" disabled={busy} onClick={(event) => { closeMenu(event); deleteDoc(); }}>{t('notes.ws.delete')}</button>
-          <button type="button" disabled={busy || Boolean(file && view !== 'download' && !textTooLarge && !currentFile && !fileError)} onClick={(event) => {
-            closeMenu(event); clearFiles();
-          }}>{t('notes.viewer.clearCopy')}</button>
-        </div>
-      </details>
-    </header>
+      </Link>}
+      title={<button type="button" className={styles.title} title={t('notes.ws.rename')}
+        onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>}
+      titleAlignGroup="docBar:center-y"
+      actions={<MoreMenu id="docMoreBtn" label={t('notes.viewer.noteActions')} alignGroup="docBar:center-y" items={[
+        file && view === 'canvas' && ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(file.mime) ? {
+          key: 'practice', id: 'docPracticeMode', label: practiceBusy ? t('score.practice.busy') : t('score.practice.start'),
+          disabled: busy || practiceBusy || me?.limits?.scores === false, onSelect: startPractice,
+        } : null,
+        { key: 'addFile', id: 'docAddFile', label: t('notes.viewer.addFile'), disabled: !canUpload || busy,
+          onSelect: () => setUpload(document.getElementById('docMoreBtn') ?? undefined) },
+        { key: 'move', label: t('notes.ws.moveTo'), onSelect: () => { setField(doc.folderId ?? ''); setAction('move'); } },
+        { key: 'delete', label: t('notes.ws.delete'), disabled: busy, onSelect: deleteDoc },
+        { key: 'clearCopy', label: t('notes.viewer.clearCopy'),
+          disabled: busy || Boolean(file && view !== 'download' && !textTooLarge && !currentFile && !fileError), onSelect: clearFiles },
+      ]} />}
+    />
     {action && <form className={styles.actions} onSubmit={updateDoc}>
       {action === 'rename'
         ? <label>{t('notes.ws.rename')} <input autoFocus value={field} maxLength={NOTE_TITLE_MAX} onChange={(event) => setField(event.target.value)} /></label>
