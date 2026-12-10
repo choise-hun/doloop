@@ -33,6 +33,8 @@ export interface CurationRowsProps {
   postsEmpty?: boolean;
   /** community 변형 전용(CMR-2 D11): 전체 빈 상태 문구 아래에 붙이는 안내·CTA */
   emptyExtra?: React.ReactNode;
+  /** community 변형 전용: 피드만 비고 다른 콘텐츠는 있을 때 선반 자리에 대신 보이는 공유 진입점(PR #159 리뷰) */
+  emptyShare?: React.ReactNode;
   /** community 변형 전용(CMR-3): 이름 모달이 열려 있거나 곧 열릴 때 true — #folder 딥링크 개방을 미룬다 */
   deferDeepLink?: boolean;
 }
@@ -43,6 +45,7 @@ export function CurationRows({
   postsSlot,
   postsEmpty,
   emptyExtra,
+  emptyShare,
   deferDeepLink = false,
 }: CurationRowsProps) {
   const [data, setData] = useState<CurationHomeDto | null>(null);
@@ -264,6 +267,7 @@ export function CurationRows({
           onQuickAdd={setQuick}
         />
       )}
+      {data && !error && postsEmpty === true && (hasHomeRows || topPicks.length > 0) ? emptyShare : null}
       {postsSlot}
       <FolderRow
         rowKey="showcase"

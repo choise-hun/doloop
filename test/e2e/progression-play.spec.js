@@ -43,7 +43,7 @@ test('PP1 기존 7개 모드 회귀: #해시로 새로 열기·탭 클릭(해시
   await expect(page.locator('#a-view')).toBeVisible();
   // 해시 없이 열면 저장된 기존 탭과 독립적으로 연습 경로를 고른다
   await page.goto('/chords.html', { waitUntil: 'load' });
-  await expect(page.getByRole('button', { name: /기본기 연습/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^CORE\b/ })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('ulp:tab'))).toBe('tf');
   expect(errors).toEqual([]);
 });
