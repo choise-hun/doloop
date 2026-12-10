@@ -56,7 +56,7 @@ const routes = createRoutesFromElements(
   </>,
 );
 
-const router = createBrowserRouter([
+export const router = createBrowserRouter([
   ...routes.map((route) => ({ ...route, element: <LocalizedPage page={route.element} /> })),
   { path: '*', element: null },
 ]);

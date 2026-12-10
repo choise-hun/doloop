@@ -6,8 +6,12 @@ import './lib/auth';
 import './lib/apiClient';
 import './lib/drive';
 import { migrateLegacyStorageOnce } from './lib/security';
-import { App } from './App';
+import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
+import { App, router } from './App';
+import { auth } from './lib/auth';
 import { initNativeNavigation } from './lib/nativeNavigation';
+import { DEEP_LINK_EVENT, PRACTICE_PATH, initNativeDeepLink } from './lib/nativeDeepLink';
 
 initNativeNavigation();
 
@@ -20,5 +24,20 @@ if (rootEl) {
       <App />
     </React.StrictMode>
   );
+}
+
+// M03-1: 앱에서만 ulevelp://practice 딥링크를 받는다(앱 진입 한 곳, 한 번만 초기화).
+if (Capacitor.isNativePlatform()) {
+  initNativeDeepLink({
+    app: CapacitorApp,
+    whenReady: () => auth.getAccessToken().then(() => undefined),
+    open: async (path) => {
+      const wasPractice = window.location.pathname === PRACTICE_PATH;
+      await router.navigate(path);
+      // 이미 연습 화면이면 마운트가 다시 일어나지 않으므로 같은 영상의 구간·배속을 갱신하게 알린다.
+      if (wasPractice && window.location.pathname === PRACTICE_PATH) window.dispatchEvent(new Event(DEEP_LINK_EVENT));
+    },
+    debug: (message) => { if (import.meta.env.DEV) console.debug(message); },
+  });
 }
 

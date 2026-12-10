@@ -33,6 +33,8 @@ import { PlaylistImportModal } from '../components/community/PlaylistImportModal
 import { getLang, t } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
 import { blockNativeNavigation, useNativeNavigationBlock } from '../lib/nativeNavigation';
+import { DEEP_LINK_EVENT } from '../lib/nativeDeepLink';
+import { useKeepAwake } from '../lib/nativeKeepAwake';
 
 export const RATES: ReadonlyArray<number> = [0.25, 0.5, 0.75, 1];
 export const AUTOSAVE_MS = 30000;
@@ -347,6 +349,8 @@ export function PracticePage(): React.ReactElement {
   const [takeLimitModalOpen, setTakeLimitModalOpen] = useState(false);
   const [takeLimitCount, setTakeLimitCount] = useState<number>(2);
   const [busyDriveConnect, setBusyDriveConnect] = useState(false);
+  // M03-2: 재생·녹음·루프 카운트다운 중에만 화면을 켜 둔다(일시정지는 해제)
+  useKeepAwake(playing || recording || countdownSec !== null);
   useNativeNavigationBlock(
     recording ||
       uploadingTake ||
@@ -1852,6 +1856,7 @@ export function PracticePage(): React.ReactElement {
       void restoreFromUrl();
     };
     window.addEventListener('popstate', onPopState);
+    window.addEventListener(DEEP_LINK_EVENT, onPopState);
     void (async () => {
       await auth.getAccessToken();
       if (!mounted) return;
@@ -1975,6 +1980,7 @@ export function PracticePage(): React.ReactElement {
       ++selectionIntent.current;
       win.onYouTubeIframeAPIReady = prevReady;
       window.removeEventListener('popstate', onPopState);
+      window.removeEventListener(DEEP_LINK_EVENT, onPopState);
       clearLoopCountdown();
       recMetaRef.current = null;
       disposeYoutube();
