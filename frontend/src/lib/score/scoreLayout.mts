@@ -348,6 +348,11 @@ export function fillTabRefs(layout: ScoreLayout, page: number, detection: PageDe
   return { ...layout, pages: layout.pages.map((p) => (p.page === page ? { ...p, systems } : p)) };
 }
 
+/** TAB 기준이 아직 없는 단 수(제외한 쪽은 뺀다) */
+export function missingSystems(layout: ScoreLayout): number {
+  return layout.pages.reduce((n, p) => n + (p.excluded ? 0 : p.systems.filter((s) => !s.tab).length), 0);
+}
+
 /** TAB 기준이 아직 없는 단이 있는 쪽 번호(제외한 쪽은 뺀다) */
 export function pagesMissingTab(layout: ScoreLayout): number[] {
   return layout.pages.filter((p) => !p.excluded && p.systems.some((s) => !s.tab)).map((p) => p.page);

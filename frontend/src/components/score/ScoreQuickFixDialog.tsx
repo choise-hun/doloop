@@ -252,11 +252,13 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
               {system.measures.map((m) => {
                 const bw = box[2] - box[0];
                 const selectedNow = m.id === ref?.measure.id;
+                // 뺀 구간은 고를 수 없다(이 창은 연습하는 마디만 고친다. 되살리기는 전체 화면에서)
                 return <button key={m.id} type="button" className={pageStyles.measure} data-measure={m.id} data-selected={selectedNow || undefined}
-                  aria-pressed={selectedNow} aria-label={t('score.measure.aria', { n: numbers.get(m.id) ?? 0 })}
+                  data-skipped={m.skip || undefined} disabled={!!m.skip}
+                  aria-pressed={selectedNow} aria-label={m.skip ? t('score.measure.skippedAria') : t('score.measure.aria', { n: numbers.get(m.id) ?? 0 })}
                   ref={geo({ l: pct((m.x0 - box[0]) / bw), w: pct((m.x1 - m.x0) / bw) })}
                   onClick={(event) => setSelected({ id: m.id, x: xOf(event) })}>
-                  <span className={pageStyles.num}>{numbers.get(m.id)}</span>
+                  {!m.skip && <span className={pageStyles.num}>{numbers.get(m.id)}</span>}
                   {selectedNow && selected.x !== undefined && selected.x > m.x0 && selected.x < m.x1 && (
                     <span className={pageStyles.splitMark} ref={geo({ l: pct((selected.x - m.x0) / (m.x1 - m.x0)) })} aria-hidden="true" />
                   )}

@@ -36,7 +36,7 @@ function Cell({ cache, m, geo, width, current, onPick }: { cache: PageCache | nu
   useLayoutEffect(() => { if (cellRef.current) cellRef.current.style.width = width + 'px'; }, [width]);
   const [state, setState] = useState<'idle' | 'ready' | 'failed'>('idle');
   const tab = m.system.tab;
-  const key = `${m.page.page}:${m.system.id}:${m.measure.x0}:${m.measure.x1}:${tab ? tab.b + ',' + tab.g : ''}:${geo ? geo.gRef + ',' + geo.up : ''}`;
+  const key = `${m.page.page}:${m.system.id}:${m.measure.x0}:${m.measure.x1}:${tab ? tab.b + ',' + tab.g : ''}:${geo ? geo.gRef + ',' + geo.up + ',' + geo.down : ''}`;
   useEffect(() => {
     if (!cache || !canvas.current) { setState('idle'); return; }
     let alive = true;

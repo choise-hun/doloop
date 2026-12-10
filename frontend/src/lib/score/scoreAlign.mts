@@ -14,8 +14,10 @@ export const ALIGN_UP_MAX = 40;
 export interface AlignGeo {
   /** 기준 줄 간격(쪽 높이 대비) */
   gRef: number;
-  /** TAB 맨 아랫줄 위로 담는 높이(줄 간격 단위) — 띠에 나오는 모든 단 중 가장 큰 값 */
+  /** TAB 맨 아랫줄 위로 담는 높이(기준 줄 간격 단위, 배율을 적용한 뒤) — 띠에 나오는 모든 단 중 가장 큰 값 */
   up: number;
+  /** TAB 맨 아랫줄 아래로 담는 높이(기준 줄 간격 단위, 배율을 적용한 뒤) */
+  down: number;
 }
 
 export interface AlignedCrop {
@@ -43,18 +45,24 @@ const cropTop = (m: MeasureRef) => {
 
 /** 띠 전체의 기준. TAB 기준이 있는 단이 하나도 없으면 null(예전 방식으로 그린다) */
 export function alignGeo(order: readonly MeasureRef[]): AlignGeo | null {
-  const gaps: number[] = [];
-  const ups: number[] = [];
+  const tabs: { m: MeasureRef; g: number; b: number }[] = [];
   const seen = new Set<string>();
   for (const m of order) {
     const tab = m.system.tab;
     if (!tab || tab.g <= 0 || seen.has(m.system.id)) continue;
     seen.add(m.system.id);
-    gaps.push(tab.g);
-    ups.push(Math.min(ALIGN_UP_MAX, Math.max(0, (tab.b - cropTop(m)) / tab.g)));
+    tabs.push({ m, g: tab.g, b: tab.b });
   }
-  if (!gaps.length) return null;
-  return { gRef: median(gaps), up: Math.max(...ups) };
+  if (!tabs.length) return null;
+  const gRef = median(tabs.map((t) => t.g));
+  // 높이는 실제로 적용되는(상·하한으로 잘린) 배율로 잰다. 그래야 배율이 한계에 걸린 단도 잘리지 않는다
+  let up = 0, down = ALIGN_BELOW;
+  for (const t of tabs) {
+    const scale = Math.min(ALIGN_SCALE_MAX, Math.max(ALIGN_SCALE_MIN, gRef / t.g));
+    up = Math.max(up, Math.min(ALIGN_UP_MAX, Math.max(0, ((t.b - cropTop(t.m)) * scale) / gRef)));
+    down = Math.max(down, (ALIGN_BELOW * t.g * scale) / gRef);
+  }
+  return { gRef, up, down };
 }
 
 /** 이 마디를 기준 크기로 맞추는 배율. 기준이 없으면 1 */
@@ -69,11 +77,12 @@ export function alignedCrop(m: MeasureRef, geo: AlignGeo | null): AlignedCrop | 
   const tab = m.system.tab;
   if (!geo || !tab || tab.g <= 0) return null;
   const [, , , by1] = m.system.box;
-  const top = Math.max(cropTop(m), tab.b - geo.up * tab.g);
+  const scale = alignScale(m, geo);
+  const top = Math.max(cropTop(m), tab.b - (geo.up * geo.gRef) / scale);
   const bottom = Math.min(by1, tab.b + ALIGN_BELOW * tab.g);
   if (!(bottom > top)) return null;
   return {
     x0: Math.max(0, m.measure.x0 - 0.004), x1: Math.min(1, m.measure.x1 + 0.004),
-    y0: top, y1: bottom, b: tab.b, g: tab.g, scale: alignScale(m, geo), geo,
+    y0: top, y1: bottom, b: tab.b, g: tab.g, scale, geo,
   };
 }

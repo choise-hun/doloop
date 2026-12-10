@@ -267,3 +267,21 @@ test('SC3-L13 TAB 기준: 검출 결과에서 저장 · 예전 악보 채우기 
   assert.equal(A.alignedCrop(none[0], null), null);
   assert.equal(A.alignScale(none[0], null), 1);
 });
+
+test('SC3-L14 띠 정렬: 배율이 한계에 걸린 단도 그림 안에 다 들어온다 · 못 채운 단 수 세기', async () => {
+  const L = await load();
+  const A = await import('../frontend/src/lib/score/scoreAlign.mts');
+  const mk = (id, b, g, y0) => ({ id: 's' + id, box: [0.05, y0, 0.9, b + g * 1.5], tab: { b, g }, measures: [{ id: 'm' + id, x0: 0.05, x1: 0.4 }] });
+  const layout = { v: 1, review: [], nextId: 9, hintDismissed: true, pages: [{ page: 1, excluded: false, systems: [
+    mk(1, 0.2, 0.01, 0.1), mk(2, 0.4, 0.01, 0.3), mk(3, 0.7, 0.04, 0.5)] }] };
+  const geo = A.alignGeo(L.measureOrder(layout));
+  for (const m of L.measureOrder(layout)) {
+    const c = A.alignedCrop(m, geo);
+    const s = A.alignScale(m, geo);
+    assert.ok((c.b - c.y0) * s <= geo.up * geo.gRef + 1e-9, '위쪽이 잘리지 않는다');
+    assert.ok((c.y1 - c.b) * s <= geo.down * geo.gRef + 1e-9, '아래쪽이 잘리지 않는다');
+  }
+  assert.equal(A.alignScale(L.measureOrder(layout)[2], geo), A.ALIGN_SCALE_MIN);
+  const none = { ...layout, pages: [{ ...layout.pages[0], systems: layout.pages[0].systems.map(({ tab, ...r }, i) => (i === 0 ? { ...r, tab } : r)) }] };
+  assert.equal(L.missingSystems(none), 2);
+});
