@@ -1898,10 +1898,9 @@ test('SL2-03b: 4px 미만으로 움직이고 놓으면 저장하지 않는다', 
   await expect(page.locator('#folderList li[data-dragging]')).toHaveCount(0);
   // 다음 키보드 저장이 첫 요청이어야 한다(앞의 놓기는 요청을 만들지 않음)
   await handleOf(page, S1).focus();
-  const reqP = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v1/songs/order');
+  // waitForRequest는 요청 발사 시점에 풀려 목 핸들러가 orders에 쌓기 전일 수 있다 → 결정적으로 poll
   await page.keyboard.press('ArrowDown');
-  await reqP;
-  expect(orders).toEqual([[S2, S1, S3]]);
+  await expect.poll(() => orders).toEqual([[S2, S1, S3]]);
 });
 
 test('SL2-04: 저장 실패 500 → 원래 순서로 되돌리고 #folderOrderErr 표시', async ({ page }) => {
