@@ -33,7 +33,7 @@ export const SETTINGS_GROUPS: readonly SettingGroup[] = [
   { id: 'advancedData', titleKey: 'settings.groups.advancedData', items: [
     { id: 'backup', titleKey: 'settings.secNx', renderKey: 'backup', targetId: 'nx', aliases: ['hNx', 'chkExportAudio', 'btnExportZip', 'nxMsg'], availability: 'always', kind: 'fixed' },
     { id: 'advanced', titleKey: 'settings.advSummary', renderKey: 'advanced', targetId: 'advanced',
-      aliases: ['advNotion', 'hAdvanced', 'btnNotionTemplate', 'notion', 'notionKeyStatus', 'ntnGuide', 'ntnToken', 'ntnSongsDb', 'ntnSessionsDb', 'ntnNotesDb', 'btnSaveNotionKey', 'btnCheckNotionKey', 'btnDelNotionKey', 'ntnKeyMsg', 'notionSyncPanel', 'syncStatusText', 'syncErrorText', 'btnSyncEnable', 'btnSyncDisable', 'btnSyncPull', 'btnSyncPush', 'syncMsg', 'inpImportZip', 'btnPreviewZip', 'nxPreviewBox', 'nxPreviewSummary', 'nxPreviewList', 'btnConfirmZip', 'btnCancelZip', 'links', 'hLinks', 'nlPractice', 'nlNotes', 'nlSave', 'nlMsg'], availability: 'always', kind: 'fixed' },
+      aliases: ['advNotion', 'hAdvanced', 'inpImportZip', 'btnPreviewZip', 'nxPreviewBox', 'nxPreviewSummary', 'nxPreviewList', 'btnConfirmZip', 'btnCancelZip', 'links', 'hLinks', 'nlPractice', 'nlNotes', 'nlSave', 'nlMsg'], availability: 'always', kind: 'fixed' },
   ] },
   { id: 'operations', titleKey: 'settings.groups.operations', items: [
     { id: 'opsHost', titleKey: 'settings.groups.operations', renderKey: 'opsHost', targetId: 'ops', aliases: ['opsDetails', 'hOps', 'opsCreator', 'opsEmail', 'opsSearch', 'opsMsg', 'opsVerifiedChannels', 'opsFolders'], availability: 'owner', kind: 'dynamicHost' },

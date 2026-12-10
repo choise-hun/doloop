@@ -4,34 +4,19 @@ import { AppShell } from '../components/layout/AppShell';
 import { OpsPanel } from '../components/ops/OpsPanel';
 import { SafeLink } from '../components/common/SafeLink';
 import { auth, canUseAi, useAuth } from '../lib/auth';
-import { apiClient, CreditsSummaryDto, IntegrationDto, NotionSyncStatusDto } from '../lib/apiClient';
+import { apiClient, CreditsSummaryDto, NotionSyncStatusDto } from '../lib/apiClient';
 import { SETTINGS_GROUPS, resolveSettingsHash } from '../lib/settingsRegistry.mts';
 import { tierLabel } from '../lib/jobError.mts';
 import { communityErrorKey } from '../lib/community.mts';
 import { getLangChoice, onLangChange, setLang, t, type I18nKey, type LangChoice, type LocaleCode } from '../lib/i18n.mts';
 import { drive } from '../lib/drive';
-import { getTheme, raw, safeUrl, setTheme, THEME_EVENT } from '../lib/security';
+import { getTheme, raw, setTheme, THEME_EVENT } from '../lib/security';
 import commStyles from '../components/community/Community.module.css';
 import { communityEnabled } from '../lib/features';
 import { DisplayNameForm } from '../components/account/DisplayNameForm';
 import { AuthPanel, authErrorKey } from '../components/account/AuthPanel';
 import authStyles from '../components/account/AuthPanel.module.css';
 import styles from './SettingsPage.module.css';
-
-// 노션 DB 링크를 그대로 붙여넣어도 DB ID만 꺼낸다. ID는 마지막 경로 끝에 있고 ?v= 뒤는 보기 ID라 보지 않는다.
-// URL이 아니거나 ID를 못 찾으면 입력 그대로(서버가 32자리 형식을 검증)
-function notionDbIdFromInput(raw: string): string {
-  const s = raw.trim();
-  let pathname: string;
-  try {
-    pathname = new URL(s).pathname;
-  } catch {
-    return s;
-  }
-  const seg = pathname.split('/').filter(Boolean).pop() || '';
-  const m = seg.match(/([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
-  return m ? m[1] : s;
-}
 
 const LANG_LABEL_KEY: Record<LangChoice, I18nKey> = {
   auto: 'settings.langAuto',
@@ -164,28 +149,12 @@ export function SettingsPage(): React.ReactElement {
   const [busyNx, setBusyNx] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 외부 연동 키 상태
-  const [notionKeyMeta, setNotionKeyMeta] = useState<{ hint: string; date: string } | null>(null);
-  const [notionHasKey, setNotionHasKey] = useState(false);
-  const notionStatusText = notionKeyMeta
-    ? t('settings.ntnConfigured', notionKeyMeta)
-    : t('settings.ntnUnregistered');
-  const [ntnToken, setNtnToken] = useState('');
-  const [ntnSongsDb, setNtnSongsDb] = useState('');
-  const [ntnSessionsDb, setNtnSessionsDb] = useState('');
-  const [ntnNotesDb, setNtnNotesDb] = useState('');
-  const [ntnKeyMsg, setNtnKeyMsg] = useState<{ text: string; kind: '' | 'ok' | 'err' }>({ text: '', kind: '' });
-  const [busyNtnKey, setBusyNtnKey] = useState(false);
-
   // 실시간 노션 동기화 상태
   const [syncState, setSyncState] = useState<NotionSyncStatusDto>({
     enabled: false,
     pending: 0,
     failed: 0,
   });
-  const [syncStatusError, setSyncStatusError] = useState('');
-  const [syncMsg, setSyncMsg] = useState<{ text: string; kind: '' | 'ok' | 'err' }>({ text: '', kind: '' });
-  const [busySync, setBusySync] = useState(false);
 
   // AI 분석 크레딧(M1-3c): 잔액은 /me credits, 다음 지급은 GET /credits
   const [creditSummary, setCreditSummary] = useState<CreditsSummaryDto | null>(null);
@@ -366,7 +335,6 @@ export function SettingsPage(): React.ReactElement {
     })();
   };
 
-  const keysReqSeqRef = useRef(0);
   const syncReqSeqRef = useRef(0);
 
   const resetAllUserFields = () => {
@@ -375,40 +343,9 @@ export function SettingsPage(): React.ReactElement {
     setPreviewItems([]);
     setNxMsg({ text: '', kind: '' });
     if (fileInputRef.current) fileInputRef.current.value = '';
-    setNotionKeyMeta(null);
-    setNotionHasKey(false);
-    setNtnToken('');
-    setNtnSongsDb('');
-    setNtnSessionsDb('');
-    setNtnNotesDb('');
     setCreditSummary(null);
     setSyncState({ enabled: false, pending: 0, failed: 0 });
-    setSyncStatusError('');
-    setNtnKeyMsg({ text: '', kind: '' });
-    setSyncMsg({ text: '', kind: '' });
     setDriveMsg({ text: '', kind: '' });
-  };
-
-  const applyKeysList = (list: IntegrationDto[]) => {
-    const arr = Array.isArray(list) ? list : [];
-    const ntn = arr.find((it) => it.provider === 'notion');
-
-    if (ntn) {
-      setNotionHasKey(true);
-      setNotionKeyMeta({ hint: ntn.hint || '', date: (ntn.updatedAt || '').slice(0, 10) });
-      const cfg = ntn.config || {};
-      if (cfg.songsDb) setNtnSongsDb(String(cfg.songsDb));
-      if (cfg.sessionsDb) setNtnSessionsDb(String(cfg.sessionsDb));
-      setNtnNotesDb(cfg.notesDb ? String(cfg.notesDb) : '');
-    } else {
-      setNotionHasKey(false);
-      setNotionKeyMeta(null);
-      setNtnToken('');
-      setNtnSongsDb('');
-      setNtnSessionsDb('');
-      setNtnNotesDb('');
-    }
-
   };
 
   const loadSyncStatusForUid = async (uid: string) => {
@@ -417,30 +354,15 @@ export function SettingsPage(): React.ReactElement {
       const s = await apiClient.notionSync.status();
       if (activeUid !== uid || mySeq !== syncReqSeqRef.current) return;
       setSyncState(s || { enabled: false, pending: 0, failed: 0 });
-      setSyncStatusError('');
     } catch (e: any) {
       if (activeUid !== uid || mySeq !== syncReqSeqRef.current) return;
-      setSyncStatusError(t('settings.syncLoadErr'));
-      setSyncMsg({ text: (e && e.message) || t('settings.syncLoadErr'), kind: 'err' });
+      // 상태를 못 가져오면 동기화 꺼짐으로 둔다(Drive 전환 잠금은 이 값으로만 판단)
     }
   };
 
   useEffect(() => {
     resetAllUserFields();
     if (!activeUid) return;
-
-    const myKeySeq = ++keysReqSeqRef.current;
-    apiClient.integrations
-      .list()
-      .then((list) => {
-        if (activeUid !== auth.getUser()?.id || myKeySeq !== keysReqSeqRef.current) return;
-        applyKeysList(list);
-      })
-      .catch((e: any) => {
-        if (activeUid !== auth.getUser()?.id || myKeySeq !== keysReqSeqRef.current) return;
-        const msg = (e && e.message) || t('settings.keyLoadErr');
-        setNtnKeyMsg({ text: msg, kind: 'err' });
-      });
 
     void loadSyncStatusForUid(activeUid);
   }, [activeUid]);
@@ -493,23 +415,6 @@ export function SettingsPage(): React.ReactElement {
   const quotaText = `${(used / 1048576).toFixed(1)}MB / ${Math.round(quota / 1048576)}MB`;
   const isDrive = Boolean(authState.me && authState.me.storageProvider === 'drive');
 
-  // 공식 노션 템플릿 URL
-  const winCfg = typeof window !== 'undefined' ? window.ULEVELP_CONFIG : undefined;
-  const templateHref =
-    (winCfg && winCfg.notionTemplateUrl && safeUrl(winCfg.notionTemplateUrl)) || 'https://www.notion.com';
-
-  // 실시간 동기화 상태 문자열
-  const formatSyncText = (): string => {
-    if (syncStatusError) return syncStatusError;
-    if (!syncState.enabled) return t('settings.syncOff');
-    let txt = t('settings.syncOn', { pending: syncState.pending || 0, failed: syncState.failed || 0 });
-    const parts: string[] = [];
-    if (syncState.lastPushAt) parts.push(t('settings.syncLastPush') + syncState.lastPushAt.slice(0, 19).replace('T', ' '));
-    if (syncState.lastPullAt) parts.push(t('settings.syncLastPull') + syncState.lastPullAt.slice(0, 19).replace('T', ' '));
-    if (parts.length > 0) txt += ` (${parts.join(', ')})`;
-    return txt;
-  };
-
   // UF-3: 옛 위쪽 목록(#settingsGroups)의 카드 모양을 접이식 제목줄로 합친다 — 제목 + 보이는 하위 항목 줄
   const groupSummary = (groupId: string): React.ReactElement | null => {
     const group = SETTINGS_GROUPS.find(g => g.id === groupId);
@@ -526,7 +431,7 @@ export function SettingsPage(): React.ReactElement {
   };
 
   return (
-    <AppShell variant="narrow" activeNav="settings" showThemeToggle>
+    <AppShell variant="narrow" activeNav="settings" showThemeToggle={false}>
       <div className={styles.headerBlock} data-align-group="col: left">
         <h1 className={`page-title ${styles.pageTitle}`}>Setting</h1>
         <p className={`page-sub ${styles.pageSub}`}>
@@ -1020,356 +925,6 @@ export function SettingsPage(): React.ReactElement {
             <p className="hint">
               {t('settings.advDesc')}
             </p>
-            <div className={styles.panel}>
-              <h3>{t('settings.templateTitle')}</h3>
-              <div className={styles.row}>
-                <SafeLink className="ghostBtn" id="btnNotionTemplate" href={templateHref} external>
-                  {t('settings.templateCloneBtn')}
-                </SafeLink>
-              </div>
-            </div>
-            {/* 노션 연동 카드 */}
-            <div className={styles.panel} id="notion">
-              <div className={styles.cardHead}>
-                <h3>{t('settings.ntnCardTitle')}</h3>
-                <span className={`${styles.badge}${notionHasKey ? ' ' + styles.badgeOk : ''}`} id="notionKeyStatus">
-                  {notionStatusText}
-                </span>
-              </div>
-              <ol className={`hint ${styles.guide}`} id="ntnGuide">
-                <li>
-                  <SafeLink href={templateHref} external>{t('settings.ntnGuideCloneLink')}</SafeLink>{t('settings.ntnGuideClonePost')}
-                </li>
-                <li>
-                  <SafeLink href="https://www.notion.so/my-integrations" external>notion.so/my-integrations</SafeLink>{t('settings.ntnGuideTokenPost')}
-                </li>
-                <li>{t('settings.ntnGuideConnectPre')}<b>{t('settings.ntnGuideConnectDots')}</b>{t('settings.ntnGuideConnectArrow')}<b>{t('settings.ntnGuideConnectWord')}</b>{t('settings.ntnGuideConnectPost')}</li>
-                <li>
-                  {t('settings.ntnGuideDbPre')}<b>{t('settings.ntnGuideDbSongs')}</b>{t('settings.ntnGuideDbDotOne')}<b>{t('settings.ntnGuideDbSessions')}</b>{t('settings.ntnGuideDbDotTwo')}<b>{t('settings.ntnGuideDbNotes')}</b>{t('settings.ntnGuideDbPost')}
-                </li>
-                <li><b>{t('settings.ntnGuideVerifySave')}</b>{t('settings.ntnGuideVerifyArrow')}<b>{t('settings.ntnGuideVerifyCheck')}</b>{t('settings.ntnGuideVerifyPost')}</li>
-              </ol>
-              <label className={styles.field}>
-                <span className={styles.lab}>{t('settings.ntnTokenLab')}</span>
-                <input
-                  className="inpField"
-                  id="ntnToken"
-                  type="password"
-                  placeholder={t('settings.ntnTokenPh')}
-                  autoComplete="off"
-                  value={ntnToken}
-                  onChange={(e) => setNtnToken(e.target.value)}
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.lab}>{t('settings.ntnSongsDbLab')}</span>
-                <input
-                  className="inpField"
-                  id="ntnSongsDb"
-                  type="text"
-                  placeholder={t('settings.ntnSongsDbPh')}
-                  autoComplete="off"
-                  value={ntnSongsDb}
-                  onChange={(e) => setNtnSongsDb(e.target.value)}
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.lab}>{t('settings.ntnSessionsDbLab')}</span>
-                <input
-                  className="inpField"
-                  id="ntnSessionsDb"
-                  type="text"
-                  placeholder={t('settings.ntnSessionsDbPh')}
-                  autoComplete="off"
-                  value={ntnSessionsDb}
-                  onChange={(e) => setNtnSessionsDb(e.target.value)}
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.lab}>{t('settings.ntnNotesDbLab')}</span>
-                <input
-                  className="inpField"
-                  id="ntnNotesDb"
-                  type="text"
-                  placeholder={t('settings.ntnNotesDbPh')}
-                  autoComplete="off"
-                  value={ntnNotesDb}
-                  onChange={(e) => setNtnNotesDb(e.target.value)}
-                />
-              </label>
-              <div className={styles.row}>
-                <button
-                  className="pillBtn"
-                  type="button"
-                  id="btnSaveNotionKey"
-                  disabled={busyNtnKey}
-                  onClick={async () => {
-                    if (!activeUid) {
-                      setNtnKeyMsg({ text: t('settings.ntnSaveLoginReq'), kind: 'err' });
-                      return;
-                    }
-                    const reqUid = activeUid;
-                    setBusyNtnKey(true);
-                    setNtnKeyMsg({ text: t('settings.ntnSaving'), kind: '' });
-                    keysReqSeqRef.current++;
-                    try {
-                      const dto = await apiClient.integrations.saveNotion({
-                        token: ntnToken.trim() || null,
-                        songsDb: notionDbIdFromInput(ntnSongsDb),
-                        sessionsDb: notionDbIdFromInput(ntnSessionsDb),
-                        notesDb: notionDbIdFromInput(ntnNotesDb) || null,
-                      });
-                      if (auth.getUser()?.id !== reqUid) return;
-                      setNtnToken('');
-                      if (dto) {
-                        setNotionHasKey(true);
-                        setNotionKeyMeta({ hint: dto.hint || '', date: (dto.updatedAt || '').slice(0, 10) });
-                        if (dto.config) {
-                          if (dto.config.songsDb) setNtnSongsDb(String(dto.config.songsDb));
-                          if (dto.config.sessionsDb) setNtnSessionsDb(String(dto.config.sessionsDb));
-                          setNtnNotesDb(dto.config.notesDb ? String(dto.config.notesDb) : '');
-                        }
-                      }
-                      setNtnKeyMsg({ text: t('settings.ntnSaveSuccess'), kind: 'ok' });
-                      void loadSyncStatusForUid(reqUid);
-                    } catch (e: any) {
-                      if (auth.getUser()?.id !== reqUid) return;
-                      setNtnKeyMsg({ text: (e && e.message) || t('settings.ntnSaveFail'), kind: 'err' });
-                    } finally {
-                      setBusyNtnKey(false);
-                    }
-                  }}
-                >
-                  {t('settings.ntnSaveBtn')}
-                </button>
-                <button
-                  className="ghostBtn"
-                  type="button"
-                  id="btnCheckNotionKey"
-                  disabled={busyNtnKey}
-                  onClick={async () => {
-                    if (!activeUid) {
-                      setNtnKeyMsg({ text: t('settings.ntnCheckLoginReq'), kind: 'err' });
-                      return;
-                    }
-                    const reqUid = activeUid;
-                    setBusyNtnKey(true);
-                    setNtnKeyMsg({ text: t('settings.ntnChecking'), kind: '' });
-                    keysReqSeqRef.current++;
-                    try {
-                      const r = await apiClient.integrations.check('notion');
-                      if (auth.getUser()?.id !== reqUid) return;
-                      const notesPart = r.notesTitle ? ` · ${r.notesTitle}` : '';
-                      setNtnKeyMsg({
-                        text: t('settings.ntnCheckSuccess', {
-                          songs: r.songsTitle || '',
-                          sessions: r.sessionsTitle || '',
-                          notes: notesPart,
-                          max: r.maxUploadMB || 5,
-                        }),
-                        kind: 'ok',
-                      });
-                    } catch (e: any) {
-                      if (auth.getUser()?.id !== reqUid) return;
-                      setNtnKeyMsg({ text: (e && e.message) || t('settings.ntnCheckFail'), kind: 'err' });
-                    } finally {
-                      setBusyNtnKey(false);
-                    }
-                  }}
-                >
-                  {t('settings.ntnCheckBtn')}
-                </button>
-                <button
-                  className="ghostBtn"
-                  type="button"
-                  id="btnDelNotionKey"
-                  disabled={busyNtnKey}
-                  onClick={async () => {
-                    if (!activeUid) {
-                      setNtnKeyMsg({ text: t('settings.ntnDelLoginReq'), kind: 'err' });
-                      return;
-                    }
-                    const reqUid = activeUid;
-                    setBusyNtnKey(true);
-                    setNtnKeyMsg({ text: t('settings.ntnDelProgress'), kind: '' });
-                    keysReqSeqRef.current++;
-                    try {
-                      await apiClient.integrations.remove('notion');
-                      if (auth.getUser()?.id !== reqUid) return;
-                      setNotionHasKey(false);
-                      setNotionKeyMeta(null);
-                      setNtnToken('');
-                      setNtnSongsDb('');
-                      setNtnSessionsDb('');
-                      setNtnNotesDb('');
-                      setSyncState({ enabled: false, pending: 0, failed: 0 });
-                      setNtnKeyMsg({ text: t('settings.ntnDelSuccess'), kind: 'ok' });
-                      void loadSyncStatusForUid(reqUid);
-                    } catch (e: any) {
-                      if (auth.getUser()?.id !== reqUid) return;
-                      setNtnKeyMsg({ text: (e && e.message) || t('settings.ntnDelFail'), kind: 'err' });
-                    } finally {
-                      setBusyNtnKey(false);
-                    }
-                  }}
-                >
-                  {t('settings.ntnDelBtn')}
-                </button>
-              </div>
-              <p className={`msg${ntnKeyMsg.kind ? ' ' + ntnKeyMsg.kind : ''}`} id="ntnKeyMsg" role="status">
-                {ntnKeyMsg.text}
-              </p>
-
-              <div className={styles.stackTight} id="notionSyncPanel">
-                <p className="hint" id="syncStatusText">
-                  {formatSyncText()}
-                </p>
-                <p className="hint" id="syncErrorText" hidden={!syncState.lastError}>
-                  {syncState.lastError ? t('settings.syncErrLabel', { err: syncState.lastError }) : ''}
-                </p>
-                <div className={styles.row}>
-                  <button
-                    className="pillBtn"
-                    type="button"
-                    id="btnSyncEnable"
-                    hidden={syncState.enabled}
-                    disabled={busySync}
-                    onClick={async () => {
-                      if (!activeUid) {
-                        setSyncMsg({ text: t('settings.syncLoginReq'), kind: 'err' });
-                        return;
-                      }
-                      const reqUid = activeUid;
-                      setBusySync(true);
-                      setSyncMsg({ text: t('settings.syncEnabling'), kind: '' });
-                      try {
-                        syncReqSeqRef.current++;
-                        const res = await apiClient.notionSync.enable();
-                        if (auth.getUser()?.id !== reqUid) return;
-                        const quotaPart = res.skippedTakesByQuota
-                          ? t('settings.syncQuotaSkipped', { n: res.skippedTakesByQuota })
-                          : '';
-                        setSyncMsg({
-                          text: t('settings.syncEnableDone', {
-                            songs: res.importedSongs,
-                            sessions: res.importedSessions,
-                            takes: res.importedTakes,
-                            quota: quotaPart,
-                          }),
-                          kind: 'ok',
-                        });
-                        await loadSyncStatusForUid(reqUid);
-                      } catch (e: any) {
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({ text: (e && e.message) || t('settings.syncEnableFail'), kind: 'err' });
-                      } finally {
-                        setBusySync(false);
-                      }
-                    }}
-                  >
-                    {t('settings.syncEnableBtn')}
-                  </button>
-                  <button
-                    className="ghostBtn"
-                    type="button"
-                    id="btnSyncDisable"
-                    hidden={!syncState.enabled}
-                    disabled={busySync}
-                    onClick={async () => {
-                      if (!activeUid) {
-                        setSyncMsg({ text: t('settings.syncLoginReq'), kind: 'err' });
-                        return;
-                      }
-                      const reqUid = activeUid;
-                      setBusySync(true);
-                      setSyncMsg({ text: t('settings.syncDisabling'), kind: '' });
-                      try {
-                        syncReqSeqRef.current++;
-                        await apiClient.notionSync.disable();
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({ text: t('settings.syncDisableDone'), kind: 'ok' });
-                        await loadSyncStatusForUid(reqUid);
-                      } catch (e: any) {
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({ text: (e && e.message) || t('settings.syncDisableFail'), kind: 'err' });
-                      } finally {
-                        setBusySync(false);
-                      }
-                    }}
-                  >
-                    {t('settings.syncDisableBtn')}
-                  </button>
-                  <button
-                    className="ghostBtn"
-                    type="button"
-                    id="btnSyncPull"
-                    disabled={busySync}
-                    onClick={async () => {
-                      if (!activeUid) {
-                        setSyncMsg({ text: t('settings.syncLoginReq'), kind: 'err' });
-                        return;
-                      }
-                      const reqUid = activeUid;
-                      setBusySync(true);
-                      setSyncMsg({ text: t('settings.syncPulling'), kind: '' });
-                      try {
-                        syncReqSeqRef.current++;
-                        const res = await apiClient.notionSync.pull();
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({
-                          text: t('settings.syncPullDone', { songs: res.updatedSongs, sessions: res.updatedSessions }),
-                          kind: 'ok',
-                        });
-                        await loadSyncStatusForUid(reqUid);
-                      } catch (e: any) {
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({ text: (e && e.message) || t('settings.syncPullFail'), kind: 'err' });
-                      } finally {
-                        setBusySync(false);
-                      }
-                    }}
-                  >
-                    {t('settings.syncPullBtn')}
-                  </button>
-                  <button
-                    className="ghostBtn"
-                    type="button"
-                    id="btnSyncPush"
-                    disabled={busySync}
-                    onClick={async () => {
-                      if (!activeUid) {
-                        setSyncMsg({ text: t('settings.syncLoginReq'), kind: 'err' });
-                        return;
-                      }
-                      const reqUid = activeUid;
-                      setBusySync(true);
-                      setSyncMsg({ text: t('settings.syncPushing'), kind: '' });
-                      try {
-                        syncReqSeqRef.current++;
-                        const res = await apiClient.notionSync.push();
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({
-                          text: t('settings.syncPushDone', { processed: res.processed, failed: res.failed }),
-                          kind: 'ok',
-                        });
-                        await loadSyncStatusForUid(reqUid);
-                      } catch (e: any) {
-                        if (auth.getUser()?.id !== reqUid) return;
-                        setSyncMsg({ text: (e && e.message) || t('settings.syncPushFail'), kind: 'err' });
-                      } finally {
-                        setBusySync(false);
-                      }
-                    }}
-                  >
-                    {t('settings.syncPushBtn')}
-                  </button>
-                </div>
-                <p className={`msg${syncMsg.kind ? ' ' + syncMsg.kind : ''}`} id="syncMsg" role="status">
-                  {syncMsg.text}
-                </p>
-              </div>
-            </div>
-
             <div className={styles.panel}>
               <h3>{t('settings.nxImportTitle')}</h3>
               <p className="hint">{t('settings.nxImportDesc')}</p>

@@ -314,9 +314,9 @@ test('DS24-S2 Settings 전부 펼침: 필은 섹션마다 최대 1개 · 세그�
   await openAllDisclosures(page);
   const colors = await ds24Colors(page);
   expect(await visiblePills(page, '#account')).toEqual(['btnDriveEnable']);
-  expect(await visiblePills(page, '[data-setting-disclosure="advancedData"]')).toEqual(['btnSaveNotionKey']);
-  expect(await visiblePills(page)).toEqual(['btnDriveEnable', 'btnSaveNotionKey']);
-  for (const sel of ['#btnSyncEnable', '#btnConfirmZip']) {
+  expect(await visiblePills(page, '[data-setting-disclosure="advancedData"]')).toEqual([]);
+  expect(await visiblePills(page)).toEqual(['btnDriveEnable']);
+  for (const sel of ['#btnConfirmZip']) {
     expect(await page.locator(sel).evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius), sel).toBe('3px');
   }
   const seg = page.locator('#screen [role="group"]');
