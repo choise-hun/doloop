@@ -19,7 +19,7 @@
 .tab {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 56px;
   padding: 0 15px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -44,8 +44,11 @@
   cursor: not-allowed;
 }
 
-/* 좁은 폭: 탭 줄이 먼저(자기 밑줄), 검색 필은 그 아래 한 줄 전체 */
+/* 좁은 폭: 탭 줄과 검색 필을 한 줄에 두고, 필이 남는 폭을 쓴다(탭 글자·여백만 줄인다) */
 @media (max-width: 600px) {
-  .wrap { border-bottom: 0; }
-  .tabs { flex: 1 1 100%; margin-bottom: 0; border-bottom: 1px solid var(--seam-hairline); }
+  .wrap { flex-wrap: nowrap; gap: 8px; }
+  .tab { padding: 0 11px; font-size: 14px; }
+}
+@media (max-width: 400px) {
+  .tab { padding: 0 8px; font-size: 13px; letter-spacing: 0.04em; }
 }

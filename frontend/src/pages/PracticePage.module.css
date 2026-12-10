@@ -1821,6 +1821,8 @@
   width: 100%;
   max-width: 380px;
   min-width: 0;
+  /* 탭 줄(탭 높이 56px) 안에서 위·아래 여백이 같게 가운데에 둔다 */
+  margin-block: 6px;
 }
 .urlPillIcon {
   position: absolute;
@@ -1833,11 +1835,12 @@
 .urlPill .urlPillInput {
   width: 100%;
   min-height: 44px;
-  padding-inline-start: 44px;
+  padding-inline-start: 40px;
   border-radius: var(--radius-pill);
 }
 @media (max-width: 600px) {
-  .urlPill { flex: 1 1 100%; max-width: none; }
+  .urlPill { flex: 1 1 0; max-width: none; }
+  .urlPill .urlPillInput { padding-inline-end: 10px; }
 }
 
 /* SC-4: SCORES 탭 배치. 영상(iframe)은 두 탭에서 같은 DOM 자리를 지키고 CSS 배치만 바뀐다 */
