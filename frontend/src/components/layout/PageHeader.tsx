@@ -13,6 +13,7 @@ export interface PageHeaderProps {
   back?: React.ReactNode;
   /** 설명 아래(탭 줄 등) */
   children?: React.ReactNode;
+  id?: string;
   titleId?: string;
   titleRef?: React.Ref<HTMLHeadingElement>;
   /** 프로그램으로 포커스를 옮기는 제목이면 -1 */
@@ -25,10 +26,10 @@ export interface PageHeaderProps {
 }
 
 export function PageHeader({
-  title, sub, actions, back, children, titleId, titleRef, titleTabIndex, titleAlignGroup, className, hidden, uppercase,
+  title, sub, actions, back, children, id, titleId, titleRef, titleTabIndex, titleAlignGroup, className, hidden, uppercase,
 }: PageHeaderProps): React.ReactElement {
   return (
-    <header className={`${styles.head}${className ? ` ${className}` : ''}`} hidden={hidden} data-page-header={back ? 'sub' : 'top'}>
+    <header id={id} className={`${styles.head}${className ? ` ${className}` : ''}`} hidden={hidden} data-page-header={back ? 'sub' : 'top'}>
       <div className={styles.row}>
         {back}
         <h1

@@ -5,6 +5,8 @@ import { useSearchParams } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { IconButton, NavIcon } from '../components/common/IconButton';
+import { MoreMenu } from '../components/common/MoreMenu';
+import { PageHeader, pageBackClass } from '../components/layout/PageHeader';
 import { SanitizedSvg } from '../components/common/SanitizedSvg';
 import { DocViewer } from '../components/notes/DocViewer';
 import { auth, useAuth } from '../lib/auth';
@@ -223,6 +225,17 @@ function AiNoteDetail(): React.ReactElement {
       });
   }, [activeUid]);
 
+  const deleteNote = async () => {
+    if (!note || !note.id) return;
+    if (!window.confirm(t('note.confirmDelete'))) return;
+    try {
+      await apiClient.notes.remove(note.id);
+      window.location.href = 'notes.html';
+    } catch (err: any) {
+      window.alert((err && err.message) || t('note.errDeleteFailed'));
+    }
+  };
+
   const metaParts: string[] = [];
   if (note?.channel) metaParts.push(note.channel);
   if (note?.model) metaParts.push(note.model);
@@ -236,59 +249,57 @@ function AiNoteDetail(): React.ReactElement {
 
   return (
     <AppShell variant="narrow" activeNav="notes">
-      <p className={`back-link ${styles.backLink}`}>
-        <SafeLink href="notes.html" aria-label={t('note.backToList').slice(2)} title={t('note.backToList').slice(2)}>
-          <NavIcon icon="back" />
-        </SafeLink>
-      </p>
+      {/* UR-2: 하위 화면 머리 `← 제목 … ⋯`. 주 동작(플레이어로 열기)·수집 토글만 밖에 두고 나머지는 ⋯ */}
+      <PageHeader
+        back={
+          <SafeLink href="notes.html" className={`back-link ${pageBackClass}`} aria-label={t('note.backToList').slice(2)} title={t('note.backToList').slice(2)}>
+            <NavIcon icon="back" />
+          </SafeLink>
+        }
+        title={note ? note.title || note.url || t('note.noTitle') : ''}
+        titleId="noteTitle"
+        actions={note ? (
+          <MoreMenu id="noteMoreBtn" label={t('note.actionsAria')} items={[
+            { key: 'copy', id: 'btnCopyMarkdown', label: t('note.copyMd'), disabled: copyBusy, onSelect: () => void copyMarkdown() },
+            note.url ? { key: 'youtube', id: 'noteYoutubeLink', label: t('note.btnYoutubeOriginal'), href: safeUrl(note.url), external: true } : null,
+            { key: 'delete', id: 'btnDeleteNote', label: t('note.btnDelete'), onSelect: () => void deleteNote() },
+          ]} />
+        ) : undefined}
+      />
 
-      <div id="noteContent" hidden={!note}>
-        <div className={`card ${styles.card}`} id="noteHeader">
-          <h1 className={`page-title ${styles.pageTitle}`} id="noteTitle">
-            {note ? note.title || note.url || t('note.noTitle') : ''}
-          </h1>
-          <div className={`note-meta ${styles.noteMeta}`} id="noteMeta">
-            {metaParts.join(' · ')}
-          </div>
-          <div className={`note-badges ${styles.noteBadges}`}>
+      <div id="noteContent" className={styles.content} hidden={!note}>
+        <div className={styles.headInfo} id="noteHeader">
+          <div className={`note-meta ${styles.noteMeta}`}>
             <span className={`badge ${styles.badge}`} id="noteDifficulty" hidden={!note?.difficulty}>
               {note?.difficulty || ''}
             </span>
-            <span id="noteTags">
+            <span id="noteTags" className={styles.tagGroup}>
               {tags.map((tag) => (
                 <span key={tag} className={`badge ${styles.badge}`}>
                   {noteTagLabel(tag)}
                 </span>
               ))}
             </span>
+            <span id="noteMeta">{metaParts.join(' · ')}</span>
           </div>
           <div
             id="noteActionBar"
-            className={`row ${styles.noteActionBar}`}
+            className={styles.noteActionBar}
             role="group"
             aria-label={t('note.actionsAria')}
           >
             <SafeLink
               id="notePracticeLink"
-              className="pillBtn"
+              className={styles.primaryBtn}
               href={note?.videoId ? notePracticeHref(note.videoId) : 'practice.html'}
               hidden={!note?.videoId}
+              data-primary-cta="true"
               data-align-group="noteActions:center-y@481"
             >
               {t('note.openPlayer')}
             </SafeLink>
-            <button
-              id="btnCopyMarkdown"
-              className="ghostBtn"
-              type="button"
-              disabled={copyBusy}
-              onClick={() => void copyMarkdown()}
-              data-align-group="noteActions:center-y@481"
-            >
-              {t('note.copyMd')}
-            </button>
             <label
-              className={styles.collectPill}
+              className={styles.collectToggle}
               data-on={collectOn ? 'true' : 'false'}
               title={t('note.titleCollect')}
               data-align-group="noteActions:center-y@481"
@@ -302,51 +313,22 @@ function AiNoteDetail(): React.ReactElement {
               />
               <span>{t('note.labCollect')}</span>
             </label>
-          </div>
-
-          <div id="noteActionStatus" className={styles.actionStatus}>
             {collectOn && (
-              <SafeLink id="noteCollectLink" href="progressions.html?scope=analysis">
+              <SafeLink id="noteCollectLink" className={styles.collectLink} href="progressions.html?scope=analysis"
+                data-align-group="noteActions:center-y@481">
                 {collectCount !== null
                   ? t('note.viewInChordsWithCount', { count: collectCount })
                   : t('note.viewInChords')}
               </SafeLink>
             )}
+          </div>
+          <div id="noteActionStatus" className={styles.actionStatus} data-empty={!collectMsg.text && !copyMsg.text ? 'true' : undefined}>
             <p className={`msg${collectMsg.kind ? ' ' + collectMsg.kind : ''}`} id="noteCollectMsg" role="status">
               {collectMsg.text}
             </p>
             <p className={`msg${copyMsg.kind ? ' ' + copyMsg.kind : ''}`} id="noteCopyMsg" role="status">
               {copyMsg.text}
             </p>
-          </div>
-
-          <div id="noteSubActions" className={styles.subActions}>
-            <SafeLink
-              id="noteYoutubeLink"
-              className="ghostBtn"
-              href={note?.url ? safeUrl(note.url) : ''}
-              external
-              hidden={!note?.url}
-            >
-              {t('note.btnYoutubeOriginal')}
-            </SafeLink>
-            <button
-              id="btnDeleteNote"
-              className="ghostBtn"
-              type="button"
-              onClick={async () => {
-                if (!note || !note.id) return;
-                if (!window.confirm(t('note.confirmDelete'))) return;
-                try {
-                  await apiClient.notes.remove(note.id);
-                  window.location.href = 'notes.html';
-                } catch (err: any) {
-                  window.alert((err && err.message) || t('note.errDeleteFailed'));
-                }
-              }}
-            >
-              {t('note.btnDelete')}
-            </button>
           </div>
         </div>
 

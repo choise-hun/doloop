@@ -159,7 +159,6 @@ export const KO = {
   'notes.emptyNotes': "저장된 학습 노트가 없어요.",
   'notes.noTitle': "(제목 없음)",
   'notes.btnPractice': "▶ 연습",
-  'notes.btnDetail': "상세 보기",
   // NoteDetailPage — M2-1d
   'note.openPlayer': '▶ 이 영상 플레이어로 열기',
   'note.copyMd': '마크다운 복사',
@@ -961,6 +960,7 @@ export const KO = {
   'prog.rowColAlbum': "앨범",
   'prog.rowColReleaseDate': "발매일",
   'prog.rowColLink': "링크",
+  'prog.rowMenu': "{title} 더 보기",
   'prog.rowBtnEdit': "수정",
   'prog.rowBtnDelete': "삭제",
   'prog.guideSummary': "코드 진행 읽는 법",

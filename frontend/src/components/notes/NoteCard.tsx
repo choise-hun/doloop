@@ -1,5 +1,5 @@
 // NT-2a: 통합 노트 그리드의 카드(AI 영상 노트 · 자료 노트). 명세/NT-2_구현명세.md §4.1·§4.6
-// AI 카드는 기존 단언(.note-card · .note-card-title 링크 · .note-actions 연습/상세 링크)을 유지한다
+// AI 카드는 기존 단언(.note-card · .note-card-title 링크 · .note-actions 연습 링크)을 유지한다. 상세 보기는 카드 전체 링크와 같아 뺐다(UR-2)
 import React, { useState } from 'react';
 import { SafeLink } from '../common/SafeLink';
 import type { NoteDocSummaryDto, NoteFolderDto, NoteSummaryDto } from '../../lib/apiClient';
@@ -90,12 +90,9 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
         </div>
         {isAi && item.note.headline && <p className={`note-card-desc ${styles.desc}`}>{item.note.headline}</p>}
         {timeText && <span className={styles.meta}>{timeText}</span>}
-        {isAi && (
+        {isAi && item.note.videoId && (
           <div className={`note-actions ${styles.actions}`}>
-            {item.note.videoId && (
-              <SafeLink href={`practice.html?v=${encodeURIComponent(item.note.videoId)}`}>{t('notes.btnPractice')} →</SafeLink>
-            )}
-            <SafeLink href={href}>{t('notes.btnDetail')}</SafeLink>
+            <SafeLink href={`practice.html?v=${encodeURIComponent(item.note.videoId)}`}>{t('notes.btnPractice')} →</SafeLink>
           </div>
         )}
         {mode === 'menu' && (

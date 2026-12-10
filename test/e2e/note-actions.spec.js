@@ -57,17 +57,18 @@ async function open(page, note = NOTE_WITH_DATA, opts = {}) {
   return (await page.locator('#root').count()) > 0;
 }
 
-test('NA-1 순서: 액션 바 자식 순서 = 플레이어 → 복사 → 토글, #noteCollectBox 0개', async ({ page }) => {
+test('NA-1 순서: 액션 바 = 플레이어 → 토글, 복사·원본·삭제는 머리 ⋯ 안(UR-2), #noteCollectBox 0개', async ({ page }) => {
   test.skip(!(await open(page)), 'legacy 모드: React 화면 아님');
   const bar = page.locator('#noteActionBar');
   await expect(bar).toBeVisible();
 
-  // 자식 요소들: 플레이어, 복사, 토글
   const children = bar.locator('> *');
-  await expect(children).toHaveCount(3);
+  await expect(children).toHaveCount(2);
   await expect(children.nth(0)).toHaveId('notePracticeLink');
-  await expect(children.nth(1)).toHaveId('btnCopyMarkdown');
-  await expect(children.nth(2).locator('#noteCollectToggle')).toHaveCount(1);
+  await expect(children.nth(1).locator('#noteCollectToggle')).toHaveCount(1);
+  await expect(page.locator('#btnCopyMarkdown')).toHaveCount(0);
+  await page.locator('#noteMoreBtn').click();
+  await expect(page.locator('[role="menu"] [role="menuitem"]')).toHaveText(['마크다운 복사', '유튜브 원본 ↗', '노트 삭제']);
 
   // 별도 #noteCollectBox 카드는 완전히 없어야 함
   await expect(page.locator('#noteCollectBox')).toHaveCount(0);
@@ -92,6 +93,7 @@ test('NA-3 타임스탬프: 표 01:24 링크와 구간 링크 모두 href …&t=
 test('NA-4 복사 성공: 마크다운 복사 및 성공 문구 표시 후 사라짐', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   test.skip(!(await open(page)), 'legacy 모드: React 화면 아님');
+  await page.locator('#noteMoreBtn').click();
   const copyBtn = page.locator('#btnCopyMarkdown');
   await copyBtn.click();
 
@@ -119,6 +121,7 @@ test('NA-5 복사 실패: writeText 거부 시 실패 문구 세우고 유지', 
   });
   await page.clock.install();
   test.skip(!(await open(page)), 'legacy 모드: React 화면 아님');
+  await page.locator('#noteMoreBtn').click();
   await page.locator('#btnCopyMarkdown').click();
 
   const copyMsg = page.locator('#noteCopyMsg');
@@ -142,6 +145,7 @@ test('NA-6 늦은 결과: 복사 도중 로그아웃되면 복사 완료 문구�
     });
   });
   test.skip(!(await open(page)), 'legacy 모드: React 화면 아님');
+  await page.locator('#noteMoreBtn').click();
   await page.locator('#btnCopyMarkdown').click();
 
   // 로그아웃 수행
@@ -163,5 +167,6 @@ test('NA-7 videoId 없음: 플레이어 숨김, 복사 버튼은 보임', async 
   const noteNoVideo = { ...NOTE_WITH_DATA, videoId: null };
   test.skip(!(await open(page, noteNoVideo)), 'legacy 모드: React 화면 아님');
   await expect(page.locator('#notePracticeLink')).toBeHidden();
+  await page.locator('#noteMoreBtn').click();
   await expect(page.locator('#btnCopyMarkdown')).toBeVisible();
 });

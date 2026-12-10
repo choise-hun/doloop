@@ -27,6 +27,7 @@ test('NF2-V1 existing detail counts ordinary files and accepts exactly the remai
     await route.fulfill({ status: 201, json: { file } });
   });
   await page.goto(path);
+  await page.locator('#docMoreBtn').click();
   await page.locator('#docAddFile').click();
   const select = (names) => page.setInputFiles('#noteUploadInput', {
     name: 'pages.zip', mimeType: 'application/zip', buffer: imageZip(names.map((name) => ({ name }))),
@@ -46,6 +47,7 @@ test('NF2-V1 existing detail counts ordinary files and accepts exactly the remai
   await page.getByRole('button', { name: '닫기', exact: true }).last().click();
   await expect(page.getByRole('button', { name: /· page2\.png$/ })).toBeVisible();
   expect(sent).toEqual(['regular.txt', 'page2.png']);
+  await page.locator('#docMoreBtn').click();
   await page.locator('#docAddFile').click();
   await select(['no-slot.png']);
   await expect(page.locator('#noteZipError')).toBeVisible();
@@ -69,6 +71,7 @@ test('NF2-V3 changing the open document discards a pending ZIP registration', as
     await route.fulfill({ status: 201, json: { file: { ...doc.files[1], fileName: 'pending.png' } } });
   });
   await page.goto(path);
+  await page.locator('#docMoreBtn').click();
   await page.locator('#docAddFile').click();
   await page.setInputFiles('#noteUploadInput', {
     name: 'held.zip', mimeType: 'application/zip',
@@ -174,6 +177,7 @@ test('NT2B-V1 ★ adds a file to the open document through the existing upload d
   });
   await page.goto(path);
   await expect(currentCanvas(page, 1)).toBeVisible();
+  await page.locator('#docMoreBtn').click();
   await page.locator('#docAddFile').click();
   await expect(page.locator('#noteUploadDocTitle')).toHaveCount(0);
   await page.setInputFiles('#noteUploadInput', {

@@ -217,11 +217,12 @@ test('DS24-N2 NoteDetail: 카드 네 변 1px · 필은 #notePracticeLink 1개 (1
   await page.goto(`/note.html?id=${FIXTURES.note.id}`, { waitUntil: 'load' });
   await expect(page.locator('#noteTitle')).toContainText('노트');
   const colors = await ds24Colors(page);
-  for (const sel of ['#noteHeader', '#noteSummaryBox', '#noteEditPanel']) {
+  // UR-2: 머리 정보는 상자 없이 본문 위(#noteHeader는 카드가 아님), 복사는 ⋯ 안, 주 행동은 블록 곡률 채움
+  for (const sel of ['#noteSummaryBox', '#noteEditPanel']) {
     await expectPlainCard(page.locator(sel), colors, sel);
   }
-  expect(await visiblePills(page)).toEqual(['notePracticeLink']);
-  expect(await page.locator('#btnCopyMarkdown').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+  expect(await visiblePills(page)).toEqual([]);
+  expect(await page.locator('#notePracticeLink').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
   expect(await page.locator('#editTags button').evaluateAll((els) => [...new Set(els.map((el) => window.getComputedStyle(el).borderTopLeftRadius))])).toEqual(['3px']);
   const svg = page.locator('.svg-box');
   if (await svg.count()) expect((await ds24Box(svg.first())).bg).toBe(colors.panelFrosted);
@@ -233,7 +234,8 @@ test('DS24-G1 Progressions 목록: 필은 #progAddBtn 1개 · 행 연주 텍스�
   await page.goto('/progressions.html', { waitUntil: 'load' });
   await page.locator('#progList > li').first().waitFor();
   const colors = await ds24Colors(page);
-  expect(await visiblePills(page)).toEqual(['progAddBtn']);
+  // UR-2(2026-12-10 사용자 결정): 목록 정렬 선택은 필(액션 그룹이 아닌 목록 도구)
+  expect(await visiblePills(page)).toEqual(['progAddBtn', 'progSort']);
   expect(await page.locator('#progScope').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
   const on = await ds24Box(page.locator('#progScope button[aria-pressed="true"]'));
   expect(on.bg).toBe(colors.paper);
@@ -270,7 +272,7 @@ test('DS24-G2 Progressions 넣기 패널: 열면 필은 패널 저장 1개 · gu
   await page.locator('#progList > li').first().waitFor();
   await page.locator('#progAddBtn').click();
   await page.locator('#progLoginGate').waitFor();
-  expect(await visiblePills(page)).toEqual([]);
+  expect((await visiblePills(page)).filter((id) => id !== 'progSort')).toEqual([]); // 정렬 필은 UR-2 결정
 });
 
 async function openAllDisclosures(page) {
