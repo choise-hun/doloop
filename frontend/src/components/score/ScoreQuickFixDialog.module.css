@@ -33,12 +33,13 @@
 .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .snack { margin: 0; font-size: 13px; color: var(--muted); }
 
-.foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.grow { flex: 1 1 auto; }
+.foot { display: flex; align-items: center; gap: 12px; }
+.foot .primaryBtn { flex: none; margin-inline-start: auto; }
 
 .textBtn {
   display: inline-flex;
   align-items: center;
+  min-width: 44px;
   min-height: 44px;
   padding: 0 4px;
   border: 0;
@@ -46,6 +47,9 @@
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-align: center;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -85,4 +89,7 @@
     border-radius: 0;
     max-height: 92vh;
   }
+  .foot { gap: 8px; }
+  .foot .textBtn { padding-inline: 2px; }
+  .foot .primaryBtn { padding-inline: 12px; }
 }

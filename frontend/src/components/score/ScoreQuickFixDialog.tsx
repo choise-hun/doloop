@@ -295,7 +295,6 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
         <button type="button" className={styles.textBtn} id="scoreFixLater" data-align-group="quickFixFoot:center-y" onClick={() => void finish(true)}>{t('score.fix.later')}</button>
         <Link className={styles.textBtn} to={full} id="scoreFixFull" data-align-group="quickFixFoot:center-y"
           onClick={(event) => { event.preventDefault(); void (async () => { await flush(); if (!failedSave.current) navigate(full); })(); }}>{t('score.fix.full')}</Link>
-        <span className={styles.grow} />
         <button type="button" className={styles.primaryBtn} id="scoreFixDone" data-primary-cta="true" data-align-group="quickFixFoot:center-y" onClick={() => void finish(false)}>{t('score.fix.done')}</button>
       </footer>
     </div>
