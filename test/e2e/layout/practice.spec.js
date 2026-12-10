@@ -1210,7 +1210,8 @@ for (const width of [390, 768, 1150, 1280]) {
         minHeight: parseFloat(getComputedStyle(element).minHeight),
       }));
       expect(size.font).toBe('16px');
-      expect(size.minHeight).toBeGreaterThanOrEqual(44);
+      // SC-4: 탭 줄 필(#urlInput)은 32px 필, 서랍 입력만 44px 터치 높이
+      expect(size.minHeight).toBeGreaterThanOrEqual(id === 'urlInput' ? 32 : 44);
     }
     const box = await input.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
