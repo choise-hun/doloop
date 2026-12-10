@@ -58,3 +58,47 @@ test('SC4-R6 lookahead keeps the metronome running until the final beat and clic
   assert.deepEqual(suspensions, [0.14]);
   assert.deepEqual(endTimes, [0.14]);
 });
+
+test('SC6 루프를 마지막 박 예약 뒤에 켜도 멈추지 않고 구간 처음으로 돌아온다', async (t) => {
+  const { Metronome } = await import('../frontend/src/lib/score/scoreMetronome.ts');
+  const amp = { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+  let ctx;
+  class AudioClock {
+    currentTime = 0;
+    state = 'running';
+    constructor() { ctx = this; }
+    createOscillator() { return { frequency: {}, connect: () => amp, start() {}, stop() {} }; }
+    createGain() { return amp; }
+    suspend() { return Promise.resolve(); }
+  }
+  let schedule;
+  let frame;
+  const originalWindow = globalThis.window;
+  globalThis.window = { AudioContext: AudioClock, setInterval: (callback) => { schedule = callback; return 1; }, clearInterval() {} };
+  globalThis.requestAnimationFrame = (callback) => { frame = callback; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    if (originalWindow) globalThis.window = originalWindow; else delete globalThis.window;
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  });
+
+  const beats = [];
+  let ended = 0;
+  const metronome = new Metronome({
+    timings: [{ id: 'a', index: 0, bpm: 120, num: 2, den: 4, startSec: 0, nominalSec: 1 }],
+    startIndex: 0, speedPct: 100, click: false, countIn: false,
+    onBeat: ({ measureIndex, beat }) => beats.push([measureIndex, beat]),
+    onEnd: () => { ended++; },
+  });
+  await metronome.start();
+  ctx.currentTime = 0.6; // 둘째 박(0.56)까지 예약된 상태: 다음 마디는 악보 밖
+  schedule();
+  metronome.setLoop({ from: 0, to: 0 });
+  ctx.currentTime = 1.2;
+  schedule();
+  frame();
+  assert.equal(ended, 0);
+  assert.equal(metronome.isRunning, true);
+  assert.deepEqual(beats.slice(-1)[0], [0, 0]);
+});

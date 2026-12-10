@@ -4,7 +4,7 @@ import { t } from '../../lib/i18n.mts';
 import type { MeasureRef } from '../../lib/score/scoreLayout.mts';
 import { alignGeo, alignScale, alignedCrop, type AlignGeo } from '../../lib/score/scoreAlign.mts';
 import { drawAligned, drawCrop, measureCrop, type CropBox, type PageCache } from '../../lib/score/scorePageCache';
-import { flipStart, groupScale, itemWidth, packEnd, type StripItem } from '../../lib/score/scoreStrip.mts';
+import { flipStart, groupScale, itemWidth, packEnd, prevStart, type StripItem } from '../../lib/score/scoreStrip.mts';
 import { IconButton } from '../common/IconButton';
 import styles from './ScoreStrip.module.css';
 
@@ -20,7 +20,13 @@ export interface ScoreStripProps {
   editRef?: React.Ref<HTMLButtonElement>;
   /** 마디를 눌러 그 마디로 이동 */
   onPick: (index: number) => void;
+  /** TAB만 보기(오선보·코드 이름 위쪽을 잘라 세로를 줄인다) */
+  tabOnly?: boolean;
+  /** 보이는 묶음이 바뀔 때: 지금 쪽의 처음·끝(미포함)과 이전 쪽의 처음(쪽 넘김 버튼용) */
+  onRange?: (range: StripRange) => void;
 }
+
+export interface StripRange { start: number; end: number; prev: number }
 
 /** 띠용 크롭: 이어 붙였을 때 위아래 이웃 단이 삐져 보이지 않게 아래 여백은 단 상자 끝으로 자른다 */
 function stripCrop(m: MeasureRef): CropBox {
@@ -62,7 +68,7 @@ function Cell({ cache, m, geo, width, current, onPick }: { cache: PageCache | nu
 }
 
 export function ScoreStrip(props: ScoreStripProps): React.ReactElement {
-  const { cache, order, cur, beat, beats, beatOn, onEdit, editRef, onPick } = props;
+  const { cache, order, cur, beat, beats, beatOn, onEdit, editRef, onPick, tabOnly = false, onRange } = props;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const startRef = useRef(0);
@@ -78,14 +84,17 @@ export function ScoreStrip(props: ScoreStripProps): React.ReactElement {
   }, []);
 
   // TAB 줄 간격을 모든 마디에서 같게 맞추므로 가로 폭도 같은 배율을 따른다
-  const geo = useMemo(() => alignGeo(order), [order]);
-  const items: StripItem[] = order.map((m) => ({ frac: (m.measure.x1 - m.measure.x0 + 0.008) * alignScale(m, geo) }));
+  const geo = useMemo(() => alignGeo(order, { tabOnly }), [order, tabOnly]);
+  const items: StripItem[] = order.map((m) => ({ frac: (m.measure.x1 - m.measure.x0) * alignScale(m, geo) }));
   const start = flipStart(items, startRef.current, cur, width);
   startRef.current = start;
   const end = width > 0 ? packEnd(items, start, width) : start;
   const shown = order.slice(start, end);
   const scale = groupScale(items, start, end, width);
   const now = order[cur] ?? null;
+  const prev = width > 0 ? prevStart(items, start, width) : Math.max(0, start - 1);
+  // onRange는 부모가 useCallback으로 고정해 넘긴다
+  useEffect(() => { onRange?.({ start, end, prev }); }, [start, end, prev, onRange]);
 
   return <div className={styles.strip} id="scoreStrip">
     <div className={styles.head}>

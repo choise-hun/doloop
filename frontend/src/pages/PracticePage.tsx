@@ -1,7 +1,8 @@
 // frontend/src/pages/PracticePage.tsx
 import React, { useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
-import { ScoreCard, type VideoBridge } from '../components/score/ScoreCard';
+import { ScoreCard, type ScoreTransport, type VideoBridge } from '../components/score/ScoreCard';
+import { BPM_STEP } from '../lib/score/scoreMetronome';
 import { ScoreViewTabs, type PlayerView } from '../components/score/ScoreViewTabs';
 import { SafeAudio } from '../components/common/SafeAudio';
 import { SafeLink } from '../components/common/SafeLink';
@@ -217,6 +218,9 @@ export function PracticePage(): React.ReactElement {
   };
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // SC-6: SCORES 탭(메트로놈 모드)에서는 재생 줄·속도·구간 반복이 악보 기준으로 동작한다. 카드가 상태·동작을 넘긴다
+  const [scoreTransport, setScoreTransport] = useState<ScoreTransport | null>(null);
+  const scoreTpRef = useRef<ScoreTransport | null>(null);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [pointA, setPointA] = useState<number | null>(null);
@@ -1962,7 +1966,21 @@ export function PracticePage(): React.ReactElement {
         KeyS: () => void saveProgressNow('manual'),
         KeyM: handleToggleRec,
       };
-      const fn = keyMap[e.code];
+      // SC-6: SCORES 탭 메트로놈 모드에서는 같은 키가 악보 기준으로 동작한다(속도 1~4는 영상 전용이라 쓰지 않는다)
+      const sc = scoreTpRef.current;
+      if (sc && e.defaultPrevented) return; // 악보 카드가 이미 처리한 키(카드 위 Space)는 두 번 토글하지 않는다
+      const scoreMap: Record<string, () => void> | null = sc ? {
+        Space: sc.act.togglePlay,
+        BracketLeft: () => sc.act.setPoint('a'),
+        BracketRight: () => sc.act.setPoint('b'),
+        KeyL: sc.act.toggleLoop,
+        KeyR: sc.act.toLoopStart,
+        ArrowLeft: sc.act.prevPage,
+        ArrowRight: sc.act.nextPage,
+        KeyS: keyMap.KeyS,
+        KeyM: keyMap.KeyM,
+      } : null;
+      const fn = scoreMap ? scoreMap[e.code] : keyMap[e.code];
       if (fn) {
         e.preventDefault();
         fn();
@@ -2135,6 +2153,8 @@ export function PracticePage(): React.ReactElement {
       : t('practice.defaultTitle');
   const displaySync = syncMsg.text;
   const hasBothPoints = pointA != null && pointB != null;
+  const tp = effectiveView === 'score' && scoreTransport?.mode === 'metro' ? scoreTransport : null;
+  scoreTpRef.current = tp;
   const loopDurationText = hasBothPoints
     ? (loopOn && loops
         ? t('practice.loopSecWithLoops', { sec: (pointB! - pointA!).toFixed(1), loops })
@@ -2909,7 +2929,7 @@ export function PracticePage(): React.ReactElement {
           {effectiveView === 'score' ? (
             <div className={styles.ppScore}>
               <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} video={videoBridge}
-                ensureSong={videoId ? async () => (await ensureAccountSong()).id : null} />
+                ensureSong={videoId ? async () => (await ensureAccountSong()).id : null} onTransport={setScoreTransport} />
             </div>
           ) : null}
           <section className={`pp-stage ${styles.ppStage}`} data-align-group="sr-left:left">
@@ -3104,44 +3124,77 @@ export function PracticePage(): React.ReactElement {
                 className={`pp-tbtn ${styles.ppTbtn} ${styles.ppStartBtn}`}
                 id="startBtn"
                 data-align-group="transport:top,bottom,height"
-                aria-label={t('practice.ariaRestartSegment')}
-                onClick={jumpToLoopStart}
+                aria-label={tp ? t('score.tp.toLoopStart') : t('practice.ariaRestartSegment')}
+                onClick={tp ? tp.act.toLoopStart : jumpToLoopStart}
               >
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
                   <rect x="5" y="5" width="2.5" height="14" />
                   <path d="M19 5v14L8.5 12z" />
                 </svg>
               </button>
-              <button
-                type="button"
-                className={`pp-tbtn ${styles.ppTbtn}`}
-                id="backBtn"
-                data-align-group="transport:top,bottom,height"
-                aria-label={t('practice.ariaRewind')}
-                onClick={() => handleSkip(-5)}
-              >
-                −5
-              </button>
+              {tp ? (
+                <button
+                  type="button"
+                  className={`pp-tbtn ${styles.ppTbtn}`}
+                  id="backBtn"
+                  data-align-group="transport:top,bottom,height"
+                  aria-label={t('score.tp.prevPage')}
+                  disabled={!tp.canPrevPage}
+                  onClick={tp.act.prevPage}
+                >
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" focusable="false">
+                    <path d="M15 5l-7 7 7 7" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`pp-tbtn ${styles.ppTbtn}`}
+                  id="backBtn"
+                  data-align-group="transport:top,bottom,height"
+                  aria-label={t('practice.ariaRewind')}
+                  onClick={() => handleSkip(-5)}
+                >
+                  −5
+                </button>
+              )}
               <button
                 type="button"
                 className={`pp-tbtn pp-play ${styles.ppTbtn} ${styles.ppPlayBtn}`}
                 id="playBtn"
                 data-align-group="transport:top,bottom,height"
-                aria-label={playing ? t('practice.ariaPause') : t('practice.ariaPlay')}
-                onClick={handleTogglePlay}
+                aria-label={tp ? (tp.running ? t('score.practice.stop') : t('score.practice.go')) : playing ? t('practice.ariaPause') : t('practice.ariaPlay')}
+                aria-pressed={tp ? tp.running : undefined}
+                onClick={tp ? tp.act.togglePlay : handleTogglePlay}
               >
-                {playing ? '❚❚' : '▶'}
+                {(tp ? tp.running : playing) ? '❚❚' : '▶'}
               </button>
-              <button
-                type="button"
-                className={`pp-tbtn ${styles.ppTbtn}`}
-                id="fwdBtn"
-                data-align-group="transport:top,bottom,height"
-                aria-label={t('practice.ariaForward')}
-                onClick={() => handleSkip(5)}
-              >
-                +5
-              </button>
+              {tp ? (
+                <button
+                  type="button"
+                  className={`pp-tbtn ${styles.ppTbtn}`}
+                  id="fwdBtn"
+                  data-align-group="transport:top,bottom,height"
+                  aria-label={t('score.tp.nextPage')}
+                  disabled={!tp.canNextPage}
+                  onClick={tp.act.nextPage}
+                >
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" focusable="false">
+                    <path d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`pp-tbtn ${styles.ppTbtn}`}
+                  id="fwdBtn"
+                  data-align-group="transport:top,bottom,height"
+                  aria-label={t('practice.ariaForward')}
+                  onClick={() => handleSkip(5)}
+                >
+                  +5
+                </button>
+              )}
               {/* WF-2(C안): 녹음은 재생 줄 안, 저장 앞. 전화 폭(≤600px)에서는 둘째 줄 전체 */}
               <button
                 type="button"
@@ -3161,16 +3214,16 @@ export function PracticePage(): React.ReactElement {
                 className={`pp-tbtn pp-toggle ${styles.ppTbtn} ${styles.ppLoopTransportBtn}`}
                 id="loopBtn"
                 data-align-group="transport:top,bottom,height"
-                disabled={!hasBothPoints}
-                aria-pressed={loopOn}
-                onClick={handleToggleLoop}
+                disabled={tp ? !tp.loop.ready : !hasBothPoints}
+                aria-pressed={tp ? tp.loop.on : loopOn}
+                onClick={tp ? tp.act.toggleLoop : handleToggleLoop}
               >
-                {loopOn ? t('practice.btnLooping') : t('practice.btnLoop')}
+                {(tp ? tp.loop.on : loopOn) ? t('practice.btnLooping') : t('practice.btnLoop')}
               </button>
             </div>
             <div className={styles.ppFoot}>
               <p className={`note pp-hint ${styles.ppHint}`} id="kbdHint">
-                {t('practice.shortcutsHint')}
+                {tp ? t('score.tp.shortcuts') : t('practice.shortcutsHint')}
               </p>
               <span className={styles.ppFootStatus}>
                 <button
@@ -3218,6 +3271,73 @@ export function PracticePage(): React.ReactElement {
               aria-label={t('practice.ariaPracticeControls')}
               data-align-group={wide ? 'practice-wide:top,bottom@961' : effectiveView === 'score' ? undefined : 'practice-top:top@961; practice-side:left,right@961'}
             >
+            {tp ? (
+              <>
+                <div className={`pp-group ${styles.ppGroup}`} id="scoreSpeedGroup">
+                  <div className={`pp-lab ${styles.ppLab}`}>
+                    <span>{t('score.tp.bpmLab')}</span>
+                    <span className={`pp-loopinfo ${styles.ppLoopInfo}`}>{t('score.tp.bpmBase', { bpm: tp.baseBpm })}</span>
+                  </div>
+                  <div className={`pp-ab ${styles.ppAb}`}>
+                    <div className={`pp-pt ${styles.ppPt} ${styles.ppPtWide}`}>
+                      <button type="button" className={`pp-nudge ${styles.ppNudge}`} id="scoreBpmDown" aria-label={t('score.tp.bpmDown')}
+                        disabled={!tp.canBpmDown} onClick={() => tp.act.changeBpm(-BPM_STEP)}>−</button>
+                      <button type="button" className={`pp-setpt ${styles.ppSetPt} ${tp.bpm !== tp.baseBpm ? styles.ppSetPtActive : ''}`} id="scoreBpm"
+                        aria-label={`${t('score.tp.bpmValue', { bpm: tp.bpm })} · ${t('score.tp.bpmReset')}`} onClick={tp.act.resetBpm}>
+                        <small>{tp.bpm !== tp.baseBpm ? t('score.tp.bpmReset') : t('score.tp.bpmNow')}</small>
+                        <span>{t('score.tp.bpmValue', { bpm: tp.bpm })}</span>
+                      </button>
+                      <button type="button" className={`pp-nudge ${styles.ppNudge}`} id="scoreBpmUp" aria-label={t('score.tp.bpmUp')}
+                        disabled={!tp.canBpmUp} onClick={() => tp.act.changeBpm(BPM_STEP)}>+</button>
+                    </div>
+                  </div>
+                </div>
+                <div className={`pp-group ${styles.ppGroup}`} id="scoreLoopGroup">
+                  <div className={`pp-lab ${styles.ppLab}`}>
+                    <span>{t('score.tp.loopLead')}</span>
+                    <span className={styles.ppScoreLoopInfo}>
+                      <span className={`pp-loopinfo ${styles.ppLoopInfo}`} id="scoreLoopInfo">
+                        {tp.loop.a != null && tp.loop.b != null ? t('score.tp.loopInfo', { n: Math.abs(tp.loop.b - tp.loop.a) + 1 }) : ''}
+                      </span>
+                      <IconButton icon="close" size={32} id="scoreLoopClear" label={t('practice.ariaClearLoop')}
+                        disabled={tp.loop.a == null && tp.loop.b == null} onClick={tp.act.clearLoop} />
+                    </span>
+                  </div>
+                  <div className={`pp-ab ${styles.ppAb}`}>
+                    {(['a', 'b'] as const).map((w) => {
+                      const n = w === 'a' ? tp.loop.a : tp.loop.b;
+                      return (
+                        <div key={w} className={`pp-pt ${styles.ppPt}`}>
+                          <button type="button" className={`pp-nudge ${styles.ppNudge} ${n == null ? styles.ppNudgeDim : ''}`}
+                            aria-label={t(w === 'a' ? 'score.tp.aEarlier' : 'score.tp.bEarlier')} onClick={() => tp.act.nudgePoint(w, -1)}>−</button>
+                          <button type="button" className={`pp-setpt ${styles.ppSetPt} ${n != null ? styles.ppSetPtActive : ''}`}
+                            id={w === 'a' ? 'scoreSetA' : 'scoreSetB'} aria-label={t(w === 'a' ? 'score.tp.setA' : 'score.tp.setB')} onClick={() => tp.act.setPoint(w)}>
+                            <small>{t(w === 'a' ? 'practice.pointStart' : 'practice.pointEnd')}</small>
+                            <span>{n == null ? '—' : t('score.tp.measure', { n })}</span>
+                          </button>
+                          <button type="button" className={`pp-nudge ${styles.ppNudge} ${n == null ? styles.ppNudgeDim : ''}`}
+                            aria-label={t(w === 'a' ? 'score.tp.aLater' : 'score.tp.bLater')} onClick={() => tp.act.nudgePoint(w, 1)}>+</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                {/* 보관함에 없는 영상은 악보 연습 중에도 곡 추가가 가능해야 한다(자동 저장은 계정 곡만) */}
+                {showAddSong && (
+                  <button
+                    type="button"
+                    className={`pp-toggle ${styles.ppToggle} ${styles.ppSaveRowBtn} ${dirty ? styles.ppSaveDirty : ''}`}
+                    id="saveBtn"
+                    aria-disabled={addSongPending || undefined}
+                    aria-busy={addSongPending || undefined}
+                    onClick={() => { if (!addSongPending) void saveProgressNow('manual'); }}
+                  >
+                    {addSongPending ? t('practice.addingSong') : t('practice.btnAddSong')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
             <div className={`pp-group ${styles.ppGroup}`}>
               <div className={`pp-lab ${styles.ppLab}`}>{t('practice.labSpeed')}</div>
               <div className={`pp-seg ${styles.ppSeg}`} id="rates" role="group" aria-label={t('practice.ariaPlaySpeed')}>
@@ -3413,6 +3533,8 @@ export function PracticePage(): React.ReactElement {
                 </div>
               </div>
             </div>
+              </>
+            )}
             </section>
             <section
               id="ppFolderPanel"

@@ -72,7 +72,7 @@ layoutSuite({
   path: PRACTICE_PATH,
   states: [{ name: 'metronome', mock: practiceMock(server) }],
   dark: 'metronome',
-  ready: async (page) => { await cardReady(page); await page.locator('#scoreNext2').click(); },
+  ready: async (page) => { await cardReady(page); await page.locator('#fwdBtn').click(); },
 });
 
 layoutSuite({

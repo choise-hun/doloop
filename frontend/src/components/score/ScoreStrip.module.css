@@ -21,7 +21,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  gap: 6px; /* = STRIP_GAP(scoreStrip.mts) */
+  gap: 0; /* = STRIP_GAP(scoreStrip.mts) */
   width: 100%;
   min-height: 120px;
   padding: 0;
@@ -41,7 +41,7 @@
   font: inherit;
   text-align: left;
 }
-.cell[data-current='true'] { background: color-mix(in srgb, var(--moved) 9%, var(--paper)); }
+.cell[data-current='true'] { background: color-mix(in srgb, var(--moved) 5%, var(--paper)); }
 .canvas { display: block; width: 100%; height: auto; mix-blend-mode: multiply; } /* 흰 그림 위로 지금 마디 바탕색이 비친다 */
 .canvas[data-state='idle'] { visibility: hidden; }
 .num {

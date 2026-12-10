@@ -22,6 +22,15 @@ async function open(page, { server = scoreServer(), score: over = {}, query = ''
 const anchorCalls = (server) => server.state.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/score/anchors'));
 const layoutCalls = (server) => server.state.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/layout'));
 const setVideoTime = (page, sec) => page.evaluate((v) => { window.__ytTime = v; }, sec);
+/** SC-6: 메트로놈 모드에서 n마디로 가기(보이면 칸을 누르고, 없으면 다음 쪽으로 넘긴다) */
+async function goMeasure(page, n) {
+  for (let i = 0; i < 12; i++) {
+    const cell = page.locator(`#scoreStrip [aria-label="${n}마디"]`);
+    if (await cell.count()) { await cell.click(); await expect(page.locator('#scoreStrip')).toContainText(`지금 · ${n}마디`); return; }
+    await page.locator('#fwdBtn').click();
+  }
+  throw new Error('measure not found: ' + n);
+}
 const measureIds = (layout) => layout.pages.flatMap((p) => p.systems.flatMap((s) => s.measures.map((m) => m.id)));
 
 test.describe('영상 요소 유지와 탭 배치', () => {
@@ -78,84 +87,168 @@ test.describe('영상 요소 유지와 탭 배치', () => {
 });
 
 test.describe('악보 연습 본문', () => {
-  test('SC4-E4 TAB 띠: 지금 마디 표시·마디 이동(‹ ›)·마지막 마디, 마디를 눌러 이동', async ({ page }) => {
+  test('SC4-E4 TAB 띠: 지금 마디 표시·마디를 눌러 이동, SC-6 카드에는 연습 시작·속도·이동 버튼이 없다', async ({ page }) => {
     await open(page);
     const cells = page.locator('#scoreStrip [data-measure]');
     await expect(page.locator('#scoreStrip')).toContainText('지금 · 1마디 (1쪽)');
     await expect(page.locator('#scoreNow')).toHaveAttribute('aria-current', 'true');
     expect(await cells.count()).toBeGreaterThanOrEqual(2); // 한 줄에 이어 붙여 여러 마디를 보인다
-    await expect(page.locator('#scorePos')).toHaveText('1 / 8');
-    await expect(page.locator('#scorePrev')).toBeDisabled();
-    // 이어 붙은 다음 마디를 누르면 그 마디가 지금 마디가 된다
+    // SC-6: 메트로놈 모드 카드에는 예전 조작 줄이 없다(PLAYER 재생 줄로 옮김)
+    for (const id of ['#scoreStart', '#scoreSpeedUp', '#scorePrev', '#scoreNext2', '#scorePos']) await expect(page.locator(id)).toHaveCount(0);
+    await expect(page.locator('#backBtn')).toBeDisabled(); // 첫 쪽: 이전 쪽 없음
     await cells.nth(1).click();
-    await expect(page.locator('#scorePos')).toHaveText('2 / 8');
     await expect(page.locator('#scoreStrip')).toContainText('지금 · 2마디 (1쪽)');
-    for (let i = 0; i < 6; i++) await page.locator('#scoreNext2').click();
-    await expect(page.locator('#scorePos')).toHaveText('8 / 8');
+    for (let i = 0; i < 8 && await page.locator('#fwdBtn').isEnabled(); i++) await page.locator('#fwdBtn').click();
+    await expect(page.locator('#fwdBtn')).toBeDisabled();
+    await cells.last().click();
     await expect(page.locator('#scoreStrip')).toContainText('지금 · 8마디 (2쪽)');
-    await expect(page.locator('#scoreNext2')).toBeDisabled();
     await expect(page.locator('#scoreBeats')).toHaveAttribute('aria-label', /박/);
   });
 
-  test('SC4-E20 TAB 띠 쪽 넘김: 묶음 안에서는 그대로, 끝을 지나면 지금 마디부터 새 묶음, 한 줄 가로를 넘지 않는다', async ({ page }) => {
+  test('SC4-E20 SC-6 쪽 넘김(‹ ›): 다음 쪽은 보이던 마지막 다음 마디부터, 이전 쪽은 앞 묶음, 칸은 틈 없이 한 줄', async ({ page }) => {
     await open(page, { width: 1280 });
     const first = () => page.locator('#scoreStrip [data-measure]').first().locator('span').first().innerText();
     const count = await page.locator('#scoreStrip [data-measure]').count();
     expect(count).toBeGreaterThanOrEqual(2);
     expect(await first()).toBe('1');
-    // 묶음 안(마지막 보이는 마디 전)에서는 시작 마디가 그대로
-    for (let i = 1; i < count; i++) await page.locator('#scoreNext2').click();
-    expect(await first()).toBe('1');
-    // 묶음 끝을 넘으면 지금 마디부터 새 묶음
-    await page.locator('#scoreNext2').click();
+    await page.locator('#fwdBtn').click();
     await expect.poll(first).toBe(String(count + 1));
     await expect(page.locator('#scoreStrip')).toContainText(`지금 · ${count + 1}마디`);
-    // 한 줄: 마디 칸들이 띠 가로 안에 있고 서로 겹치지 않는다
+    // 한 줄: 마디 칸들이 띠 가로 안에 있고 겹치지도 벌어지지도 않는다(마디선에서 잘라 틈 없이 붙인다)
     const geo = await page.evaluate(() => {
       const row = document.querySelector('#scoreStrip [data-measure]').parentElement.getBoundingClientRect();
       const cells = [...document.querySelectorAll('#scoreStrip [data-measure]')].map((c) => c.getBoundingClientRect());
-      return { row: { l: row.left, r: row.right }, cells: cells.map((c) => ({ l: c.left, r: c.right, t: c.top })) };
+      return { row: { l: row.left, r: row.right }, cells: cells.map((c) => ({ l: c.left, r: c.right })) };
     });
     for (const c of geo.cells) { expect(c.l).toBeGreaterThanOrEqual(geo.row.l - 1); expect(c.r).toBeLessThanOrEqual(geo.row.r + 1); }
-    for (let i = 1; i < geo.cells.length; i++) expect(geo.cells[i].l).toBeGreaterThanOrEqual(geo.cells[i - 1].r - 1);
-    // 뒤로 가면 지금 마디부터 보인다
-    await page.locator('#scorePrev').click();
-    await page.locator('#scorePrev').click();
-    await expect(page.locator('#scoreStrip')).toContainText(`지금 · ${count - 1}마디`);
+    for (let i = 1; i < geo.cells.length; i++) expect(Math.abs(geo.cells[i].l - geo.cells[i - 1].r)).toBeLessThanOrEqual(1);
+    await page.locator('#backBtn').click();
+    await expect.poll(first).toBe('1');
+    await expect(page.locator('#backBtn')).toBeDisabled();
   });
 
-  test('SC4-E5 메트로놈: 시작 → 예비 박 → 마디 넘김 → 끝에서 저절로 멈춤, 속도 스테퍼는 50~150%에서 멈춘다', async ({ page }) => {
+  test('SC4-E5 SC-6 ▶ 메트로놈: 예비 박 → 마디 넘김 → 끝에서 저절로 멈춤, 속도는 BPM(기본 대비 25~300%)', async ({ page }) => {
     // 한 마디 0.3초(bpm 400, 2/4)로 빨리 끝까지 돌려 본다
     await open(page, { score: { tempo: { base: { bpm: 400, num: 2, den: 4 }, changes: [] } } });
-    const start = page.locator('#scoreStart');
-    await expect(start).toHaveText('연습 시작');
-    await page.locator('#scoreSpeedUp').click();
-    await expect(page.locator('#scoreSpeed')).toHaveText('105%');
-    await start.click();
-    await expect(start).toHaveAttribute('aria-pressed', 'true');
-    await expect(start).toHaveText('정지');
-    await expect(page.locator('#scoreStatus')).toContainText(/예비 박|메트로놈 연습 중/);
-    await expect(page.locator('#scorePos')).not.toHaveText('1 / 8', { timeout: 6000 });
-    await expect(start).toHaveAttribute('aria-pressed', 'false', { timeout: 10000 });
-    await expect(page.locator('#scorePos')).toHaveText('8 / 8');
-    // 정지 버튼으로 멈춤
-    await page.locator('#scorePrev').click();
-    await start.click();
-    await expect(start).toHaveAttribute('aria-pressed', 'true');
-    await start.click();
-    await expect(start).toHaveAttribute('aria-pressed', 'false');
-    for (let i = 0; i < 12; i++) if (await page.locator('#scoreSpeedDown').isEnabled()) await page.locator('#scoreSpeedDown').click();
-    await expect(page.locator('#scoreSpeed')).toHaveText('50%');
-    await expect(page.locator('#scoreSpeedDown')).toBeDisabled();
+    const play = page.locator('#playBtn');
+    await expect(play).toHaveAttribute('aria-label', '연습 시작');
+    await expect(page.locator('#scoreBpm')).toContainText('400 BPM');
+    await expect(page.locator('#scoreBpmUp')).toBeDisabled(); // BPM 상한 400
+    await play.click();
+    await expect(play).toHaveAttribute('aria-pressed', 'true');
+    await expect(play).toHaveAttribute('aria-label', '정지');
+    await expect(page.locator('#scoreStatus')).toContainText(/예비 박|메트로놈 연습 중 · 400 BPM/);
+    await expect(play).toHaveAttribute('aria-pressed', 'false', { timeout: 10000 });
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 8마디');
+    // |< : 구간이 없으면 1마디로
+    await page.locator('#startBtn').click();
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 1마디');
+    await play.click();
+    await expect(play).toHaveAttribute('aria-pressed', 'true');
+    await play.click();
+    await expect(play).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#scoreBpmDown').click();
+    await expect(page.locator('#scoreBpm')).toContainText('395 BPM');
+    await expect(page.locator('#scoreBpm')).toContainText('원래 BPM으로');
+    for (let i = 0; i < 80 && await page.locator('#scoreBpmDown').isEnabled(); i++) await page.locator('#scoreBpmDown').click();
+    await expect(page.locator('#scoreBpm')).toContainText('100 BPM'); // 400의 25%
+    await page.locator('#scoreBpm').click(); // 누르면 원래 BPM
+    await expect(page.locator('#scoreBpm')).toContainText('400 BPM');
   });
 
-  test('SC4-E6 Space: 카드에 초점이 있으면 시작/정지, 템포 바꾸면 메트로놈은 멈춘다', async ({ page }) => {
+  test('SC4-E6 Space: 카드에 초점이 있으면 시작/정지(두 번 토글되지 않는다)', async ({ page }) => {
     await open(page);
     await page.locator('#scorePanel').focus();
     await page.keyboard.press('Space');
-    await expect(page.locator('#scoreStart')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Space');
-    await expect(page.locator('#scoreStart')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('SC6-E1 구간 반복(마디): 시작·끝 지정 → 반복 켜기 → 끝 마디 뒤에 시작 마디로 돌아간다, |<는 구간 처음, 지우면 반복 꺼짐', async ({ page }) => {
+    await open(page, { score: { tempo: { base: { bpm: 400, num: 2, den: 4 }, changes: [] } } });
+    await expect(page.locator('#loopBtn')).toBeDisabled();
+    await expect(page.locator('#presetSelect')).toHaveCount(0); // 영상 시간용 프리셋·여유 초는 숨김
+    await expect(page.locator('#btnWaitTimer')).toHaveCount(0);
+    await page.locator('#scoreStrip [data-measure]').nth(1).click();
+    await page.locator('#scoreSetA').click();
+    await page.locator('#scoreSetB').click();
+    await page.getByRole('button', { name: '끝 마디 뒤로' }).click();
+    await expect(page.locator('#scoreSetA')).toContainText('2마디');
+    await expect(page.locator('#scoreSetB')).toContainText('3마디');
+    await expect(page.locator('#scoreLoopInfo')).toHaveText('2마디');
+    await page.locator('#loopBtn').click();
+    await expect(page.locator('#loopBtn')).toHaveAttribute('aria-pressed', 'true');
+    // 재생: 마디 4 이상으로 가지 않고 2마디로 되돌아온다
+    const seen = new Set();
+    await page.locator('#playBtn').click();
+    await expect.poll(async () => {
+      const m = /지금 · (\d+)마디/.exec(await page.locator('#scoreStrip').innerText());
+      if (m) seen.add(Number(m[1]));
+      return seen.has(2) && seen.has(3) && (await page.locator('#playBtn').getAttribute('aria-pressed')) === 'true';
+    }, { timeout: 8000, intervals: [50] }).toBe(true);
+    // 한 마디 0.3초 → 구간(2·3마디)을 한 바퀴 돌아 3 → 2로 되돌아올 때까지 기다린다
+    let prev = 0;
+    let wrapped = false;
+    await expect.poll(async () => {
+      const m = /지금 · (\d+)마디/.exec(await page.locator('#scoreStrip').innerText());
+      if (m) {
+        const n = Number(m[1]);
+        expect([2, 3]).toContain(n);
+        if (prev === 3 && n === 2) wrapped = true;
+        prev = n;
+      }
+      return wrapped;
+    }, { timeout: 8000, intervals: [50] }).toBe(true);
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'true'); // 끝까지 가서 멈추지 않는다
+    await page.locator('#playBtn').click();
+    await page.locator('#scoreStrip [data-measure]').nth(0).click();
+    await page.locator('#startBtn').click();
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 2마디');
+    // 시작을 끝보다 뒤로 밀 수 없다
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '시작 마디 뒤로' }).click();
+    await expect(page.locator('#scoreSetA')).toContainText('3마디');
+    await page.locator('#scoreLoopClear').click();
+    await expect(page.locator('#scoreSetA')).toContainText('—');
+    await expect(page.locator('#loopBtn')).toBeDisabled();
+    await expect(page.locator('#loopBtn')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('SC6-E2 키보드: ←→ 쪽 넘김, [ ] 구간, L 반복, R 구간 처음 / 영상 맞춤 모드에서는 영상용 조작으로 돌아간다', async ({ page }) => {
+    await open(page, { width: 1280 });
+    await expect(page.locator('#kbdHint')).toContainText('←→ 쪽');
+    const first = () => page.locator('#scoreStrip [data-measure]').first().locator('span').first().innerText();
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(first).not.toBe('1');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(first).toBe('1');
+    await page.keyboard.press('BracketLeft');
+    await page.locator('#scoreStrip [data-measure]').nth(1).click();
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('BracketRight');
+    await expect(page.locator('#scoreSetB')).toContainText('2마디');
+    await page.keyboard.press('KeyL');
+    await expect(page.locator('#loopBtn')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('KeyR');
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 1마디');
+    await page.locator('#scoreMode-sync').click();
+    await expect(page.locator('#backBtn')).toHaveText('−5');
+    await expect(page.locator('#rates')).toBeVisible();
+    await expect(page.locator('#scorePos')).toHaveText('1 / 8');
+  });
+
+  test('SC6-E3 ⋯ TAB만 보기: 칸 세로가 줄고, 다시 열어도 유지된다', async ({ page }) => {
+    await open(page, { width: 1280 });
+    const height = () => page.locator('#scoreNow canvas').evaluate((c) => c.height);
+    await expect.poll(height).toBeGreaterThan(1);
+    const full = await height();
+    await page.getByRole('button', { name: '더 보기' }).click();
+    await page.locator('#scoreTabOnly').click();
+    await expect.poll(height).toBeLessThan(full);
+    await page.reload();
+    await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+    await expect.poll(height).toBeLessThan(full);
   });
 });
 
@@ -319,15 +412,16 @@ test.describe('영상 맞춤(T2)', () => {
 test.describe('바로 고치기(T3·T4)', () => {
   test('SC4-R2 마지막 마디 합치기 자동 저장 후에도 원래 편집과 되돌리기를 유지한다', async ({ page }) => {
     const { server } = await open(page);
-    for (let i = 0; i < 7; i++) await page.locator('#scoreNext2').click();
+    await goMeasure(page, 8);
     await page.locator('#scoreFixBtn').click();
     const dialog = page.locator('#scoreFixDialog');
     await dialog.locator('#scoreFixMerge').click();
-    await expect(page.locator('#scorePos')).toHaveText('7 / 7');
+    await expect(page.locator('#scoreStrip')).toContainText('지금 · 7마디');
+    await expect(page.locator('#scorePanel')).toContainText('쪽 · 7마디');
     await expect(dialog).toContainText('자동 저장됨');
     await dialog.locator('#scoreFixDone').click();
     await page.locator('#scoreNotice').getByRole('button', { name: '되돌리기' }).click();
-    await expect(page.locator('#scorePos')).toHaveText('7 / 8');
+    await expect(page.locator('#scorePanel')).toContainText('쪽 · 8마디');
     expect(measureIds(layoutCalls(server)[1].body.layout)).toContain('mc2');
   });
 
@@ -337,7 +431,7 @@ test.describe('바로 고치기(T3·T4)', () => {
     server.state.links.set(SONGS[1].id, { scoreId: other.id, rev: 1, anchors: [] });
     await page.route('**/api/v1/songs/' + SONGS[1].id, (route) =>
       route.fulfill({ json: { song: SONGS[1], sessions: [], takes: [] } }));
-    await page.locator('#scoreNext2').click();
+    await goMeasure(page, 2);
     await page.locator('#scoreFixBtn').click();
     const dialog = page.locator('#scoreFixDialog');
     await dialog.locator('#scoreFixMerge').click();
@@ -353,13 +447,13 @@ test.describe('바로 고치기(T3·T4)', () => {
 
   test('SC4-E12 T3: 연필 → 메트로놈·영상 정지 → 앞 마디와 합치기 → 완료 → 되돌리기 안내, 닫으면 연필로 초점', async ({ page }) => {
     const { server } = await open(page);
-    await page.locator('#scoreNext2').click(); // 2마디(ma2)
-    await page.locator('#scoreStart').click();
-    await expect(page.locator('#scoreStart')).toHaveAttribute('aria-pressed', 'true');
+    await goMeasure(page, 2); // 2마디(ma2)
+    await page.locator('#playBtn').click();
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#scoreFixBtn').click();
     const dlg = page.locator('#scoreFixDialog');
     await expect(dlg).toBeVisible();
-    await expect(page.locator('#scoreStart')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => window.__ytPauses)).toBeGreaterThanOrEqual(1);
     await expect(dlg).toContainText('2마디 고치기');
     await expect(dlg).toContainText('연습은 멈췄어요 · 고치면 바로 저장돼요');
@@ -374,13 +468,13 @@ test.describe('바로 고치기(T3·T4)', () => {
     await expect(dlg).toContainText('자동 저장됨');
     await dlg.locator('#scoreFixDone').click();
     await expect(dlg).toBeHidden();
-    await expect(page.locator('#scorePos')).toContainText('/ 7');
+    await expect(page.locator('#scorePanel')).toContainText('쪽 · 7마디');
     await expect(page.locator('#scoreNotice')).toContainText('1마디 자르기를 고쳤어요');
     await expect(page.locator('#scoreFixBtn')).toBeFocused();
     await page.locator('#scoreNotice').getByRole('button', { name: '되돌리기' }).click();
     await expect.poll(() => layoutCalls(server).length).toBe(2);
     expect(measureIds(layoutCalls(server)[1].body.layout)).toHaveLength(8);
-    await expect(page.locator('#scorePos')).toContainText('/ 8');
+    await expect(page.locator('#scorePanel')).toContainText('쪽 · 8마디');
   });
 
   test('SC4-E13 바로 고치기: 마디 나누기·Ctrl+Z·Esc·단 안 마디 선택, 첫 마디는 합칠 수 없다', async ({ page }) => {
@@ -405,7 +499,7 @@ test.describe('바로 고치기(T3·T4)', () => {
 
   test('SC4-E14 T4: 연필 → 나중에 고치기(표시만) → 창 닫힘 + 안내, 전체 보기에 살펴볼 곳이 늘어난다', async ({ page }) => {
     const { server } = await open(page);
-    await page.locator('#scoreNext2').click();
+    await goMeasure(page, 2);
     await page.locator('#scoreFixBtn').click();
     await page.locator('#scoreFixLater').click();
     await expect(page.locator('#scoreFixDialog')).toBeHidden();
@@ -431,7 +525,7 @@ test.describe('바로 고치기(T3·T4)', () => {
       },
     });
     await open(page, { server });
-    await page.locator('#scoreNext2').click();
+    await goMeasure(page, 2);
     await page.locator('#scoreFixBtn').click();
     const dlg = page.locator('#scoreFixDialog');
     await dlg.locator('#scoreFixMerge').click();
