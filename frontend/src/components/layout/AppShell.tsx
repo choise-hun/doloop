@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import styles from './AppShell.module.css';
 import { useAuth, auth } from '../../lib/auth';
 import { getTheme, setTheme, THEME_EVENT } from '../../lib/security';
@@ -8,6 +8,10 @@ import { BrandLogo } from '../common/BrandLogo';
 import { NavIcon, type IconName } from '../common/IconButton';
 import { communityEnabled } from '../../lib/features';
 import { AuthDialog } from '../account/AuthDialog';
+import { AddSongDialog } from '../songs/AddSongDialog';
+import { GlobalSearch } from './GlobalSearch';
+import { NavProfileMenu } from './NavProfileMenu';
+import { NavUploadMenu } from './NavUploadMenu';
 
 export type AppShellVariant = 'default' | 'narrow' | 'player' | 'home';
 export type ActiveNavKey = 'home' | 'learn' | 'play' | 'trails' | 'community' | 'chords' | 'notes' | 'settings' | 'privacy' | 'profile';
@@ -20,6 +24,13 @@ const MAIN_NAV: Array<{ key: ActiveNavKey; labelKey: I18nKey; icon: IconName; hr
   { key: 'community', labelKey: 'nav.community', icon: 'navFeed', href: 'community.html' },
   { key: 'notes', labelKey: 'nav.notes', icon: 'navNotes', href: 'notes.html' },
 ];
+
+/** UR2-1: 상단 우측 팝오버는 한 번에 하나만 열린다(S-32) */
+type NavPanel = 'upload' | 'search' | 'profile' | null;
+
+/** UR2-1: 계정 메뉴에서 로그아웃하면 새 LOGIN(#navAuth)으로 포커스를 옮긴다.
+ *  FEED처럼 계정마다 화면을 다시 만드는(key=uid) 곳에서는 AppShell도 새로 생기므로 모듈 수준에 둔다 */
+let focusLoginAfterSignOut = false;
 
 export interface AppShellProps {
   variant?: AppShellVariant;
@@ -43,6 +54,8 @@ export function AppShell({
   const [theme, setThemeState] = useState<'light' | 'dark' | ''>(() => getTheme());
   const shellRef = React.useRef<HTMLDivElement | null>(null);
   const tabBarRef = React.useRef<HTMLElement | null>(null);
+  const [openPanel, setOpenPanel] = useState<NavPanel>(null);
+  const [addSongTrigger, setAddSongTrigger] = useState<HTMLElement | null | false>(false);
 
   useEffect(() => {
     const sync = () => setThemeState(getTheme());
@@ -67,14 +80,28 @@ export function AppShell({
     };
   }, []);
 
+  // UR2-1: 페이지를 떠나면(bfcache 복귀 포함) 열린 팝오버를 닫는다
+  useEffect(() => {
+    const reset = () => setOpenPanel(null);
+    window.addEventListener('pagehide', reset);
+    return () => window.removeEventListener('pagehide', reset);
+  }, []);
+
   // 커뮤니티 숨김 중이면 위 메뉴·하단 탭 바에서 함께 뺀다
   const navItems = MAIN_NAV.filter((item) => item.key !== 'community' || communityEnabled());
   const effectiveActiveNav = activeNav === 'chords' ? 'notes' : activeNav;
   const signedInUser = authState.user;
-  const navLabel = signedInUser ? auth.computeInitial(signedInUser, authState.me) : t('nav.login');
-  const navAriaLabel = signedInUser
-    ? t('nav.accountAria', { who: signedInUser.email || navLabel })
-    : t('nav.loginAria');
+  const signedInUid = signedInUser?.id ?? null;
+
+  // 로그아웃·계정 전환이면 팝오버·곡 추가 모달을 닫는다. 메뉴에서 로그아웃했으면 새 LOGIN으로 포커스
+  useLayoutEffect(() => {
+    setOpenPanel(null);
+    setAddSongTrigger(false);
+    if (!signedInUid && focusLoginAfterSignOut) {
+      focusLoginAfterSignOut = false;
+      authTrigger.current?.focus();
+    }
+  }, [signedInUid]);
   const embedded = auth.isEmbedded();
   const login = authState.login;
   const errorKeys: Record<string, I18nKey> = {
@@ -94,7 +121,7 @@ export function AppShell({
   );
 
   const handleAuthClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (signedInUser || embedded || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (embedded || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!auth.isConfigured()) return;
     e.preventDefault();
     setAuthDialogOpen(true);
@@ -145,33 +172,57 @@ export function AppShell({
             </a>
           ))}
         </span>
-        <span className={`links ${styles.navLinks}`}>
-          <a
-            href="settings.html"
-            className={styles.navIconLink}
-            aria-label={t('nav.settings')}
-            title={t('nav.settings')}
-            aria-current={activeNav === 'settings' ? 'page' : undefined}
-            data-align-group="navRow:center-y"
-          >
-            <NavIcon icon="settings" />
-          </a>
-          <a
-            href={signedInUser ? 'profile.html' : 'settings.html#account'}
-            id="navAuth"
-            ref={authTrigger}
-            aria-haspopup={!signedInUser && !embedded && authState.configured ? 'dialog' : undefined}
-            data-nav-auth="1"
-            data-auth-state={signedInUser ? 'signed-in' : 'signed-out'}
-            className={styles.navItem}
-            aria-label={navAriaLabel}
-            aria-current={signedInUser && activeNav === 'profile' ? 'page' : undefined}
-            target={!signedInUser && embedded ? '_blank' : undefined}
-            rel={!signedInUser && embedded ? 'noopener' : undefined}
-            onClick={handleAuthClick}
-          >
-            {navLabel}
-          </a>
+        <span className={`links ${styles.navLinks}${signedInUser ? ` ${styles.navLinksUser}` : ''}`}>
+          {signedInUser ? (
+            <>
+              <NavUploadMenu
+                open={openPanel === 'upload'}
+                onOpenChange={(open) => setOpenPanel(open ? 'upload' : null)}
+                onAddSong={(trigger) => setAddSongTrigger(trigger)}
+              />
+              <GlobalSearch
+                key={signedInUser.id}
+                open={openPanel === 'search'}
+                onOpenChange={(open) => setOpenPanel(open ? 'search' : null)}
+                onCommunity={effectiveActiveNav === 'community'}
+              />
+              <NavProfileMenu
+                authState={authState}
+                open={openPanel === 'profile'}
+                onOpenChange={(open) => setOpenPanel(open ? 'profile' : null)}
+                current={activeNav === 'profile' || activeNav === 'settings'}
+                onSignOutStart={() => { focusLoginAfterSignOut = true; }}
+              />
+            </>
+          ) : (
+            <>
+              <a
+                href="settings.html"
+                className={styles.navIconLink}
+                aria-label={t('nav.settings')}
+                title={t('nav.settings')}
+                aria-current={activeNav === 'settings' ? 'page' : undefined}
+                data-align-group="navRow:center-y"
+              >
+                <NavIcon icon="settings" />
+              </a>
+              <a
+                href="settings.html#account"
+                id="navAuth"
+                ref={authTrigger}
+                aria-haspopup={!embedded && authState.configured ? 'dialog' : undefined}
+                data-nav-auth="1"
+                data-auth-state="signed-out"
+                className={styles.navItem}
+                aria-label={t('nav.loginAria')}
+                target={embedded ? '_blank' : undefined}
+                rel={embedded ? 'noopener' : undefined}
+                onClick={handleAuthClick}
+              >
+                {t('nav.login')}
+              </a>
+            </>
+          )}
         </span>
       </nav>
       <main className={mainClass}>
@@ -180,8 +231,12 @@ export function AppShell({
       </main>
       {authDialogOpen && <AuthDialog nativeStatus={nativeStatus} signedIn={Boolean(signedInUser)} onClose={() => {
         setAuthDialogOpen(false);
-        authTrigger.current?.focus();
+        // 로그인에 성공했으면 LOGIN 링크 대신 계정 메뉴 버튼(같은 #navAuth)으로
+        (authTrigger.current ?? document.getElementById('navAuth'))?.focus();
       }} />}
+      {signedInUser && addSongTrigger !== false && (
+        <AddSongDialog key={signedInUser.id} me={authState.me} trigger={addSongTrigger} onClose={() => setAddSongTrigger(false)} />
+      )}
       <nav ref={tabBarRef} className={styles.tabBar} aria-label={t('nav.ariaTabs')} data-tabbar="1">
         {navItems.map((item) => (
           <a

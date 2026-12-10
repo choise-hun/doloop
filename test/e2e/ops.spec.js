@@ -312,6 +312,12 @@ for (const [role, state, fallback] of [
     await expect(page.locator(fallback)).toBeVisible();
     await expect(page.locator('#communityOwnerEntry')).toHaveCount(0);
     await expect(page.locator('#communityOpsPane')).toHaveCount(0);
+    // UR2-1: 운영자 관리 진입점은 계정 메뉴. owner가 아니면 항목이 없다
+    if (role !== 'guest') {
+      await page.locator('#navAuth').click();
+      await expect(page.locator('#navProfileMenu')).toBeVisible();
+      await expect(page.locator('#navMenuOps')).toHaveCount(0);
+    }
     expect(admin).toEqual([]);
   });
 }
@@ -362,15 +368,16 @@ test('CV2-E2 owner reranks locally, expands manual playlists and saves only sele
     ],
   });
   await page.goto('/community.html', { waitUntil: 'domcontentloaded' });
-  const entry = page.locator('#communityOwnerEntry');
-  await expect(entry).toHaveAccessibleName('큐레이션 관리');
-  await expect(entry).toHaveAttribute('title', '큐레이션 관리');
-  const [titleBox, entryBox] = await Promise.all([page.locator('#communityTitle').boundingBox(), entry.boundingBox()]);
-  expect(entryBox.x).toBeGreaterThan(titleBox.x);
-  expect(Math.abs((titleBox.y + titleBox.height / 2) - (entryBox.y + entryBox.height / 2))).toBeLessThan(1);
+  // UR2-1 Q2: FEED 헤더 톱니 대신 계정 메뉴 → 운영자 관리
+  await expect(page.locator('#communityOwnerEntry')).toHaveCount(0);
+  await page.locator('#navAuth').click();
+  const entry = page.locator('#navMenuOps');
+  await expect(entry).toHaveText('운영자 관리');
+  await expect(entry).toHaveAttribute('href', 'community.html#ops');
   await entry.click();
   await expect(page).toHaveURL(/#ops$/);
   await expect(page.locator('#communityOpsPane')).toBeVisible();
+  await expect(page.locator('#navProfileMenu')).toBeHidden();
   await page.locator('.opsFolderPick').click();
   await expect(page.locator('#opsChannelGather a')).toHaveAttribute('href', 'settings.html#opsVerifiedChannels');
   for (const name of ['Tutor A', 'Tutor B']) {
@@ -425,7 +432,8 @@ test('CV2-E2 owner reranks locally, expands manual playlists and saves only sele
   await expect(page.locator('#communityOpsBack')).toHaveAttribute('title', '← 커뮤니티로');
   await page.locator('#communityOpsBack').click();
   await expect(page).toHaveURL(/#all$/);
-  await expect(entry).toBeFocused();
+  // UR2N-06: 들어온 곳(계정 메뉴 버튼)으로 포커스
+  await expect(page.locator('#navAuth')).toBeFocused();
 });
 
 test('CV2-E2 cancels obsolete candidate queries and hides the editor on owner permission loss', async ({ page }) => {

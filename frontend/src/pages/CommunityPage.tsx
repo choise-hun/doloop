@@ -52,7 +52,6 @@ function OwnedCommunityPage(): React.ReactElement | null {
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [opsForbidden, setOpsForbidden] = useState(false);
-  const ownerEntry = useRef<HTMLButtonElement>(null);
   const redirect = hashTab === 'summary' ? 'profile.html#profileActivity84'
     : hashTab === 'my-shares' ? 'profile.html#profileFolders' : null;
   useEffect(() => {
@@ -155,16 +154,13 @@ function OwnedCommunityPage(): React.ReactElement | null {
                 });
               }} />
           )}
-          {readyMe && (
+          {readyMe && !ops && (
             <div className={styles.headerActions}>
-              {!ops && <IconButton id="communityShareCta" icon="share" size={40} label={shareLabel}
+              <IconButton id="communityShareCta" icon="share" size={40} label={shareLabel}
                 data-align-group="communityHead:center-y" onClick={(e) => {
                   if (hasName) window.location.assign(SHARE_HREF);
                   else openShareGate('navigate', e.currentTarget);
-                }} />}
-              {isOwner && <IconButton id="communityOwnerEntry" ref={ownerEntry} icon="settings" size={40}
-                label={t('community.ownerManageBtn')} data-align-group="communityHead:center-y"
-                onClick={() => switchTab('ops')} />}
+                }} />
             </div>
           )}
         </header>
@@ -175,7 +171,8 @@ function OwnedCommunityPage(): React.ReactElement | null {
               <IconButton id="communityOpsBack" icon="back" size={40} label={t('community.opsBackBtn')}
                 data-align-group="opsPaneHead: center-y" onClick={() => {
                   switchTab('all');
-                  ownerEntry.current?.focus();
+                  // UR2-1: 운영 화면 진입점은 상단 계정 메뉴(#navAuth)다(FEED 계약 §7.3)
+                  document.getElementById('navAuth')?.focus();
                 }} />
               <h2 className={styles.sectionTitle} id="communityOpsHeading" data-align-group="opsPaneHead: center-y">
                 {t('community.opsHeading')}

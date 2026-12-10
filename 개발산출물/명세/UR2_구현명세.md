@@ -192,6 +192,8 @@
 - **`<dialog>` 하위 cancel 버블링 차단(`frontend-state.md` §7, `S-03`):** `onCancel`에 `if (e.target !== e.currentTarget) return;` — 파일 선택 창 취소가 모달을 닫지 않는다. 회귀 테스트 `UR2A-06`.
 - **포커스:** 열면 링크 입력칸. 닫으면 `#navUploadBtn`.
 - **경합:** 열 때 `auth.getSessionGeneration()`과 uid를 잡아 두고, 응답이 오면 둘이 같을 때만 이동한다. 언마운트 때 abort.
+  - **링크 제출 취소:** `songs.create()`는 abort 신호를 받지 않으므로 열림 단위 요청 세대값(`linkGen`)을 둔다. 제출 때 +1 해 값을 잡고, 닫기(X·Esc)·언마운트 때 +1 해 무효화하며, 응답 뒤 세대값이 그대로일 때만 PLAYER로 이동한다. 닫은 뒤의 늦은 성공·실패는 이동도 오류 표시도 하지 않는다.
+  - **TAB 재시도:** 올라간 뒤 마디 감지·저장만 실패해 `ImportError.score`가 오면 보관하고, 같은 파일로 다시 누를 때 `cutExistingScore`로 이어 처리한다(다시 올려 용량을 또 쓰지 않는다). 다른 파일을 고르면 버린다.
 
 ### 3.5 전역 검색 (`GlobalSearch.tsx` + `lib/globalSearch.mts`)
 

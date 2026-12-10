@@ -109,7 +109,7 @@ const KNOWN_SMALL_TEXT = {
 };
 // 실행 중에 스크립트가 넣는 변수(tokens.css에 정의가 없다)
 // SC-3: 악보 쪽 그림 위 단·마디 위치(ScorePageCanvas) — CSP가 인라인 style 속성을 막아 CSSOM으로 넣는다
-const RUNTIME_VARS = ['--tabbar-real-height', '--geo-l', '--geo-t', '--geo-w', '--geo-h', '--geo-ratio'];
+const RUNTIME_VARS = ['--tabbar-real-height', '--search-top', '--geo-l', '--geo-t', '--geo-w', '--geo-h', '--geo-ratio'];
 
 function walkFiles(dir, exts, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

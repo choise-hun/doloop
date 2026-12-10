@@ -1,0 +1,174 @@
+/* UR2-1 곡 추가 모달 — 개발산출물/명세/UR2_구현명세.md §3.4 (최대 460px, ≤600px 하단 시트) */
+.dialog {
+  width: min(calc(100% - 32px), 460px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  padding: 18px;
+}
+
+.dialog::backdrop {
+  background: var(--scrim);
+}
+
+@media (max-width: 600px) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 16px);
+    margin: auto auto 0;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+/* TRAILS 개요 줄과 같은 밑줄 탭(UR2 §4.2 값) */
+.tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
+.tab {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.tab[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--fill1);
+  outline-offset: 2px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 홈 입력칸과 같은 사각 칸(UR2 §4.4) */
+.urlInput {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 16px;
+  border: 1px dashed var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  text-align: center;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.drop[data-drag] {
+  border-color: var(--ink);
+  background: var(--surface2);
+}
+
+.drop :global(.ghostBtn) {
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 16px;
+  white-space: normal;
+}
+
+.fileName {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 대표 행동 1개: 주황 채움 사각(frontend-design.md §2) */
+.submit {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-block);
+  background: var(--fill1);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
