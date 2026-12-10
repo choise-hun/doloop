@@ -2263,6 +2263,6 @@ export const JA: Record<I18nKey, string> = {
   "score.fix.done": "完了",
   "score.snack.fixed": "{n}小節の区切りを直しました",
   "score.snack.later": "{n}小節を「あとで直す所」に印をつけました",
-  'practice.urlSearchPlaceholder': "+ リンク追加",
+  'practice.pageSub': "区間リピート・速度調整・楽譜練習プレーヤー",
   'community.searchOpen': '検索を開く',
 };

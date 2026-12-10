@@ -2281,6 +2281,6 @@ export const KO = {
   "score.fix.done": "완료",
   "score.snack.fixed": "{n}마디 자르기를 고쳤어요",
   "score.snack.later": "{n}마디를 '나중에 고칠 곳'으로 표시했어요",
-  'practice.urlSearchPlaceholder': "+ 링크 추가",
+  'practice.pageSub': "구간 반복·속도 조절·악보 연습 플레이어",
   'community.searchOpen': '검색 열기',
 } as const;

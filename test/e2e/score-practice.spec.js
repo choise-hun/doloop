@@ -67,22 +67,34 @@ test.describe('영상 요소 유지와 탭 배치', () => {
     expect([...tops].sort((a, b) => a - b)).toEqual(tops);
   });
 
-  test('SC4-E3 PLAYER 상단: 탭 줄 오른쪽 끝에 YouTube 주소 필(열기 버튼 없음), Enter로 열면 필이 사라진다', async ({ page }) => {
+  test('SC4-E3 PLAYER 머리(UR2-2): 제목 줄 사각 URL 칸(열기 버튼 없음), 영상을 연 뒤에도 칸이 남는다', async ({ page }) => {
     const server = scoreServer();
     await openWithScore(page, { server, songs: SONGS });
     await page.route(...ytRoute);
     await page.goto('/practice.html');
-    const bar = page.locator('#playerViewBar');
-    await expect(bar.locator('#urlInput')).toBeVisible();
+    await expect(page.locator('#playerViewBar')).toHaveCount(0);
+    await expect(page.locator('#playerHeader #urlInput')).toBeVisible();
     await expect(page.locator('#urlForm button')).toHaveCount(0);
-    expect(await page.locator('#urlInput').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
-    const tabs = await page.locator('#playerViewTabs').boundingBox();
-    const pill = await page.locator('#urlInput').boundingBox();
-    expect(pill.x).toBeGreaterThan(tabs.x + tabs.width);
+    const input = page.locator('#urlInput');
+    const css = await input.evaluate((el) => { const c = getComputedStyle(el); return { r: c.borderTopLeftRadius, f: c.fontSize, h: el.getBoundingClientRect().height }; });
+    expect(css).toEqual({ r: '3px', f: '16px', h: 40 });
+    await input.fill('https://youtu.be/jNQXAC9IVRw');
+    await input.press('Enter');
+    await expect(page.locator('iframe#player[data-stub]')).toBeAttached();
+    await expect(page.locator('#playerHeader #urlInput')).toBeVisible();
+  });
+
+  test('UR2P-03 영상을 연 상태: 곡 제목 행·분류 버튼 보임, #libBtn은 #playerHeader 안', async ({ page }) => {
+    const server = scoreServer();
+    await openWithScore(page, { server, songs: SONGS });
+    await page.route(...ytRoute);
+    await page.goto('/practice.html');
     await page.locator('#urlInput').fill('https://youtu.be/jNQXAC9IVRw');
     await page.locator('#urlInput').press('Enter');
-    await expect(page.locator('#urlInput')).toHaveCount(0);
-    await expect(page.locator('iframe#player[data-stub]')).toBeAttached();
+    await expect(page.locator('header.pp-head')).toBeVisible();
+    await expect(page.locator('#playerHeader #libBtn')).toBeVisible();
+    await expect(page.locator('header.pp-head #libBtn')).toHaveCount(0);
+    await expect(page.locator('header.pp-head').locator('#songTitle, [class*="editable"], button').first()).toBeVisible();
   });
 });
 
