@@ -282,25 +282,27 @@ async function openAllDisclosures(page) {
   }
 }
 
-test('DS24-S1 Settings 계정: 섹션은 띠 없는 1px 카드(UF-3) · T1 제목 · 안쪽 상자 (1280)', async ({ page }) => {
+test('DS24-S1 Settings 계정: 섹션은 상자 없이 위아래 가는 선(UR-4) · 그룹 제목 · 안쪽 패널도 위 선만 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.user, community: false });
   await page.goto('/settings.html#account', { waitUntil: 'load' });
   await expect(page.locator('#accEmail')).toHaveText('a@example.com');
   const colors = await ds24Colors(page);
-  // UF-3: 옛 위쪽 목록 카드 모양 — 네 변 1px 줄눈, 띠·그림자 없음, 표면 --paper
+  // UR-4: 그룹 상자 대신 위·아래 1px 줄눈만, 띠·그림자·곡률 없음
   const sec = await ds24Box(page.locator('#account'));
-  expect([sec.leftW, sec.topW]).toEqual(['1px', '1px']);
-  expect(sec.leftC).toBe(colors.seamHairline);
+  expect([sec.leftW, sec.topW]).toEqual(['0px', '1px']);
+  expect(sec.topC).toBe(colors.seamHairline);
   expect(sec.shadow).toBe('none');
-  expect(sec.radius).toBe('3px');
-  const h = await ds24Box(page.locator('#hAccount'));
-  expect(h.fontSize).toBe('24px');
-  expect(h.fontWeight).toBe('300');
+  expect(sec.radius).toBe('0px');
+  expect(sec.bg).toBe('rgba(0, 0, 0, 0)');
+  // 한 항목 그룹의 본문 h2는 접이 제목줄과 겹쳐 화면에서 숨기고 섹션 이름으로만 둔다
+  expect((await ds24Box(page.locator('#hAccount'))).height).toBeLessThanOrEqual(1);
+  const title = await ds24Box(page.locator('[data-setting-disclosure="account"] > summary strong'));
+  expect(title.fontSize).toBe('16px');
+  expect(title.fontWeight).toBe('700');
   const panel = await ds24Box(page.locator('#driveStoragePanel'));
-  expect(panel.leftW).toBe('1px');
-  expect(panel.radius).toBe('3px');
-  expect(panel.bg).toBe(colors.panelFrosted);
+  expect([panel.leftW, panel.topW]).toEqual(['0px', '1px']);
+  expect(panel.bg).toBe('rgba(0, 0, 0, 0)');
   expect(await page.locator('#btnDriveEnable').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
 });
 
@@ -365,7 +367,7 @@ test('DS24-D1 다크: 카드 네 변·본체 값 (1280)', async ({ page }) => {
   await page.goto('/settings.html#account', { waitUntil: 'load' });
   await expect(page.locator('#btnLogout')).toBeVisible();
   await dark();
-  expect(await sides('#account')).toBe(DARK_SEAM);
+  expect(await page.locator('#account').evaluate((el) => window.getComputedStyle(el).borderTopColor)).toBe(DARK_SEAM.split(' ').slice(1).join(' ')); // UR-4: 위 선만
   expect(await page.locator('#btnLogout').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(32, 32, 30)');
 
   await mockApp(page, { ...STATES.guest, community: false });
