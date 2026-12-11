@@ -203,8 +203,8 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
   }, [song.statusCode]);
 
   useEffect(() => {
-    if (!editingMemo) setMemoVal(song.memo || '');
-  }, [song.memo, editingMemo]);
+    if (!editingMemo && !busyMemo) setMemoVal(song.memo || '');
+  }, [song.memo, editingMemo, busyMemo]);
 
   useEffect(() => {
     if (editingMemo) memoInputRef.current?.focus();
@@ -251,7 +251,9 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
     } catch (err: any) {
       if (!mountedRef.current) return;
       window.alert((err && err.message) || t('log.errSaveMemo'));
-      setMemoVal(song.memo || '');
+      // 저장 실패: 작성 중이던 초안을 지우지 않고 편집기를 다시 열어 재시도할 수 있게 한다.
+      setMemoVal(trimmed);
+      setEditingMemo(true);
     } finally {
       savingMemoRef.current = false;
       if (mountedRef.current) setBusyMemo(false);
@@ -386,6 +388,7 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
             onBlur={() => void commitMemo()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
+                if (e.nativeEvent.isComposing) return; // IME 조합 확정 Enter는 저장하지 않는다
                 e.preventDefault();
                 void commitMemo();
               } else if (e.key === 'Escape') {

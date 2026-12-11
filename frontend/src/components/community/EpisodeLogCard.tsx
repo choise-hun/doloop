@@ -1,5 +1,6 @@
 // frontend/src/components/community/EpisodeLogCard.tsx
 import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import styles from './EpisodeLogCard.module.css';
 import type { PublicEpisodeLogDto } from '../../lib/apiClient';
 import { thumb, videoIdFrom } from '../../lib/security';
@@ -52,6 +53,9 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
   const [reported, setReported] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const menuWrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // 메뉴는 가로 레일(overflow 숨김) 밖인 document.body 에 띄우므로 버튼 기준 고정 좌표를 쓴다.
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
 
   // 좋아요: 낙관적 갱신 없이 응답 값으로만 반영한다. 언마운트·계정 전환·요청 번호 변경 시 늦은 응답은 버린다.
   const [likeBusy, setLikeBusy] = useState(false);
@@ -72,11 +76,19 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
   }, [currentUid]);
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      setMenuPos(null);
+      return;
+    }
+    const place = () => {
+      const r = moreBtnRef.current?.getBoundingClientRect();
+      if (r) setMenuPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+    };
+    place();
     const onPointerDown = (e: MouseEvent) => {
-      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
+      const target = e.target as Node;
+      if (menuWrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setMenuOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -87,9 +99,13 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
     };
   }, [menuOpen]);
 
@@ -262,8 +278,13 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
                   aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((prev) => !prev)}
                 />
-                {menuOpen && (
-                  <div className={styles.moreMenu} role="menu">
+                {menuOpen && menuPos && createPortal(
+                  <div
+                    ref={menuRef}
+                    className={styles.moreMenu}
+                    role="menu"
+                    style={{ top: menuPos.top, right: menuPos.right }}
+                  >
                     <div className={styles.menuInfo} aria-label={t('episode.aria.meta')}>
                       <div>
                         {authorName} · {shortDate}
@@ -325,7 +346,8 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
                         {reported ? t('episode.reportedDone') : t('episode.report')}
                       </button>
                     )}
-                  </div>
+                  </div>,
+                  document.body
                 )}
               </div>
             </div>
