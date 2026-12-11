@@ -474,7 +474,8 @@ test('CUI-11 EpisodeReportDialog: 타인 게시물 신고 접수(201) 및 중복
   const card = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"]`);
   await card.waitFor();
 
-  // 타인 카드에는 신고 버튼 표시
+  // 타인 카드의 ⋯ 메뉴 안에 신고 버튼 표시
+  await card.locator('[data-episode-more]').click();
   const reportBtn = card.locator('button:has-text("신고"), button:has-text("Report")');
   await reportBtn.click();
 
@@ -505,7 +506,8 @@ test('CUI-12 구간 재생 링크 및 보관함 담기 동선 검증', async ({ 
   const card = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"]`);
   await card.waitFor();
 
-  // 1. 구간 재생 링크 검증
+  // 1. ⋯ 메뉴 안의 구간 재생 링크 검증
+  await card.locator('[data-episode-more]').click();
   const playLink = card.locator('a:has-text("구간 재생"), a:has-text("Play")');
   await expect(playLink).toBeVisible();
   const href = await playLink.getAttribute('href');
@@ -812,7 +814,8 @@ for (const responseCase of ['duplicate', 'missing-id']) {
     });
     await page.goto('/community.html#log');
     const card = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"]`);
-    await card.getByRole('button', { name: '신고', exact: true }).click();
+    await card.locator('[data-episode-more]').click();
+    await card.getByRole('menuitem', { name: '신고', exact: true }).click();
     await page.locator('#episodeReportDialog button[type="submit"]').click();
     await expect(page.locator('#episodeReportDialog [role="alert"]')).toBeVisible();
     await expect(page.locator('#episodeReportDialog [role="status"]')).toHaveCount(0);

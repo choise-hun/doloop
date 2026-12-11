@@ -104,7 +104,6 @@ const SMALL_TEXT = new Set(['6px', '8px', '9px', '10px', '11px']);
 const KNOWN_SMALL_TEXT = {
   'frontend/src/pages/ChordsPage.module.css': 19,
   'frontend/src/pages/HomePage.module.css': 2,
-  'frontend/src/components/community/EpisodeLogCard.module.css': 1,
   'frontend/src/components/songRecord/EpisodeShareDialog.module.css': 1,
 };
 // 실행 중에 스크립트가 넣는 변수(tokens.css에 정의가 없다)

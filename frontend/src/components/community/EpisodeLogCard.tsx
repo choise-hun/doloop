@@ -5,10 +5,11 @@ import type { PublicEpisodeLogDto } from '../../lib/apiClient';
 import { thumb, videoIdFrom } from '../../lib/security';
 import { auth, useAuth } from '../../lib/auth';
 import { apiClient } from '../../lib/apiClient';
-import { computeEpisodeTitle, buildEpisodePracticeUrl, classifyEpisodeError } from '../../lib/episode.mts';
-import { segText, fmtSec } from '../../lib/community.mts';
+import { buildEpisodePracticeUrl, classifyEpisodeError } from '../../lib/episode.mts';
+import { fmtSec } from '../../lib/community.mts';
 import { songAddErrorKey, songPickFields } from './QuickAddSheet';
 import { EpisodeReportDialog } from './EpisodeReportDialog';
+import { IconButton, NavIcon } from '../common/IconButton';
 import { t } from '../../lib/i18n.mts';
 import { cardAudio } from '../../lib/cardAudio';
 
@@ -18,15 +19,39 @@ export interface EpisodeLogCardProps {
   onLikeChange?: (postId: string, liked: boolean, likeCount: number) => void;
 }
 
+/** YYYY-MM-DD -> YY.MM.DD */
+function formatShortDate(isoOrDate: string | null | undefined): string {
+  if (!isoOrDate) return '';
+  const datePart = isoOrDate.split('T')[0];
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  if (!m) return datePart;
+  return `${m[1].slice(2)}.${m[2]}.${m[3]}`;
+}
+
+/** 누적 연습 시간(초) -> N min (초 단위 제거) */
+function formatPracticeMinutes(seconds: number | null | undefined): string {
+  const mins = Math.floor(Math.max(0, Number(seconds) || 0) / 60);
+  return `${mins} min`;
+}
+
+/** 영상 연습 구간만 1줄로 표기 (예: 31:42–32:05) */
+function formatRangeOnly(a: number | null | undefined, b: number | null | undefined): string {
+  if (typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) && b > a) {
+    return `${fmtSec(a)}–${fmtSec(b)}`;
+  }
+  return '';
+}
+
 export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCardProps): React.ReactElement {
   const authState = useAuth();
   const currentUid = authState.user?.id || null;
   const isMine = Boolean(currentUid && post.owner?.id === currentUid);
 
-  const [partsOpen, setPartsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reported, setReported] = useState(false);
-  const reportBtnRef = useRef<HTMLButtonElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
 
   // 좋아요: 낙관적 갱신 없이 응답 값으로만 반영한다. 언마운트·계정 전환·요청 번호 변경 시 늦은 응답은 버린다.
   const [likeBusy, setLikeBusy] = useState(false);
@@ -46,8 +71,29 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     setLikeError(null);
   }, [currentUid]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenuOpen(false);
+        moreBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
   const likedByMe = post.likedByMe === true;
-  const likeCount = typeof post.likeCount === 'number' ? post.likeCount : 0;
 
   const handleLike = async () => {
     if (likeBusyRef.current) return;
@@ -76,9 +122,8 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     }
   };
 
-  const displayTitle = computeEpisodeTitle(post);
   const playHref = buildEpisodePracticeUrl(post.videoId, post.a, post.b, post.rate);
-  const saveHref = playHref; // 기존 플레이어 저장 동선으로 연결
+  const saveHref = playHref;
 
   const [thumbFailed, setThumbFailed] = useState(false);
   const validVideo = videoIdFrom(post.videoId);
@@ -97,6 +142,7 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     pickRequest.current = request;
     const isCurrent = () => pickRequest.current === request && currentUid === auth.getUser()?.id;
     setPick({ uid: currentUid, state: 'busy' });
+    setMenuOpen(false);
     try {
       await apiClient.community.pickSong({
         ...songPickFields({ videoId: validVideo, a: post.a, b: post.b, rate: post.rate }),
@@ -115,9 +161,7 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     }
   }
 
-  const segInfo = segText(post.a, post.b, post.rate);
   const coverage = typeof post.coveragePct === 'number' ? post.coveragePct : 0;
-  const parts = Array.isArray(post.partStats) ? post.partStats : [];
 
   // D2·D3: 첫 첨부만 재생한다. 상태는 단일 플레이어 구독으로만 읽는다(주소는 카드에 두지 않는다).
   const attachment = Array.isArray(post.attachments) && post.attachments.length > 0 ? post.attachments[0] : null;
@@ -136,8 +180,13 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     if (result === 'gone' && aliveRef.current) onPostGone?.(post.postId);
   };
 
-  const timeFormatted = fmtSec(post.seconds);
-  const publishDateStr = post.publishedAt ? post.publishedAt.split('T')[0] : post.date;
+  const authorName = post.owner?.publicName || t('episode.authorDefault');
+  const avatarInitial = Array.from(authorName.trim())[0]?.toUpperCase() || '?';
+  const shortDate = formatShortDate(post.date || post.publishedAt);
+  const shortPublishDate = formatShortDate(post.publishedAt || post.date);
+  const practiceMinText = formatPracticeMinutes(post.seconds);
+  const rangeText = formatRangeOnly(post.a, post.b);
+  const rateText = typeof post.rate === 'number' && post.rate > 0 ? `${post.rate}x` : '';
 
   return (
     <article
@@ -145,184 +194,180 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
       data-post-id={post.postId}
       aria-labelledby={`epTitle-${post.postId}`}
     >
-      <div className={styles.content}>
-        <div className={styles.headRow}>
-          <h3
-            id={`epTitle-${post.postId}`}
-            className={styles.title}
-            data-align-group={`episodeHead-${post.postId}:top`}
-          >
-            {displayTitle}
-          </h3>
-          <div
-            className={styles.authorBadgeRow}
-            aria-label={t('episode.aria.meta')}
-            data-align-group={`episodeHead-${post.postId}:top`}
-          >
-            <span className={styles.authorName}>{post.owner?.publicName || t('episode.authorDefault')}</span>
-            {post.owner?.creatorBadge && (
-              <span className={styles.creatorBadge}>{post.owner.creatorBadge}</span>
-            )}
-            {isMine && <span className={styles.mineBadge}>{t('episode.mineBadge')}</span>}
-          </div>
-        </div>
-
-        {/* D1 안2: 미니 썸네일 첨부 줄. D2: 녹음이 있으면 썸네일 전체가 재생 버튼 */}
-        <div className={styles.attachRow}>
-          <div
-            className={styles.miniThumb}
-            data-align-group={post.youtubeTitle ? `episodeAttach-${post.postId}:center-y` : undefined}
-          >
-            {thumbUrl ? (
-              <img
-                src={thumbUrl}
-                alt=""
-                className={styles.thumbImg}
-                loading="lazy"
-                onError={() => setThumbFailed(true)}
-              />
-            ) : (
-              <div className={styles.thumbPlaceholder}>NO VIDEO</div>
-            )}
-            {attachment && (
-              <button
-                type="button"
-                className={styles.playBtn}
-                data-episode-play={attachment.attachmentId}
-                data-play-state={playState}
-                aria-label={t('episode.playRecording', { duration: fmtSec(attachment.durationSec) })}
-                aria-pressed={playPressed}
-                title={playPressed ? t('episode.stopRecording') : undefined}
-                onClick={handlePlay}
-              >
-                <span className={styles.playBadge} aria-hidden="true">
-                  {playState === 'playing' ? '■' : playState === 'loading' ? '…' : playState === 'error' ? '⟲' : '▶'}
-                </span>
-              </button>
-            )}
-          </div>
-          {post.youtubeTitle && (
-            <div className={styles.ytInfo} data-align-group={`episodeAttach-${post.postId}:center-y`}>
-              <span className={styles.ytTitle}>{post.youtubeTitle}</span>
-              {post.youtubeArtist && <span className={styles.ytArtist}> · {post.youtubeArtist}</span>}
-            </div>
-          )}
-        </div>
-        {playError && (
-          <p className={styles.likeErr} role="alert" data-episode-play-error>{playError}</p>
-        )}
-
-        {post.comment && <p className={styles.comment}>{post.comment}</p>}
-
-        <div className={styles.metaRow}>
-          <span>{post.date}</span>
-          <span>·</span>
-          <span>{timeFormatted}</span>
-          <span>·</span>
-          <span>{t('episode.loopsCount', { count: post.loops })}</span>
-          {segInfo && (
-            <>
-              <span>·</span>
-              <span>{segInfo}</span>
-            </>
-          )}
-        </div>
-
-        <div className={styles.coverageRow}>
-          <div className={styles.coverageBarWrap}>
-            <progress
-              className={`${styles.coverageBar} ${coverage >= 100 ? styles.coverageComplete : ''}`}
-              value={coverage}
-              max={100}
-              aria-label={t('episode.aria.coverage', { pct: coverage })}
+      <div className={styles.body}>
+        <div
+          className={styles.thumb}
+          title={post.youtubeTitle || undefined}
+        >
+          {thumbUrl ? (
+            <img
+              src={thumbUrl}
+              alt=""
+              className={styles.thumbImg}
+              loading="lazy"
+              onError={() => setThumbFailed(true)}
             />
-          </div>
-          <span className={styles.coveragePct}>{coverage}%</span>
-        </div>
-
-        {parts.length > 0 && (
-          <div className={styles.partsSection} aria-label={t('episode.aria.details')}>
+          ) : (
+            <div className={styles.thumbPlaceholder}>NO VIDEO</div>
+          )}
+          {attachment && (
             <button
               type="button"
-              className={`ghost mini ${styles.partsToggleBtn}`}
-              aria-expanded={partsOpen}
-              aria-controls={`epParts-${post.postId}`}
-              onClick={() => setPartsOpen((prev) => !prev)}
+              className={styles.playBtn}
+              data-episode-play={attachment.attachmentId}
+              data-play-state={playState}
+              aria-label={t('episode.playRecording', { duration: fmtSec(attachment.durationSec) })}
+              aria-pressed={playPressed}
+              title={playPressed ? t('episode.stopRecording') : undefined}
+              onClick={handlePlay}
             >
-              {partsOpen ? t('episode.partsFold') : t('episode.partsUnfold', { count: parts.length })}
+              <span className={styles.playBadge} aria-hidden="true">
+                {playState === 'playing' ? '■' : playState === 'loading' ? '…' : playState === 'error' ? '⟲' : '▶'}
+              </span>
             </button>
-            {partsOpen && (
-              <div id={`epParts-${post.postId}`} className={styles.partsList}>
-                {parts.map((p, idx) => (
-                  <div key={idx} className={styles.partItem}>
-                    <span className={styles.partName}>{p.name || t('episode.partEmpty')}</span>
-                    <span className={styles.partStats}>
-                      {segText(p.a, p.b, p.rate)} · {fmtSec(p.seconds)} · {t('episode.loopsUnit', { loops: p.loops })}
-                      {p.completed ? ' ✓' : ''}
-                    </span>
+          )}
+        </div>
+
+        <div className={styles.info}>
+          <div className={styles.topGroup}>
+            <div className={styles.head}>
+              <h3 id={`epTitle-${post.postId}`} className={styles.dateTitle}>
+                {shortDate}
+              </h3>
+              <div className={styles.headRight} ref={menuWrapRef} role="group" aria-label={t('episode.aria.actions')}>
+                <button
+                  type="button"
+                  className={styles.likeBtn}
+                  data-episode-like
+                  role="switch"
+                  aria-checked={likedByMe}
+                  aria-label={t('episode.like')}
+                  title={t('episode.like')}
+                  disabled={likeBusy}
+                  onClick={handleLike}
+                >
+                  <NavIcon icon="like" size={15} />
+                </button>
+                <span className={styles.avatar} title={authorName} aria-label={authorName}>
+                  {avatarInitial}
+                </span>
+                <IconButton
+                  ref={moreBtnRef}
+                  icon="more"
+                  size={32}
+                  className={styles.moreBtn}
+                  data-episode-more
+                  label={t('episode.more')}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                />
+                {menuOpen && (
+                  <div className={styles.moreMenu} role="menu">
+                    <div className={styles.menuInfo} aria-label={t('episode.aria.meta')}>
+                      <div>
+                        {authorName} · {shortDate}
+                        {shortPublishDate && shortPublishDate !== shortDate ? ` → ${shortPublishDate}` : ''}
+                      </div>
+                      <div>
+                        {practiceMinText} · {t('episode.loopsCount', { count: post.loops })}
+                        {rateText ? ` · ${rateText}` : ''}
+                      </div>
+                      {post.youtubeTitle && (
+                        <strong className={styles.menuSongTitle} title={post.youtubeTitle}>
+                          {post.youtubeTitle}
+                        </strong>
+                      )}
+                    </div>
+                    <div className={styles.menuDivider} />
+                    <a
+                      role="menuitem"
+                      aria-disabled={!validVideo}
+                      href={validVideo ? playHref : undefined}
+                      className={styles.menuItem}
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      {t('episode.play')}
+                    </a>
+                    {isMine ? (
+                      <a
+                        role="menuitem"
+                        aria-disabled={!validVideo}
+                        href={validVideo ? saveHref : undefined}
+                        className={styles.menuItem}
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        {t('episode.saveViaPlayer')}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles.menuItem}
+                        data-episode-pick
+                        disabled={!currentUid || !validVideo || currentPick?.state === 'busy' || currentPick?.state === 'saved'}
+                        onClick={() => void handlePick()}
+                      >
+                        {t(currentPick?.state === 'saved' ? 'episode.pickedSong' : 'episode.pickSong')}
+                      </button>
+                    )}
+                    {!isMine && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`${styles.menuItem} ${styles.menuDanger}`}
+                        disabled={reported}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setReportOpen(true);
+                        }}
+                      >
+                        {reported ? t('episode.reportedDone') : t('episode.report')}
+                      </button>
+                    )}
                   </div>
-                ))}
+                )}
               </div>
+            </div>
+            {post.comment && (
+              <p className={styles.memo} title={post.comment} data-layout-ignore="G3: episode memo ellipsis">
+                {post.comment}
+              </p>
             )}
           </div>
-        )}
 
-        <div className={styles.footerRow}>
-          <span className={styles.publishDate}>{publishDateStr}</span>
-          <div className={styles.actions} aria-label={t('episode.aria.actions')}>
-            <button
-              type="button"
-              className={`ghost mini ${styles.actionBtn} ${styles.likeBtn}`}
-              data-episode-like
-              data-align-group={`episodeActions-${post.postId}:center-y`}
-              role="switch"
-              aria-checked={likedByMe}
-              disabled={likeBusy}
-              onClick={handleLike}
-            >
-              {t('episode.like')} · {likeCount}
-            </button>
-            <a aria-disabled={!validVideo} href={validVideo ? playHref : undefined} className={`ghost mini ${styles.actionBtn}`} data-align-group={`episodeActions-${post.postId}:center-y`}>
-              {t('episode.play')}
-            </a>
-            {isMine ? (
-              <a aria-disabled={!validVideo} href={validVideo ? saveHref : undefined} className={`ghost mini ${styles.actionBtn}`} data-align-group={`episodeActions-${post.postId}:center-y`}>
-                {t('episode.saveViaPlayer')}
-              </a>
-            ) : (
-              <button type="button" className={`ghost mini ${styles.actionBtn}`} data-episode-pick
-                data-align-group={`episodeActions-${post.postId}:center-y`}
-                disabled={!currentUid || !validVideo || currentPick?.state === 'busy' || currentPick?.state === 'saved'}
-                onClick={() => void handlePick()}>
-                {t(currentPick?.state === 'saved' ? 'episode.pickedSong' : 'episode.pickSong')}
-              </button>
-            )}
-            {!isMine && (
-              <button
-                ref={reportBtnRef}
-                type="button"
-                className={`ghost mini ${styles.reportBtn}`}
-                data-align-group={`episodeActions-${post.postId}:center-y`}
-                disabled={reported}
-                onClick={() => setReportOpen(true)}
-              >
-                {reported ? t('episode.reportedDone') : t('episode.report')}
-              </button>
-            )}
+          <div className={styles.progBlock}>
+            <div className={styles.progLabels}>
+              <span>{practiceMinText}</span>
+              {rangeText && <span>{rangeText}</span>}
+            </div>
+            <div className={styles.coverageBarWrap}>
+              <progress
+                className={`${styles.coverageBar} ${coverage >= 100 ? styles.coverageComplete : ''}`}
+                value={coverage}
+                max={100}
+                aria-label={t('episode.aria.coverage', { pct: coverage })}
+              />
+            </div>
+            <span className={styles.coveragePct}>{coverage}%</span>
           </div>
         </div>
-        {currentPick?.error && (
-          <p className={styles.likeErr} role="alert" data-episode-pick-error>{currentPick.error}</p>
-        )}
-        {likeError && (
-          <p className={styles.likeErr} role="alert" data-episode-like-error>{likeError}</p>
-        )}
       </div>
+
+      {playError && (
+        <p className={styles.likeErr} role="alert" data-episode-play-error>{playError}</p>
+      )}
+      {currentPick?.error && (
+        <p className={styles.likeErr} role="alert" data-episode-pick-error>{currentPick.error}</p>
+      )}
+      {likeError && (
+        <p className={styles.likeErr} role="alert" data-episode-like-error>{likeError}</p>
+      )}
 
       {reportOpen && (
         <EpisodeReportDialog
           postId={post.postId}
-          triggerEl={reportBtnRef.current}
+          triggerEl={moreBtnRef.current}
           onClose={() => setReportOpen(false)}
           onReported={() => setReported(true)}
           onPostGone={() => onPostGone?.(post.postId)}

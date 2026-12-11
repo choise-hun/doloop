@@ -394,6 +394,18 @@
   gap: 12px;
 }
 
+.songGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 767px) {
+  .songGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .card {
   background: var(--paper);
   border: 1px solid var(--seam-hairline);
@@ -404,12 +416,25 @@
   gap: 10px;
 }
 
+.songCard {
+  background: var(--paper);
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+}
+
 .sessionHead,
 .songCardHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
 }
 
 .sessionTitle {
@@ -421,10 +446,125 @@
   color: var(--ink);
   text-decoration: none;
   font-size: 15px;
+  font-weight: 700;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .songDetailLink:hover {
   text-decoration: underline;
+}
+
+.songCardActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.resumeLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius-block);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.resumeLink:hover {
+  background: var(--surface2);
+}
+
+.songCardMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 148px;
+  padding: 4px 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.songCardMenuItem {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.songCardMenuItem:hover {
+  background: var(--surface2);
+}
+
+.songCardMenuDanger {
+  color: var(--bad);
+}
+
+.songCardArtist {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.songCardMeta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.songCardFoot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--seam-hairline);
+  min-width: 0;
+}
+
+.memoPreviewBtn {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: var(--radius-block);
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.memoPreviewBtn:hover {
+  background: var(--surface2);
+}
+
+.memoPreviewFilled {
+  color: var(--ink);
 }
 
 .sessionMemo {
@@ -491,23 +631,24 @@
 }
 
 /* AppSelect 기본 .trigger(width 100%·14px)를 번들 순서와 무관하게 덮는다(명시도 0,2,0) */
+.songCardFoot .selectPill,
 .songCardEdit .selectPill,
 .row .selectPill {
   width: auto;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .memoInlineInput {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 auto;
+  min-width: 0;
   font: inherit;
   font-size: 13px;
   color: var(--ink);
   background: var(--bg);
-  border: 1px solid var(--seam-hairline);
+  border: 1px solid var(--ink);
   border-radius: var(--radius-block);
-  min-height: 38px;
-  padding: 0 14px;
+  min-height: 32px;
+  padding: 0 10px;
 }
 
 .ghostMini {
