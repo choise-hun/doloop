@@ -200,7 +200,7 @@ test('DS23-L2 곡 필터 세그먼트·곡 상세 필 1개·공용 버튼/메모
   await page.locator('#detailResume').waitFor();
   expect(await page.locator('#detailResume').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
   expect(await lgPills(page, '.log-page')).toEqual(['detailResume']);
-  for (const id of ['#btnDeleteSong', '#btnSaveSongMemo', '#detailMemo']) {
+  for (const id of ['#btnSaveSongMemo', '#detailMemo']) {
     expect(await page.locator(id).evaluate((el) => getComputedStyle(el).borderTopLeftRadius), id).toBe('3px');
   }
   expect(await page.locator('#detailMemo').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
@@ -225,35 +225,23 @@ test('TR-L3 다크: 패널 표면·선택 날짜 fill1 다크 값·선택 행 �
   expect(await page.locator('#agendaPanel button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(236, 236, 228)');
 });
 
-test('AS-3 기록 화면 #songStatus-{id}·#detailStatus AppSelect 3px·접근이름·선택 계약 (1280)', async ({ page }) => {
+test('AS-3 기록 화면 곡 카드·상세 상태 변경은 ⋯ 메뉴 안 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const song = FIXTURES.longSongs(5)[0];
   await mockApp(page, STATES.userData);
   await page.goto('/log.html#songs', { waitUntil: 'load' });
-  const cardId = `songStatus-${song.id}`;
-  await page.locator(`#${cardId}`).waitFor();
-  await expect(page.getByRole('combobox', { name: '곡 상태' })).toHaveCount(5);
-  const cardStyle = await page.locator(`#${cardId}`).evaluate((el) => {
-    const s = getComputedStyle(el);
-    return { radius: s.borderTopLeftRadius, height: s.height };
-  });
-  expect(cardStyle).toEqual({ radius: '3px', height: '44px' });
+  await page.locator('.song-card').first().waitFor();
+  await expect(page.getByRole('combobox', { name: '곡 상태' })).toHaveCount(0);
   const cardPatch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/v1/songs/' + song.id));
-  await pickOption(page, cardId, 'done');
+  await page.getByRole('button', { name: '더 보기' }).first().click();
+  await page.getByRole('menuitem', { name: /곡 상태: 완료/ }).click();
   expect((await cardPatch).postDataJSON()).toEqual({ status: 'done' });
-  await expectValue(page, cardId, 'done');
-  await expect(page.locator(`#${cardId}`)).toBeEnabled();
 
   await page.goto(`/log.html?song=${encodeURIComponent(song.id)}`, { waitUntil: 'load' });
-  await page.locator('#detailStatus').waitFor();
-  await expect(page.getByRole('combobox', { name: '곡 상태' })).toHaveCount(1);
-  const detailStyle = await page.locator('#detailStatus').evaluate((el) => {
-    const s = getComputedStyle(el);
-    return { radius: s.borderTopLeftRadius, height: s.height };
-  });
-  expect(detailStyle).toEqual({ radius: '3px', height: '44px' });
+  await page.locator('#detailMoreBtn').waitFor();
+  await expect(page.getByRole('combobox', { name: '곡 상태' })).toHaveCount(0);
   const detailPatch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/v1/songs/' + song.id));
-  await pickOption(page, 'detailStatus', 'paused');
+  await page.locator('#detailMoreBtn').click();
+  await page.locator('#detailStatus-paused').click();
   expect((await detailPatch).postDataJSON()).toEqual({ status: 'paused' });
-  await expectValue(page, 'detailStatus', 'paused');
 });

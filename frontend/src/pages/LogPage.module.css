@@ -458,14 +458,6 @@
   text-decoration: underline;
 }
 
-.songCardActions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  position: relative;
-}
-
 .resumeLink {
   display: inline-flex;
   align-items: center;
@@ -483,47 +475,55 @@
   background: var(--surface2);
 }
 
-.songCardMenu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 20;
-  min-width: 148px;
-  padding: 4px 0;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-block);
-  box-shadow: var(--card-shadow);
-  display: flex;
-  flex-direction: column;
-}
-
-.songCardMenuItem {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.songCardMenuItem:hover {
-  background: var(--surface2);
-}
-
-.songCardMenuDanger {
-  color: var(--bad);
-}
-
 .songCardArtist {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
   color: var(--muted);
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 펼침 토글: 아티스트 줄 전체가 단추(접근성), 카드의 빈 영역을 눌러도 같은 동작 */
+.songCardToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.songCardChevron {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 3px 0;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.songCardToggle[aria-expanded="true"] .songCardChevron {
+  margin-bottom: -2px;
+  transform: rotate(-135deg);
+}
+
+.songCardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.songCard {
+  cursor: pointer;
 }
 
 .songCardMeta {

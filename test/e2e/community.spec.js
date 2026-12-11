@@ -2255,6 +2255,7 @@ test('S3b4-P10t 곡 상세 삭제: 영향 조회 대기 중 목록으로 나가�
   const song = STATES.userData.songs[0];
   const ctx = await openWithGatedImpact(page, `/log.html?song=${song.id}`, { songDetail: { song, takes: [], sessions: [] } });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
+  await page.locator('#detailMoreBtn').click();
   await page.locator('#btnDeleteSong').click();
   await expect.poll(() => ctx.counts.impact).toBe(1);
   await page.getByRole('button', { name: '← 곡 목록' }).click();
