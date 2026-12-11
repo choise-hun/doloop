@@ -477,7 +477,8 @@ test('CUI-11 EpisodeReportDialog: 타인 게시물 신고 접수(201) 및 중복
 
   // 타인 카드의 ⋯ 메뉴 안에 신고 버튼 표시
   await card.locator('[data-episode-more]').click();
-  const reportBtn = card.locator('button:has-text("신고"), button:has-text("Report")');
+  // 메뉴는 document.body 포털에 뜨므로 카드 밖(page)에서 찾는다
+  const reportBtn = page.getByRole('menuitem', { name: /^(신고|Report)$/ });
   await reportBtn.click();
 
   const reportModal = page.locator('#episodeReportDialog');
@@ -509,7 +510,7 @@ test('CUI-12 구간 재생 링크 및 보관함 담기 동선 검증', async ({ 
 
   // 1. ⋯ 메뉴 안의 구간 재생 링크 검증
   await card.locator('[data-episode-more]').click();
-  const playLink = card.locator('a:has-text("구간 재생"), a:has-text("Play")');
+  const playLink = page.locator('[role="menu"] a:has-text("구간 재생"), [role="menu"] a:has-text("Play")');
   await expect(playLink).toBeVisible();
   const href = await playLink.getAttribute('href');
   expect(href).toContain(`v=${EPISODE_POST_1.videoId}`);
@@ -517,7 +518,7 @@ test('CUI-12 구간 재생 링크 및 보관함 담기 동선 검증', async ({ 
   expect(href).toContain(`b=${EPISODE_POST_1.b}`);
 
   // 2. 보관함에 담기 링크 검증 (practice.html 동선)
-  const saveLink = card.locator('a:has-text("보관함"), a:has-text("Save")');
+  const saveLink = page.locator('[role="menu"] a:has-text("보관함"), [role="menu"] a:has-text("Save")');
   if ((await saveLink.count()) > 0) {
     const saveHref = await saveLink.getAttribute('href');
     expect(saveHref).toContain('practice.html');
@@ -816,7 +817,7 @@ for (const responseCase of ['duplicate', 'missing-id']) {
     await page.goto('/community.html#log');
     const card = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"]`);
     await card.locator('[data-episode-more]').click();
-    await card.getByRole('menuitem', { name: '신고', exact: true }).click();
+    await page.getByRole('menuitem', { name: '신고', exact: true }).click();
     await page.locator('#episodeReportDialog button[type="submit"]').click();
     await expect(page.locator('#episodeReportDialog [role="alert"]')).toBeVisible();
     await expect(page.locator('#episodeReportDialog [role="status"]')).toHaveCount(0);
@@ -1757,6 +1758,6 @@ test('S3b3-U13 빈 제목 날짜: 미리보기·피드에서 세션 날짜 표�
 
   await page.goto('/community.html');
   const feedCard = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"]`);
-  await expect(feedCard).toContainText('2026년 11월 12일');
+  await expect(feedCard).toContainText('26.11.12');
   await expect(feedCard).not.toContainText('연습 기록');
 });
