@@ -1,5 +1,5 @@
 // frontend/src/components/community/EpisodeLogCard.tsx
-import React, { useState, useRef, useEffect, useSyncExternalStore } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './EpisodeLogCard.module.css';
 import type { PublicEpisodeLogDto } from '../../lib/apiClient';
@@ -74,6 +74,14 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     setLikeBusy(false);
     setLikeError(null);
   }, [currentUid]);
+
+  // CSP: 인라인 style 속성 대신 CSSOM 으로 위치를 지정한다(렌더 직후, 페인트 전).
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el || !menuPos) return;
+    el.style.top = `${menuPos.top}px`;
+    el.style.right = `${menuPos.right}px`;
+  }, [menuPos, menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) {
@@ -283,7 +291,6 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
                     ref={menuRef}
                     className={styles.moreMenu}
                     role="menu"
-                    style={{ top: menuPos.top, right: menuPos.right }}
                   >
                     <div className={styles.menuInfo} aria-label={t('episode.aria.meta')}>
                       <div>
