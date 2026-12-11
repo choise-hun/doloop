@@ -133,14 +133,23 @@ for (const [stateName, width] of [
     await page.evaluate(() => document.fonts.ready);
 
     const home = await top.locator('a[href="./"]').boundingBox();
-    const setting = await top.locator('a[href="settings.html"]').boundingBox();
-    const account = await page.locator('#navAuth').boundingBox();
-    // 같은 줄: 오른쪽 링크들의 윗선이 홈 링크 아랫선보다 위
-    expect(setting.y, 'SETTING이 다음 줄로 내려감').toBeLessThan(home.y + home.height - 0.5);
-    expect(account.y, '계정 링크가 다음 줄로 내려감').toBeLessThan(home.y + home.height - 0.5);
+    // 같은 줄: 오른쪽 컨트롤들의 윗선이 홈 링크 아랫선보다 위(UR2-1: 로그인은 업로드·검색·계정)
+    for (const [name, box] of await rightBoxes(page, stateName)) {
+      expect(box.y, `${name}이 다음 줄로 내려감`).toBeLessThan(home.y + home.height - 0.5);
+    }
     expect((await top.boundingBox()).height).toBeLessThan(64);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   });
+}
+
+/** UR2-1: 상단 우측 컨트롤 — 비로그인 설정 톱니·LOGIN, 로그인 업로드·검색·계정 메뉴 */
+async function rightBoxes(page, stateName) {
+  const sel = stateName === 'user'
+    ? ['#navUploadBtn', '#navSearchBtn', '#navAuth']
+    : ['nav.site-nav a[href="settings.html"]', '#navAuth'];
+  const out = [];
+  for (const s of sel) out.push([s, await page.locator(s).boundingBox()]);
+  return out;
 }
 
 // DS-3: 상단 메뉴 한 줄(전용 단언)·홈 글자 숨김 구간·터치 높이 — 명세 개발산출물/명세/DS-3_구현명세.md §6
@@ -163,10 +172,10 @@ for (const stateName of ['guest', 'user']) {
     test(`DS3-N1 ${stateName} ${width}px 위 메뉴 한 줄`, async ({ page }) => {
       const top = await openNav(page, stateName, width);
       const home = await top.locator('a[href="./"]').boundingBox();
-      const setting = await top.locator('a[href="settings.html"]').boundingBox();
-      const account = await page.locator('#navAuth').boundingBox();
-      expect(setting.y, 'SETTING이 다음 줄로 내려감').toBeLessThan(home.y + home.height - 0.5);
-      expect(account.y, '계정 링크가 다음 줄로 내려감').toBeLessThan(home.y + home.height - 0.5);
+      for (const [name, box] of await rightBoxes(page, stateName)) {
+        expect(box.y, `${name}이 다음 줄로 내려감`).toBeLessThan(home.y + home.height - 0.5);
+      }
+      if (stateName === 'user') await expect(top.locator('.links > a[href="settings.html"]')).toHaveCount(0);
       expect((await top.boundingBox()).height).toBeLessThan(64);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
@@ -236,7 +245,7 @@ function playerStyle(loc) {
 }
 
 for (const width of [1150, 1280]) {
-  test(`DS21-N1 ${width}px 위 메뉴 순서·PLAYER 주황 글자(UR-1)`, async ({ page }) => {
+  test(`DS21-N1 ${width}px 위 메뉴 순서·PLAYER 검정 글자(UR2-1)`, async ({ page }) => {
     await open(page, '/privacy.html', width);
     const navMain = page.locator('nav.site-nav > span').first();
     const hrefs = await navMain.locator('a').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
@@ -245,12 +254,12 @@ for (const width of [1150, 1280]) {
     const player = navMain.locator('a[href="practice.html"]');
     await expect(player).toBeVisible();
     const st = await playerStyle(player);
-    // UR-1(2026-12-10): 상자 없이 주황 글자(--point-text, 라이트 대비 4.8)
+    // UR2-1(2026-12-10 요구 §2.2-1): 상자 없이 다른 메뉴와 같은 검정 글자, ▶ 없음
     expect(st.topWidth).toBe('0px');
     expect(st.bottomWidth).toBe('0px');
     expect(st.background).toBe('rgba(0, 0, 0, 0)');
-    expect(st.color).toBe('rgb(184, 61, 0)');
-    expect(st.before).toContain('▶');
+    expect(st.color).toBe((await playerStyle(navMain.locator('a[href="log.html"]'))).color);
+    expect(st.before).toBe('none');
     // NOTES BETA 필 제거
     await expect(navMain.locator('[data-beta]')).toHaveCount(0);
     await expect(player).not.toHaveAttribute('style', /./);
@@ -290,7 +299,8 @@ test('DS21-N4 1280px 다크에서 바탕·PLAYER 색', async ({ page }) => {
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bodyBg).toBe('rgb(23, 23, 22)');
   const st = await playerStyle(page.locator('nav.site-nav a[href="practice.html"]'));
-  expect(st.color).toBe('rgb(255, 107, 43)');
+  // UR2-1: 다크에서도 다른 메뉴와 같은 글자색
+  expect(st.color).toBe((await playerStyle(page.locator('nav.site-nav a[href="log.html"]'))).color);
   expect(st.background).toBe('rgba(0, 0, 0, 0)');
 });
 
@@ -299,4 +309,86 @@ test('DS21-T1 1280px 라이트 바탕은 쿨 미네랄', async ({ page }) => {
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bodyBg).toBe('rgb(236, 238, 240)');
+});
+
+// UR2-1 상단 우측 통합 내비 — 개발산출물/명세/UR2_구현명세.md §3.1·§7 (UR2N-01·03·10)
+for (const stateName of ['guest', 'user']) {
+  test(`UR2N-01 ${stateName} 1280px PLAYER 메뉴 = TRAILS 글자색, ▶ 없음`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApp(page, STATES[stateName]);
+    await page.goto('/practice.html', { waitUntil: 'load' });
+    test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
+    const navMain = page.locator('nav.site-nav > span').first();
+    const player = await playerStyle(navMain.locator('a[href="practice.html"]'));
+    const trails = await playerStyle(navMain.locator('a[href="log.html"]'));
+    expect(player.color).toBe(trails.color);
+    expect(player.before).toBe('none');
+  });
+}
+
+for (const width of [390, 768]) {
+  test(`UR2N-03 user ${width}px 업로드·검색·계정 44×44·세로 가운데·한 줄`, async ({ page }) => {
+    const top = await openNav(page, 'user', width);
+    const boxes = (await rightBoxes(page, 'user')).map(([, b]) => b);
+    for (const b of boxes) {
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    const cy = boxes.map((b) => b.y + b.height / 2);
+    expect(Math.max(...cy) - Math.min(...cy), '세로 중심 차').toBeLessThanOrEqual(1);
+    expect(boxes[0].x).toBeLessThan(boxes[1].x);
+    expect(boxes[1].x).toBeLessThan(boxes[2].x);
+    expect((await top.boundingBox()).height).toBeLessThan(64);
+  });
+}
+
+async function noOverflowX(page) {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+for (const width of [1280, 768, 390, 360]) {
+  for (const theme of ['light', 'dark']) {
+    test(`UR2N-10 user ${width}px ${theme} 세 패널이 뷰포트 안`, async ({ page }) => {
+      await openNav(page, 'user', width);
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      const vw = width;
+      for (const [btn, panel] of [['#navUploadBtn', '#navUploadMenu'], ['#navSearchBtn', '#globalSearch'], ['#navAuth', '#navProfileMenu']]) {
+        await page.locator(btn).click();
+        await expect(page.locator(panel)).toBeVisible();
+        const box = await page.locator(panel).boundingBox();
+        expect(box.x, `${panel} 왼쪽`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${panel} 오른쪽`).toBeLessThanOrEqual(vw + 0.5);
+        expect(await noOverflowX(page), `${panel} 가로 넘침`).toBeLessThanOrEqual(0);
+        await page.keyboard.press('Escape');
+        await expect(page.locator(panel)).toBeHidden();
+      }
+    });
+  }
+}
+
+test('UR2N-10 user 768×600 검색 패널 결과 스크롤·하단 탭 바 안 가림', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 600 });
+  const songs = Array.from({ length: 5 }, (_, i) => ({
+    id: `00000000-0000-4000-8000-00000000030${i}`, title: `Autumn ${i}`, artist: 'A', status: '연습 중', statusCode: 'practicing',
+    videoId: `autumnvid0${i}`, pos: 0, a: null, b: null, rate: 1, lastDate: null, memo: '', totalSeconds: 0, resumeUrl: '',
+  }));
+  const docs = Array.from({ length: 5 }, (_, i) => ({
+    id: `00000000-0000-4000-8000-00000000040${i}`, kind: 'document', title: `Autumn note ${i}`, folderId: null, rev: 1,
+    fileCount: 0, firstFile: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+  }));
+  await mockApp(page, { ...STATES.user, songs, routes: [
+    [(url) => url.pathname === '/api/v1/note-docs', (route) => route.fulfill({ json: { docs } })],
+    [(url) => url.pathname === '/api/v1/community/folders/search', (route) => route.fulfill({ json: { results: [], next: null } })],
+  ] });
+  await page.goto('/privacy.html', { waitUntil: 'load' });
+  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
+  await page.locator('#navSearchBtn').click();
+  await page.locator('#globalSearchInput').fill('autumn');
+  await expect(page.locator('#globalSearchStatus')).toHaveText('10건 찾음');
+  const panel = await page.locator('#globalSearch').boundingBox();
+  const bar = await page.locator('nav[data-tabbar="1"]').boundingBox();
+  expect(panel.y + panel.height, '하단 탭 바를 가림').toBeLessThanOrEqual(bar.y + 0.5);
+  const scroll = await page.locator('#globalSearch > div:last-child').evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, oy: getComputedStyle(el).overflowY }));
+  expect(scroll.oy).toBe('auto');
+  expect(scroll.sh, '결과가 패널 안에서 스크롤된다').toBeGreaterThan(scroll.ch);
 });

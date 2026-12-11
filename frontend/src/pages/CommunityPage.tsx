@@ -7,7 +7,7 @@ import { useAuth, auth } from '../lib/auth';
 import { apiClient, type PublicFolderSearchResponse } from '../lib/apiClient';
 import { t } from '../lib/i18n.mts';
 import { CurationRows } from '../components/community/CurationRows';
-import { IconButton } from '../components/common/IconButton';
+import { IconButton, NavIcon } from '../components/common/IconButton';
 import { PublicNameModal } from '../components/community/PublicNameModal';
 import { FolderCard, RailScroller } from '../components/community/CommunityParts';
 import { EpisodeLogFeed } from '../components/community/EpisodeLogFeed';
@@ -52,7 +52,6 @@ function OwnedCommunityPage(): React.ReactElement | null {
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [opsForbidden, setOpsForbidden] = useState(false);
-  const ownerEntry = useRef<HTMLButtonElement>(null);
   const redirect = hashTab === 'summary' ? 'profile.html#profileActivity84'
     : hashTab === 'my-shares' ? 'profile.html#profileFolders' : null;
   useEffect(() => {
@@ -155,18 +154,6 @@ function OwnedCommunityPage(): React.ReactElement | null {
                 });
               }} />
           )}
-          {readyMe && (
-            <div className={styles.headerActions}>
-              {!ops && <IconButton id="communityShareCta" icon="share" size={40} label={shareLabel}
-                data-align-group="communityHead:center-y" onClick={(e) => {
-                  if (hasName) window.location.assign(SHARE_HREF);
-                  else openShareGate('navigate', e.currentTarget);
-                }} />}
-              {isOwner && <IconButton id="communityOwnerEntry" ref={ownerEntry} icon="settings" size={40}
-                label={t('community.ownerManageBtn')} data-align-group="communityHead:center-y"
-                onClick={() => switchTab('ops')} />}
-            </div>
-          )}
         </header>
 
         {ops ? (
@@ -175,7 +162,8 @@ function OwnedCommunityPage(): React.ReactElement | null {
               <IconButton id="communityOpsBack" icon="back" size={40} label={t('community.opsBackBtn')}
                 data-align-group="opsPaneHead: center-y" onClick={() => {
                   switchTab('all');
-                  ownerEntry.current?.focus();
+                  // UR2-1: 운영 화면 진입점은 상단 계정 메뉴(#navAuth)다(FEED 계약 §7.3)
+                  document.getElementById('navAuth')?.focus();
                 }} />
               <h2 className={styles.sectionTitle} id="communityOpsHeading" data-align-group="opsPaneHead: center-y">
                 {t('community.opsHeading')}
@@ -201,31 +189,30 @@ function OwnedCommunityPage(): React.ReactElement | null {
           </div>
         ) : (
           <CommunitySearch me={readyMe} slot={searchSlot} tabs={
-            <div className={styles.chipRow} role="tablist" aria-label={t('community.tabAria')}>
-              <button
-                type="button"
-                id="chipAll"
-                className={`${styles.chipBtn} ${activeTab === 'all' ? styles.chipBtnOn : ''}`}
-                role="tab"
-                aria-selected={activeTab === 'all'}
-                aria-pressed={activeTab === 'all'}
-                data-align-group="chips:center-y"
-                onClick={() => switchTab('all')}
-              >
-                {t('community.chipAll')}
-              </button>
-              <button
-                type="button"
-                id="chipLog"
-                className={`${styles.chipBtn} ${activeTab === 'logs' ? styles.chipBtnOn : ''}`}
-                role="tab"
-                aria-selected={activeTab === 'logs'}
-                aria-pressed={activeTab === 'logs'}
-                data-align-group="chips:center-y"
-                onClick={() => switchTab('logs')}
-              >
-                {t('community.chipLog')}
-              </button>
+            <div className={styles.feedTabs} role="tablist" aria-label={t('community.tabAria')}>
+              {([['all', 'chipAll', 'community.chipAll'], ['logs', 'chipLog', 'community.chipLog']] as const).map(([tab, id, key], index, list) => (
+                <button
+                  key={id}
+                  type="button"
+                  id={id}
+                  className={styles.feedTab}
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  tabIndex={activeTab === tab ? 0 : -1}
+                  data-align-group="feedTabs:center-y,height"
+                  onClick={() => switchTab(tab)}
+                  onKeyDown={(event) => {
+                    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                    if (!step) return;
+                    event.preventDefault();
+                    const next = list[(index + step + list.length) % list.length];
+                    switchTab(next[0]);
+                    document.getElementById(next[1])?.focus();
+                  }}
+                >
+                  {t(key)}
+                </button>
+              ))}
             </div>
           }>
             {activeTab === 'all' && (
@@ -246,6 +233,11 @@ function OwnedCommunityPage(): React.ReactElement | null {
                     </a>
                   </>
                 }
+                emptyShare={
+                  <a href={SHARE_HREF} id="communityEmptyShareCta" className={`ghostBtn ${styles.emptyShareCta}`} onClick={onShareClick}>
+                    {t('community.shareCta')}
+                  </a>
+                }
                 postsSlot={
                   <section
                     id="communityPostsRow"
@@ -258,6 +250,11 @@ function OwnedCommunityPage(): React.ReactElement | null {
                       <h3 className={styles.postsTitle} data-align-group="postsHead:center-y">
                         {t('community.recentLogsHeading')}
                       </h3>
+                      <a href={SHARE_HREF} id="communityPostsShareBtn" className={styles.postsShareBtn}
+                        aria-label={shareLabel} title={shareLabel} data-align-group="postsHead:center-y"
+                        onClick={onShareClick}>
+                        <NavIcon icon="add" size={20} />
+                      </a>
                     </div>
                     <EpisodeLogFeed
                       key={`${currentUid}:all`}
@@ -274,10 +271,13 @@ function OwnedCommunityPage(): React.ReactElement | null {
             {/* [LOGS 탭] 개별 세션 피드 (범위 칩 + 마소니) */}
             {activeTab === 'logs' && (
               <div className={styles.tabContent}>
-                <a id="communityLogsShareCta" className={styles.logsShareLink} href={SHARE_HREF} onClick={onShareClick}>
-                  {shareLabel} <span aria-hidden="true">→</span>
-                </a>
-                <EpisodeLogFeed key={`${currentUid}:logs`} initialScope="all" showScopeChips={true} layout="masonry" />
+                <EpisodeLogFeed key={`${currentUid}:logs`} initialScope="all" showScopeChips={true} layout="masonry"
+                  scopeEnd={
+                    <a href={SHARE_HREF} id="communityLogsUpload" className={`pillBtn ${styles.logsUpload}`}
+                      data-primary-cta="true" aria-label={shareLabel} title={shareLabel} onClick={onShareClick}>
+                      UPLOAD
+                    </a>
+                  } />
               </div>
             )}
 

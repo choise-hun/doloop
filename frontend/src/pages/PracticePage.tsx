@@ -2781,17 +2781,33 @@ export function PracticePage(): React.ReactElement {
       }
     >
       <div className={`pp-wrap ${styles.playerWrap}`}>
-        <ScoreViewTabs view={effectiveView} onChange={changeView} scoresLocked={scoresLocked}
-          rightSlot={!videoId ? (
-            <form className={`pp-url ${styles.urlPill}`} id="urlForm" onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
-              <input type="text" id="urlInput" className={`inpField ${styles.urlPillInput}`} placeholder={t('practice.urlSearchPlaceholder')}
-                data-align-group="url-add:top,bottom,height"
-                inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}
-                onChange={(event) => setUrlInput1(event.target.value)}
-                onPaste={handleUrlPaste(() => setUrlInput1(''))} />
-            </form>
-          ) : null} />
-        <header className={`pp-head ${styles.ppHead}`}>
+        {/* UR2-2: TRAILS 기조 머리 — PLAYER 제목·설명·사각 URL 칸·곡 목록·밑줄 탭 (명세 §4.1) */}
+        <header id="playerHeader" className={styles.playerHead}>
+          <h1 className={`page-title ${styles.headTitle}`}>{t('nav.play')}</h1>
+          <p className={`page-sub ${styles.headSub}`}>{t('practice.pageSub')}</p>
+          <form className={`pp-url ${styles.urlForm}`} id="urlForm" onSubmit={handleUrlSubmit(urlInput1, () => setUrlInput1(''))}>
+            <input type="text" id="urlInput" className={`inpField ${styles.urlInput}`} placeholder={t('home.phYoutubeUrl')}
+              data-align-group="playerHeadRow:center-y@601"
+              inputMode="url" autoComplete="off" aria-label={t('practice.ariaYoutubeUrl')} value={urlInput1}
+              onChange={(event) => setUrlInput1(event.target.value)}
+              onPaste={handleUrlPaste(() => setUrlInput1(''))} />
+          </form>
+          <IconButton
+            icon="songList"
+            label={t('practice.tabSongsList')}
+            size={40}
+            id="libBtn"
+            className={styles.headList}
+            data-align-group="playerHeadRow:center-y@601"
+            aria-expanded={libOpen}
+            aria-controls="lib"
+            onClick={() => (libOpen ? closeDrawer() : openDrawer())}
+          />
+          <div className={styles.headTabs}>
+            <ScoreViewTabs view={effectiveView} onChange={changeView} scoresLocked={scoresLocked} />
+          </div>
+        </header>
+        <header className={`pp-head ${styles.ppHead}`} hidden={!videoId && !displaySync}>
           <div className={`pp-title ${styles.ppTitle}`}>
             {song ? (
               <EditableTitle
@@ -2907,16 +2923,6 @@ export function PracticePage(): React.ReactElement {
                 )}
               </div>
             )}
-            <IconButton
-              icon="songList"
-              label={t('practice.tabSongsList')}
-              size={40}
-              id="libBtn"
-              data-align-group="ppHeadCenter:center-y@601"
-              aria-expanded={libOpen}
-              aria-controls="lib"
-              onClick={() => (libOpen ? closeDrawer() : openDrawer())}
-            />
           </div>
         </header>
 

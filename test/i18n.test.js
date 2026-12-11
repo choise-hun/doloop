@@ -29,9 +29,9 @@ test('I0-1 t(): 키 → 한국어, 기본 언어 ko', () => {
 });
 
 test('I0-2 t(): 변수 치환·없는 변수·없는 키', () => {
-  assert.equal(I.t('nav.accountAria', { who: 'a@b.c' }), '계정 설정 (a@b.c)');
-  assert.equal(I.t('nav.accountAria'), '계정 설정 ({who})');
-  assert.equal(I.t('nav.accountAria', { other: 1 }), '계정 설정 ({who})');
+  assert.equal(I.t('nav.accountMenu', { who: 'a@b.c' }), '계정 메뉴 (a@b.c)');
+  assert.equal(I.t('nav.accountMenu'), '계정 메뉴 ({who})');
+  assert.equal(I.t('nav.accountMenu', { other: 1 }), '계정 메뉴 ({who})');
   assert.equal(I.t('no.such.key'), 'no.such.key');
 });
 

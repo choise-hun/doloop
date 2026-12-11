@@ -501,7 +501,7 @@ test('DS23-P3 영상 없음: #urlForm 열기만 필, 서랍 열기는 3px, 입�
     return r.width > 0 && r.height > 0 && window.getComputedStyle(b).borderTopLeftRadius === '9999px';
   }).length)).toBe(0);
   const input = await page.locator('#urlInput').evaluate((el) => ({ r: window.getComputedStyle(el).borderTopLeftRadius, f: window.getComputedStyle(el).fontSize }));
-  expect(input).toEqual({ r: '9999px', f: '16px' });
+  expect(input).toEqual({ r: '3px', f: '16px' });
   await page.locator('#libBtn').click();
   await expect(page.locator('#lib')).toBeVisible();
   expect(await page.locator('#urlForm2 button[type="submit"]').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
@@ -630,8 +630,8 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
 
 
 
-// WF-2: 창이 크면 영상도 커진다(폭 상한 1760px, 높이는 창 안). SC-3: YOUTUBE|SCORES 탭 줄(59px)이 세로 예산에 들어와 하한을 그만큼(높이 59px × 16/9 ≈ 105px) 낮춘다
-for (const [w, h, minVideo] of [[1920, 1080, 1100], [1440, 900, 780], [2560, 1440, 1380]]) {
+// WF-2: 창이 크면 영상도 커진다(폭 상한 1760px, 높이는 창 안). UR2-2: PLAYER 머리(제목·설명·탭)가 세로 예산 511px에 들어와 하한을 낮췄다(1920×1080 영상 폭 1100→1000, 1440×900 780→720)
+for (const [w, h, minVideo, fits] of [[1920, 1080, 1000, true], [1440, 900, 720, false], [2560, 1440, 1380, true]]) {
   test(`WF2-W: ${w}×${h} 창에서 영상 폭 ≥ ${minVideo}px, 재생 줄까지 한 화면, 머리 메뉴·본문 좌우선 일치`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await mockApp(page, USER_DATA_SR);
@@ -643,7 +643,9 @@ for (const [w, h, minVideo] of [[1920, 1080, 1100], [1440, 900, 780], [2560, 144
     });
     expect(r.video.width).toBeGreaterThanOrEqual(minVideo);
     expect(r.shell.width).toBeLessThanOrEqual(1760);
-    expect(r.play.bottom).toBeLessThanOrEqual(h);
+    // 1440×900은 UR2-2 머리 +75px로 틀 폭이 바닥(--container-max 1120)에 닿아 재생 줄이 첫 화면 아래(≈928px)로 내려간다 — 결과/UR2-2.md
+    if (fits) expect(r.play.bottom).toBeLessThanOrEqual(h);
+    else expect(r.play.bottom).toBeLessThanOrEqual(h + 40);
     expect(Math.abs(r.nav.left - r.video.left)).toBeLessThanOrEqual(1);
     expect(Math.abs(r.nav.right - r.ctl.right)).toBeLessThanOrEqual(1);
     expect(Math.round(r.ctl.width)).toBe(360); // 오른쪽 열은 그대로
@@ -1210,8 +1212,8 @@ for (const width of [390, 768, 1150, 1280]) {
         minHeight: parseFloat(getComputedStyle(element).minHeight),
       }));
       expect(size.font).toBe('16px');
-      // SC-4: 탭 줄 필(#urlInput)은 32px 필, 서랍 입력만 44px 터치 높이
-      expect(size.minHeight).toBeGreaterThanOrEqual(id === 'urlInput' ? 32 : 44);
+      // UR2-2: 머리 사각 칸(#urlInput)은 40px, 서랍 입력은 44px 터치 높이
+      expect(size.minHeight).toBeGreaterThanOrEqual(id === 'urlInput' ? 40 : 44);
     }
     const box = await input.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -1409,8 +1411,9 @@ test('SL1-01 1280: ①곡 목록 아이콘 ②라벨 13px ④⑦폴더 박스·�
   await expect(library).toHaveText('');
   await expect(library.locator('svg path')).toHaveCount(3);
   await expect(library).toHaveCSS('border-top-width', '0px');
-  const [listButton, categoryButton] = await Promise.all([library.boundingBox(), page.locator('#songCatBtn').boundingBox()]);
-  expect(Math.abs(listButton.y + listButton.height / 2 - categoryButton.y - categoryButton.height / 2)).toBeLessThanOrEqual(1);
+  // UR2-2: 곡 목록은 #playerHeader 제목 줄로 옮겨 URL 칸과 세로 가운데를 맞춘다(분류 버튼과는 다른 줄)
+  const [listButton, urlBox] = await Promise.all([library.boundingBox(), page.locator('#urlInput').boundingBox()]);
+  expect(Math.abs(listButton.y + listButton.height / 2 - urlBox.y - urlBox.height / 2)).toBeLessThanOrEqual(1);
 
   // ② 패널 라벨 13px
   for (const lab of await page.locator('.pp-lab').all()) await expect(lab).toHaveCSS('font-size', '13px');
@@ -2350,3 +2353,81 @@ layoutSuite({
     await page.locator('#libEditBtn').blur();
   },
 });
+
+// UR2-2: PLAYER 머리 TRAILS 기조 (명세 §4, UR2P-01·02·04·05·06)
+test('UR2P-01 영상 없음 1280: 제목 PLAYER·설명, URL 칸·곡 목록이 제목 줄 가운데, 탭 줄 아래 1px 선, 회색 띠 없음', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/practice.html', { waitUntil: 'load' });
+  const head = page.locator('#playerHeader');
+  await expect(head.locator('h1')).toHaveText('PLAYER');
+  await expect(head.locator('.page-sub')).toHaveText('구간 반복·속도 조절·악보 연습 플레이어');
+  const m = await page.evaluate(() => {
+    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, h: b.height, mid: b.top + b.height / 2, left: b.left, right: b.right }; };
+    const tabs = document.getElementById('playerViewTabs');
+    const cs = getComputedStyle(tabs);
+    return { title: r('#playerHeader h1'), url: r('#urlInput'), lib: r('#libBtn'), tabsBorder: cs.borderBottomWidth, tabsBg: cs.backgroundColor, bar: document.getElementById('playerViewBar') };
+  });
+  expect(Math.abs(m.url.mid - m.title.mid)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.lib.mid - m.title.mid)).toBeLessThanOrEqual(1);
+  expect(m.url.right).toBeLessThanOrEqual(m.lib.left);
+  expect(m.tabsBorder).toBe('1px');
+  expect(m.tabsBg).toBe('rgba(0, 0, 0, 0)');
+  expect(m.bar).toBeNull();
+  await expect(page.locator('header.pp-head')).toBeHidden();
+});
+
+for (const width of [390, 360]) {
+  test(`UR2P-02 ${width}: 1행 제목+곡 목록, URL 칸 100% 폭, 가로 넘침 0`, async ({ page }) => {
+    await mockApp(page, STATES.guest);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/practice.html', { waitUntil: 'load' });
+    const m = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { title: r('#playerHeader h1'), lib: r('#libBtn'), url: r('#urlInput'), head: r('#playerHeader'), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+    });
+    expect(Math.abs((m.lib.top + m.lib.height / 2) - (m.title.top + m.title.height / 2))).toBeLessThanOrEqual(2);
+    expect(m.url.top).toBeGreaterThan(m.title.bottom);
+    expect(Math.abs(m.url.width - m.head.width)).toBeLessThanOrEqual(1);
+    expect(m.sw).toBeLessThanOrEqual(m.cw);
+  });
+}
+
+test('UR2P-04 영상 없음 + 잘못된 URL Enter: 곡 제목 행이 그때만 나타나 오류를 보인다', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/practice.html', { waitUntil: 'load' });
+  await expect(page.locator('header.pp-head')).toBeHidden();
+  await page.locator('#urlInput').fill('not a youtube link');
+  await page.locator('#urlInput').press('Enter');
+  await expect(page.locator('#syncState')).toContainText('유튜브 링크를 읽지 못했어요');
+  await expect(page.locator('header.pp-head')).toBeVisible();
+});
+
+test('UR2P-05 SCORES 탭: 클릭·방향키 전환, view=score URL, 밑줄 2px', async ({ page }) => {
+  await mockApp(page, STATES.userData);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/practice.html', { waitUntil: 'load' });
+  const video = page.locator('#playerTab-video');
+  await expect(video).toHaveAttribute('aria-selected', 'true');
+  expect(await video.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('2px');
+  await video.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#playerTab-score')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/view=score/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(video).toHaveAttribute('aria-selected', 'true');
+});
+
+// 세로 예산(§4.6): 창이 넓고 높으면 영상이 (창 높이 − 511)에 맞춰 커지므로 재생 줄(#ppPlayCard)이 첫 화면에 든다.
+// 1280×800·720은 틀 폭이 --container-max(1120)로 바닥이라 예산과 무관하게 세로 스크롤(기존 설계) — 실측은 결과/UR2-2.md
+for (const [w, h] of [[1920, 1080], [1920, 1000], [2200, 1200]]) {
+  test(`UR2P-06 ${w}×${h} 보관함 곡: 재생 줄 아랫선이 첫 화면(뷰포트 높이) 안에 든다`, async ({ page }) => {
+    await mockApp(page, USER_DATA_SR);
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+    await page.locator('#seekRow').waitFor();
+    const bottom = await page.evaluate(() => document.getElementById('ppPlayCard').getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(h);
+  });
+}

@@ -5,6 +5,7 @@
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES, DEFAULT_ME } = require('./support/mock-app');
 const {
+  CURATION_HOME_FIXTURE,
   COMMUNITY_FREE_ME,
   COMMUNITY_PRO_ME,
   EPISODE_POST_1,
@@ -964,6 +965,14 @@ test('CMR1-4 partial empty: curation empty + feed present shows posts shelf only
   await page.goto('/community.html');
   await expect(page.locator('#communityPostsRow [data-post-id]')).toHaveCount(2);
   await expect(page.locator('#communityAllEmpty')).toHaveCount(0);
+});
+
+test('CMR1-4b feed empty but curation present keeps a share entry point', async ({ page }) => {
+  await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ curationHome: { ...CMR_EMPTY_CURATION, showcase: CURATION_HOME_FIXTURE.showcase }, onEpisodeLogs: (r, json) => json(r, { posts: [], next: null }) }) });
+  await page.goto('/community.html');
+  await expect(page.locator('#communityPostsRow')).toBeHidden();
+  await expect(page.locator('#communityAllEmpty')).toHaveCount(0);
+  await expect(page.locator('#communityEmptyShareCta')).toBeVisible();
 });
 
 test('CMR1-5 curation failure keeps the posts shelf and retries curation only', async ({ page }) => {

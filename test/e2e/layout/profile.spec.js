@@ -99,7 +99,7 @@ layoutSuite({
 // PF1-01 ~ PF1-09: 단일 E2E 기능 및 상태·가드 검증
 // ---------------------------------------------------------------------------
 test.describe('PF1: 프로필 진입과 인증 동선', () => {
-  test('PF1-01 signed-in entry: 홈 #navAuth 클릭 시 profile.html 이동 및 활성 표시', async ({ page }) => {
+  test('PF1-01 signed-in entry: 홈 #navAuth 계정 메뉴 → 커뮤니티 활동 이력 → profile.html 및 활성 표시 (UR2-1)', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockApp(page, STATES.user);
     await page.goto('/', { waitUntil: 'load' });
@@ -107,13 +107,15 @@ test.describe('PF1: 프로필 진입과 인증 동선', () => {
 
     const navAuth = page.locator('#navAuth');
     await expect(navAuth).toBeVisible();
-    await expect(navAuth).toHaveAttribute('href', 'profile.html');
+    // UR2-1 Q1: 로그인 상단 바에는 설정 톱니 링크가 없다(설정은 계정 메뉴 안)
+    await expect(page.locator('nav.site-nav > .links > a[href="settings.html"]')).toHaveCount(0);
 
     await navAuth.click();
+    await expect(page.locator('#navProfileMenu')).toBeVisible();
+    await page.locator('#navMenuActivity').click();
     await expect(page).toHaveURL(/.*profile\.html/);
     await expect(page.locator('#profileTitle')).toHaveText('Profile');
     await expect(navAuth).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('nav.site-nav a[href="settings.html"]')).not.toHaveAttribute('aria-current', 'page');
   });
 
   test('PF1-02 route/reload: guest/user 각각 /profile.html 직접 진입, 새로고침, 뒤로/앞으로', async ({ page }) => {

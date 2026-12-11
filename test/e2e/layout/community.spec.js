@@ -180,7 +180,19 @@ test('CM-UI CUI-01 커뮤니티 제목과 탭 렌더 검증', async ({ page }) =
   await expect(page.locator('#chipLog')).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveCount(1);
   await expect(page.locator('#communityIntro, #communityPostsAll')).toHaveCount(0);
-  await expect(page.locator('#chipAll')).toHaveCSS('border-top-left-radius', '9999px');
+  // UR2-3: 밑줄 탭 — 선택 탭 아래 2px --ink, 비선택은 투명
+  const ink = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--ink)';
+    document.body.appendChild(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  });
+  await expect(page.locator('#chipAll')).toHaveCSS('border-bottom-width', '2px');
+  await expect(page.locator('#chipAll')).toHaveCSS('border-bottom-color', ink);
+  await expect(page.locator('#chipLog')).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('#chipAll')).toHaveCSS('border-top-left-radius', '0px');
 });
 
 // DS-3: 없는 토큰(--panel-bg)을 쓰던 진행 막대 바탕이 --surface2로 칠해진다 (명세 §6 T6)
@@ -299,8 +311,8 @@ layoutSuite({
     me: { ...COMMUNITY_PRO_ME, role: 'owner' },
   } }],
   ready: async (page) => {
-    await expect(page.locator('#communityOwnerEntry')).toBeVisible();
-    await page.locator('#communityOwnerEntry').click();
+    // UR2-1: 운영 화면 진입점이 계정 메뉴로 옮겨 가서 직접 주소로 준비한다
+    await page.goto('/community.html#ops');
     await expect(page.locator('#communityOpsPane')).toBeVisible();
   },
   dark: 'communityOwner',
@@ -414,3 +426,44 @@ test('UX2-1 recent records share dimensions and scroll direction', async ({ page
   await prev.click();
   await expect(prev).toBeHidden();
 });
+
+// UR2-3 UR2F-01·04: FEED 밑줄 탭·키보드, 헤더에 공유·톱니 없음, UPLOAD 한 줄
+test('UR2F-01 밑줄 탭 키보드 ←/→와 해시', async ({ page }) => {
+  const { mockApp } = require('../support/mock-app');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApp(page, COMMUNITY_PRO);
+  await page.goto('/community.html', { waitUntil: 'load' });
+  await page.locator('#chipAll').waitFor();
+  await page.locator('#chipAll').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#chipLog')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#chipLog')).toBeFocused();
+  await expect(page).toHaveURL(/#logs$/);
+  await expect(page.locator('#chipLog')).toHaveCSS('border-bottom-width', '2px');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#chipAll')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/#all$/);
+  await expect(page.locator('#chipAll')).not.toHaveAttribute('aria-pressed', /.*/);
+});
+
+for (const width of [1280, 768, 390, 360]) {
+  test(`UR2F-04 헤더 정리·UPLOAD 한 줄 ${width}px`, async ({ page }) => {
+    const { mockApp } = require('../support/mock-app');
+    await page.setViewportSize({ width, height: 844 });
+    await mockApp(page, COMMUNITY_PRO);
+    await page.goto('/community.html#logs', { waitUntil: 'load' });
+    const upload = page.locator('#communityLogsUpload');
+    await upload.waitFor();
+    await expect(page.locator('#communityHeader').locator('#communityShareCta, #communityPostsShareBtn, #communityLogsUpload, #communityOwnerEntry')).toHaveCount(0);
+    const box = await upload.boundingBox();
+    expect(box.height).toBeCloseTo(48, 0);
+    const lh = await upload.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 20);
+    expect(box.height).toBeLessThan(lh * 3);
+    // 범위 칩과 같은 줄(세로 가운데 ±1px), 오른쪽 끝
+    const chip = await page.locator('#episodeScopeAll').boundingBox();
+    expect(Math.abs((box.y + box.height / 2) - (chip.y + chip.height / 2))).toBeLessThanOrEqual(1);
+    const rowRight = await page.locator('#episodeFeed').evaluate((el) => el.getBoundingClientRect().right);
+    expect(Math.abs(rowRight - (box.x + box.width))).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}

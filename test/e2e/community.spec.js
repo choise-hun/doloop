@@ -660,18 +660,24 @@ test('CM-14 개인정보: /privacy.html에 #privH5(5. 커뮤니티 공개 범위
 // CMR-2: 이름 모달·공유 가드 (명세 개발산출물/명세/CMR-2_구현명세.md §8)
 const NO_NAME_ME = { ...COMMUNITY_PRO_ME, publicName: null, publicNameNextChangeAt: null };
 
-test('CMR2-1 FEED shares through a header icon and a LOGS link', async ({ page }) => {
+test('CMR2-1 FEED shares through a posts-head plus and a LOGS UPLOAD pill (UR2-3)', async ({ page }) => {
   await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
   await page.goto('/community.html');
-  const cta = page.locator('#communityHeader #communityShareCta');
-  await expect(cta).toHaveAccessibleName('내 연습 공유하기');
-  await expect(cta).toHaveAttribute('title', '내 연습 공유하기');
+  await expect(page.locator('#communityHeader').locator('#communityShareCta, #communityPostsShareBtn, #communityLogsUpload')).toHaveCount(0);
+  const plus = page.locator('#communityPostsShareBtn');
+  await expect(plus).toHaveAccessibleName('내 연습 공유하기');
+  await expect(plus).toHaveAttribute('title', '내 연습 공유하기');
+  await expect(plus).toHaveAttribute('href', 'log.html');
   await expect(page.locator('#communityIntro, #communityNameModal')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(cta).toBeVisible();
+  await expect(plus).toBeVisible();
   await page.locator('#chipLog').click();
-  await expect(page.locator('#communityLogsShareCta')).toHaveAttribute('href', 'log.html');
-  await cta.click();
+  const upload = page.locator('#communityLogsUpload');
+  await expect(upload).toHaveText('UPLOAD');
+  await expect(upload).toHaveAttribute('href', 'log.html');
+  await expect(upload).toHaveClass(/pillBtn/);
+  await page.locator('#chipAll').click();
+  await plus.click();
   await expect(page).toHaveURL(/log\.html$/);
 });
 
@@ -688,7 +694,7 @@ test('CMR2-2 guest: 설명 표시, CTA 0, 로그인 링크, 인증 API 호출 0,
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await expect(page.locator('#communityIntro')).toHaveCount(0);
-  await expect(page.locator('#communityShareCta')).toHaveCount(0);
+  await expect(page.locator('#communityShareCta, #communityPostsShareBtn, #communityLogsUpload')).toHaveCount(0);
   await expect(page.locator('#communityGuest a[href="settings.html#account"]')).toBeVisible();
   expect(authCalls).toEqual([]);
   await expect(page.locator('#communityNameModal')).toHaveCount(0);
@@ -723,7 +729,7 @@ test('CMR2-3 me 로딩: /api/v1/me 보류 시 loading+설명 표시, CTA 0, 모�
 
   await expect(page.locator('#communityLoading')).toBeVisible();
   await expect(page.locator('#communityIntro')).toHaveCount(0);
-  await expect(page.locator('#communityShareCta')).toHaveCount(0);
+  await expect(page.locator('#communityShareCta, #communityPostsShareBtn, #communityLogsUpload')).toHaveCount(0);
   await expect(page.locator('#communityNameModal')).toHaveCount(0);
 
   releaseMe();
@@ -803,7 +809,7 @@ test('CMR2-6 공유 가드: 건너뛴 뒤 CTA 클릭 시 share 모달·URL 유�
   await page.locator('#communityNameModalSkip').click();
   await expect(page.locator('#communityNameModal')).toHaveCount(0);
 
-  const cta = page.locator('#communityShareCta');
+  const cta = page.locator('#communityPostsShareBtn');
   await cta.click();
   await expect(page.locator('#communityNameModal')).toHaveCount(1);
   await expect(page.locator('#communityNameModalReason')).toBeVisible();
@@ -848,7 +854,8 @@ test('CMR2-7 저장 후 이동: 공유 모달에서 이름 저장 성공 시 log
   await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await page.locator('#communityShareCta').click();
+  await page.locator('#chipLog').click();
+  await page.locator('#communityLogsUpload').click();
   await expect(page.locator('#communityNameModal')).toHaveCount(1);
   await expect(page.locator('#communityNameModalReason')).toBeVisible();
 
@@ -2569,4 +2576,41 @@ test('CV4-E6 홈 보존: #discover 이달의 곡 줄에는 탭·순위 카드 �
   await expect(page.locator('#discover [data-row="monthly"] h3')).toHaveText('이달의 곡');
   await expect(page.locator('#discover [role="tablist"]')).toHaveCount(0);
   await expect(page.locator('#discover [data-rank]')).toHaveCount(0);
+});
+
+// UR2-3 UR2F-02·03: 공유 진입점 이전(`모두` + / LOGS UPLOAD)
+test('UR2F-02 모두 최근 공유 머리 + 오른쪽 끝(이름 없음 가드는 CMR2-6)', async ({ page }) => {
+  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/community.html');
+  const plus = page.locator('#communityPostsShareBtn');
+  await expect(plus).toBeVisible();
+  const head = await plus.locator('xpath=..').boundingBox();
+  const b = await plus.boundingBox();
+  const title = await page.locator('#communityPostsRow [data-align-group="postsHead:center-y"]').first().boundingBox();
+  expect(Math.abs((b.y + b.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs((head.x + head.width) - (b.x + b.width))).toBeLessThanOrEqual(1);
+  await expect(plus).toHaveAttribute('href', 'log.html');
+});
+
+test('UR2F-03 LOGS UPLOAD는 NOTES UPLOAD와 같은 필 디자인', async ({ page }) => {
+  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/community.html#logs');
+  const upload = page.locator('#communityLogsUpload');
+  await expect(upload).toBeVisible();
+  await expect(upload).toHaveAttribute('href', 'log.html');
+  const pick = (el) => {
+    const c = getComputedStyle(el);
+    return { r: c.borderTopLeftRadius, h: el.getBoundingClientRect().height, fs: c.fontSize, fw: c.fontWeight,
+      bg: c.backgroundColor, color: c.color, pad: c.paddingLeft };
+  };
+  const mine = await upload.evaluate(pick);
+  await page.goto('/notes.html');
+  await page.locator('#noteUploadBtn').waitFor();
+  const notes = await page.locator('#noteUploadBtn').evaluate(pick);
+  expect(mine).toEqual(notes);
+  expect(mine.r).toBe('9999px');
+  expect(mine.h).toBe(48);
+  expect(mine.fs).toBe('17px');
 });

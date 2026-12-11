@@ -19,8 +19,8 @@ const prefs = {
 const gear = page => page.getByRole('button', { name: '악기 연습실 설정' });
 const apply = page => page.getByRole('button', { name: '적용', exact: true });
 const instrument = page => page.getByLabel('악기', { exact: true });
-const basics = page => page.getByRole('button', { name: /기본기 연습/ });
-const advanced = page => page.getByRole('button', { name: /중급자 이상/ });
+const basics = page => page.getByRole('button', { name: /^CORE\b/ });
+const advanced = page => page.getByRole('button', { name: /^PRO\b/ });
 const position = page => page.getByTestId('guided-position');
 const play = page => page.getByRole('button', { name: '재생', exact: true });
 
