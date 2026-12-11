@@ -297,7 +297,7 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
           {song.title}
         </a>
         <div className={styles.songCardActions} ref={menuWrapRef}>
-          <SafeLink className={styles.resumeLink} href={safeResumeHref}>
+          <SafeLink className={`song-resume-link ${styles.resumeLink}`} href={safeResumeHref}>
             {t('log.btnResumePractice')}
           </SafeLink>
           <IconButton
