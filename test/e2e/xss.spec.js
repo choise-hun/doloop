@@ -318,7 +318,7 @@ test('E4 기록 화면(log.html#songs) 곡 보관함 탭', async ({ page }) => {
   await expect(firstSongCard).toContainText('<img src=x onerror="window.__xss=1">');
 
   // ▶ 이어서 연습 링크 확인
-  const resumeLink = firstSongCard.locator('.song-card-head a.ghost');
+  const resumeLink = firstSongCard.locator('.song-card-head a.song-resume-link');
   await expect(resumeLink).toHaveText('▶ 이어서 연습');
   const href = await resumeLink.getAttribute('href');
   expect(href || '').not.toMatch(/^javascript:/i);

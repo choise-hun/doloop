@@ -3,6 +3,7 @@ import { buildPracticeResumeHref } from '../lib/progressions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
 import { AppSelect } from '../components/common/AppSelect';
+import { IconButton } from '../components/common/IconButton';
 import { SafeLink } from '../components/common/SafeLink';
 import {
   AbCompare,
@@ -179,11 +180,17 @@ interface SongCardItemProps {
 function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }: SongCardItemProps): React.ReactElement {
   const [statusVal, setStatusVal] = useState(song.statusCode || 'practicing');
   const [memoVal, setMemoVal] = useState(song.memo || '');
+  const [editingMemo, setEditingMemo] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [busyStatus, setBusyStatus] = useState(false);
   const [busyMemo, setBusyMemo] = useState(false);
-  const [memoBtnText, setMemoBtnText] = useState(t('log.btnSaveMemo'));
   const [busyDel, setBusyDel] = useState(false);
   const mountedRef = useRef(true);
+  const memoInputRef = useRef<HTMLInputElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const menuWrapRef = useRef<HTMLDivElement>(null);
+  const savingMemoRef = useRef(false);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -191,32 +198,158 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
     };
   }, []);
 
+  useEffect(() => {
+    setStatusVal(song.statusCode || 'practicing');
+  }, [song.statusCode]);
+
+  useEffect(() => {
+    if (!editingMemo && !busyMemo) setMemoVal(song.memo || '');
+  }, [song.memo, editingMemo, busyMemo]);
+
+  useEffect(() => {
+    if (editingMemo) memoInputRef.current?.focus();
+  }, [editingMemo]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenuOpen(false);
+        moreBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const commitMemo = async () => {
+    if (savingMemoRef.current) return;
+    const trimmed = memoVal.trim();
+    const prev = (song.memo || '').trim();
+    setEditingMemo(false);
+    if (trimmed === prev) {
+      setMemoVal(song.memo || '');
+      return;
+    }
+    savingMemoRef.current = true;
+    setBusyMemo(true);
+    try {
+      const updated = await apiClient.songs.update(song.id, { memo: trimmed });
+      if (!mountedRef.current) return;
+      if (updated) onUpdated(updated);
+      setMemoVal(updated?.memo ?? trimmed);
+    } catch (err: any) {
+      if (!mountedRef.current) return;
+      window.alert((err && err.message) || t('log.errSaveMemo'));
+      // 저장 실패: 작성 중이던 초안을 지우지 않고 편집기를 다시 열어 재시도할 수 있게 한다.
+      setMemoVal(trimmed);
+      setEditingMemo(true);
+    } finally {
+      savingMemoRef.current = false;
+      if (mountedRef.current) setBusyMemo(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    setMenuOpen(false);
+    setBusyDel(true);
+    const isViewValid = captureView();
+    const impact = await apiClient.community.shareImpactOrNull({ songId: song.id });
+    // 조회 대기 중 화면 전환·언마운트·계정 변경이면 확인창·삭제를 하지 않는다
+    if (!mountedRef.current) return;
+    if (!isViewValid()) { setBusyDel(false); return; }
+    if (!window.confirm(deleteConfirmText('song', impact))) { setBusyDel(false); return; }
+    try {
+      await apiClient.songs.remove(song.id);
+      onRemoved(song.id);
+    } catch (err: any) {
+      window.alert((err && err.message) || t('log.errDeleteSong'));
+      setBusyDel(false);
+    }
+  };
+
   const safeResumeHref = (song.resumeUrl ? safeUrl(song.resumeUrl) : '') || buildPracticeResumeHref(song);
+  const hasMemo = Boolean((song.memo || '').trim());
 
   return (
-    <div className={`card song-card ${styles.card}`}>
+    <article className={`card song-card ${styles.songCard}`}>
       <div className={`song-card-head ${styles.songCardHead}`}>
         <a
           className={`song-detail-link ${styles.songDetailLink}`}
           href={`log.html?song=${encodeURIComponent(song.id)}`}
+          title={song.title}
+          data-layout-ignore="G3: song title ellipsis"
           onClick={(e) => {
             e.preventDefault();
             onOpenDetail(song.id);
           }}
         >
-          <b>{song.title}</b>
-          {song.artist && <span className={`meta ${styles.meta}`}> · {song.artist}</span>}
+          {song.title}
         </a>
-        <SafeLink className={`ghost mini ${styles.ghostMini}`} href={safeResumeHref}>
-          {t('log.btnResumePractice')}
-        </SafeLink>
+        <div className={styles.songCardActions} ref={menuWrapRef}>
+          <SafeLink className={`song-resume-link ${styles.resumeLink}`} href={safeResumeHref}>
+            {t('log.btnResumePractice')}
+          </SafeLink>
+          <IconButton
+            ref={moreBtnRef}
+            icon="more"
+            size={32}
+            label={t('record.btnMore')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            disabled={busyDel}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          />
+          {menuOpen && (
+            <div className={styles.songCardMenu} role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className={styles.songCardMenuItem}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setEditingMemo(true);
+                }}
+              >
+                {t('log.phSongMemo')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`${styles.songCardMenuItem} ${styles.songCardMenuDanger}`}
+                disabled={busyDel}
+                onClick={() => void handleDelete()}
+              >
+                {t('log.btnDeleteSong')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
-      <div className={`meta ${styles.meta}`}>
+
+      {song.artist && (
+        <div className={styles.songCardArtist} title={song.artist} data-layout-ignore="G3: song artist ellipsis">
+          {song.artist}
+        </div>
+      )}
+
+      <div className={`meta ${styles.songCardMeta}`}>
         {song.lastDate
           ? t('log.summaryRecent', { duration: fmtDuration(song.totalSeconds), date: song.lastDate })
           : t('log.summaryNoRecent', { duration: fmtDuration(song.totalSeconds) })}
       </div>
-      <div className={`song-card-edit ${styles.songCardEdit}`}>
+
+      <div className={`song-card-edit ${styles.songCardFoot}`}>
         <AppSelect
           id={`songStatus-${song.id}`}
           className={styles.selectPill}
@@ -242,59 +375,43 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
             }
           }}
         />
-        <input
-          type="text"
-          className={`inp ${styles.memoInlineInput}`}
-          maxLength={2000}
-          placeholder={t('log.phSongMemo')}
-          value={memoVal}
-          onChange={(e) => setMemoVal(e.target.value)}
-        />
-        <button
-          type="button"
-          className={`ghost mini ${styles.ghostMini}`}
-          disabled={busyMemo}
-          onClick={async () => {
-            setBusyMemo(true);
-            try {
-              const updated = await apiClient.songs.update(song.id, { memo: memoVal });
-              if (updated) onUpdated(updated);
-              setMemoBtnText(t('log.statusSaved'));
-              setTimeout(() => setMemoBtnText(t('log.btnSaveMemo')), 1500);
-            } catch (err: any) {
-              window.alert((err && err.message) || t('log.errSaveMemo'));
-            } finally {
-              setBusyMemo(false);
-            }
-          }}
-        >
-          {memoBtnText}
-        </button>
-        <button
-          type="button"
-          className={`ghost mini ${styles.ghostMini}`}
-          disabled={busyDel}
-          onClick={async () => {
-            setBusyDel(true);
-            const isViewValid = captureView();
-            const impact = await apiClient.community.shareImpactOrNull({ songId: song.id });
-            // 조회 대기 중 화면 전환·언마운트·계정 변경이면 확인창·삭제를 하지 않는다
-            if (!mountedRef.current) return;
-            if (!isViewValid()) { setBusyDel(false); return; }
-            if (!window.confirm(deleteConfirmText('song', impact))) { setBusyDel(false); return; }
-            try {
-              await apiClient.songs.remove(song.id);
-              onRemoved(song.id);
-            } catch (err: any) {
-              window.alert((err && err.message) || t('log.errDeleteSong'));
-              setBusyDel(false);
-            }
-          }}
-        >
-          {t('log.btnDeleteSong')}
-        </button>
+        {editingMemo ? (
+          <input
+            ref={memoInputRef}
+            type="text"
+            className={`inp ${styles.memoInlineInput}`}
+            maxLength={2000}
+            disabled={busyMemo}
+            placeholder={t('log.phSongMemo')}
+            value={memoVal}
+            onChange={(e) => setMemoVal(e.target.value)}
+            onBlur={() => void commitMemo()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                if (e.nativeEvent.isComposing) return; // IME 조합 확정 Enter는 저장하지 않는다
+                e.preventDefault();
+                void commitMemo();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setMemoVal(song.memo || '');
+                setEditingMemo(false);
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className={`${styles.memoPreviewBtn}${hasMemo ? ` ${styles.memoPreviewFilled}` : ''}`}
+            disabled={busyMemo}
+            title={hasMemo ? song.memo || '' : t('log.phSongMemo')}
+            data-layout-ignore="G3: song memo ellipsis"
+            onClick={() => setEditingMemo(true)}
+          >
+            {hasMemo ? song.memo : `${t('log.phSongMemo')}…`}
+          </button>
+        )}
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -971,7 +1088,7 @@ function OwnedLogPage(): React.ReactElement {
               </button>
             ))}
           </div>
-          <div className={`log-sessions ${styles.logSessions}`} id="songList">
+          <div className={`log-sessions ${styles.songGrid}`} id="songList">
             {songsList.length === 0 ? (
               <p className={`empty ${styles.empty}`}>{t('log.emptySongs')}</p>
             ) : (

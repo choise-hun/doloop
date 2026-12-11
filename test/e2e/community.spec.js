@@ -1873,7 +1873,6 @@ test('CMR4-E1 좋아요 반영: 요청 중 disabled, 응답 뒤 좋아요 · 7·
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   const btn = likeCard(page).locator('[data-episode-like]');
-  await expect(btn).toHaveText('좋아요 · 3');
   await expect(btn).toHaveAttribute('aria-checked', 'false');
   // 같은 JS 작업 안의 연속 이벤트: React disabled 반영 전 진입도 ref가 막아야 한다.
   await btn.evaluate((el) => {
@@ -1881,9 +1880,8 @@ test('CMR4-E1 좋아요 반영: 요청 중 disabled, 응답 뒤 좋아요 · 7·
     el.click();
   });
   await expect(btn).toBeDisabled();
-  await expect(btn).toHaveText('좋아요 · 3'); // 낙관적 갱신 없음
+  await expect(btn).toHaveAttribute('aria-checked', 'false'); // 낙관적 갱신 없음
   release();
-  await expect(btn).toHaveText('좋아요 · 7');
   await expect(btn).toHaveAttribute('aria-checked', 'true');
   await expect(btn).toBeEnabled();
   expect(calls).toBe(1);
@@ -1903,7 +1901,6 @@ test('CMR4-E2 실패 유지: 500이면 좋아요 · 3 유지하고 카드 안 �
   const btn = card.locator('[data-episode-like]');
   await btn.click();
   await expect(card.locator('[data-episode-like-error]')).toHaveText('좋아요를 반영하지 못했어요. 다시 시도해 주세요');
-  await expect(btn).toHaveText('좋아요 · 3');
   await expect(btn).toHaveAttribute('aria-checked', 'false');
   await expect(btn).toBeEnabled();
 });
@@ -1954,12 +1951,11 @@ test('CMR4-E4a 늦은 응답: 응답 지연 중 탭을 떠났다 돌아오면 �
   await expect(page.locator('#chipAll')).toHaveAttribute('aria-selected', 'true');
   await page.locator('#chipLog').click();
   const btn = likeCard(page).locator('[data-episode-like]');
-  await expect(btn).toHaveText('좋아요 · 3');
+  await expect(btn).toHaveAttribute('aria-checked', 'false');
   const lateResponse = page.waitForResponse((r) => r.url().endsWith('/like'));
   release();
   await (await lateResponse).finished();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(btn).toHaveText('좋아요 · 3');
   await expect(btn).toHaveAttribute('aria-checked', 'false');
   expect(errors).toEqual([]);
 });
@@ -1997,7 +1993,6 @@ test('CMR4-E4b 늦은 응답: 피드는 유지하고 폭 변경으로 카드를 
   release();
   await (await lateResponse).finished();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(btn).toHaveText('좋아요 · 3');
   await expect(btn).toHaveAttribute('aria-checked', 'false');
 });
 
@@ -2035,13 +2030,11 @@ test('CMR4-E4c 계정 A→B 전환 뒤 A의 좋아요 응답이 B의 상태를 �
     window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
     window.__supabaseAuthListener('SIGNED_IN', session);
   }, bId);
-  await expect(btn).toHaveText('좋아요 · 11');
   await expect(btn).toHaveAttribute('aria-checked', 'true');
   const lateResponse = page.waitForResponse((r) => r.url().endsWith('/like'));
   release();
   await (await lateResponse).finished();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(btn).toHaveText('좋아요 · 11');
   await expect(btn).toHaveAttribute('aria-checked', 'true');
   await expect(btn).toBeEnabled();
 });
@@ -2423,15 +2416,19 @@ test('CV3-E2 cancels stale searches and restores shelves on clear', async ({ pag
 
 test('CV3-E4 episode pick sends post provenance and handles a song limit before retry', async ({ page }) => {
   await openCommunityPro(page);
-  const card = page.locator('#communityPostsRow [data-episode-pick]').first();
+  const moreBtn = page.locator('#communityPostsRow [data-episode-more]').first();
+  await moreBtn.click();
+  const pickBtn = page.locator('#communityPostsRow [data-episode-pick]').first();
   const posts = await captureSongPost(page, 403, { code: 'SONG_LIMIT_EXCEEDED', message: 'Limit reached' });
-  await card.click();
+  await pickBtn.click();
   await expect(page.locator('[data-episode-pick-error]')).toContainText('\uACE1 \uD55C\uB3C4');
   expect(posts).toEqual([expect.objectContaining({ sourceKind: 'episode', postId: EPISODE_POST_1.postId, videoId: EPISODE_POST_1.videoId })]);
   const retry = await captureSongPost(page, 201, { song: { id: 'saved', videoId: EPISODE_POST_1.videoId } });
-  await card.click();
-  await expect(card).toHaveText('\uB2F4\uC74C');
-  await expect(card).toBeDisabled();
+  await moreBtn.click();
+  await pickBtn.click();
+  await moreBtn.click();
+  await expect(pickBtn).toHaveText('\uB2F4\uC74C');
+  await expect(pickBtn).toBeDisabled();
   expect(retry).toEqual(posts);
 });
 

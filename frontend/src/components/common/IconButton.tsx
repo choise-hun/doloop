@@ -2,7 +2,7 @@
 // lucide-react는 이 파일에서만 이름 있는 import로 쓴다(test/design_rules.test.js DR-10, 트리 셰이킹).
 // 새 아이콘이 필요하면 디자인 규칙의 대응표와 아래 ICONS를 함께 고친다.
 import React from 'react';
-import { Activity, ArrowLeft, Check, ChevronLeft, ChevronRight, Compass, Ellipsis, GripVertical, Guitar, Image, List, Lock, LogOut, Menu, Minus, Music, NotebookPen, Pause, Pencil, Play, Plus, Save, Search, Settings, Share2, Shield, SquarePlus, Trash2, Type, Undo2, Upload, Redo2, Volume2, VolumeX, X } from 'lucide-react';
+import { Activity, ArrowLeft, Check, ChevronLeft, ChevronRight, Compass, Ellipsis, GripVertical, Guitar, Heart, Image, List, Lock, LogOut, Menu, Minus, Music, NotebookPen, Pause, Pencil, Play, Plus, Save, Search, Settings, Share2, Shield, SquarePlus, Trash2, Type, Undo2, Upload, Redo2, Volume2, VolumeX, X } from 'lucide-react';
 import styles from './IconButton.module.css';
 
 /** 아이콘 대응표(행동 이름 → lucide 아이콘) */
@@ -20,6 +20,7 @@ export const ICONS = {
   add: Plus,
   confirm: Check,
   more: Ellipsis,
+  like: Heart,
   back: ArrowLeft,
   prev: ChevronLeft,
   undo: Undo2,

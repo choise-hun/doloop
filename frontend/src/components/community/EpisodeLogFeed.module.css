@@ -89,7 +89,7 @@
 .postsRowItem {
   display: flex;
   align-self: stretch;
-  flex: 0 0 300px;
+  flex: 0 0 400px;
   min-width: 0;
   scroll-snap-align: start;
 }
@@ -113,6 +113,6 @@
 
 @media (max-width: 480px) {
   .postsRowItem {
-    flex-basis: 85%;
+    flex-basis: min(92vw, 340px);
   }
 }
