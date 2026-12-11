@@ -2,8 +2,9 @@
 import { buildPracticeResumeHref } from '../lib/progressions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
-import { AppSelect } from '../components/common/AppSelect';
-import { IconButton } from '../components/common/IconButton';
+import { NavIcon } from '../components/common/IconButton';
+import { MoreMenu } from '../components/common/MoreMenu';
+import { PageHeader, pageBackClass } from '../components/layout/PageHeader';
 import { SafeLink } from '../components/common/SafeLink';
 import {
   AbCompare,
@@ -181,14 +182,12 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
   const [statusVal, setStatusVal] = useState(song.statusCode || 'practicing');
   const [memoVal, setMemoVal] = useState(song.memo || '');
   const [editingMemo, setEditingMemo] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [busyStatus, setBusyStatus] = useState(false);
   const [busyMemo, setBusyMemo] = useState(false);
   const [busyDel, setBusyDel] = useState(false);
   const mountedRef = useRef(true);
   const memoInputRef = useRef<HTMLInputElement>(null);
-  const moreBtnRef = useRef<HTMLButtonElement>(null);
-  const menuWrapRef = useRef<HTMLDivElement>(null);
   const savingMemoRef = useRef(false);
 
   useEffect(() => {
@@ -209,28 +208,6 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
   useEffect(() => {
     if (editingMemo) memoInputRef.current?.focus();
   }, [editingMemo]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setMenuOpen(false);
-        moreBtnRef.current?.focus();
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
 
   const commitMemo = async () => {
     if (savingMemoRef.current) return;
@@ -261,7 +238,6 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
   };
 
   const handleDelete = async () => {
-    setMenuOpen(false);
     setBusyDel(true);
     const isViewValid = captureView();
     const impact = await apiClient.community.shareImpactOrNull({ songId: song.id });
@@ -278,11 +254,42 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
     }
   };
 
+  const changeStatus = async (nextStatus: string) => {
+    if (nextStatus === statusVal || busyStatus) return;
+    setStatusVal(nextStatus);
+    setBusyStatus(true);
+    try {
+      const updated = await apiClient.songs.update(song.id, { status: nextStatus });
+      if (updated) onUpdated(updated);
+    } catch (err: any) {
+      window.alert((err && err.message) || t('log.errChangeStatus'));
+      setStatusVal(song.statusCode || 'practicing');
+    } finally {
+      if (mountedRef.current) setBusyStatus(false);
+    }
+  };
+
   const safeResumeHref = (song.resumeUrl ? safeUrl(song.resumeUrl) : '') || buildPracticeResumeHref(song);
   const hasMemo = Boolean((song.memo || '').trim());
 
+  const panelId = `songCardBody-${song.id}`;
+  const statusItems = (['practicing', 'paused', 'done'] as const).map((code) => ({
+    key: `status-${code}`,
+    label: `${t('log.ariaSongStatus')}: ${t(code === 'practicing' ? 'log.statusPracticing' : code === 'paused' ? 'log.statusPaused' : 'log.statusDone')}${statusVal === code ? ' ✓' : ''}`,
+    disabled: busyStatus,
+    onSelect: () => void changeStatus(code),
+  }));
+
   return (
-    <article className={`card song-card ${styles.songCard}`}>
+    <article
+      className={`card song-card ${styles.songCard}`}
+      data-expanded={expanded ? 'true' : 'false'}
+      onClick={(e) => {
+        // 제목 링크·⋯ 메뉴·입력·단추를 뺀 나머지 영역을 누르면 펼침/접힘
+        if ((e.target as HTMLElement).closest('a,button,input,[role="menu"]')) return;
+        setExpanded((v) => !v);
+      }}
+    >
       <div className={`song-card-head ${styles.songCardHead}`}>
         <a
           className={`song-detail-link ${styles.songDetailLink}`}
@@ -296,121 +303,88 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
         >
           {song.title}
         </a>
-        <div className={styles.songCardActions} ref={menuWrapRef}>
-          <SafeLink className={`song-resume-link ${styles.resumeLink}`} href={safeResumeHref}>
-            {t('log.btnResumePractice')}
-          </SafeLink>
-          <IconButton
-            ref={moreBtnRef}
-            icon="more"
-            size={32}
-            label={t('record.btnMore')}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            disabled={busyDel}
-            onClick={() => setMenuOpen((prev) => !prev)}
-          />
-          {menuOpen && (
-            <div className={styles.songCardMenu} role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.songCardMenuItem}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setEditingMemo(true);
-                }}
-              >
-                {t('log.phSongMemo')}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={`${styles.songCardMenuItem} ${styles.songCardMenuDanger}`}
-                disabled={busyDel}
-                onClick={() => void handleDelete()}
-              >
-                {t('log.btnDeleteSong')}
-              </button>
-            </div>
-          )}
-        </div>
+        <MoreMenu
+          size={32}
+          label={t('record.btnMore')}
+          items={[
+            {
+              key: 'memo',
+              label: t('log.phSongMemo'),
+              onSelect: () => {
+                setExpanded(true);
+                setEditingMemo(true);
+              },
+            },
+            ...statusItems,
+            { key: 'delete', label: t('log.btnDeleteSong'), disabled: busyDel, onSelect: () => void handleDelete() },
+          ]}
+        />
       </div>
 
-      {song.artist && (
-        <div className={styles.songCardArtist} title={song.artist} data-layout-ignore="G3: song artist ellipsis">
-          {song.artist}
+      <button
+        type="button"
+        className={`song-card-toggle ${styles.songCardToggle}`}
+        aria-label={t('log.ariaToggleSong', { title: song.title })}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span className={styles.songCardArtist} title={song.artist || ''} data-layout-ignore="G3: song artist ellipsis">
+          {song.artist || ''}
+        </span>
+        <span className={styles.songCardChevron} aria-hidden="true" />
+      </button>
+
+      {expanded && (
+        <div id={panelId} className={styles.songCardBody}>
+          <div className={`meta ${styles.songCardMeta}`}>
+            {song.lastDate
+              ? t('log.summaryRecent', { duration: fmtDuration(song.totalSeconds), date: song.lastDate })
+              : t('log.summaryNoRecent', { duration: fmtDuration(song.totalSeconds) })}
+          </div>
+
+          <div className={`song-card-edit ${styles.songCardFoot}`}>
+            {editingMemo ? (
+              <input
+                ref={memoInputRef}
+                type="text"
+                className={`inp ${styles.memoInlineInput}`}
+                maxLength={2000}
+                disabled={busyMemo}
+                placeholder={t('log.phSongMemo')}
+                value={memoVal}
+                onChange={(e) => setMemoVal(e.target.value)}
+                onBlur={() => void commitMemo()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (e.nativeEvent.isComposing) return; // IME 조합 확정 Enter는 저장하지 않는다
+                    e.preventDefault();
+                    void commitMemo();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setMemoVal(song.memo || '');
+                    setEditingMemo(false);
+                  }
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className={`${styles.memoPreviewBtn}${hasMemo ? ` ${styles.memoPreviewFilled}` : ''}`}
+                disabled={busyMemo}
+                title={hasMemo ? song.memo || '' : t('log.phSongMemo')}
+                data-layout-ignore="G3: song memo ellipsis"
+                onClick={() => setEditingMemo(true)}
+              >
+                {hasMemo ? song.memo : `${t('log.phSongMemo')}…`}
+              </button>
+            )}
+            <SafeLink className={`song-resume-link ${styles.resumeLink}`} href={safeResumeHref}>
+              {t('log.btnResumePractice')}
+            </SafeLink>
+          </div>
         </div>
       )}
-
-      <div className={`meta ${styles.songCardMeta}`}>
-        {song.lastDate
-          ? t('log.summaryRecent', { duration: fmtDuration(song.totalSeconds), date: song.lastDate })
-          : t('log.summaryNoRecent', { duration: fmtDuration(song.totalSeconds) })}
-      </div>
-
-      <div className={`song-card-edit ${styles.songCardFoot}`}>
-        <AppSelect
-          id={`songStatus-${song.id}`}
-          className={styles.selectPill}
-          ariaLabel={t('log.ariaSongStatus')}
-          value={statusVal}
-          disabled={busyStatus}
-          options={[
-            { value: 'practicing', label: t('log.statusPracticing') },
-            { value: 'paused', label: t('log.statusPaused') },
-            { value: 'done', label: t('log.statusDone') },
-          ]}
-          onChange={async (nextStatus) => {
-            setStatusVal(nextStatus);
-            setBusyStatus(true);
-            try {
-              const updated = await apiClient.songs.update(song.id, { status: nextStatus });
-              if (updated) onUpdated(updated);
-            } catch (err: any) {
-              window.alert((err && err.message) || t('log.errChangeStatus'));
-              setStatusVal(song.statusCode || 'practicing');
-            } finally {
-              setBusyStatus(false);
-            }
-          }}
-        />
-        {editingMemo ? (
-          <input
-            ref={memoInputRef}
-            type="text"
-            className={`inp ${styles.memoInlineInput}`}
-            maxLength={2000}
-            disabled={busyMemo}
-            placeholder={t('log.phSongMemo')}
-            value={memoVal}
-            onChange={(e) => setMemoVal(e.target.value)}
-            onBlur={() => void commitMemo()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                if (e.nativeEvent.isComposing) return; // IME 조합 확정 Enter는 저장하지 않는다
-                e.preventDefault();
-                void commitMemo();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setMemoVal(song.memo || '');
-                setEditingMemo(false);
-              }
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className={`${styles.memoPreviewBtn}${hasMemo ? ` ${styles.memoPreviewFilled}` : ''}`}
-            disabled={busyMemo}
-            title={hasMemo ? song.memo || '' : t('log.phSongMemo')}
-            data-layout-ignore="G3: song memo ellipsis"
-            onClick={() => setEditingMemo(true)}
-          >
-            {hasMemo ? song.memo : `${t('log.phSongMemo')}…`}
-          </button>
-        )}
-      </div>
     </article>
   );
 }
@@ -1119,29 +1093,83 @@ function OwnedLogPage(): React.ReactElement {
           className={styles.logContainer}
           hidden={isGuest || !detailSongId}
         >
-          <div className={`panel ${styles.panel}`}>
-            <div className={styles.row}>
+          {/* UR-2: 하위 화면 머리 `‹ 곡 제목 … ⋯` — 상태 변경·삭제는 ⋯ 안 */}
+          <PageHeader
+            id="detailHeader"
+            titleId="detailTitle"
+            back={
               <button
                 type="button"
-                className={`ghost mini ${styles.ghostMini}`}
+                className={pageBackClass}
                 id="btnBackSongs"
+                aria-label={t('log.linkBackSongList')}
+                title={t('log.linkBackSongList')}
                 onClick={() => {
                   setDetailSongId(null);
                   setActiveTab('songs');
                   window.history.pushState(null, '', 'log.html#songs');
                 }}
               >
-                {t('log.linkBackSongList')}
+                <NavIcon icon="back" />
               </button>
-            </div>
-            <div>
-              <h2 className={`h3 ${styles.h3}`} id="detailTitle">
-                {detailSong?.title || ''}
-              </h2>
-              <span className={`meta ${styles.meta}`} id="detailArtist">
-                {detailSong?.artist ? ` · ${detailSong.artist}` : ''}
-              </span>
-            </div>
+            }
+            title={detailSong?.title || ''}
+            actions={
+              <MoreMenu
+                id="detailMoreBtn"
+                label={t('record.btnMore')}
+                items={[
+                  ...(['practicing', 'paused', 'done'] as const).map((code) => ({
+                    key: `status-${code}`,
+                    id: `detailStatus-${code}`,
+                    label: `${t('log.ariaSongStatus')}: ${t(code === 'practicing' ? 'log.statusPracticing' : code === 'paused' ? 'log.statusPaused' : 'log.statusDone')}${detailStatus === code ? ' ✓' : ''}`,
+                    disabled: !detailSong,
+                    onSelect: async () => {
+                      if (!detailSong || code === detailStatus) return;
+                      setDetailStatus(code);
+                      try {
+                        const updated = await apiClient.songs.update(detailSong.id, { status: code });
+                        if (updated) {
+                          setDetailData((prev) => (prev ? { ...prev, song: updated } : prev));
+                        }
+                      } catch (err: any) {
+                        window.alert((err && err.message) || t('log.errChangeStatus'));
+                        setDetailStatus(detailSong.statusCode || 'practicing');
+                      }
+                    },
+                  })),
+                  {
+                    key: 'delete',
+                    id: 'btnDeleteSong',
+                    label: t('log.btnDeleteSong'),
+                    disabled: !detailSong,
+                    onSelect: async () => {
+                      if (!detailSong) return;
+                      const targetId = detailSong.id;
+                      const isViewValid = captureView();
+                      const impact = await apiClient.community.shareImpactOrNull({ songId: targetId });
+                      // 조회 대기 중 목록·다른 곡으로 옮겼거나 계정이 바뀌었으면 확인창·삭제를 하지 않는다
+                      if (!isViewValid()) return;
+                      if (!window.confirm(deleteConfirmText('song', impact))) return;
+                      try {
+                        await apiClient.songs.remove(targetId);
+                        if (!isViewValid()) return;
+                        setDetailSongId(null);
+                        setActiveTab('songs');
+                        window.history.pushState(null, '', 'log.html#songs');
+                      } catch (err: any) {
+                        window.alert((err && err.message) || t('log.errDeleteSong'));
+                      }
+                    },
+                  },
+                ]}
+              />
+            }
+          />
+          <div className={`panel ${styles.panel}`}>
+            <span className={`meta ${styles.meta}`} id="detailArtist">
+              {detailSong?.artist || ''}
+            </span>
             <div className={`meta ${styles.meta}`} id="detailMeta">
               {detailSong
                 ? detailSong.lastDate
@@ -1153,55 +1181,6 @@ function OwnedLogPage(): React.ReactElement {
               <SafeLink className="pillBtn" id="detailResume" href={detailResumeHref}>
                 {t('log.btnResumePractice')}
               </SafeLink>
-              <AppSelect
-                id="detailStatus"
-                className={styles.selectPill}
-                ariaLabel={t('log.ariaSongStatus')}
-                value={detailStatus}
-                options={[
-                  { value: 'practicing', label: t('log.statusPracticing') },
-                  { value: 'paused', label: t('log.statusPaused') },
-                  { value: 'done', label: t('log.statusDone') },
-                ]}
-                onChange={async (next) => {
-                  if (!detailSong) return;
-                  setDetailStatus(next);
-                  try {
-                    const updated = await apiClient.songs.update(detailSong.id, { status: next });
-                    if (updated) {
-                      setDetailData((prev) => (prev ? { ...prev, song: updated } : prev));
-                    }
-                  } catch (err: any) {
-                    window.alert((err && err.message) || t('log.errChangeStatus'));
-                    setDetailStatus(detailSong.statusCode || 'practicing');
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="ghostBtn"
-                id="btnDeleteSong"
-                onClick={async () => {
-                  if (!detailSong) return;
-                  const targetId = detailSong.id;
-                  const isViewValid = captureView();
-                  const impact = await apiClient.community.shareImpactOrNull({ songId: targetId });
-                  // 조회 대기 중 목록·다른 곡으로 옮겼거나 계정이 바뀌었으면 확인창·삭제를 하지 않는다
-                  if (!isViewValid()) return;
-                  if (!window.confirm(deleteConfirmText('song', impact))) return;
-                  try {
-                    await apiClient.songs.remove(targetId);
-                    if (!isViewValid()) return;
-                    setDetailSongId(null);
-                    setActiveTab('songs');
-                    window.history.pushState(null, '', 'log.html#songs');
-                  } catch (err: any) {
-                    window.alert((err && err.message) || t('log.errDeleteSong'));
-                  }
-                }}
-              >
-                {t('log.btnDeleteSong')}
-              </button>
             </div>
             <div className={styles.field}>
               <label className={styles.lab} htmlFor="detailMemo">
