@@ -2207,7 +2207,8 @@ for (const [label, impact, expectExtra] of [
     await page.goto('/log.html#songs', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
     const song = STATES.userData.songs[0];
-    await page.getByRole('button', { name: '곡 삭제' }).first().click();
+    await page.getByRole('button', { name: '더 보기' }).first().click();
+    await page.getByRole('menuitem', { name: '곡 삭제' }).click();
     await expect.poll(() => deletes).toBe(1);
     expect(impactQueries).toEqual([`songId=${song.id}`]);
     expect(messages).toHaveLength(1);
@@ -2267,7 +2268,8 @@ test('S3b4-P10t 곡 카드 삭제: 영향 조회 대기 중 기록 탭으로 바
   await page.setViewportSize({ width: 1280, height: 900 });
   const ctx = await openWithGatedImpact(page, '/log.html#songs');
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  await page.getByRole('button', { name: '곡 삭제' }).first().click();
+  await page.getByRole('button', { name: '더 보기' }).first().click();
+  await page.getByRole('menuitem', { name: '곡 삭제' }).click();
   await expect.poll(() => ctx.counts.impact).toBe(1);
   await page.locator('#tab-log').click();
   await expect(page.locator('#tab-log')).toHaveAttribute('aria-selected', 'true');
@@ -2276,7 +2278,7 @@ test('S3b4-P10t 곡 카드 삭제: 영향 조회 대기 중 기록 탭으로 바
   expect(ctx.counts.deletes).toBe(0);
   // 목록으로 돌아오면 삭제 버튼이 다시 눌린다(busy 해제)
   await page.locator('#tab-songs').click();
-  await expect(page.getByRole('button', { name: '곡 삭제' }).first()).toBeEnabled();
+  await expect(page.getByRole('button', { name: '더 보기' }).first()).toBeEnabled();
 });
 
 // ── S3b-4 D7: 녹음 삭제 확인에 공유 영향 문장 ──
@@ -2418,7 +2420,8 @@ test('CV3-E4 episode pick sends post provenance and handles a song limit before 
   await openCommunityPro(page);
   const moreBtn = page.locator('#communityPostsRow [data-episode-more]').first();
   await moreBtn.click();
-  const pickBtn = page.locator('#communityPostsRow [data-episode-pick]').first();
+  // 메뉴는 document.body 포털에 뜬다
+  const pickBtn = page.locator('[data-episode-pick]').first();
   const posts = await captureSongPost(page, 403, { code: 'SONG_LIMIT_EXCEEDED', message: 'Limit reached' });
   await pickBtn.click();
   await expect(page.locator('[data-episode-pick-error]')).toContainText('\uACE1 \uD55C\uB3C4');
