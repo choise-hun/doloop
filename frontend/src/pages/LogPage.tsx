@@ -324,6 +324,7 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
       <button
         type="button"
         className={`song-card-toggle ${styles.songCardToggle}`}
+        aria-label={t('log.ariaToggleSong', { title: song.title })}
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={() => setExpanded((v) => !v)}

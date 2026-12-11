@@ -1240,6 +1240,7 @@ export const EN: Record<I18nKey, string> = {
   'log.deleteSongShared': '{cards} shared card(s) and {attachments} shared recording(s) will also be removed from the community.',
   'log.errDeleteSong': "Failed to delete song",
   'log.btnDeleteSong': "Delete Song",
+  'log.ariaToggleSong': "Show or hide details: {title}",
   'log.btnSave': "Save",
   'log.loadingRecords': "Loading practice log...",
   'log.loadRecordsFailed': "Could not load practice log",

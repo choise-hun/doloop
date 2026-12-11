@@ -1240,6 +1240,7 @@ export const JA: Record<I18nKey, string> = {
   'log.deleteSongShared': '共有カード{cards}件・共有録音{attachments}件もコミュニティから削除されます。',
   'log.errDeleteSong': "曲を削除できませんでした",
   'log.btnDeleteSong': "曲を削除",
+  'log.ariaToggleSong': "詳細を開閉: {title}",
   'log.btnSave': "保存",
   'log.loadingRecords': "記録を読み込み中…",
   'log.loadRecordsFailed': "練習記録を読み込めませんでした",

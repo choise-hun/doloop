@@ -1255,6 +1255,7 @@ export const KO = {
   'log.deleteSongShared': '공유 카드 {cards}개·공유 녹음 {attachments}개도 커뮤니티에서 삭제됩니다.',
   'log.errDeleteSong': "곡 삭제에 실패했어요",
   'log.btnDeleteSong': "곡 삭제",
+  'log.ariaToggleSong': "상세 펼치기/접기: {title}",
   'log.btnSave': "저장",
   'log.loadingRecords': "기록을 불러오는 중...",
   'log.loadRecordsFailed': "연습 기록을 불러오지 못했어요",
