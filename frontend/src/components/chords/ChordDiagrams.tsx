@@ -433,6 +433,7 @@ export interface NeckSvgProps {
   block?: { lo: number; hi: number } | null;
   label?: string;
   notes: ReadonlyArray<DiagramNote>;
+  showStringLabels?: boolean;
   onNoteClick?: (pitch: number, note: DiagramNote) => void;
 }
 
@@ -445,11 +446,12 @@ export function NeckSvg({
   block = null,
   label = t('chords.fretboardDefaultLabel'),
   notes,
+  showStringLabels = false,
   onNoteClick,
 }: NeckSvgProps): React.ReactElement {
   const n = open.length;
   const VW = 1000;
-  const L = 38;
+  const L = showStringLabels ? 38 : 16;
   const R = 14;
   const T = 20;
   const GAP = isBass ? 34 : 30;
@@ -530,9 +532,11 @@ export function NeckSvg({
               y1={yOf(s)}
               y2={yOf(s)}
             />
-            <text className="slab" x={fx(18)} y={yOf(s)}>
-              {strLabel}
-            </text>
+            {showStringLabels && (
+              <text className="slab" x={fx(18)} y={yOf(s)}>
+                {strLabel}
+              </text>
+            )}
           </React.Fragment>
         );
       })}

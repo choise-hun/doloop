@@ -282,7 +282,7 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
                 </React.Fragment>
               ))}
             </ul>,
-            document.body
+            triggerRef.current?.closest('dialog[open]') ?? document.body
           )
         : null}
     </>

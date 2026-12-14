@@ -18,13 +18,13 @@ for (const width of [390, 768, 1150, 1280]) {
     const geometry = await page.locator('#sc-block').evaluate((el) => {
       const field = el.parentElement;
       const board = document.querySelector('#sc-board').parentElement;
-      const legend = field.nextElementSibling;
+      const sliders = field.nextElementSibling;
       const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
       return {
         samePanel: board.parentElement === field.parentElement,
         followsBoard: field.previousElementSibling === board,
-        precedesLegend: legend.className.includes('legend'),
-        board: rect(board), field: rect(field), legend: rect(legend),
+        precedesSliders: sliders.className.includes('scSliders'),
+        board: rect(board), field: rect(field), sliders: rect(sliders),
         buttons: [...el.querySelectorAll('button')].map((b) => {
           const s = getComputedStyle(b);
           return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, height: b.getBoundingClientRect().height };
@@ -33,12 +33,11 @@ for (const width of [390, 768, 1150, 1280]) {
     });
     expect(geometry.samePanel).toBe(true);
     expect(geometry.followsBoard).toBe(true);
-    expect(geometry.precedesLegend).toBe(true);
+    expect(geometry.precedesSliders).toBe(true);
     expect(geometry.field.top).toBeGreaterThanOrEqual(geometry.board.bottom);
-    expect(geometry.legend.top).toBeGreaterThanOrEqual(geometry.field.bottom);
+    expect(geometry.sliders.top).toBeGreaterThanOrEqual(geometry.field.bottom);
     for (const edge of ['left', 'right']) {
       expect(Math.abs(geometry.board[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
-      expect(Math.abs(geometry.legend[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
     }
     expect(geometry.buttons).toHaveLength(6);
     for (const button of geometry.buttons) {
@@ -70,15 +69,15 @@ for (const width of [390, 768, 1150, 1280]) {
     const geometry = await page.locator('#sc-nps').evaluate((el) => {
       const field = el.parentElement;
       const board = document.querySelector('#sc-board').parentElement;
-      const legend = field.nextElementSibling;
+      const sliders = field.nextElementSibling;
       const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
       const info = document.querySelector('#sc-nps-info');
       const wide = document.querySelector('#sc-nps-wide');
       return {
         samePanel: board.parentElement === field.parentElement,
         followsBoard: field.previousElementSibling === board,
-        precedesLegend: legend.className.includes('legend'),
-        board: rect(board), field: rect(field), legend: rect(legend), chips: rect(el), info: rect(info), wide: rect(wide),
+        precedesSliders: sliders.className.includes('scSliders'),
+        board: rect(board), field: rect(field), sliders: rect(sliders), chips: rect(el), info: rect(info), wide: rect(wide),
         infoInField: field.contains(info), wideInField: field.contains(wide),
         buttons: [...el.querySelectorAll('button')].map((b) => {
           const s = getComputedStyle(b);
@@ -88,15 +87,14 @@ for (const width of [390, 768, 1150, 1280]) {
     });
     expect(geometry.samePanel).toBe(true);
     expect(geometry.followsBoard).toBe(true);
-    expect(geometry.precedesLegend).toBe(true);
+    expect(geometry.precedesSliders).toBe(true);
     expect(geometry.infoInField && geometry.wideInField).toBe(true);
     expect(geometry.field.top).toBeGreaterThanOrEqual(geometry.board.bottom);
     expect(geometry.info.top).toBeGreaterThanOrEqual(geometry.chips.bottom);
     expect(geometry.wide.top).toBeGreaterThanOrEqual(geometry.info.bottom);
-    expect(geometry.legend.top).toBeGreaterThanOrEqual(geometry.field.bottom);
+    expect(geometry.sliders.top).toBeGreaterThanOrEqual(geometry.field.bottom);
     for (const edge of ['left', 'right']) {
       expect(Math.abs(geometry.board[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
-      expect(Math.abs(geometry.legend[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
     }
     expect(geometry.wide.right).toBeLessThanOrEqual(geometry.field.right + 1);
     expect(geometry.buttons).toHaveLength(8);
@@ -159,7 +157,9 @@ for (const state of ['unsupported', 'circle', 'nps', 'nps-wide']) {
         await pickOption(page, 'sc-type', 'harmMinor');
         await expect(page.locator('#sc-nps-wide')).toBeVisible();
       } else {
+        await page.getByRole('button', { name: '연습실 설정' }).click();
         await page.locator('#sc-mode button').nth(1).click();
+        await page.keyboard.press('Escape');
         await expect(page.locator('#sc-circle')).toBeVisible();
       }
     },
@@ -219,8 +219,8 @@ test('DS23-C1 네 변 1px 카드·T1 제목 (1280)', async ({ page }) => {
   expect(card.colors).toBe(tk.seamHairline);
   expect(card.shadow, '패널 카드를 찾았는지').not.toBe('none');
   expect(card.radius).toBe('3px');
-  const h1 = await page.locator('h1').first().evaluate((el) => ({ w: getComputedStyle(el).fontWeight, f: getComputedStyle(el).fontSize }));
-  expect(h1).toEqual({ w: '300', f: '24px' });
+  const h1 = await page.locator('h1').first().evaluate((el) => ({ w: getComputedStyle(el).fontWeight, t: el.textContent.trim() }));
+  expect(h1).toEqual({ w: '900', t: 'ALL' });
   const sc = await page.locator('#sc-title').evaluate((el) => ({ w: getComputedStyle(el).fontWeight, f: getComputedStyle(el).fontSize }));
   expect(sc).toEqual({ w: '300', f: '24px' });
 });
@@ -369,7 +369,7 @@ const C5_CASES = [
   ...['scale', 'tone', 'matrix', 'circle', 'reint', 'tf', 'ds'].map((tab) => ({ name: `기타 ${tab}`, tab })),
   { name: '기타 prog 진행 선택', tab: 'prog', path: '/chords.html#prog?c=C%2CG%2CAm%2CF', prep: async (page) => { await page.locator('#pp-boxes > figure').nth(1).click(); await expect(page.locator('#pp-cur')).toBeVisible(); } },
   { name: '기타 reint 개방현 입력', tab: 'reint', prep: async (page) => { for (const s of ['0', '5']) await page.locator(`#pane-reint svg.fb rect.hit[data-s="${s}"][data-f="0"]`).first().click(); } },
-  { name: '기타 scale 왼손', tab: 'scale', prep: async (page) => { await page.locator('#sc-hand button').nth(1).click(); } },
+  { name: '기타 scale 왼손', tab: 'scale', prep: async (page) => { await page.getByRole('button', { name: '연습실 설정' }).click(); await page.locator('#sc-hand button').nth(1).click(); await page.keyboard.press('Escape'); } },
   { name: '기타 scale CAGED C', tab: 'scale', prep: async (page) => { await page.locator('#sc-block button').nth(1).click(); } },
   { name: '기타 scale 확대 최대', tab: 'scale', prep: async (page) => { const zoom = page.locator('#sc-zoom'); await zoom.fill(await zoom.getAttribute('max')); } },
   { name: '베이스 scale', tab: 'scale', instrument: 'bass' },
@@ -403,17 +403,17 @@ test('AS-1 코드 화면 AppSelect 21곳 접근 이름(getByRole combobox) 및 �
     await expect(box).toHaveAttribute('id', id);
   };
 
-  // 상단 악기 설정 (열림 시)
-  await page.locator('#instrument-settings summary').click();
+  // 상단 설정 모달: 튜닝 + 5도권 마디 수
+  await page.getByRole('button', { name: '연습실 설정' }).click();
   await checkCombo('instrument-tuning', '현 수 · 튜닝');
+  await page.locator('#sc-mode button').nth(1).click();
+  await checkCombo('sc-bars', '키당 마디 수');
+  await page.locator('#sc-mode button').nth(0).click();
+  await page.keyboard.press('Escape');
 
   // 1. scale
   await checkCombo('sc-root', '루트 음');
   await checkCombo('sc-type', '스케일 종류');
-  await page.locator('#sc-mode button').nth(1).click();
-  await checkCombo('sc-root', '시작 루트');
-  await checkCombo('sc-bars', '키당 마디 수');
-  await page.locator('#sc-mode button').nth(0).click();
 
   // 선택창 열린 상태 확인 및 스크린샷(LAYOUT_SHOTS=1)
   await page.locator('#sc-type').click();
@@ -434,14 +434,19 @@ test('AS-1 코드 화면 AppSelect 21곳 접근 이름(getByRole combobox) 및 �
   await page.locator('#tab-circle').click();
   await checkCombo('cc-root', '시작 루트');
   await checkCombo('cc-top', '탑노트 음정');
+  await page.getByRole('button', { name: '연습실 설정' }).click();
   await checkCombo('cc-str', '탑노트 줄');
+  await page.keyboard.press('Escape');
   await page.locator('#tab-reint').click();
   await checkCombo('ri-key', '키 선택');
   await page.locator('#tab-tf').click();
   await checkCombo('a-kind', '진행 성격');
+  await page.getByRole('button', { name: '연습실 설정' }).click();
+  await checkCombo('a-guide', '가이드톤 필수');
+  await page.locator('#a-pent').check();
   await checkCombo('a-proot', '펜타토닉 기준 루트');
   await checkCombo('a-ptype', '펜타 종류');
-  await checkCombo('a-guide', '가이드톤 필수');
+  await page.keyboard.press('Escape');
   await page.locator('#tab-ds').click();
   await checkCombo('ds-root', '루트 음');
   await checkCombo('ds-scale', '스케일 종류');

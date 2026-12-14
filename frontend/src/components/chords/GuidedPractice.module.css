@@ -52,7 +52,13 @@
   padding: 16px;
   text-align: center;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.cardFull {
+  grid-column: 1 / -1;
+  min-height: clamp(160px, 18vw, 220px);
 }
 
 .card:hover {

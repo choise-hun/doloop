@@ -45,18 +45,113 @@
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
   gap: 8px;
 }
 
 .tab {
   min-height: 44px;
   font: inherit;
+  font-size: 13px;
+  line-height: 1.3;
   border: 1px solid var(--seam-hairline);
   background: var(--cream);
   color: var(--ink);
-  padding: 8px 16px;
+  padding: 8px 10px;
   border-radius: var(--radius-block);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  cursor: pointer;
+}
+
+.headerIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+
+.settingsDialog {
+  box-sizing: border-box;
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 16px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.settingsDialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settingsDialog::backdrop {
+  background: var(--scrim);
+}
+
+.settingsDialogHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settingsDialogHead h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.settingsDialogBody {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settingsSection {
+  border-top: 1px solid var(--seam-hairline);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settingsSection h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.settingsGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-end;
+}
+
+.settingsDialogFoot {
+  border-top: 1px solid var(--seam-hairline);
+  padding-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.settingsApplyBtn {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-block);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }
 

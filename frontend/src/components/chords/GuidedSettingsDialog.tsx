@@ -10,11 +10,6 @@ import styles from './GuidedPractice.module.css';
 
 const groups: Group[] = ['basics', 'advanced'];
 const scaleNames = ['major', 'minor', 'dorian', 'mixolydian', 'pentMaj', 'pentMin'];
-const tools = () => [
-  ['scale', t('guided.scaleTool')], ['tone', t('guided.toneTool')], ['matrix', t('guided.matrixTool')],
-  ['circle', t('guided.circleTool')], ['reint', t('guided.reintTool')], ['tf', t('guided.tfTool')],
-  ['ds', t('guided.dsTool')], ['prog', t('chords.progPlayTitle')],
-];
 
 export function GuidedSelect<V extends string | number>({ label, value, options, onChange, field }: {
   label: string; value: V; options: ReadonlyArray<readonly [V, ReactNode]>;
@@ -227,10 +222,6 @@ export function GuidedSettingsDialog({ settings, uid, restored, scaleId, onClose
           </div>
         </section>}
       </fieldset>}
-      {!saving && <details className={styles.settingsSection}>
-        <summary>{t('guided.tools')}</summary>
-        <ul className={styles.tools}>{tools().map(([hash, title]) => <li key={hash}><a href={`#${hash}`}>{title}</a></li>)}</ul>
-      </details>}
     </div>
     <footer className={styles.actions}>
       {uid && !saving && !unauthorized && online && lookupFailed && <button type="button" onClick={() => void settings.refresh()}>{t('guided.retryGet')}</button>}

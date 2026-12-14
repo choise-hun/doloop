@@ -78,3 +78,35 @@ for (const [lang, width] of [['ko', 1280], ['en', 1280], ['ja', 1280], ['ja', 39
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+test('PRACTICE 허브 ALL 카드 진입·복귀·탭 번호 제거 및 keep-all 검증', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApp(page, STATES.guest);
+  await page.goto('/chords.html');
+  const allCard = page.getByTestId('guided-all-card');
+  await expect(allCard).toBeVisible();
+  await expect(allCard).toContainText('ALL');
+  const coreBox = await page.getByRole('button', { name: /^CORE\b/ }).boundingBox();
+  const proBox = await page.getByRole('button', { name: /^PRO\b/ }).boundingBox();
+  const allBox = await allCard.boundingBox();
+  expect(allBox.y).toBeGreaterThanOrEqual(coreBox.y + coreBox.height);
+  expect(allBox.width).toBeGreaterThan(coreBox.width * 1.5);
+  expect(Math.abs(allBox.x - coreBox.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs((allBox.x + allBox.width) - (proBox.x + proBox.width))).toBeLessThanOrEqual(2);
+
+  await allCard.click();
+  await expect(page).toHaveURL(/#scale$/);
+  await expect(page.locator('h1')).toHaveText('ALL');
+  await expect(page.locator('#sc-notes')).toHaveCount(0);
+  await expect(page.locator('#sc-board svg text.slab')).toHaveCount(0);
+  const tabTexts = await page.locator('[role="tab"]').allTextContents();
+  expect(tabTexts).toHaveLength(8);
+  for (const label of tabTexts) {
+    expect(label).not.toMatch(/^\d+\s*·/);
+  }
+  const wordBreak = await page.locator('#tab-matrix').evaluate((el) => getComputedStyle(el).wordBreak);
+  expect(wordBreak).toBe('keep-all');
+
+  await page.getByRole('button', { name: '연습 선택으로 돌아가기' }).click();
+  await expect(page.getByTestId('guided-all-card')).toBeVisible();
+});

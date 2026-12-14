@@ -11,10 +11,20 @@ async function openScale(page) {
   await expect(page.locator('#sc-board svg')).toBeVisible();
 }
 
+async function openSettings(page) {
+  await page.getByRole('button', { name: '연습실 설정' }).click();
+  await expect(page.locator('#chords-settings-dialog')).toBeVisible();
+}
+
+async function closeSettings(page) {
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#chords-settings-dialog')).toBeHidden();
+}
+
 async function pickTuning(page, tuning) {
-  const settings = page.locator('#instrument-settings');
-  if (!(await settings.evaluate((el) => el.open))) await settings.locator('summary').click();
+  await openSettings(page);
   await pickOption(page, 'instrument-tuning', tuning);
+  await closeSettings(page);
 }
 
 async function pressedPitches(page) {
@@ -39,6 +49,9 @@ test('NP-2 g6 화성단음계: 3NPS 줄로 교체, P1 기본, 폼 18음', async 
   expect(await pressedPitches(page)).toEqual(form.notes.map((n) => n.pitch));
   await expect(page.locator('#sc-nps-info')).toHaveText('P1 · 1도(C) 시작 · 8~13프렛');
   await expect(page.locator('#sc-nps-wide')).toHaveCount(0);
+  await openSettings(page);
+  await page.locator('#sc-show-legend').check();
+  await closeSettings(page);
   await expect(page.locator('#pane-scale')).toContainText('3NPS 포지션 폼');
 
   // 전체: 폼·띠 없음, 정보 줄 없음
@@ -95,6 +108,9 @@ test('NP-2 미지원 튜닝(b6)·다른 스케일·키보드', async ({ page }) 
   await expect(page.locator('#sc-block-msg')).toHaveText('화성·가락단음계의 3NPS 7포지션은 기타 6현에서 제공합니다. 지금은 전체 지판으로 표시합니다.');
   await expect(page.locator('#sc-block button').last()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#sc-board .blk, #sc-board .press')).toHaveCount(0);
+  await openSettings(page);
+  await page.locator('#sc-show-legend').check();
+  await closeSettings(page);
   await expect(page.locator('#pane-scale')).toContainText('CAGED 블럭 폼');
 
   // 기타 7현도 미지원

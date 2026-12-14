@@ -235,6 +235,10 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
         data-align-group="guidedCards:top,height@601">
         <strong>{groupName(id)}</strong><span>{t(descriptions[id])}</span>
       </button>)}
+      <a href="#scale" className={`${styles.card} ${styles.cardFull}`} data-testid="guided-all-card"
+        onClick={() => stop()}>
+        <strong>{t('guided.allCard')}</strong><span>{t('guided.allDescription')}</span>
+      </a>
     </div>}
     {group && current && frame && tempo && <section className={styles.run} aria-labelledby="guided-group-heading">
       <header className={styles.runHeader}>
