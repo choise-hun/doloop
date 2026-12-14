@@ -300,13 +300,28 @@
   accent-color: var(--ink);
 }
 
+.quotaHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quotaValue {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .quotaBar {
   width: 100%;
-  height: 12px;
+  height: 8px;
   appearance: none;
   -webkit-appearance: none;
   border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-block);
   overflow: hidden;
   background: var(--surface2);
 }
@@ -452,16 +467,131 @@
   align-self: flex-start;
 }
 
-/* UR-4: 표시 이름 — 입력과 저장을 한 줄에 */
+/* UR-4: 표시 이름 — 좌측 라벨/설명 + 우측 입력과 저장 한 줄 */
+.serviceBody :global(#accDisplayNameForm) {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.serviceBody :global(#accDisplayNameForm) > div:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
 .serviceBody :global(#accDisplayNameForm) > div:nth-child(2) {
   display: flex;
+  flex: 0 1 340px;
+  width: 100%;
   gap: 8px;
-  align-items: stretch;
+  align-items: center;
 }
 
 .serviceBody :global(#accDisplayNameForm) > div:nth-child(2) > input {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+
+.serviceBody :global(#accDisplayNameMsg) {
+  flex-basis: 100%;
+}
+
+/* 설정 행 공통 패턴: 좌측 라벨/설명 + 우측 값/컨트롤 */
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.settingRowInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.settingRowLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.settingRowValue {
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.settingRowActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.driveStatus {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dangerDisclosure {
+  border-top: 1px solid var(--seam-hairline);
+  padding-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.dangerDisclosure > summary {
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.accountFooter {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0;
+}
+
+.privacyLink {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.privacyLink:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* 접이식 바로 아래 첫 패널은 이중 상단선 제거 */
+.serviceBody > .panel:first-of-type,
+.groupItem > .panel:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* 데스크톱 설정 목록 보조 버튼 크기 억제 (모바일 G7b 44px 유지, OpsPanel 제외) */
+@media (min-width: 769px) {
+  .settingRowActions :global(.ghostBtn),
+  .settingRowActions :global(.pillBtn),
+  .serviceBody :global(#accDisplayNameSave) {
+    min-height: 36px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
 }
 
 /* 로그인 방식 관리 — 다른 패널처럼 위 가는 선만 */

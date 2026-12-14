@@ -268,7 +268,6 @@ export function AuthPanel({
           : 'auth.submitSignin';
   const Title = variant === 'modal' ? 'h2' : 'h3';
   const formAlign = 'authFormCol:left,right';
-  const tabs = ['signin', 'signup'] as const;
 
   return (
     <section className={styles.card} data-auth-panel={mode}>
@@ -282,23 +281,6 @@ export function AuthPanel({
       </header>
       {nativeStatus}
       {!state.configured && <p role="status">{t('auth.supabaseConfigReq')}</p>}
-      {accountMode && (
-        <div className={styles.tabs} role="tablist" aria-label={t('auth.tabListAria')}
-          onKeyDown={event => {
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || blocked) return;
-            event.preventDefault();
-            const next = event.key === 'Home' ? 'signin' : event.key === 'End' ? 'signup'
-              : mode === 'signin' ? 'signup' : 'signin';
-            switchMode(next);
-            document.getElementById(id + next)?.focus();
-          }}>
-          {tabs.map(tab => <button key={tab} id={id + tab} type="button" role="tab" aria-selected={mode === tab}
-            aria-controls={id + '-form'} tabIndex={mode === tab ? 0 : -1} disabled={blocked}
-            data-align-group="authTabs:top,bottom,height" onClick={() => switchMode(tab)}>
-            {t(tab === 'signin' ? 'auth.tabSignin' : 'auth.tabSignup')}
-          </button>)}
-        </div>
-      )}
       {mode === 'verify' && <><p>{t('auth.verifySent', { email })}</p><p>{t('auth.verifySpamHint')}</p></>}
       {mode === 'duplicate' && <p>{t('auth.dupDesc', { email })}</p>}
       {mode === 'forgot' && <><p>{t('auth.forgotDesc')}</p><p>{t('auth.resetSameBrowser')}</p></>}
@@ -307,7 +289,7 @@ export function AuthPanel({
       )}
       {mode === 'link_password' && <p>{t(needsGoogleVerification ? 'auth.linkPwVerifyFirst' : 'auth.linkPwDesc')}</p>}
       {mode !== 'verify' && mode !== 'duplicate' && (mode !== 'recovery' || uid) && (
-        <div id={id + '-form'} role={accountMode ? 'tabpanel' : undefined} aria-labelledby={accountMode ? id + mode : undefined}>
+        <div id={id + '-form'}>
           <form noValidate onSubmit={submit}>
             <fieldset className={styles.form} disabled={blocked}>
               {(accountMode || mode === 'forgot' || mode === 'link_password') && <label className={styles.field} data-align-group={formAlign}>
@@ -343,16 +325,23 @@ export function AuthPanel({
       )}
       {error && <p className={styles.error} role="alert">{t(error)}</p>}
       {notice && <p className={styles.notice} role="status">{t(notice)}</p>}
-      {resendEmail && <button type="button" disabled={blocked || remaining > 0} onClick={resend}>
+      {resendEmail && <button type="button" className={styles.secondaryBtn} disabled={blocked || remaining > 0} onClick={resend}>
         {remaining ? t('auth.resendCooldown', { sec: remaining }) : t('auth.resendBtn')}
       </button>}
       {mode === 'signin' && <button type="button" className={styles.text} onClick={resetPassword} disabled={blocked}>{t('auth.forgotLink')}</button>}
       {accountMode && <>
         <p className={styles.divider}>{t('auth.orDivider')}</p>
-        <button id={googleButtonId} type="button" disabled={blocked}
+        <button id={googleButtonId} type="button" className={styles.secondaryBtn} disabled={blocked}
           data-align-group={formAlign} onClick={() => void run(() => auth.signIn(window.location.href), true)}>
           {t('auth.continueGoogle')}
         </button>
+        <div className={styles.switchFooter}>
+          <button type="button" className={styles.switchBtn} data-auth-switch={mode === 'signin' ? 'signup' : 'signin'}
+            data-align-group={formAlign} disabled={blocked}
+            onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}>
+            {t(mode === 'signin' ? 'auth.switchToSignup' : 'auth.switchToSignin')}
+          </button>
+        </div>
       </>}
       {mode === 'duplicate' && <button type="button" className={styles.primary} data-primary-cta="true"
         disabled={blocked} onClick={() => switchMode('link_password')}>{t('auth.dupGoLinkPw')}</button>}

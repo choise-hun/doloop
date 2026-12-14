@@ -445,7 +445,7 @@ export function SettingsPage(): React.ReactElement {
           <summary className={styles.serviceSummary} data-align-group="accountDisclosure:left,right">{groupSummary('accountStorage')}</summary>
           <div className={styles.serviceBody} data-align-group="accountDisclosure:left,right">
         <h2 id="hAccount">{t('settings.secAccount')}</h2>
-        <p id="accDesc">{t('settings.accDesc')}</p>
+        <p id="accDesc" hidden={signedIn}>{t('settings.accDesc')}</p>
 
         {authMode && !embedded && (
           <AuthPanel key={authMode + ':' + (activeUid ?? '')} variant="inline" initialMode={authMode}
@@ -469,149 +469,158 @@ export function SettingsPage(): React.ReactElement {
         </div>
 
         <div className={styles.stack} id="accUser" hidden={!signedIn || Boolean(authMode && !embedded)}>
-          <p>
-            {t('settings.accEmailLabel')} <b id="accEmail">{email}</b>{' '}
-            <span id="accName" className="hint">
-              {nameSuffix}
-            </span>
-          </p>
+          <div className={styles.settingRow}>
+            <div className={styles.settingRowInfo}>
+              <span className={styles.settingRowLabel}>{t('settings.accEmailLabel')}</span>
+              <span className={styles.settingRowValue}>
+                <b id="accEmail">{email}</b>{' '}
+                <span id="accName" className="hint">
+                  {nameSuffix}
+                </span>
+              </span>
+            </div>
+            <div className={styles.settingRowActions}>
+              <button
+                className="ghostBtn"
+                type="button"
+                id="btnLogout"
+                disabled={busyAuth}
+                onClick={async () => {
+                  setBusyAuth(true);
+                  try {
+                    await auth.signOut();
+                    setAccMsg({ text: t('settings.logoutSuccess'), kind: 'ok' });
+                  } catch (e: any) {
+                    setAccMsg({ text: (e && e.message) || t('settings.logoutFail'), kind: 'err' });
+                  } finally {
+                    setBusyAuth(false);
+                  }
+                }}
+              >
+                {t('settings.logoutBtn')}
+              </button>
+            </div>
+          </div>
           <DisplayNameForm />
           {activeUid && !embedded && !authMode && <AuthMethods key={activeUid} email={user?.email ?? email}
             linked={authState.linkedProviders} disabled={busyAuth || !authState.configured ||
               ['opening', 'waiting', 'exchanging'].includes(authState.login?.status ?? '')} />}
-          <div className={styles.field} id="accQuota">
-            <span className={styles.lab}>
-              {t('settings.quotaTitle')} (<span id="quotaText">{quotaText}</span>)
-            </span>
-            <progress className={`tl-bar ${styles.quotaBar}`} id="quotaBar" max={quota} value={used} />
-          </div>
 
           <div className={styles.panel} id="driveStoragePanel">
             <h3>{t('settings.driveTitle')}</h3>
-            <p className="hint">
-              {t('settings.driveHintPre')}<b>{t('settings.driveHintBold')}</b>{t('settings.driveHintPost')}
-            </p>
-            <p className="hint" id="driveProviderText">
-              {authState.me
-                ? isDrive
-                  ? t('settings.driveUsing')
-                  : t('settings.driveDefault')
-                : ''}
-            </p>
+            <div className={styles.field} id="accQuota">
+              <div className={styles.quotaHead}>
+                <span className={styles.lab}>{t('settings.quotaTitle')}</span>
+                <span id="quotaText" className={styles.quotaValue}>{quotaText}</span>
+              </div>
+              <progress className={`tl-bar ${styles.quotaBar}`} id="quotaBar" max={quota} value={used} />
+            </div>
+            <div className={styles.settingRow}>
+              <div className={styles.settingRowInfo}>
+                <p className="hint">
+                  {t('settings.driveHintPre')}<b>{t('settings.driveHintBold')}</b>{t('settings.driveHintPost')}
+                </p>
+                <p className={styles.driveStatus} id="driveProviderText">
+                  {authState.me
+                    ? isDrive
+                      ? t('settings.driveUsing')
+                      : t('settings.driveDefault')
+                    : ''}
+                </p>
+              </div>
+              <div className={styles.settingRowActions}>
+                <button
+                  className="pillBtn"
+                  type="button"
+                  id="btnDriveEnable"
+                  hidden={isDrive}
+                  disabled={busyDrive || syncState.enabled}
+                  onClick={async () => {
+                    const generation = auth.getSessionGeneration();
+                    setDriveMsg({ text: '', kind: '' });
+                    setBusyDrive(true);
+                    try {
+                      await drive.enableDriveStorage();
+                      if (generation !== auth.getSessionGeneration()) return;
+                      setDriveMsg({ text: t('settings.driveEnableSuccess'), kind: 'ok' });
+                      await auth.fetchMe();
+                    } catch (err: any) {
+                      if (generation !== auth.getSessionGeneration() || err?.name === 'AbortError') return;
+                      setDriveMsg({
+                        text: (err && err.message) || t('settings.driveEnableFail'),
+                        kind: 'err',
+                      });
+                    } finally {
+                      setBusyDrive(false);
+                    }
+                  }}
+                >
+                  {t('settings.driveEnableBtn')}
+                </button>
+                <button
+                  className="ghostBtn"
+                  type="button"
+                  id="btnDriveDisable"
+                  hidden={!isDrive}
+                  disabled={busyDrive}
+                  onClick={async () => {
+                    const generation = auth.getSessionGeneration();
+                    setDriveMsg({ text: '', kind: '' });
+                    setBusyDrive(true);
+                    try {
+                      await drive.disableDriveStorage();
+                      if (generation !== auth.getSessionGeneration()) return;
+                      setDriveMsg({ text: t('settings.driveDisableSuccess'), kind: 'ok' });
+                      await auth.fetchMe();
+                    } catch (err: any) {
+                      if (generation !== auth.getSessionGeneration() || err?.name === 'AbortError') return;
+                      setDriveMsg({ text: (err && err.message) || t('settings.driveDisableFail'), kind: 'err' });
+                    } finally {
+                      setBusyDrive(false);
+                    }
+                  }}
+                >
+                  {t('settings.driveDisableBtn')}
+                </button>
+                <button
+                  className="ghostBtn"
+                  type="button"
+                  id="btnDriveMigrate"
+                  hidden={!isDrive}
+                  disabled={busyDrive || syncState.enabled}
+                  onClick={async () => {
+                    if (!window.confirm(t('settings.driveMigrateConfirm'))) return;
+                    setBusyDrive(true);
+                    setDriveMsg({ text: t('settings.driveMigrateStart'), kind: '' });
+                    try {
+                      const res = await drive.migrateAllToDrive((p) => {
+                        setDriveMsg({ text: t('settings.driveMigrateProgress', { current: p.current, total: p.total }), kind: '' });
+                      });
+                      setDriveMsg({
+                        text: t('settings.driveMigrateDone', { migrated: res.migrated, skipped: res.skipped }),
+                        kind: 'ok',
+                      });
+                      await auth.fetchMe();
+                    } catch (err: any) {
+                      setDriveMsg({ text: (err && err.message) || t('settings.driveMigrateFail'), kind: 'err' });
+                    } finally {
+                      setBusyDrive(false);
+                    }
+                  }}
+                >
+                  {t('settings.driveMigrateBtn')}
+                </button>
+              </div>
+            </div>
             <p className={`msg${driveMsg.kind ? ' ' + driveMsg.kind : ''}`} id="driveStatusMsg" role="status">
               {driveMsg.text}
             </p>
             <p className="msg err" id="driveConflictNotice" role="status" hidden={!syncState.enabled}>
               {t('settings.driveConflictNotice')}
             </p>
-            <div className={styles.row}>
-              <button
-                className="pillBtn"
-                type="button"
-                id="btnDriveEnable"
-                hidden={isDrive}
-                disabled={busyDrive || syncState.enabled}
-                onClick={async () => {
-                  const generation = auth.getSessionGeneration();
-                  setDriveMsg({ text: '', kind: '' });
-                  setBusyDrive(true);
-                  try {
-                    await drive.enableDriveStorage();
-                    if (generation !== auth.getSessionGeneration()) return;
-                    setDriveMsg({ text: t('settings.driveEnableSuccess'), kind: 'ok' });
-                    await auth.fetchMe();
-                  } catch (err: any) {
-                    if (generation !== auth.getSessionGeneration() || err?.name === 'AbortError') return;
-                    setDriveMsg({
-                      text: (err && err.message) || t('settings.driveEnableFail'),
-                      kind: 'err',
-                    });
-                  } finally {
-                    setBusyDrive(false);
-                  }
-                }}
-              >
-                {t('settings.driveEnableBtn')}
-              </button>
-              <button
-                className="ghostBtn"
-                type="button"
-                id="btnDriveDisable"
-                hidden={!isDrive}
-                disabled={busyDrive}
-                onClick={async () => {
-                  const generation = auth.getSessionGeneration();
-                  setDriveMsg({ text: '', kind: '' });
-                  setBusyDrive(true);
-                  try {
-                    await drive.disableDriveStorage();
-                    if (generation !== auth.getSessionGeneration()) return;
-                    setDriveMsg({ text: t('settings.driveDisableSuccess'), kind: 'ok' });
-                    await auth.fetchMe();
-                  } catch (err: any) {
-                    if (generation !== auth.getSessionGeneration() || err?.name === 'AbortError') return;
-                    setDriveMsg({ text: (err && err.message) || t('settings.driveDisableFail'), kind: 'err' });
-                  } finally {
-                    setBusyDrive(false);
-                  }
-                }}
-              >
-                {t('settings.driveDisableBtn')}
-              </button>
-              <button
-                className="ghostBtn"
-                type="button"
-                id="btnDriveMigrate"
-                hidden={!isDrive}
-                disabled={busyDrive || syncState.enabled}
-                onClick={async () => {
-                  if (!window.confirm(t('settings.driveMigrateConfirm'))) return;
-                  setBusyDrive(true);
-                  setDriveMsg({ text: t('settings.driveMigrateStart'), kind: '' });
-                  try {
-                    const res = await drive.migrateAllToDrive((p) => {
-                      setDriveMsg({ text: t('settings.driveMigrateProgress', { current: p.current, total: p.total }), kind: '' });
-                    });
-                    setDriveMsg({
-                      text: t('settings.driveMigrateDone', { migrated: res.migrated, skipped: res.skipped }),
-                      kind: 'ok',
-                    });
-                    await auth.fetchMe();
-                  } catch (err: any) {
-                    setDriveMsg({ text: (err && err.message) || t('settings.driveMigrateFail'), kind: 'err' });
-                  } finally {
-                    setBusyDrive(false);
-                  }
-                }}
-              >
-                {t('settings.driveMigrateBtn')}
-              </button>
-            </div>
           </div>
 
-          <div className={styles.row}>
-            <button
-              className="ghostBtn"
-              type="button"
-              id="btnLogout"
-              disabled={busyAuth}
-              onClick={async () => {
-                setBusyAuth(true);
-                try {
-                  await auth.signOut();
-                  setAccMsg({ text: t('settings.logoutSuccess'), kind: 'ok' });
-                } catch (e: any) {
-                  setAccMsg({ text: (e && e.message) || t('settings.logoutFail'), kind: 'err' });
-                } finally {
-                  setBusyAuth(false);
-                }
-              }}
-            >
-              {t('settings.logoutBtn')}
-            </button>
-          </div>
-
-          <details>
+          <details className={styles.dangerDisclosure}>
             <summary>{t('settings.delAccSummary')}</summary>
             <div className={`${styles.stackTight} ${styles.detailsBody}`}>
               <p className="hint">
@@ -664,8 +673,8 @@ export function SettingsPage(): React.ReactElement {
         <p className={`msg${accMsg.kind ? ' ' + accMsg.kind : ''}`} id="accMsg" role="status">
           {accMsg.text}
         </p>
-        <p className="hint">
-          <SafeLink href="privacy.html">{t('settings.privacyLink')}</SafeLink>
+        <p className={styles.accountFooter}>
+          <SafeLink className={styles.privacyLink} href="privacy.html">{t('settings.privacyLink')}</SafeLink>
         </p>
           </div>
         </details>
@@ -804,48 +813,58 @@ export function SettingsPage(): React.ReactElement {
           <div className={styles.serviceBody} data-align-group="appearanceDisclosure: left,right">
       <section className={`set-sec ${styles.groupItem}`} id="screen" data-setting-render-key="screen" aria-labelledby="hScreen">
         <h2 id="hScreen">{t('settings.secScreen')}</h2>
-        <div className={`seg-pill ${styles.segPill}`} role="group" aria-label={t('settings.screenAria')}>
-          {(
-            [
-              ['', 'settings.screenThemeSys'],
-              ['light', 'settings.screenThemeLight'],
-              ['dark', 'settings.screenThemeDark'],
-            ] as const
-          ).map(([val, labelKey]) => (
-            <button
-              key={val || 'sys'}
-              type="button"
-              className={styles.segBtn}
-              data-theme={val}
-              aria-pressed={themeVal === val}
-              onClick={() => {
-                setTheme(val);
-                setThemeVal(val);
-              }}
-            >
-              {t(labelKey)}
-            </button>
-          ))}
+        <div className={styles.settingRow}>
+          <div className={styles.settingRowInfo}>
+            <span className={styles.settingRowLabel}>{t('settings.secScreen')}</span>
+          </div>
+          <div className={`seg-pill ${styles.segPill}`} role="group" aria-label={t('settings.screenAria')}>
+            {(
+              [
+                ['', 'settings.screenThemeSys'],
+                ['light', 'settings.screenThemeLight'],
+                ['dark', 'settings.screenThemeDark'],
+              ] as const
+            ).map(([val, labelKey]) => (
+              <button
+                key={val || 'sys'}
+                type="button"
+                className={styles.segBtn}
+                data-theme={val}
+                aria-pressed={themeVal === val}
+                onClick={() => {
+                  setTheme(val);
+                  setThemeVal(val);
+                }}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* 5. 언어 설정 */}
       <section className={`set-sec ${styles.groupItem}`} id="langSec" data-setting-render-key="language" aria-labelledby="hLang">
         <h2 id="hLang">{t('settings.secLang')}</h2>
-        <p id="langDesc">{t('settings.langDesc')}</p>
-        <div className={`seg-pill ${styles.segPill}`} id="langSelect" role="group" aria-label={t('settings.langAria')}>
-          {(['auto', 'ko', 'en', 'ja'] as const).map((code) => (
-            <button
-              key={code}
-              type="button"
-              className={`seg-btn ${styles.segBtn}`}
-              data-lang={code}
-              aria-pressed={langChoice === code}
-              onClick={() => handleLangChange(code)}
-            >
-              {t(LANG_LABEL_KEY[code])}
-            </button>
-          ))}
+        <div className={styles.settingRow}>
+          <div className={styles.settingRowInfo}>
+            <span className={styles.settingRowLabel}>{t('settings.secLang')}</span>
+            <p id="langDesc">{t('settings.langDesc')}</p>
+          </div>
+          <div className={`seg-pill ${styles.segPill}`} id="langSelect" role="group" aria-label={t('settings.langAria')}>
+            {(['auto', 'ko', 'en', 'ja'] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                className={`seg-btn ${styles.segBtn}`}
+                data-lang={code}
+                aria-pressed={langChoice === code}
+                onClick={() => handleLangChange(code)}
+              >
+                {t(LANG_LABEL_KEY[code])}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
           </div>
