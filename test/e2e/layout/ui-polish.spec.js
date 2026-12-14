@@ -158,19 +158,21 @@ test('DS24-C1 공용 본체 .ghostBtn·.inpField = 3px 블록, 크기 불변 (12
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, { ...STATES.user, community: false });
   await page.goto('/settings.html#account', { waitUntil: 'load' });
-  const logout = page.locator('#btnLogout');
-  await expect(logout).toBeVisible();
+  // 계정 행은 컴팩트 크기를 적용하므로, 공용 본체는 별도 크기 재정의가 없는 삭제 폼에서 확인한다.
+  await page.locator('summary').filter({ hasText: /^계정 삭제/ }).click();
+  const button = page.locator('#btnDeleteAcc');
+  await expect(button).toBeVisible();
   const colors = await ds24Colors(page);
-  const b = await ds24Box(logout);
+  const b = await ds24Box(button);
   expect(b.radius).toBe('3px');
   expect(b.topC).toBe(colors.seamHairline);
   expect(b.bg).toBe(colors.cream);
   expect(b.fontSize).toBe('17px');
   expect(b.height).toBeGreaterThanOrEqual(48);
-  await logout.hover();
-  await expect.poll(() => logout.evaluate((el) => window.getComputedStyle(el).borderTopColor)).toBe(colors.ink);
+  await button.hover();
+  await expect.poll(() => button.evaluate((el) => window.getComputedStyle(el).borderTopColor)).toBe(colors.ink);
 
-  const inp = page.locator('#accDisplayNameInput'); // UF-4: 표시 이름 폼은 SETTING 계정 칸
+  const inp = page.locator('#delConfirm');
   await inp.waitFor();
   const i = await ds24Box(inp);
   expect(i.radius).toBe('3px');

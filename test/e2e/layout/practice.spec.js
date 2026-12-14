@@ -1456,14 +1456,18 @@ test('SL1-01 1280: ①곡 목록 아이콘 ②라벨 13px ④⑦폴더 박스·�
   // LB-2: 내 보관함 그룹 아래 아티스트별 가상 폴더 그룹(UX3 곡 3개 모두 artist 'Artist')
   await expect(list.locator('[role="option"]')).toHaveText([/전체 곡\s*3곡/, /Jazz\s*2곡/, /Pop\s*1곡/, /빈 분류\s*0곡/, /미분류\s*1곡/, /Artist\s*3곡/]);
   await expect(list.locator('[data-group-head]')).toHaveText(['내 보관함', '아티스트별']);
+  // 목록을 다시 열 때 클릭 위치에 남은 포인터가 키보드 활성 항목에 개입하지 않게 한다.
+  await page.mouse.move(5, 5);
   // Esc = 닫고 박스로 초점, 재생 단축키로 새지 않음
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(0);
   await expect(page.locator('#folderSelect')).toBeFocused();
   // 키보드: ↓ 열기 → ↓ → Enter = Jazz
   await page.keyboard.press('ArrowDown');
-  await expect(list).toBeVisible();
+  await expect(list).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  const jazzOptionId = await list.getByRole('option', { name: /^Jazz/ }).getAttribute('id');
+  await expect(list).toHaveAttribute('aria-activedescendant', jazzOptionId);
   await page.keyboard.press('Enter');
   await expect(page.locator('#folderSelect')).toHaveAttribute('data-value', CAT_JAZZ);
   await expect(page.locator('#folderCount')).toHaveText(/2곡/);
