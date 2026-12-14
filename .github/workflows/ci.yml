@@ -192,11 +192,12 @@ jobs:
           docker rm -f app || true
 
   # ruleset 필수 체크는 이 작업 하나만 건다. 테스트를 건너뛴 문서 PR은 통과, 하나라도 실패·취소면 실패
+  # 워크플로 자체가 concurrency 등으로 취소된 경우에는 실행하지 않아 거짓 실패를 남기지 않는다
   ci-ok:
     name: CI ok
     runs-on: ubuntu-latest
     needs: [changes, test, e2e-security, kotlin, docker]
-    if: always()
+    if: ${{ always() && !cancelled() }}
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
