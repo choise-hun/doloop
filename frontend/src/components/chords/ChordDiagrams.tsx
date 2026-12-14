@@ -4,11 +4,14 @@ import { t } from '../../lib/i18n.mts';
 import { BoardNote, CT, DoubleStopIntervalId, GE } from '../../lib/musicEngine';
 import styles from '../../pages/ChordsPage.module.css';
 
+export type NoteLabelMode = 'deg' | 'name' | 'none';
+
 /** MIDI notes, or octave-qualified names, with the server keyboard's hand semantics. */
-export function KeyboardDiagramSvg({ notes, label, split = false, onNoteClick }: {
+export function KeyboardDiagramSvg({ notes, label, split = false, labelMode, onNoteClick }: {
   notes: ReadonlyArray<{ pitch: number | string; text?: string; hand?: 'lh' | 'rh'; now?: boolean }>;
   label: string;
   split?: boolean;
+  labelMode?: NoteLabelMode;
   onNoteClick?: (pitch: number) => void;
 }): React.ReactElement {
   function midi(value: number | string): number | null {
@@ -46,13 +49,20 @@ export function KeyboardDiagramSvg({ notes, label, split = false, onNoteClick }:
         const width = black ? 12 : 20;
         const height = black ? 44 : 72;
         const name = `${CT.NAMES[key.pitch % 12]}${Math.floor(key.pitch / 12) - 1}`;
+        const displayLabel = !note
+          ? ''
+          : labelMode === 'none'
+            ? ''
+            : labelMode === 'name'
+              ? CT.NAMES[key.pitch % 12]
+              : (note.text ?? name);
         return <g key={key.pitch} onClick={onNoteClick ? () => onNoteClick(key.pitch) : undefined}
           data-midi={key.pitch} data-pressed={!!note} data-hand={note?.hand} data-now={!!note?.now}>
           <title>{`${name}${note?.text ? ` · ${note.text}` : ''}`}</title>
           <rect x={key.x + 1} y={top + 1} width={width} height={height}
             className={`${black ? styles.blackKey : styles.whiteKey} ${note ? styles.keyPressed : ''} ${note && split ? note.hand === 'lh' ? styles.keyLeft : styles.keyRight : ''} ${note?.now ? styles.keyNow : ''}`} />
           {note && <text x={key.x + 1 + width / 2} y={black ? top + 86 : top + 65}
-            className={black ? styles.blackKeyLabel : styles.whiteKeyLabel}>{note.text ?? name}</text>}
+            className={black ? styles.blackKeyLabel : styles.whiteKeyLabel}>{displayLabel}</text>}
           {!black && key.pitch % 12 === 0 && <text x={key.x + 11} y={top + 12} className={styles.keyOctave}>{name}</text>}
         </g>;
       }))}
@@ -277,11 +287,28 @@ export function formatBlockSeqSummary(
   };
 }
 
+function resolveDiagramNoteText(
+  n: DiagramNote,
+  labelMode: NoteLabelMode | undefined,
+  open: number[] = CT.OPEN
+): string {
+  if (!labelMode) return n.text != null ? n.text : n.deg || '';
+  if (labelMode === 'none') return '';
+  if (labelMode === 'name') {
+    const pitch = n.pitch != null ? n.pitch : (open[n.s] ?? 0) + n.f;
+    return n.name ?? CT.NAMES[CT.pc(pitch)];
+  }
+  return n.deg ?? n.text ?? '';
+}
+
 /** 1. 기본 6현 가로 지판 (코드톤 지도 · 코드 재해석 입력용) */
 export interface FretboardSvgProps {
   from?: number;
   to?: number;
   fretW?: number;
+  flip?: boolean;
+  labelMode?: NoteLabelMode;
+  open?: number[];
   label?: string;
   clickable?: boolean;
   notes: ReadonlyArray<DiagramNote>;
@@ -292,6 +319,9 @@ export function FretboardSvg({
   from = 0,
   to = 15,
   fretW = 44,
+  flip = false,
+  labelMode,
+  open = CT.OPEN,
   label = t('chords.fretboardDefaultLabel'),
   clickable = false,
   notes,
@@ -306,8 +336,9 @@ export function FretboardSvg({
   const xL = L + (showOpen ? 26 : 0);
   const width = xL + (to - first + 1) * W + 10;
   const height = T + GAP * 5 + 30;
+  const fx = (x: number) => (flip ? width - x : x);
   // 개방현 점은 줄 시작(L)~너트(xL) 칸 가운데(DS23-C5)
-  const xOf = (f: number) => (f === 0 ? (L + xL) / 2 : xL + (f - first + 0.5) * W);
+  const xOf = (f: number) => fx(f === 0 ? (L + xL) / 2 : xL + (f - first + 0.5) * W);
   const yOf = (s: number) => T + (5 - s) * GAP;
 
   const fretLines: number[] = [];
@@ -327,7 +358,7 @@ export function FretboardSvg({
     >
       <rect
         className="wood"
-        x={xL}
+        x={Math.min(fx(xL), fx(xL + (to - first + 1) * W))}
         y={T - 6}
         width={(to - first + 1) * W}
         height={GAP * 5 + 12}
@@ -343,7 +374,7 @@ export function FretboardSvg({
         </>
       )}
       {fretLines.map((f) => {
-        const x = xL + (f - first + 1) * W;
+        const x = fx(xL + (f - first + 1) * W);
         return (
           <line
             key={`line-${f}`}
@@ -360,12 +391,12 @@ export function FretboardSvg({
           <line
             className="str"
             strokeWidth={(0.7 + (6 - s) * 0.22).toFixed(2)}
-            x1={showOpen ? L : xL}
-            x2={width - 10}
+            x1={fx(showOpen ? L : xL)}
+            x2={fx(width - 10)}
             y1={yOf(s)}
             y2={yOf(s)}
           />
-          <text className="slab" x={10} y={yOf(s)}>
+          <text className="slab" x={fx(10)} y={yOf(s)}>
             {6 - s}
           </text>
         </React.Fragment>
@@ -383,7 +414,7 @@ export function FretboardSvg({
                 className="hit"
                 data-s={s}
                 data-f={0}
-                x={L - 4}
+                x={Math.min(fx(L - 4), fx(xL))}
                 y={yOf(s) - GAP / 2}
                 width={xL - L + 4}
                 height={GAP}
@@ -396,7 +427,7 @@ export function FretboardSvg({
                 className="hit"
                 data-s={s}
                 data-f={f}
-                x={xL + (f - first) * W}
+                x={Math.min(fx(xL + (f - first) * W), fx(xL + (f - first + 1) * W))}
                 y={yOf(s) - GAP / 2}
                 width={W}
                 height={GAP}
@@ -414,7 +445,7 @@ export function FretboardSvg({
             <g key={`nd-${n.s}-${n.f}-${idx}`} className={dotClassOf(n)}>
               <circle cx={x} cy={y} r={9.5} />
               <text x={x} y={y}>
-                {n.deg || ''}
+                {resolveDiagramNoteText(n, labelMode, open)}
               </text>
             </g>
           );
@@ -430,6 +461,7 @@ export interface NeckSvgProps {
   lo: number;
   hi: number;
   flip?: boolean;
+  labelMode?: NoteLabelMode;
   block?: { lo: number; hi: number } | null;
   label?: string;
   notes: ReadonlyArray<DiagramNote>;
@@ -443,6 +475,7 @@ export function NeckSvg({
   lo,
   hi,
   flip = false,
+  labelMode,
   block = null,
   label = t('chords.fretboardDefaultLabel'),
   notes,
@@ -556,7 +589,7 @@ export function NeckSvg({
         .map((m, idx) => {
           const x = xOf(m.f);
           const y = yOf(m.s);
-          const text = m.text != null ? m.text : m.deg || '';
+          const text = resolveDiagramNoteText(m, labelMode, open);
           const pitch = m.pitch != null ? m.pitch : open[m.s] + m.f;
           const isLowest = Boolean(m.lowestRoot || m.isLowestRoot);
           const r = m.ctx ? 10 : m.press ? 13 : 12;
@@ -584,6 +617,8 @@ export interface ChordNeckSvgProps {
   press: ReadonlyArray<DiagramNote>;
   ctx: ReadonlyArray<DiagramNote>;
   hi?: number;
+  flip?: boolean;
+  labelMode?: NoteLabelMode;
   block?: { lo: number; hi: number } | null;
   label?: string;
   open?: number[];
@@ -595,6 +630,8 @@ export function ChordNeckSvg({
   press,
   ctx,
   hi,
+  flip = false,
+  labelMode,
   block,
   label,
   open = CT.OPEN,
@@ -626,6 +663,8 @@ export function ChordNeckSvg({
       isBass={isBass}
       lo={0}
       hi={computedHi}
+      flip={flip}
+      labelMode={labelMode}
       block={computedBlock}
       label={label}
       notes={mergedNotes}
@@ -638,9 +677,18 @@ export function ChordNeckSvg({
 export interface ChordBoxSvgProps {
   notes: ReadonlyArray<DiagramNote>;
   label?: string;
+  flip?: boolean;
+  labelMode?: NoteLabelMode;
+  open?: number[];
 }
 
-export function ChordBoxSvg({ notes, label = t('chords.chordBoxDefaultLabel') }: ChordBoxSvgProps): React.ReactElement {
+export function ChordBoxSvg({
+  notes,
+  label = t('chords.chordBoxDefaultLabel'),
+  flip = false,
+  labelMode,
+  open = CT.OPEN,
+}: ChordBoxSvgProps): React.ReactElement {
   const fr = notes.filter((n) => n.f > 0).map((n) => n.f);
   const min = fr.length ? Math.min(...fr) : 1;
   const max = fr.length ? Math.max(...fr) : 1;
@@ -652,6 +700,7 @@ export function ChordBoxSvg({ notes, label = t('chords.chordBoxDefaultLabel') }:
   const GY = 19;
   const W = L + GX * 5 + 14;
   const H = T + rows * GY + 6;
+  const xOfString = (s: number) => L + (flip ? 5 - s : s) * GX;
 
   const rowArr: number[] = [];
   for (let r = 0; r <= rows; r++) rowArr.push(r);
@@ -672,7 +721,7 @@ export function ChordBoxSvg({ notes, label = t('chords.chordBoxDefaultLabel') }:
         );
       })}
       {[0, 1, 2, 3, 4, 5].map((i) => {
-        const x = L + i * GX;
+        const x = xOfString(i);
         const n = notes.find((m) => m.s === i);
         return (
           <React.Fragment key={`s-${i}`}>
@@ -695,13 +744,13 @@ export function ChordBoxSvg({ notes, label = t('chords.chordBoxDefaultLabel') }:
       {notes
         .filter((n) => n.f > 0)
         .map((n, idx) => {
-          const x = L + n.s * GX;
+          const x = xOfString(n.s);
           const y = T + (n.f - start) * GY + GY / 2;
           return (
             <g key={`cbn-${n.s}-${n.f}-${idx}`} className={dotClassOf(n)}>
               <circle cx={x} cy={y} r={7.4} />
               <text x={x} y={y}>
-                {n.deg || ''}
+                {resolveDiagramNoteText(n, labelMode, open)}
               </text>
             </g>
           );

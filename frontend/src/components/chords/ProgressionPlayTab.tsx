@@ -7,7 +7,7 @@ import { SafeLink } from '../common/SafeLink';
 import { AppSelect } from '../common/AppSelect';
 import { audioEngine, CT, GE, loadChordForms, PATH } from '../../lib/musicEngine';
 import type { FormTable, PathOptions, Voicing, VoicingPath } from '../../lib/musicEngine';
-import { ChordBoxSvg, ChordNeckSvg, KeyboardDiagramSvg, buildCtxNotes, geNotesToDiagram, pitchesOf } from './ChordDiagrams';
+import { ChordBoxSvg, ChordNeckSvg, KeyboardDiagramSvg, buildCtxNotes, geNotesToDiagram, pitchesOf, type NoteLabelMode } from './ChordDiagrams';
 import { parseChord } from '../../lib/chords/symbol.mts';
 import type { ChordOk } from '../../lib/chords/symbol.mts';
 import {
@@ -28,6 +28,9 @@ export interface ProgressionPlayTabProps {
   instrumentKind?: 'guitar' | 'keyboard';
   /** 이 탭이 보이는지 — 숨겨지면 재생을 멈춘다 */
   active: boolean;
+  /** 공통 표시 설정: 음표 라벨 및 왼손잡이 반전 */
+  labelMode?: NoteLabelMode;
+  flip?: boolean;
   /** window.location.hash ("#prog?c=…") */
   hash: string;
   /** 빈 상태에서 진행을 고르거나 입력했을 때 새 해시로 */
@@ -68,7 +71,7 @@ const SEEDS = [...DEFAULT_REFERENCE_PROGRESSIONS, ...DEFAULT_ARCHIVE_PROGRESSION
 const SEMIS = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
 const Q4_IDS = new Set(CT.Q4.map((q) => q.id));
 
-export function ProgressionPlayTab({ active, hash, onNavigate, onOpenMatrix, onOpenTone, instrumentKind = 'guitar' }: ProgressionPlayTabProps): React.ReactElement {
+export function ProgressionPlayTab({ active, hash, onNavigate, onOpenMatrix, onOpenTone, instrumentKind = 'guitar', labelMode, flip = false }: ProgressionPlayTabProps): React.ReactElement {
   const isKeyboard = instrumentKind === 'keyboard';
   const prog = useMemo(() => parseProgHash(hash) || { chords: [], key: '', title: '', from: '', note: '' }, [hash]);
 
@@ -323,12 +326,12 @@ export function ProgressionPlayTab({ active, hash, onNavigate, onOpenMatrix, onO
       </div>
       {curItem && <div className={styles.panel}>
         <h3 id="pp-cur" className={styles.h3}>{curItem.shown}</h3>
-        <KeyboardDiagramSvg notes={keyboardChords[curK]} split label={curItem.shown} />
+        <KeyboardDiagramSvg notes={keyboardChords[curK]} split labelMode={labelMode} label={curItem.shown} />
         {CT.ARP_Q.includes(curItem.chord!.quality) && <button id="pp-open-tone" type="button" className={styles.ghost} onClick={() => onOpenTone(curItem.chord!.root, curItem.chord!.quality)}>{t('chords.openInTone')}</button>}
         <div id="pp-boxes" className={styles.keyboardCards}>
           {keyboardChords.map((notes, index) => <div key={index} className={styles.cell}>
             <button type="button" className={styles.chip} aria-pressed={curK === index} onClick={() => pickChord(index)}>{playable[index].shown}</button>
-            <KeyboardDiagramSvg notes={notes} split label={playable[index].shown} />
+            <KeyboardDiagramSvg notes={notes} split labelMode={labelMode} label={playable[index].shown} />
           </div>)}
         </div>
         {prog.note && <SafeLink id="pp-note-link" href={`note.html?id=${encodeURIComponent(prog.note)}`}>{t('chords.viewVoicingInNote')}</SafeLink>}
@@ -467,7 +470,7 @@ export function ProgressionPlayTab({ active, hash, onNavigate, onOpenMatrix, onO
                   data-box={k}
                   onClick={() => pickChord(k)}
                 >
-                  <ChordBoxSvg notes={geNotesToDiagram(v)} label={playable[k].shown} />
+                  <ChordBoxSvg notes={geNotesToDiagram(v)} flip={flip} labelMode={labelMode} label={playable[k].shown} />
                   <figcaption>
                     <b>{playable[k].shown}</b>
                     <span>{GE.fretStr(v)}</span>
@@ -491,6 +494,8 @@ export function ProgressionPlayTab({ active, hash, onNavigate, onOpenMatrix, onO
                     curItem.chord!.root,
                     curItem.chord!.degrees.filter((d) => GE.DEG[d]).map((d) => ({ iv: GE.DEG[d][0], deg: d }))
                   )}
+                  flip={flip}
+                  labelMode={labelMode}
                   label={t('chords.selectedChordFretboard', { chord: curItem.shown })}
                 />
               </div>
@@ -524,7 +529,7 @@ export function ProgressionPlayTab({ active, hash, onNavigate, onOpenMatrix, onO
                           audioEngine.chord(pitchesOf(v.notes), audioEngine.now() + 0.02, 1.5);
                         }}
                       >
-                        <ChordBoxSvg notes={geNotesToDiagram(v)} label={curItem.shown} />
+                        <ChordBoxSvg notes={geNotesToDiagram(v)} flip={flip} labelMode={labelMode} label={curItem.shown} />
                         <figcaption>
                           <span>{GE.fretStr(v)}</span>
                           <small>{t(KIND_KEY[v.kind || 'compact'])}</small>

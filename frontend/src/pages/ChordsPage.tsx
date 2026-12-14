@@ -503,13 +503,16 @@ function LegacyChords(): React.ReactElement {
       const targetFret = Math.max(0, minFret - 1);
       // FretboardSvg 기하: L = 30, showOpen = true, xL = 56, fretW = 44
       const targetX = targetFret === 0 ? 0 : 56 + (targetFret - 1) * 44;
-      el.scrollLeft = Math.min(targetX, Math.max(0, el.scrollWidth - el.clientWidth));
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      el.scrollLeft = scHand === 'left'
+        ? Math.max(0, maxScroll - targetX)
+        : Math.min(targetX, maxScroll);
     }
 
     adjustToneScroll();
     const rafId = requestAnimationFrame(adjustToneScroll);
     return () => cancelAnimationFrame(rafId);
-  }, [activeTab, toneNotes]);
+  }, [activeTab, toneNotes, scHand]);
 
   function toggleTonePlay() {
     if (tonePlaying) {
@@ -1542,10 +1545,12 @@ function LegacyChords(): React.ReactElement {
           </h3>
           <div ref={toneScrollRef} className={styles.scroll}>
             <div id="tone-board">
-              {isKeyboard ? <KeyboardDiagramSvg notes={toneBoardNotes.map((n) => ({ pitch: n.pitch!, text: n.deg, now: n.now }))} label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name}`} />
-              : selectedTuning !== 'g6' ? <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={0} hi={Math.max(15, ...toneNotes.map((n: any) => n.f))} notes={toneBoardNotes} label={`${CT.NAMES[toneRoot]} 2NPS`} /> : <FretboardSvg
+              {isKeyboard ? <KeyboardDiagramSvg notes={toneBoardNotes.map((n) => ({ pitch: n.pitch!, text: n.deg, now: n.now }))} labelMode={scLabel} label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name}`} />
+              : selectedTuning !== 'g6' ? <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={0} hi={Math.max(15, ...toneNotes.map((n: any) => n.f))} flip={scHand === 'left'} labelMode={scLabel} notes={toneBoardNotes} label={`${CT.NAMES[toneRoot]} 2NPS`} /> : <FretboardSvg
                 from={0}
                 to={Math.max(15, Math.min(22, Math.max(...toneNotes.map((n: any) => n.f)) + 1))}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name} 2-note-per-string`}
                 notes={toneBoardNotes}
               />}
@@ -1643,6 +1648,8 @@ function LegacyChords(): React.ReactElement {
                     CT.atR0(mxDropStructure, activeMxSetObj.set, mxR0, mxQ)?.notes || []
                   }
                   ctx={buildCtxNotes(mxRoot, q4Tones(mxQ))}
+                  flip={scHand === 'left'}
+                  labelMode={scLabel}
                   label={t('chords.matrixFretboardLabel', { chord: `${CT.NAMES[mxRoot]}${CT.QBY[mxQ]?.name}` })}
                 />
               )}
@@ -1664,7 +1671,7 @@ function LegacyChords(): React.ReactElement {
                   }}
                 >
                   {a.valid ? (
-                    <ChordBoxSvg notes={a.notes} label={`${CT.NAMES[mxRoot]}${q.name}`} />
+                    <ChordBoxSvg notes={a.notes} flip={scHand === 'left'} labelMode={scLabel} label={`${CT.NAMES[mxRoot]}${q.name}`} />
                   ) : (
                     <div>{t('chords.matrixImpossible')}</div>
                   )}
@@ -1784,7 +1791,7 @@ function LegacyChords(): React.ReactElement {
                   );
                 }}
               >
-                <ChordBoxSvg notes={geNotesToDiagram(h.v)} label={h.v.name} />
+                <ChordBoxSvg notes={geNotesToDiagram(h.v)} flip={scHand === 'left'} labelMode={scLabel} label={h.v.name} />
                 <figcaption>
                   <b>{h.kind}</b>
                   <span>{GE.fretStr(h.v)}</span>
@@ -1802,6 +1809,8 @@ function LegacyChords(): React.ReactElement {
                     : [{ s: ccStr, f: ccTopFret, deg: ccCurrentStep?.deg.replace(/ .*/, ''), cls: 'guide' }]
                 }
                 ctx={ccCurrentStep?.q ? buildCtxNotes(ccCurrentStep.root, geTones(ccCurrentStep.q)) : []}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 label={t('chords.circleFretboardLabel', { name: ccCurrentStep?.name })}
               />
             </div>
@@ -1867,9 +1876,11 @@ function LegacyChords(): React.ReactElement {
 
           <div className={styles.scroll}>
             <div id="ri-board">
-              {isKeyboard ? <KeyboardDiagramSvg notes={riNotes.map((note, index) => ({ pitch: note.pitch, text: riSelectedInterp?.degs[index], hand: index === 0 ? 'lh' : 'rh' }))} split label={t('chords.reintInputLabel')} /> : <FretboardSvg
+              {isKeyboard ? <KeyboardDiagramSvg notes={riNotes.map((note, index) => ({ pitch: note.pitch, text: riSelectedInterp?.degs[index], hand: index === 0 ? 'lh' : 'rh' }))} split labelMode={scLabel} label={t('chords.reintInputLabel')} /> : <FretboardSvg
                 from={0}
                 to={15}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 clickable
                 notes={riDegNotes}
                 label={t('chords.reintInputLabel')}
@@ -1941,7 +1952,7 @@ function LegacyChords(): React.ReactElement {
                 <div id="ri-shape">
                   {riNotes.length ? (
                     <figure className={styles.cell}>
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={riNotes} label={t('chords.currentShapeLabel')} /> : <ChordBoxSvg notes={riDegNotes} label={t('chords.currentShapeLabel')} />}</>
+                      <>{isKeyboard ? <KeyboardDiagramSvg notes={riNotes} labelMode={scLabel} label={t('chords.currentShapeLabel')} /> : <ChordBoxSvg notes={riDegNotes} flip={scHand === 'left'} labelMode={scLabel} label={t('chords.currentShapeLabel')} />}</>
                       <figcaption>
                         <b>{isKeyboard ? riNotes.map((note) => `${CT.NAMES[CT.pc(note.pitch)]}${Math.floor(note.pitch / 12) - 1}`).join(' · ') : fretText(riNotes)}</b>
                       </figcaption>
@@ -1999,7 +2010,7 @@ function LegacyChords(): React.ReactElement {
                 {riSwapPlan.map((p, i) => (
                   <figure key={i} className={styles.cell} data-align-group="reintSequence:top,height@768">
                     {!p.none ? (
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={p.notes} label={p.name!} /> : <ChordBoxSvg notes={p.notes} label={p.name} />}</>
+                      <>{isKeyboard ? <KeyboardDiagramSvg notes={p.notes} labelMode={scLabel} label={p.name!} /> : <ChordBoxSvg notes={p.notes} flip={scHand === 'left'} labelMode={scLabel} label={p.name} />}</>
                     ) : (
                       <div className={styles.empty}>{t('chords.shapeImpossible')}</div>
                     )}
@@ -2016,7 +2027,7 @@ function LegacyChords(): React.ReactElement {
               <div className={styles.quiz}>
                 <div id="qz-box">
                   {quizQuestion && (
-                    <>{isKeyboard ? <KeyboardDiagramSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} /> : <ChordBoxSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} />}</>
+                    <>{isKeyboard ? <KeyboardDiagramSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} /> : <ChordBoxSvg notes={quizQuestion.notes} flip={scHand === 'left'} label={t('chords.quizShapeLabel')} />}</>
                   )}
                 </div>
                 <div className={styles.field}>
@@ -2145,13 +2156,15 @@ function LegacyChords(): React.ReactElement {
 
           <div className={styles.scroll}>
             <div id="a-board">
-              {tfCurrentPath && (isKeyboard ? <KeyboardDiagramSvg notes={tfCurrentPath.chords[tfC].notes} label={t('chords.tfFretboardLabel')} /> :
+              {tfCurrentPath && (isKeyboard ? <KeyboardDiagramSvg notes={tfCurrentPath.chords[tfC].notes} labelMode={scLabel} label={t('chords.tfFretboardLabel')} /> :
                 <ChordNeckSvg
                   press={geNotesToDiagram(tfCurrentPath.chords[tfC])}
                   ctx={buildCtxNotes(
                     tfCurrentPath.chords[tfC].root,
                     geTones(tfCurrentPath.chords[tfC].q)
                   )}
+                  flip={scHand === 'left'}
+                  labelMode={scLabel}
                   block={{ lo: tfLo, hi: tfHi }}
                   label={t('chords.tfFretboardLabel')}
                 />
@@ -2177,7 +2190,7 @@ function LegacyChords(): React.ReactElement {
                         playInstrumentChord(pitchesOf(c.notes), audioEngine.now() + 0.02, 1.5);
                       }}
                     >
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={c.notes} label={c.name} /> : <ChordBoxSvg notes={geNotesToDiagram(c)} label={c.name} />}</>
+                      <>{isKeyboard ? <KeyboardDiagramSvg notes={c.notes} labelMode={scLabel} label={c.name} /> : <ChordBoxSvg notes={geNotesToDiagram(c)} flip={scHand === 'left'} labelMode={scLabel} label={c.name} />}</>
                       <figcaption>
                         <b>{c.name}</b>
                         <span>{isKeyboard ? c.notes.map((note: any) => CT.NAMES[CT.pc(note.pitch)]).join(' · ') : GE.fretStr(c)}</span>
@@ -2278,6 +2291,8 @@ function LegacyChords(): React.ReactElement {
                 isBass={dsTuning.kind === 'bass'}
                 lo={0}
                 hi={dsTuning.frets}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 label={t('chords.dsFretboardLabel')}
                 notes={dsBoardNotes}
                 onNoteClick={(pitch) => {
@@ -2330,7 +2345,9 @@ function LegacyChords(): React.ReactElement {
       {supportedTabs.includes('prog') && (<section id="pane-prog" role="tabpanel" className={styles.pane} hidden={activeTab !== 'prog'}>
         <ProgressionPlayTab
           instrumentKind={isKeyboard ? 'keyboard' : 'guitar'}
-          active={activeTab === 'prog'}
+          active={activeTab === 'prog' && !settingsOpen}
+          labelMode={scLabel}
+          flip={scHand === 'left'}
           hash={progHash}
           onNavigate={(h) => {
             window.location.hash = h;
