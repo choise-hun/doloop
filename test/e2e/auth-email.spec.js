@@ -19,11 +19,15 @@ test('AU2-E1 navigation opens the shared auth dialog and Escape restores focus',
   await trigger.click();
   const panel = page.getByRole('dialog', { name: '로그인' });
   await expect(panel).toBeVisible();
-  const signIn = panel.getByRole('tab', { name: '로그인', exact: true });
-  const signUp = panel.getByRole('tab', { name: '회원가입' });
-  const boxes = await Promise.all([signIn.boundingBox(), signUp.boundingBox()]);
-  expect(boxes[0].y).toBe(boxes[1].y);
-  expect(boxes[0].height).toBe(boxes[1].height);
+  const submitBtn = panel.getByRole('button', { name: '로그인', exact: true });
+  const googleBtn = panel.getByRole('button', { name: 'Google로 계속하기' });
+  const switchBtn = panel.getByRole('button', { name: '계정이 없으신가요? 회원가입' });
+  const boxes = await Promise.all([submitBtn.boundingBox(), googleBtn.boundingBox(), switchBtn.boundingBox()]);
+  expect(boxes[0].x).toBe(boxes[1].x);
+  expect(boxes[0].width).toBe(boxes[1].width);
+  expect(boxes[1].width).toBe(boxes[2].width);
+  expect(boxes[0].y).toBeLessThan(boxes[1].y);
+  expect(boxes[1].y).toBeLessThan(boxes[2].y);
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -34,7 +38,7 @@ for (const width of [390, 1280]) {
     await mockApp(page, { ...STATES.guest, emailAuth: {} });
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/settings.html#account');
-    await page.getByRole('tab', { name: '회원가입' }).click();
+    await page.getByRole('button', { name: '계정이 없으신가요? 회원가입' }).click();
     const panel = page.locator('[data-auth-panel="signup"]');
     const password = panel.getByLabel('비밀번호', { exact: true });
     await expect(panel.getByText('입력 대기')).toBeVisible();
@@ -128,7 +132,7 @@ test('AU2-E1 browser reset request only confirms after sending and recovery clea
 test('AU2-E2 duplicate signup verifies the Google account before enabling password registration', async ({ page }) => {
   await mockApp(page, { ...STATES.guest, emailAuth: { duplicateEmail: 'existing@example.com' } });
   await page.goto('/settings.html#account');
-  await page.getByRole('tab', { name: '회원가입' }).click();
+  await page.getByRole('button', { name: '계정이 없으신가요? 회원가입' }).click();
   await page.getByLabel('이메일', { exact: true }).fill('existing@example.com');
   await page.getByLabel('비밀번호', { exact: true }).fill('Guitar2026!!');
   await page.getByLabel('비밀번호 확인', { exact: true }).fill('Guitar2026!!');
@@ -189,7 +193,7 @@ test('AU2-L1 Japanese signup keeps mobile controls readable in dark theme', asyn
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/settings.html#account');
-  await page.getByRole('tab', { name: 'アカウント作成' }).click();
+  await page.getByRole('button', { name: 'アカウントをお持ちでないですか？ アカウント作成' }).click();
   const panel = page.locator('[data-auth-panel="signup"]');
   await expect(panel.getByRole('heading', { name: 'アカウントをつくる' })).toBeVisible();
   await expect(panel.getByText('使える記号:')).toBeVisible();

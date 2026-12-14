@@ -14,12 +14,12 @@
 .card,
 .methods {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
   border: 1px solid var(--seam-hairline);
   border-radius: var(--radius-block);
   background: var(--paper);
-  padding: clamp(12px, 3vw, 22px);
+  padding: clamp(16px, 3vw, 24px);
   overflow-wrap: anywhere;
 }
 
@@ -44,13 +44,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  font-size: 14px;
+  color: var(--ink);
 }
 
-.head { align-items: flex-start; }
+.head { align-items: center; }
 .head h2,
 .head h3 { font-size: 18px; }
 .kicker { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
-.tabs,
 .bars {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -66,9 +67,20 @@
 }
 
 .form { margin: 0; padding: 0; border: 0; gap: 12px; }
-.field { font-weight: 600; }
-.field small { font-weight: 400; color: var(--muted); }
+.field { font-size: 13px; font-weight: 600; color: var(--ink); }
+.field small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .passwordRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.passwordRow button {
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 12px;
+}
+.passwordRow button:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--ink);
+}
 
 .card input {
   box-sizing: border-box;
@@ -102,25 +114,77 @@
 
 .card .primary,
 .methods .primary {
+  min-height: 48px;
+  padding: 10px 16px;
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
   font-size: 17px;
+  font-weight: 700;
+}
+
+.secondaryBtn {
+  background: var(--cream);
+  color: var(--ink);
+  border-color: var(--line);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.secondaryBtn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface2);
+}
+
+.switchFooter {
+  border-top: 1px solid var(--seam-hairline);
+  padding-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.card .switchBtn {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.card .switchBtn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface);
 }
 
 .card :is(.text, .close),
 .methods .text { border-color: transparent; }
 
-.card .close { flex: 0 0 44px; padding: 0; font-size: 24px; }
+.card .text,
+.methods .text {
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  justify-self: center;
+}
+
+.card .text:hover:not(:disabled),
+.methods .text:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.card .close { flex: 0 0 44px; padding: 0; font-size: 24px; color: var(--muted); }
+.card .close:hover:not(:disabled) { color: var(--ink); background: var(--surface2); }
 .card button:disabled,
 .methods button:disabled { opacity: 0.65; cursor: default; }
-.tabs button[aria-selected="true"] { background: var(--surface2); border-color: var(--ink); }
 
 .divider {
   display: flex;
   gap: 8px;
   align-items: center;
   color: var(--muted);
+  font-size: 12px;
 }
 
 .divider::before,
@@ -146,12 +210,27 @@
 .notice[role="status"] { color: var(--good); }
 .error[role="alert"] { color: var(--bad); }
 .methodRow { flex-wrap: wrap; gap: 12px; }
-.methodActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.methodActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .badge {
-  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  border: 1px solid var(--seam-hairline);
   border-radius: var(--radius-block);
-  padding: 3px 8px;
+  background: var(--surface);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--good);
+}
+
+@media (min-width: 769px) {
+  .methods button {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
 }
 
 @media (min-width: 481px) {
