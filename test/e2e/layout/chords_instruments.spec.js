@@ -12,13 +12,14 @@ test('CH-B 악기 전환은 지원 탭과 튜닝을 첫 렌더부터 정규화�
   await page.locator('#instrument-bass').click();
   await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveAttribute('id', 'tab-scale');
   await expect(page.locator('[role="tab"]')).toHaveCount(2);
+  await page.getByRole('button', { name: '연습실 설정' }).click();
   await expectValue(page, 'instrument-tuning', 'b4');
-  await page.locator('#instrument-settings summary').click();
   for (const tuning of ['b4', 'b5', 'b6']) {
     await pickOption(page, 'instrument-tuning', tuning);
+    await page.keyboard.press('Escape');
     await page.locator('#tab-tone').click();
     await expect(page.locator('#tone-board svg')).toHaveAttribute('data-strings', tuning.slice(1));
-    await expect(page.locator('#tone-seq .seqn')).toHaveCount(Number(tuning.slice(1)) * 2);
+    if (tuning !== 'b6') await page.getByRole('button', { name: '연습실 설정' }).click();
   }
   await page.locator('#instrument-keyboard').click();
   await expect(page.locator('[role="tab"]')).toHaveCount(5);
@@ -31,16 +32,19 @@ test('CH-B 악기 전환은 지원 탭과 튜닝을 첫 렌더부터 정규화�
   await page.locator('#tab-tone').click();
   await page.locator('#instrument-guitar').click();
   await expect(page.locator('[role="tab"]')).toHaveCount(8);
+  await page.getByRole('button', { name: '연습실 설정' }).click();
   await expectValue(page, 'instrument-tuning', 'g6');
-  await page.locator('#instrument-settings summary').click();
   await pickOption(page, 'instrument-tuning', 'g7');
+  await page.keyboard.press('Escape');
   await expect(page.locator('#tone-board svg')).toHaveAttribute('data-strings', '7');
   await page.locator('#instrument-bass').click();
   await page.evaluate(() => { location.hash = '#ds'; });
   await expect(page).toHaveURL(/#scale$/);
   await expect(page.locator('#pane-ds, #pane-prog, #pane-matrix')).toHaveCount(0);
   await page.locator('#instrument-guitar').click();
+  await page.getByRole('button', { name: '연습실 설정' }).click();
   await expectValue(page, 'instrument-tuning', 'g7');
+  await page.keyboard.press('Escape');
   await page.locator('#tab-ds').click();
   await expect(page.locator('#ds-board svg')).toHaveAttribute('data-strings', '7');
   expect(errors).toEqual([]);
@@ -111,21 +115,17 @@ test.describe('UXR-2', () => {
     }
   }
 
-  test('UXR2-2 설정 접힘', async ({ page }) => {
+  test('UXR2-2 설정 모달 열기·닫기·포커스 복귀', async ({ page }) => {
     await mockApp(page, STATES.guest);
     await page.goto('/chords.html#scale');
-    expect(await page.locator('#instrument-settings').evaluate((el) => el.open)).toBe(false);
-    await expect(page.locator('#instrument-settings-summary')).toContainText('·');
-    await expect(page.locator('#instrument-tuning')).toBeHidden();
-    await page.locator('#instrument-keyboard').focus();
-    const reached = [];
-    for (let i = 0; i < 4; i++) {
-      await page.keyboard.press('Tab');
-      reached.push(await page.evaluate(() => document.activeElement && document.activeElement.id));
-    }
-    expect(reached).not.toContain('instrument-tuning');
-    await page.locator('#instrument-settings summary').click();
+    await expect(page.locator('#chords-settings-dialog')).toBeHidden();
+    const gear = page.getByRole('button', { name: '연습실 설정' });
+    await gear.click();
+    await expect(page.locator('#chords-settings-dialog')).toBeVisible();
     await expect(page.locator('#instrument-tuning')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#chords-settings-dialog')).toBeHidden();
+    await expect(gear).toBeFocused();
   });
 
   test('UXR2-3 튜닝 순환', async ({ page }) => {
@@ -133,30 +133,39 @@ test.describe('UXR-2', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await mockApp(page, STATES.guest);
     await page.goto('/chords.html#scale');
-    await page.locator('#instrument-settings summary').click();
+    await page.getByRole('button', { name: '연습실 설정' }).click();
     await pickOption(page, 'instrument-tuning', 'g7');
+    await page.keyboard.press('Escape');
     await page.locator('#instrument-bass').click();
+    await page.getByRole('button', { name: '연습실 설정' }).click();
     await expectValue(page, 'instrument-tuning', 'b4');
+    await page.keyboard.press('Escape');
     await page.locator('#instrument-guitar').click();
+    await page.getByRole('button', { name: '연습실 설정' }).click();
     await expectValue(page, 'instrument-tuning', 'g7');
+    await page.keyboard.press('Escape');
     await page.locator('#instrument-keyboard').click();
-    await expect(page.locator('#instrument-settings')).toHaveCount(0);
+    await page.getByRole('button', { name: '연습실 설정' }).click();
+    await expect(page.locator('#instrument-tuning')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveCount(1);
     expect(errors).toEqual([]);
   });
 
-  test('UXR2-4 hidden 실효', async ({ page }) => {
+  test('UXR2-4 설정 모달 동적 옵션 실효', async ({ page }) => {
     await mockApp(page, STATES.guest);
     await page.goto('/chords.html#scale');
-    expect(await visible(page, '#sc-row-circle')).toBe(false);
-    expect(await visible(page, '#sc-circle-opts')).toBe(false);
+    await page.getByRole('button', { name: '연습실 설정' }).click();
     await expect(page.locator('#sc-hand')).toBeVisible();
+    await expect(page.locator('#sc-dir')).toHaveCount(0);
     await page.locator('#sc-mode button').nth(1).click();
-    await expect(page.locator('#sc-row-circle')).toBeVisible();
     await expect(page.locator('#sc-dir')).toBeVisible();
     await expect(page.locator('#sc-bars')).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.locator('#instrument-keyboard').click();
-    await expect(page.locator('#sc-hand')).toBeHidden();
+    await page.getByRole('button', { name: '연습실 설정' }).click();
+    await expect(page.locator('#sc-hand')).toHaveCount(0);
+    await page.keyboard.press('Escape');
   });
 
   test('UXR2-5 스케일 정렬 1150', async ({ page }) => {
@@ -166,13 +175,6 @@ test.describe('UXR-2', () => {
     for (const sel of ['#sc-root', '#sc-type', '#sc-bpm', '#sc-play']) {
       expect((await rectOf(page, sel)).height).toBeGreaterThanOrEqual(44);
     }
-    const bpm = await rectOf(page, '#sc-bpm');
-    const label = await page.locator('#sc-rootonly').evaluate((el) => {
-      const r = el.closest('label').getBoundingClientRect();
-      return { c: (r.top + r.bottom) / 2, h: r.height };
-    });
-    expect(label.h).toBeGreaterThanOrEqual(44);
-    expect(Math.abs(label.c - (bpm.top + bpm.bottom) / 2)).toBeLessThanOrEqual(2);
     const a = await rectOf(page, '#sc-root');
     const b = await rectOf(page, '#sc-type');
     expect(Math.abs(a.bottom - b.bottom)).toBeLessThanOrEqual(1);
@@ -183,7 +185,6 @@ test.describe('UXR-2', () => {
     await page.goto('/chords.html#scale');
     await page.locator('#sc-bpm').fill('90');
     await expect(page.locator('#sc-bpm')).toHaveValue('90');
-    await expect(page.locator('#sc-status')).not.toBeEmpty();
     await page.locator('#sc-play').click();
     await expect(page.locator('#sc-play')).toHaveAttribute('aria-pressed', 'true');
     await page.locator('#sc-play').click();
@@ -195,6 +196,9 @@ test.describe('UXR-2', () => {
       await page.setViewportSize({ width, height: 900 });
       await mockApp(page, STATES.guest);
       await page.goto('/chords.html#reint');
+      await page.getByRole('button', { name: '연습실 설정' }).click();
+      await page.locator('#ri-show-quiz').check();
+      await page.keyboard.press('Escape');
       if (process.env.LAYOUT_SHOTS === '1' && (width === 1023 || width === 1024)) {
         await page.screenshot({ path: `test-results/layout-shots/chords-reint-guest-${width}.png`, fullPage: true });
       }
@@ -226,6 +230,9 @@ test.describe('UXR-2', () => {
   test('UXR2-8 퀴즈 1회 채점', async ({ page }) => {
     await mockApp(page, STATES.guest);
     await page.goto('/chords.html#reint');
+    await page.getByRole('button', { name: '연습실 설정' }).click();
+    await page.locator('#ri-show-quiz').check();
+    await page.keyboard.press('Escape');
     await expect(page.locator('#qz-opts button').first()).toBeEnabled();
     await page.locator('#qz-opts button').first().click();
     await expect(page.locator('#qz-fb')).toBeVisible();

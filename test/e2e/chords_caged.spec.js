@@ -41,7 +41,7 @@ test('CH-A 전체·5블럭과 두 단음계 3NPS 교체·복귀', async ({ page 
   await expect(buttons.nth(3)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#sc-block-msg')).toBeHidden();
   await page.locator('#tab-tone').click();
-  await expect(page.locator('#tone-seq .seqn').first()).toBeVisible();
+  await expect(page.locator('#tone-board svg')).toBeVisible();
 });
 
 for (const tuning of ['g6', 'b4']) {

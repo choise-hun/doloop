@@ -89,10 +89,10 @@ test('R2-C6: 7 · 더블 스탑 연습 (3rd, 6th, 4th) 줄 쌍 선택 및 스텝
   assert.ok(steps6.length >= 7, 'Diatonic 6th double stop steps should be rendered');
 });
 
-test('R2-C7: 7 · 더블 스탑 연습 악기 변경(b4 4현 베이스) 시 줄 쌍 안전 재설정 및 AU.doubleStop 2성 발음', () => {
+test('R2-C7: 더블 스탑 연습 공통 튜닝(#instrument-tuning) 연동 및 AU.doubleStop 2성 발음', () => {
   const chordsTsx = readText('frontend/src/pages/ChordsPage.tsx');
   const musicSrc = readText('frontend/src/lib/musicEngine.ts');
-  assert.ok(chordsTsx.includes('id="ds-inst"'), 'ChordsPage.tsx must render #ds-inst');
+  assert.ok(chordsTsx.includes('id="instrument-tuning"'), 'ChordsPage.tsx must render #instrument-tuning in settings');
   assert.ok(musicSrc.includes('doubleStop('), 'musicEngine.ts must define doubleStop');
   assert.ok(chordsTsx.includes('audioEngine.doubleStop'), 'ChordsPage.tsx must invoke audioEngine.doubleStop');
 });
@@ -200,7 +200,7 @@ test('R2-C10 (PR #41 리뷰 반영): 악기 변경 시 더블 스탑 줄 쌍 동
     'CT.doubleStops must receive effectiveDsPair instead of stale dsPair'
   );
   assert.ok(
-    chordsTsx.includes('getSafeDoubleStopPair(nextTun.open.length, dsInterval, dsPair)'),
-    'Instrument change handler must update dsPair atomically with safe pair'
+    chordsTsx.includes('getSafeDoubleStopPair(tuning.open.length, dsInterval, dsPair)'),
+    'Tuning change handler must update dsPair atomically with safe pair'
   );
 });

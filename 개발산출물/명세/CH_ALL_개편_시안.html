@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRACTICE ALL 편입 &amp; 악기 연습실 개편 시안 (전 8탭)</title>
+  <style>
+    :root {
+      --bg: #ECEEF0;
+      --surface: #F1F4F7;
+      --surface2: #DCE0E5;
+      --paper: #F1F4F7;
+      --cream: #EDF0F3;
+      --panel-frosted: #EFF1F4;
+      --ink: #1D1D1F;
+      --ink-strong: #1D1D1F;
+      --muted: #61656C;
+      --line: #C7CCD3;
+      --seam-hairline: #CBCDCF;
+      --accent: #1D1D1F;
+      --accent-ink: #F1F4F7;
+      --root: #1F3FC3;
+      --root-ink: #F1F4F7;
+      --guide: #C9CFEE;
+      --guide-ink: #191265;
+      --other: #E1E0D6;
+      --other-line: #A3A196;
+      --wood: #E6E5DC;
+      --wood-line: #A9A79B;
+      --string: #8C8A80;
+      --orange-vivid: #E64D01;
+      --scrim: rgba(0, 0, 0, 0.45);
+      --radius-pill: 9999px;
+      --radius-block: 3px;
+      --radius-card: 0px;
+      --card-shadow: 0 6px 18px rgba(24, 28, 36, 0.08);
+      --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      --font-display: "Archivo", "Noto Sans KR", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #171716;
+      --surface: #20201E;
+      --surface2: #2B2A27;
+      --paper: #20201E;
+      --cream: #252421;
+      --panel-frosted: #242320;
+      --ink: #ECECE4;
+      --ink-strong: #ECECE4;
+      --muted: #9C9A92;
+      --line: #3A3935;
+      --seam-hairline: #3A3935;
+      --accent: #ECECE4;
+      --accent-ink: #171716;
+      --root: #5C74F0;
+      --root-ink: #141413;
+      --guide: #2F3770;
+      --guide-ink: #E2E5FB;
+      --other: #2E2D2A;
+      --other-line: #8C8A80;
+      --wood: #282723;
+      --wood-line: #4C4A42;
+      --string: #7B7970;
+      --card-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* 시안 검토용 상단 컨트롤 바 */
+    .proto-bar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--seam-hairline);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+      font-size: 12px;
+    }
+    .proto-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .proto-label {
+      font-family: var(--font-mono);
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .proto-btn {
+      font: inherit;
+      padding: 5px 10px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .proto-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* 뷰포트 시뮬레이터 프레임 */
+    .stage {
+      padding: 20px 16px 64px;
+      display: flex;
+      justify-content: center;
+    }
+    .viewport {
+      width: 100%;
+      max-width: 1120px;
+      transition: max-width 0.2s ease;
+      border: 1px dashed var(--line);
+      padding: 20px;
+      background: var(--bg);
+    }
+    .viewport[data-width="1280"] { max-width: 1120px; }
+    .viewport[data-width="768"] { max-width: 768px; }
+    .viewport[data-width="390"] { max-width: 390px; padding: 14px; }
+
+    /* 공통 PageHeader */
+    .page-header {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .page-header-row {
+      display: flex;
+      align-items: center;
+      gap: 8px 12px;
+    }
+    .page-title {
+      flex: 1;
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(24px, 5vw, 38px);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    .page-sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 44px;
+      min-width: 44px;
+      height: 44px;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      cursor: pointer;
+      padding: 0;
+    }
+    .icon-btn:hover { background: var(--surface2); }
+    .icon-btn.back { margin-left: -10px; }
+
+    /* PRACTICE 허브 카드 (CORE / PRO / ALL) */
+    .hub-cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .viewport[data-width="390"] .hub-cards {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    .hub-card {
+      min-height: 220px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--paper);
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      font: inherit;
+    }
+    .hub-card:hover { border-color: var(--ink); }
+    .hub-card strong { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+    .hub-card span { color: var(--muted); font-size: 14px; max-width: 42ch; }
+    .hub-card.full {
+      grid-column: 1 / -1;
+      min-height: 176px;
+    }
+    .viewport[data-width="390"] .hub-card { min-height: 148px; }
+
+    /* D2-B 확정: 악기 선택 세그먼트 (라벨·튜닝 문구 없이 컴팩트) */
+    .inst-seg {
+      display: inline-flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .inst-seg button {
+      min-height: 40px;
+      min-width: 68px;
+      padding: 0 14px;
+      border-radius: var(--radius-block);
+      border: 1px solid var(--seam-hairline);
+      background: var(--cream);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .inst-seg button[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 700;
+    }
+
+    /* D5-B 확정: 8개 탭 (번호 제거 + 짧은 이름 + keep-all) */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab {
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--cream);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      text-wrap: balance;
+      line-height: 1.3;
+    }
+    .tab[aria-selected="true"] {
+      background: var(--paper);
+      border-color: var(--ink-strong);
+      box-shadow: inset 0 -2px 0 var(--ink-strong);
+      font-weight: 700;
+    }
+
+    /* 패널 & 컨트롤 */
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      box-shadow: var(--card-shadow);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      text-align: center;
+    }
+    .sub-heading {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 10px 14px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field select, .field input[type="number"], .field input[type="text"] {
+      min-height: 44px;
+      padding: 6px 10px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+    }
+    .field input[type="number"] { width: 88px; }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      min-height: 40px;
+      padding: 6px 12px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chip[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 700;
+    }
+    .ghost-btn {
+      min-height: 40px;
+      padding: 6px 14px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .ghost-btn:hover { border-color: var(--ink); }
+    .block-btn {
+      min-height: 40px;
+      padding: 6px 12px;
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .block-btn[aria-pressed="true"] {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      border-color: var(--ink);
+    }
+
+    .play-btn {
+      margin-left: auto;
+      min-height: 44px;
+      min-width: 120px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: var(--radius-pill);
+      background: var(--accent);
+      color: var(--accent-ink);
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .viewport[data-width="390"] .play-btn {
+      width: 100%;
+      margin-left: 0;
+    }
+
+    /* 지판 SVG 래퍼 */
+    .board-scroll {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .board-svg {
+      display: block;
+      width: 100%;
+      min-width: 620px;
+      height: auto;
+    }
+
+    /* D4-B 확정: 스케일 슬라이더 하단 유지 */
+    .sliders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px 20px;
+      padding-top: 8px;
+      border-top: 1px solid var(--seam-hairline);
+    }
+    .sliders label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .sliders input { flex: 1; accent-color: var(--accent); }
+
+    /* 카드 그리드 (매트릭스, 2-5-1, 더블 스탑, 진행 연주) */
+    .card-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 8px;
+    }
+    .chord-cell {
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--panel-frosted);
+      padding: 10px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .chord-cell.active {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+    .chord-cell b { font-size: 13px; }
+    .chord-cell span { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .chord-cell small { font-size: 11px; color: var(--muted); }
+
+    /* 탑노트 5도권 휠 행 */
+    .circle-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+    }
+    .wheel-svg {
+      width: 164px;
+      height: 164px;
+      flex-shrink: 0;
+    }
+    .step-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .viewport[data-width="390"] .step-strip {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .step-btn {
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 6px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font: inherit;
+      cursor: pointer;
+    }
+    .step-btn b { font-size: 12px; }
+    .step-btn span { font-size: 11px; color: var(--muted); }
+    .step-btn.cur { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+
+    /* 2-5-1 탐색 결과 3코드 카드 */
+    .tf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .tf-card {
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 12px;
+      background: var(--cream);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tf-chords {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    /* 설정 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--scrim);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(560px, 100%);
+      max-height: calc(100dvh - 32px);
+      background: var(--paper);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-head h2 { margin: 0; font-size: 18px; }
+    .modal-sec {
+      border-top: 1px solid var(--seam-hairline);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal-sec h3 { margin: 0; font-size: 14px; font-weight: 700; }
+    .modal-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: flex-end;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 40px;
+      font-size: 13px;
+    }
+    .modal-foot {
+      border-top: 1px solid var(--seam-hairline);
+      padding-top: 12px;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .btn-primary {
+      min-height: 44px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: var(--radius-block);
+      background: var(--accent);
+      color: var(--accent-ink);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .badge-note {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--seam-hairline);
+      border-radius: var(--radius-block);
+      padding: 6px 10px;
+      background: var(--cream);
+    }
+    .divider {
+      border: 0;
+      border-top: 1px solid var(--seam-hairline);
+      margin: 2px 0;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- 시안 검토 컨트롤 바 -->
+  <div class="proto-bar">
+    <div class="proto-group">
+      <span class="proto-label">화면</span>
+      <button class="proto-btn" data-view="hub" aria-pressed="false">PRACTICE 허브</button>
+      <button class="proto-btn" data-view="all" aria-pressed="true">ALL 연습실 (전 8탭)</button>
+    </div>
+    <div class="proto-group">
+      <span class="proto-label">폭</span>
+      <button class="proto-btn" data-w="1280" aria-pressed="true">1280px</button>
+      <button class="proto-btn" data-w="768" aria-pressed="false">768px</button>
+      <button class="proto-btn" data-w="390" aria-pressed="false">390px</button>
+    </div>
+    <div class="proto-group">
+      <span class="proto-label">확정 반영</span>
+      <span class="badge-note">D1-B · D2-B · D3-A · D4-B · D5-B</span>
+    </div>
+    <div class="proto-group" style="margin-left:auto;">
+      <button class="proto-btn" id="opt-theme" aria-pressed="false">다크 모드</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="viewport" id="viewport" data-width="1280">
+      <!-- 1. PRACTICE 허브 -->
+      <section id="view-hub" hidden>
+        <header class="page-header">
+          <div class="page-header-row">
+            <h1 class="page-title">PRACTICE</h1>
+            <button class="icon-btn" id="hub-gear" aria-label="악기 연습실 설정" title="악기 연습실 설정">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+          <p class="page-sub">악기 연습실 · 스케일·2-5-1·코드톤·더블 스탑을 악기별로 익혀요</p>
+        </header>
+
+        <div class="hub-cards">
+          <button class="hub-card" type="button">
+            <strong>CORE</strong>
+            <span>스케일과 2-5-1로 조성마다 기본기를 익혀요.</span>
+          </button>
+          <button class="hub-card" type="button">
+            <strong>PRO</strong>
+            <span>코드톤과 더블 스탑으로 음의 연결을 연습해요.</span>
+          </button>
+          <button class="hub-card full" type="button" id="go-all">
+            <strong>ALL</strong>
+            <span>스케일·코드톤·보이싱·5도권 등 모든 연습 모드를 자유롭게 탐색해요.</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. ALL 연습실 -->
+      <section id="view-all">
+        <header class="page-header">
+          <div class="page-header-row">
+            <button class="icon-btn back" id="back-hub" aria-label="PRACTICE로 돌아가기" title="PRACTICE로 돌아가기">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <h1 class="page-title">ALL</h1>
+            <button class="icon-btn" id="all-gear" aria-label="연습실 설정" title="연습실 설정">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- D2-B 확정: 악기 선택 세그먼트 (라벨·튜닝 문구 제거) -->
+        <div class="inst-seg" id="inst-seg" role="group" aria-label="악기">
+          <button type="button" data-inst="guitar" aria-pressed="true">기타</button>
+          <button type="button" data-inst="bass" aria-pressed="false">베이스</button>
+          <button type="button" data-inst="keyboard" aria-pressed="false">건반</button>
+        </div>
+
+        <!-- D5-B 확정: 8개 탭 (번호 제거 + 짧은 이름 + keep-all) -->
+        <nav class="tabs" role="tablist" id="all-tabs">
+          <button class="tab" role="tab" data-tab="scale" aria-selected="true">스케일</button>
+          <button class="tab" role="tab" data-tab="tone" aria-selected="false">코드톤</button>
+          <button class="tab" role="tab" data-tab="matrix" aria-selected="false">보이싱 매트릭스</button>
+          <button class="tab" role="tab" data-tab="circle" aria-selected="false">탑노트 5도권</button>
+          <button class="tab" role="tab" data-tab="reint" aria-selected="false">코드 재해석</button>
+          <button class="tab" role="tab" data-tab="tf" aria-selected="false">2-5-1 탐색</button>
+          <button class="tab" role="tab" data-tab="ds" aria-selected="false">더블 스탑</button>
+          <button class="tab" role="tab" data-tab="prog" aria-selected="false">진행 연주</button>
+        </nav>
+
+        <!-- 1. 스케일 -->
+        <div class="panel" data-pane="scale">
+          <h2 class="panel-title">C Pentatonic Major</h2>
+          <div class="board-scroll" data-board-slot="scale"></div>
+          <div class="chips">
+            <button class="block-btn" type="button" aria-pressed="true">#1 (A)</button>
+            <button class="block-btn" type="button" aria-pressed="false">#2 (G)</button>
+            <button class="block-btn" type="button" aria-pressed="false">#3 (E)</button>
+            <button class="block-btn" type="button" aria-pressed="false">#4 (D)</button>
+            <button class="block-btn" type="button" aria-pressed="false">#5 (C)</button>
+            <button class="block-btn" type="button" aria-pressed="false">전체 지판</button>
+          </div>
+          <!-- D4-B 확정: 줌/위치 슬라이더 유지 -->
+          <div class="sliders">
+            <label>줌 (프렛 폭) <input type="range" min="0" max="12" value="4" /></label>
+            <label>위치 (시작 프렛) <input type="range" min="0" max="12" value="0" /></label>
+          </div>
+          <div class="controls-row">
+            <div class="field">
+              <label>루트 음</label>
+              <select><option>C</option><option>G</option><option>D</option><option>A</option></select>
+            </div>
+            <div class="field">
+              <label>스케일 종류</label>
+              <select><option>Pentatonic Major</option><option>Major (Ionian)</option><option>Pentatonic Minor</option></select>
+            </div>
+            <div class="field">
+              <label>BPM</label>
+              <input type="number" value="90" />
+            </div>
+            <button class="play-btn" type="button">재생</button>
+          </div>
+        </div>
+
+        <!-- 2. 코드톤 -->
+        <div class="panel" data-pane="tone" hidden>
+          <div class="controls-row">
+            <div class="field"><label>루트 음</label><select><option>C</option><option>F</option><option>Bb</option></select></div>
+            <div class="field"><label>BPM</label><input type="number" value="80" /></div>
+            <div class="field">
+              <label>시작 도수</label>
+              <div class="chips">
+                <button class="chip" type="button" aria-pressed="true">A · 1도</button>
+                <button class="chip" type="button" aria-pressed="false">B · 3도</button>
+                <button class="chip" type="button" aria-pressed="false">C · 5도</button>
+                <button class="chip" type="button" aria-pressed="false">D · 7도</button>
+              </div>
+            </div>
+          </div>
+          <div class="controls-row">
+            <div class="field">
+              <label>화음 성질</label>
+              <div class="chips">
+                <button class="chip" type="button" aria-pressed="true">maj7</button>
+                <button class="chip" type="button" aria-pressed="false">7</button>
+                <button class="chip" type="button" aria-pressed="false">m7</button>
+                <button class="chip" type="button" aria-pressed="false">m7(b5)</button>
+                <button class="chip" type="button" aria-pressed="false">dim7</button>
+              </div>
+            </div>
+            <button class="play-btn" type="button">재생</button>
+          </div>
+          <hr class="divider" />
+          <h3 class="sub-heading">Cmaj7 · A · 1도 시작</h3>
+          <div class="board-scroll" data-board-slot="tone"></div>
+        </div>
+
+        <!-- 3. 보이싱 매트릭스 -->
+        <div class="panel" data-pane="matrix" hidden>
+          <div class="controls-row">
+            <div class="field"><label>루트 음</label><select><option>C</option><option>G</option><option>D</option></select></div>
+            <div class="field"><label>BPM</label><input type="number" value="70" /></div>
+            <div class="field">
+              <label>드롭</label>
+              <div class="chips">
+                <button class="chip" type="button" aria-pressed="true">Drop 2</button>
+                <button class="chip" type="button" aria-pressed="false">Drop 3</button>
+                <button class="chip" type="button" aria-pressed="false">Drop 2&amp;4</button>
+              </div>
+            </div>
+          </div>
+          <div class="controls-row">
+            <div class="field">
+              <label>전위</label>
+              <div class="chips">
+                <button class="chip" type="button" aria-pressed="true">기본형</button>
+                <button class="chip" type="button" aria-pressed="false">1전위</button>
+                <button class="chip" type="button" aria-pressed="false">2전위</button>
+                <button class="chip" type="button" aria-pressed="false">3전위</button>
+              </div>
+            </div>
+            <button class="play-btn" type="button">재생</button>
+          </div>
+          <hr class="divider" />
+          <h3 class="sub-heading">Cmaj7</h3>
+          <div class="board-scroll" data-board-slot="matrix"></div>
+          <div class="card-strip">
+            <div class="chord-cell active"><b>Cmaj7</b><span>x 3 5 4 5 x</span></div>
+            <div class="chord-cell"><b>C7</b><span>x 3 5 3 5 x</span></div>
+            <div class="chord-cell"><b>Cm7</b><span>x 3 5 3 4 x</span></div>
+            <div class="chord-cell"><b>Cm7(b5)</b><span>x 3 4 3 4 x</span></div>
+            <div class="chord-cell"><b>Cdim7</b><span>x 3 4 2 4 x</span></div>
+          </div>
+        </div>
+
+        <!-- 4. 탑노트 5도권 -->
+        <div class="panel" data-pane="circle" hidden>
+          <div class="circle-top">
+            <svg class="wheel-svg" viewBox="0 0 180 180" aria-label="5도권 휠">
+              <circle cx="90" cy="90" r="68" fill="none" stroke="var(--line)" stroke-width="1.5" />
+              <g font-family="var(--font-mono)" font-size="10" font-weight="700" text-anchor="middle" dominant-baseline="central">
+                <circle cx="90" cy="22" r="14" fill="var(--accent)" /><text x="90" y="22" fill="var(--accent-ink)">C</text>
+                <circle cx="124" cy="31" r="12" fill="var(--surface)" stroke="var(--accent)" stroke-dasharray="3 2" /><text x="124" y="31" fill="var(--ink)">F</text>
+                <circle cx="149" cy="56" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="149" y="56" fill="var(--ink)">Bb</text>
+                <circle cx="158" cy="90" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="158" y="90" fill="var(--ink)">Eb</text>
+                <circle cx="149" cy="124" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="149" y="124" fill="var(--ink)">Ab</text>
+                <circle cx="124" cy="149" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="124" y="149" fill="var(--ink)">Db</text>
+                <circle cx="90" cy="158" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="90" y="158" fill="var(--ink)">Gb</text>
+                <circle cx="56" cy="149" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="56" y="149" fill="var(--ink)">B</text>
+                <circle cx="31" cy="124" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="31" y="124" fill="var(--ink)">E</text>
+                <circle cx="22" cy="90" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="22" y="90" fill="var(--ink)">A</text>
+                <circle cx="31" cy="56" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="31" y="56" fill="var(--ink)">D</text>
+                <circle cx="56" cy="31" r="12" fill="var(--surface)" stroke="var(--line)" /><text x="56" y="31" fill="var(--ink)">G</text>
+              </g>
+              <text x="90" y="84" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">C9</text>
+              <text x="90" y="102" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--muted)">Top 9 (D)</text>
+            </svg>
+            <div style="flex:1; display:flex; flex-direction:column; gap:10px; min-width:220px;">
+              <div class="controls-row">
+                <div class="field"><label>시작 루트</label><select><option>C</option><option>F</option><option>Bb</option></select></div>
+                <div class="field"><label>탑노트 음정</label><select><option>9</option><option>13</option><option>#11</option><option>b9</option></select></div>
+                <div class="field"><label>BPM</label><input type="number" value="60" /></div>
+              </div>
+              <div class="controls-row">
+                <button class="ghost-btn" type="button">← 이전</button>
+                <button class="ghost-btn" type="button">다음 →</button>
+                <button class="play-btn" type="button">재생</button>
+              </div>
+            </div>
+          </div>
+          <hr class="divider" />
+          <div class="board-scroll" data-board-slot="circle"></div>
+          <div class="step-strip">
+            <button class="step-btn cur" type="button"><b>C9</b><span>9</span></button>
+            <button class="step-btn" type="button"><b>F13</b><span>13</span></button>
+            <button class="step-btn" type="button"><b>Bb7</b><span>3</span></button>
+            <button class="step-btn" type="button"><b>Eb7</b><span>7</span></button>
+            <button class="step-btn" type="button"><b>Ab7#11</b><span>#11</span></button>
+            <button class="step-btn" type="button"><b>Db7b9</b><span>b9</span></button>
+          </div>
+        </div>
+
+        <!-- 5. 코드 재해석 -->
+        <div class="panel" data-pane="reint" hidden>
+          <div class="controls-row">
+            <div class="chips">
+              <button class="chip" type="button" aria-pressed="true">m7 모양</button>
+              <button class="chip" type="button" aria-pressed="false">maj7 모양</button>
+              <button class="chip" type="button" aria-pressed="false">dim7 모양</button>
+              <button class="chip" type="button" aria-pressed="false">직접 찍기</button>
+            </div>
+            <div style="margin-left:auto; display:flex; gap:6px;">
+              <button class="ghost-btn" type="button">소리 듣기</button>
+              <button class="ghost-btn" type="button">지판 초기화</button>
+            </div>
+          </div>
+          <div class="board-scroll" data-board-slot="reint"></div>
+          <hr class="divider" />
+          <div class="chips">
+            <button class="chip" type="button" aria-pressed="true">Em7 · ii</button>
+            <button class="chip" type="button" aria-pressed="false">Cmaj9 · I</button>
+            <button class="chip" type="button" aria-pressed="false">A13sus4 · V</button>
+            <button class="chip" type="button" aria-pressed="false">F#m7(b5) · viiø</button>
+          </div>
+          <div class="controls-row">
+            <div class="field"><label>2-5-1 키</label><select><option>C</option><option>F</option><option>G</option></select></div>
+            <button class="play-btn" type="button">2-5-1 재생</button>
+          </div>
+          <div class="card-strip">
+            <div class="chord-cell"><b>ii Dm9</b><span>x 5 3 5 5 x</span></div>
+            <div class="chord-cell active"><b>V G13</b><span>3 x 3 4 5 x</span></div>
+            <div class="chord-cell"><b>I Cmaj9</b><span>x 3 2 4 3 x</span></div>
+          </div>
+        </div>
+
+        <!-- 6. 2-5-1 탐색 -->
+        <div class="panel" data-pane="tf" hidden>
+          <div class="controls-row">
+            <div class="field">
+              <label>진행 종류</label>
+              <select><option>메이저 2-5-1</option><option>마이너 2-5-1</option></select>
+            </div>
+            <button class="ghost-btn" type="button">탐색</button>
+            <button class="play-btn" type="button">듣기</button>
+          </div>
+          <div class="chips">
+            <button class="chip" type="button" aria-pressed="true">ii · Dm7</button>
+            <button class="chip" type="button" aria-pressed="false">V · G7</button>
+            <button class="chip" type="button" aria-pressed="false">I · Cmaj7</button>
+          </div>
+          <div class="board-scroll" data-board-slot="tf"></div>
+          <div class="tf-grid">
+            <article class="tf-card">
+              <h4 class="sub-heading">C 메이저 2-5-1</h4>
+              <div class="tf-chords">
+                <div class="chord-cell active"><b>Dm7</b><span>x 5 7 5 6 x</span></div>
+                <div class="chord-cell"><b>G7</b><span>x x 5 7 6 7</span></div>
+                <div class="chord-cell"><b>Cmaj7</b><span>x x 5 5 5 7</span></div>
+              </div>
+            </article>
+            <article class="tf-card">
+              <h4 class="sub-heading">F 메이저 2-5-1</h4>
+              <div class="tf-chords">
+                <div class="chord-cell"><b>Gm7</b><span>x x 5 7 6 6</span></div>
+                <div class="chord-cell"><b>C7</b><span>x x 5 5 5 6</span></div>
+                <div class="chord-cell"><b>Fmaj7</b><span>x x 7 5 6 5</span></div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <!-- 7. 더블 스탑 -->
+        <div class="panel" data-pane="ds" hidden>
+          <div class="controls-row">
+            <div class="field"><label>루트 음</label><select><option>C</option><option>G</option><option>A</option></select></div>
+            <div class="field"><label>스케일 종류</label><select><option>Major (Ionian)</option><option>Pentatonic Major</option><option>Dorian</option></select></div>
+            <div class="field"><label>BPM</label><input type="number" value="80" /></div>
+            <div class="field">
+              <label>간격</label>
+              <div class="chips">
+                <button class="chip" type="button" aria-pressed="true">3도</button>
+                <button class="chip" type="button" aria-pressed="false">6도</button>
+                <button class="chip" type="button" aria-pressed="false">4도</button>
+              </div>
+            </div>
+            <button class="play-btn" type="button">재생</button>
+          </div>
+          <hr class="divider" />
+          <h3 class="sub-heading">C Major · 3도 (2·3번줄)</h3>
+          <div class="board-scroll" data-board-slot="ds"></div>
+          <div class="card-strip">
+            <div class="chord-cell active"><b>1도</b><span>C+E (1+3)</span><small>3·5f + 2·5f</small></div>
+            <div class="chord-cell"><b>2도</b><span>D+F (2+4)</span><small>3·7f + 2·6f</small></div>
+            <div class="chord-cell"><b>3도</b><span>E+G (3+5)</span><small>3·9f + 2·8f</small></div>
+            <div class="chord-cell"><b>4도</b><span>F+A (4+6)</span><small>3·10f + 2·10f</small></div>
+          </div>
+        </div>
+
+        <!-- 8. 진행 연주 -->
+        <div class="panel" data-pane="prog" hidden>
+          <div class="controls-row">
+            <div class="field" style="flex:1; min-width:200px;">
+              <label>코드 진행</label>
+              <input type="text" value="Dm7 - G7 - Cmaj7 - A7" />
+            </div>
+            <div class="field">
+              <label>조옮김</label>
+              <select><option>원키 (0)</option><option>+2</option><option>-2</option></select>
+            </div>
+            <button class="play-btn" type="button">재생</button>
+          </div>
+          <div class="chips">
+            <button class="chip" type="button" aria-pressed="true">ii-V-I-VI</button>
+            <button class="chip" type="button" aria-pressed="false">Canon</button>
+            <button class="chip" type="button" aria-pressed="false">Autumn Leaves</button>
+          </div>
+          <hr class="divider" />
+          <div class="board-scroll" data-board-slot="prog"></div>
+          <div class="card-strip">
+            <div class="chord-cell active"><b>Dm7</b><span>x 5 7 5 6 5</span></div>
+            <div class="chord-cell"><b>G7</b><span>3 5 3 4 3 3</span></div>
+            <div class="chord-cell"><b>Cmaj7</b><span>x 3 5 4 5 3</span></div>
+            <div class="chord-cell"><b>A7</b><span>5 7 5 6 5 5</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- 우상단 ⚙️ 설정 모달 (현재 탭에 따라 세부 섹션 동적 전환) -->
+  <div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modal-title">연습실 설정</h2>
+        <button class="icon-btn" id="modal-close" aria-label="닫기" title="닫기">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <section class="modal-sec">
+        <h3>공통 (튜닝 · 지판)</h3>
+        <div class="modal-grid">
+          <div class="field"><label>튜닝</label><select><option>기타 (6현)</option><option>기타 (7현)</option></select></div>
+          <div class="field"><label>음표 라벨</label><select><option>도수 (1, 3, 5)</option><option>음이름 (C, E, G)</option><option>숨김</option></select></div>
+          <div class="field"><label>손잡이</label><select><option>오른손</option><option>왼손</option></select></div>
+        </div>
+      </section>
+
+      <section class="modal-sec" id="modal-ctx-sec">
+        <h3 id="modal-ctx-title">현재 모드 세부 설정 · 스케일</h3>
+        <div class="modal-grid" id="modal-ctx-body"></div>
+      </section>
+
+      <footer class="modal-foot">
+        <button class="btn-primary" type="button" id="modal-apply">적용</button>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const viewport = document.getElementById('viewport');
+    const viewHub = document.getElementById('view-hub');
+    const viewAll = document.getElementById('view-all');
+    const modalBackdrop = document.getElementById('modal-backdrop');
+    const modalCtxTitle = document.getElementById('modal-ctx-title');
+    const modalCtxBody = document.getElementById('modal-ctx-body');
+    let currentTab = 'scale';
+    let currentInst = 'guitar';
+
+    const INST_TABS = {
+      guitar: ['scale', 'tone', 'matrix', 'circle', 'reint', 'tf', 'ds', 'prog'],
+      bass: ['scale', 'tone'],
+      keyboard: ['scale', 'tone', 'reint', 'tf', 'prog']
+    };
+
+    const TAB_LABELS = {
+      scale: '스케일', tone: '코드톤', matrix: '보이싱 매트릭스', circle: '탑노트 5도권',
+      reint: '코드 재해석', tf: '2-5-1 탐색', ds: '더블 스탑', prog: '진행 연주'
+    };
+
+    const CTX_SETTINGS = {
+      scale: `
+        <div class="field"><label>연습 모드</label><select><option>단순 스케일</option><option>5도권 순환</option></select></div>
+        <div class="field"><label>재생 범위</label><select><option>한 옥타브</option><option>보이는 범위 전체</option></select></div>
+        <label class="check-row"><input type="checkbox" /> 근음만 보기</label>
+        <label class="check-row"><input type="checkbox" /> 지판 범례 보기</label>
+      `,
+      tone: `
+        <div class="field"><label>시작 프렛 부근</label><input type="number" value="3" /></div>
+        <div class="field"><label>진행 방향</label><select><option>상행</option><option>하행</option><option>왕복</option></select></div>
+        <label class="check-row"><input type="checkbox" /> 5개 성질 자동 순환</label>
+      `,
+      matrix: `
+        <div class="field"><label>손 폭 (프렛)</label><input type="number" value="4" /></div>
+        <div class="field"><label>코드당 박</label><input type="number" value="4" /></div>
+        <div class="field"><label>4줄 조합</label><select><option>5-4-3-2번줄</option><option>6-5-4-3번줄</option><option>4-3-2-1번줄</option></select></div>
+        <div class="field"><label>포지션 위치</label><select><option>3프렛 부근</option><option>8프렛 부근</option></select></div>
+      `,
+      circle: `
+        <div class="field"><label>탑노트 줄</label><select><option>1번줄</option><option>2번줄</option><option>3번줄</option></select></div>
+        <div class="field"><label>부근 프렛</label><input type="number" value="7" /></div>
+        <div class="field"><label>코드당 박</label><input type="number" value="4" /></div>
+        <label class="check-row"><input type="checkbox" checked /> 추천 보이싱 힌트</label>
+        <label class="check-row"><input type="checkbox" checked /> 탑노트 먼저 울리기</label>
+        <label class="check-row"><input type="checkbox" /> 불협 단계 건너뛰기</label>
+      `,
+      reint: `
+        <div class="field"><label>2-5-1 BPM</label><input type="number" value="80" /></div>
+        <label class="check-row"><input type="checkbox" /> 재해석 퀴즈 펼치기</label>
+      `,
+      tf: `
+        <div class="field"><label>시작 프렛</label><input type="number" value="5" /></div>
+        <div class="field"><label>끝 프렛</label><input type="number" value="9" /></div>
+        <div class="field"><label>가이드톤(3·7도)</label><select><option>둘 다 필수</option><option>하나 이상</option><option>제한 없음</option></select></div>
+        <label class="check-row"><input type="checkbox" /> 펜타토닉 필터</label>
+        <label class="check-row"><input type="checkbox" /> 텐션·변형 포함</label>
+      `,
+      ds: `
+        <div class="field"><label>현 쌍</label><select><option>2·3번줄</option><option>1·2번줄</option><option>3·4번줄</option></select></div>
+        <div class="field"><label>진행 방향</label><select><option>상행</option><option>하행</option><option>왕복</option></select></div>
+      `,
+      prog: `
+        <div class="field"><label>프렛 범위</label><div style="display:flex;gap:6px;align-items:center;"><input type="number" value="0" /><span>~</span><input type="number" value="12" /></div></div>
+        <div class="field"><label>BPM</label><input type="number" value="80" /></div>
+        <div class="field"><label>코드당 박</label><input type="number" value="4" /></div>
+        <label class="check-row"><input type="checkbox" checked /> 반복 재생</label>
+      `
+    };
+
+    // D3-A 확정: 좌측 줄 라벨(1·E ~ 6·E) 없는 미니멀 지판 SVG 생성기
+    function renderBoardSvg(mode) {
+      const hasBlock = mode === 'scale' || mode === 'tf';
+      const notesByMode = {
+        scale: [[254,130,'1',true],[254,26,'5',false],[254,52,'2',false],[182,78,'6',false],[182,104,'3',false],[398,78,'1',true],[398,26,'6',false],[398,52,'3',false],[398,104,'5',false],[398,130,'2',false]],
+        tone: [[254,156,'R',true],[398,156,'3',false],[326,130,'5',false],[470,130,'7',false],[326,104,'R',true],[470,104,'3',false],[398,78,'5',false],[542,78,'7',false]],
+        matrix: [[254,130,'1',true],[398,104,'5',false],[326,78,'7',false],[398,52,'3',false]],
+        circle: [[542,26,'9',false],[470,52,'7',false],[542,78,'3',false],[470,104,'1',true]],
+        reint: [[398,104,'1',true],[398,78,'b3',false],[398,52,'5',false],[398,26,'b7',false]],
+        tf: [[398,130,'1',true],[542,104,'5',false],[398,78,'b7',false],[470,52,'b3',false]],
+        ds: [[398,78,'1',true],[398,52,'3',false],[542,78,'2',false],[470,52,'4',false],[686,78,'3',false],[614,52,'5',false]],
+        prog: [[398,130,'1',true],[542,104,'5',false],[398,78,'b7',false],[470,52,'b3',false],[398,26,'5',false]]
+      };
+      const notes = notesByMode[mode] || notesByMode.scale;
+      const dots = notes.map(([x, y, label, isRoot]) => isRoot
+        ? `<circle cx="${x}" cy="${y}" r="12" fill="var(--root)" /><text x="${x}" y="${y}" fill="var(--root-ink)">${label}</text>`
+        : `<circle cx="${x}" cy="${y}" r="11" fill="var(--guide)" stroke="var(--ink)" stroke-width="1.4" /><text x="${x}" y="${y}" fill="var(--guide-ink)">${label}</text>`
+      ).join('');
+      return `
+        <svg class="board-svg" viewBox="0 0 960 198" aria-label="지판">
+          <rect x="20" y="16" width="924" height="148" fill="var(--wood)" />
+          <line x1="60" y1="16" x2="60" y2="164" stroke="var(--ink)" stroke-width="4" />
+          <g stroke="var(--wood-line)" stroke-width="1.2">
+            ${[132,204,276,348,420,492,564,636,708,780,852,924].map(x => `<line x1="${x}" y1="16" x2="${x}" y2="164" />`).join('')}
+          </g>
+          <g stroke="var(--string)">
+            <line x1="20" y1="26" x2="944" y2="26" stroke-width="1" />
+            <line x1="20" y1="52" x2="944" y2="52" stroke-width="1.2" />
+            <line x1="20" y1="78" x2="944" y2="78" stroke-width="1.5" />
+            <line x1="20" y1="104" x2="944" y2="104" stroke-width="1.8" />
+            <line x1="20" y1="130" x2="944" y2="130" stroke-width="2.1" />
+            <line x1="20" y1="156" x2="944" y2="156" stroke-width="2.4" />
+          </g>
+          ${hasBlock ? `<rect x="130" y="10" width="292" height="160" fill="var(--accent)" fill-opacity="0.06" stroke="var(--accent)" stroke-width="2.2" />` : ''}
+          <g font-family="var(--font-mono)" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="central">${dots}</g>
+          <g fill="var(--muted)" font-family="var(--font-mono)" font-size="11" text-anchor="middle">
+            <text x="40" y="186">0</text><text x="96" y="186">1</text><text x="168" y="186">2</text>
+            <text x="240" y="186" fill="var(--ink)" font-weight="700">3</text><text x="312" y="186">4</text>
+            <text x="384" y="186" fill="var(--ink)" font-weight="700">5</text><text x="456" y="186">6</text>
+            <text x="528" y="186" fill="var(--ink)" font-weight="700">7</text><text x="600" y="186">8</text>
+            <text x="672" y="186" fill="var(--ink)" font-weight="700">9</text><text x="744" y="186">10</text>
+            <text x="816" y="186">11</text><text x="888" y="186" fill="var(--ink)" font-weight="700">12</text>
+          </g>
+        </svg>
+      `;
+    }
+
+    document.querySelectorAll('[data-board-slot]').forEach(slot => {
+      slot.innerHTML = renderBoardSvg(slot.dataset.boardSlot);
+    });
+
+    function showView(name) {
+      viewHub.hidden = name !== 'hub';
+      viewAll.hidden = name !== 'all';
+      document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
+    }
+
+    function selectTab(id) {
+      currentTab = id;
+      document.querySelectorAll('#all-tabs .tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === id)));
+      document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== id; });
+    }
+
+    function selectInst(inst) {
+      currentInst = inst;
+      document.querySelectorAll('#inst-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.inst === inst)));
+      const allowed = INST_TABS[inst];
+      document.querySelectorAll('#all-tabs .tab').forEach(t => { t.hidden = !allowed.includes(t.dataset.tab); });
+      if (!allowed.includes(currentTab)) selectTab('scale');
+    }
+
+    function openSettings() {
+      modalCtxTitle.textContent = `현재 모드 세부 설정 · ${TAB_LABELS[currentTab]}`;
+      modalCtxBody.innerHTML = CTX_SETTINGS[currentTab];
+      modalBackdrop.classList.add('open');
+    }
+
+    document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => showView(btn.dataset.view)));
+    document.querySelectorAll('[data-w]').forEach(btn => btn.addEventListener('click', () => {
+      viewport.dataset.width = btn.dataset.w;
+      document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    }));
+    document.getElementById('go-all').addEventListener('click', () => showView('all'));
+    document.getElementById('back-hub').addEventListener('click', () => showView('hub'));
+    document.getElementById('all-gear').addEventListener('click', openSettings);
+    document.getElementById('hub-gear').addEventListener('click', openSettings);
+    document.getElementById('modal-close').addEventListener('click', () => modalBackdrop.classList.remove('open'));
+    document.getElementById('modal-apply').addEventListener('click', () => modalBackdrop.classList.remove('open'));
+
+    document.querySelectorAll('#all-tabs .tab').forEach(t => t.addEventListener('click', () => selectTab(t.dataset.tab)));
+    document.querySelectorAll('#inst-seg button').forEach(b => b.addEventListener('click', () => selectInst(b.dataset.inst)));
+
+    document.getElementById('opt-theme').addEventListener('click', e => {
+      const next = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+      e.currentTarget.setAttribute('aria-pressed', String(next));
+      document.documentElement.dataset.theme = next ? 'dark' : 'light';
+    });
+  </script>
+</body>
+</html>

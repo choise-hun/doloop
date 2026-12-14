@@ -1,7 +1,9 @@
 // frontend/src/pages/ChordsPage.tsx
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, type I18nKey } from '../lib/i18n.mts';
 import { AppShell } from '../components/layout/AppShell';
+import { PageHeader, pageBackClass } from '../components/layout/PageHeader';
+import { DialogCloseButton, IconButton } from '../components/common/IconButton';
 import { AppSelect, type AppSelectOption } from '../components/common/AppSelect';
 import {
   audioEngine,
@@ -68,13 +70,6 @@ const INV_NAME_KEYS: readonly I18nKey[] = [
   'chords.invThird',
 ];
 
-const SLOT_NAME_KEYS: readonly I18nKey[] = [
-  'chords.slotRoot',
-  'chords.slotThird',
-  'chords.slotFifth',
-  'chords.slotSeventh',
-];
-
 const FAM_LABEL_KEY: Record<string, I18nKey> = {
   maj: 'chords.famMaj',
   min: 'chords.famMin',
@@ -93,12 +88,6 @@ const DS_NAME_KEY: Record<DoubleStopIntervalId, I18nKey> = {
   '3rd': 'chords.dsNameThird',
   '6th': 'chords.dsNameSixth',
   '4th': 'chords.dsNameFourth',
-};
-
-const DS_DESC_KEY: Record<DoubleStopIntervalId, I18nKey> = {
-  '3rd': 'chords.dsDescThird',
-  '6th': 'chords.dsDescSixth',
-  '4th': 'chords.dsDescFourth',
 };
 
 // "#matrix" → 'matrix', "#prog?c=…" → 'prog' (CH-5b), 그 밖은 null
@@ -151,14 +140,6 @@ const START_PAT: ReadonlyArray<{ v: number; labelKey: I18nKey }> = [
   { v: 2, labelKey: 'chords.scaleStartFifth' },
   { v: 3, labelKey: 'chords.scaleStartSeventh' },
 ];
-
-const RULE: Record<string, I18nKey> = {
-  maj7: 'chords.mxFamilyMajSeven',
-  '7': 'chords.mxFamilySeven',
-  m7: 'chords.mxFamilyMseven',
-  m7b5: 'chords.mxFamilyMsevenBfive',
-  dim7: 'chords.mxFamilyDimSeven',
-};
 
 const ROMAN: Record<'major' | 'minor', string[]> = {
   major: ['ii', 'V', 'I'],
@@ -522,13 +503,16 @@ function LegacyChords(): React.ReactElement {
       const targetFret = Math.max(0, minFret - 1);
       // FretboardSvg 기하: L = 30, showOpen = true, xL = 56, fretW = 44
       const targetX = targetFret === 0 ? 0 : 56 + (targetFret - 1) * 44;
-      el.scrollLeft = Math.min(targetX, Math.max(0, el.scrollWidth - el.clientWidth));
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      el.scrollLeft = scHand === 'left'
+        ? Math.max(0, maxScroll - targetX)
+        : Math.min(targetX, maxScroll);
     }
 
     adjustToneScroll();
     const rafId = requestAnimationFrame(adjustToneScroll);
     return () => cancelAnimationFrame(rafId);
-  }, [activeTab, toneNotes]);
+  }, [activeTab, toneNotes, scHand]);
 
   function toggleTonePlay() {
     if (tonePlaying) {
@@ -1110,45 +1094,90 @@ function LegacyChords(): React.ReactElement {
     intervalsRef.current.push(timerId);
   }
 
+  // ALL 연습실 설정 모달 상태 및 포커스 복귀
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scShowLegend, setScShowLegend] = useState(false);
+  const [riShowQuiz, setRiShowQuiz] = useState(false);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const settingsDialogRef = useRef<HTMLDialogElement>(null);
+  const restoreSettingsFocus = useRef(false);
+
+  function closeSettings() {
+    setSettingsOpen(false);
+  }
+
+  useLayoutEffect(() => {
+    const dialog = settingsDialogRef.current;
+    if (settingsOpen) {
+      restoreSettingsFocus.current = true;
+      if (dialog && !dialog.open) dialog.showModal();
+    } else {
+      if (dialog && dialog.open) dialog.close();
+      if (restoreSettingsFocus.current) {
+        restoreSettingsFocus.current = false;
+        settingsBtnRef.current?.focus();
+      }
+    }
+  }, [settingsOpen]);
+
+  const activeTabLabelKey = CHORD_TABS.find((tab) => tab.id === activeTab)?.labelKey ?? 'chords.tabScale';
+
   return (
     <AppShell variant="default" activeNav="learn" showThemeToggle>
       <div className={styles.pane}>
-      <header className={styles.pageHeader}>
-        <div className={styles.headRow}>
-          <h1 className={styles.pageTitle} data-align-group="head: center-y">{t('chords.pageTitle')}</h1>
-          <a href="/practice.html" className={styles.practiceLink} data-align-group="head: center-y">
-            {t('chords.backToPlayer')}
-          </a>
+      <PageHeader
+        back={
+          <IconButton
+            className={pageBackClass}
+            icon="back"
+            label={t('guided.back')}
+            onClick={() => {
+              stopAllTransports();
+              window.location.hash = '';
+            }}
+            data-align-group="head: center-y"
+          />
+        }
+        title={t('guided.allCard')}
+        titleAlignGroup="head: center-y"
+        actions={
+          <IconButton
+            ref={settingsBtnRef}
+            className={styles.headerIcon}
+            icon="settings"
+            label={t('chords.settingsTitle')}
+            onClick={() => {
+              stopAllTransports();
+              setSettingsOpen(true);
+            }}
+            data-align-group="head: center-y"
+          />
+        }
+      />
+
+      {/* D2-B 확정: 악기 선택 3버튼 (라벨·튜닝 문구 제거) */}
+      <div className={styles.instrumentControls} data-align-group="instrumentFlow:left">
+        <div
+          id="instrument-kind"
+          className={`${styles.chips} ${styles.instrumentKind}`}
+          role="group"
+          aria-label={t('guided.instrument')}
+        >
+          {(['guitar', 'bass', 'keyboard'] as const).map((kind) => (
+            <button
+              key={kind}
+              id={`instrument-${kind}`}
+              type="button"
+              className={styles.chip}
+              data-align-group="instrumentButtons:top,height"
+              aria-pressed={instrumentKind === kind}
+              onClick={() => changeInstrument(kind)}
+            >
+              {t(INSTRUMENT_NAME_KEY[kind])}
+            </button>
+          ))}
         </div>
-        <p className={styles.subText}>
-          {t('chords.pageSub')}
-        </p>
-        <div className={styles.instrumentControls} data-align-group="instrumentFlow:left">
-          <div className={`${styles.field} ${styles.instrumentField}`}>
-            <span id="instrument-label" className={styles.lab}>{t('chords.instrumentSelectLab')}</span>
-            <div id="instrument-kind" className={`${styles.chips} ${styles.instrumentKind}`} role="group" aria-labelledby="instrument-label">
-              {(['guitar', 'bass', 'keyboard'] as const).map((kind) => <button
-                key={kind} id={`instrument-${kind}`} type="button" className={styles.chip}
-                data-align-group="instrumentButtons:top,height" aria-pressed={instrumentKind === kind}
-                onClick={() => changeInstrument(kind)}>{t(INSTRUMENT_NAME_KEY[kind])}</button>)}
-            </div>
-          </div>
-          {!isKeyboard && <details id="instrument-settings" className={styles.instrumentSettings}>
-            <summary id="instrument-settings-summary">{t('chords.instrumentSettings')} · {t(TUNING_NAME_KEY[selectedTuning])}</summary>
-            <div className={styles.field}>
-              <label id="instrument-tuning-lab" htmlFor="instrument-tuning">{t('chords.instrumentTuning')}</label>
-              <AppSelect
-                id="instrument-tuning"
-                className={styles.selectField}
-                value={selectedTuning}
-                ariaLabelledBy="instrument-tuning-lab"
-                options={availableTunings.map((tuning) => ({ value: tuning.id, label: t(TUNING_NAME_KEY[tuning.id]) }))}
-                onChange={(v) => changeTuning(v as TuningId)}
-              />
-            </div>
-          </details>}
-        </div>
-      </header>
+      </div>
 
       {/* 상단 탭 내비게이션 */}
       <nav className={styles.tabs} role="tablist" aria-label={t('chords.tabListAria')} data-align-group="instrumentFlow:left">
@@ -1184,19 +1213,6 @@ function LegacyChords(): React.ReactElement {
             <h2 id="sc-title" className={styles.scTitle}>
               {scCurrentKey.name}
             </h2>
-            <div id="sc-notes" className={styles.scNotes}>
-              {scCurrentKey.notes.map((n: any) => (
-                <span
-                  key={n.name}
-                  className={`scn ${n.iv === 0 ? 'root' : ''} ${
-                    scMode === 'circle' && scCurrentKey.added?.includes(n.name) ? 'moved' : ''
-                  }`}
-                >
-                  <b>{n.name}</b>
-                  <small>{n.deg}</small>
-                </span>
-              ))}
-            </div>
           </div>
 
           {/* 5도권 바퀴 */}
@@ -1268,12 +1284,11 @@ function LegacyChords(): React.ReactElement {
             </div>
           </div>
 
-          {/* CAGED 5블럭 선택기 · 3NPS 7포지션 선택기 (D1-A: 같은 자리 교체) */}
+          {/* CAGED 5블럭 선택기 · 3NPS 7포지션 선택기 (라벨 제거) */}
           <div className={styles.field} data-align-group="scBoardFlow:left,right" hidden={isKeyboard}>
             {scNpsOn ? (
               <>
-                <span id="sc-nps-label" className={styles.lab}>{t('chords.npsSelectLab')}</span>
-                <div id="sc-nps" className={styles.chips} role="group" aria-labelledby="sc-nps-label">
+                <div id="sc-nps" className={styles.chips} role="group" aria-label={t('chords.npsSelectLab')}>
                   {NPS_CHIPS.map((v) => (
                     <button
                       key={v}
@@ -1320,8 +1335,7 @@ function LegacyChords(): React.ReactElement {
               </>
             ) : (
               <>
-                <span id="sc-block-label" className={styles.lab}>{t('chords.cagedBlockSelectLab')}</span>
-                <div id="sc-block" className={styles.chips} role="group" aria-labelledby="sc-block-label">
+                <div id="sc-block" className={styles.chips} role="group" aria-label={t('chords.cagedBlockSelectLab')}>
                   {CAGED_BLOCK_CHIPS.map((b) => (
                     <button
                       key={b.v}
@@ -1343,12 +1357,12 @@ function LegacyChords(): React.ReactElement {
             )}
           </div>
 
-          {/* 범례 */}
-          {isKeyboard && <div className={styles.legend} data-align-group="scBoardFlow:left,right">
+          {/* 범례 (설정에서 토글, 기본 숨김) */}
+          {scShowLegend && isKeyboard && <div className={styles.legend} data-align-group="scBoardFlow:left,right">
             <span><i className="g" />{t('chords.legendScaleNotes')}</span>
             <span><i className="n" />{t('chords.legendCurrentPlaying')}</span>
           </div>}
-          <div className={styles.legend} data-align-group="scBoardFlow:left,right" hidden={isKeyboard}>
+          {scShowLegend && !isKeyboard && <div className={styles.legend} data-align-group="scBoardFlow:left,right">
             <span><i className="r" />{t('chords.legendRoot')}</span>
             <span><i className="g" />{t('chords.legendScaleNotes')}</span>
             <span><i className="ctxk" />{t('chords.legendOutNotes')}</span>
@@ -1356,9 +1370,9 @@ function LegacyChords(): React.ReactElement {
             <span><i className="lowest-k" />{t('chords.legendLowestRoot')}</span>
             <span id="sc-leg-moved" hidden={scMode !== 'circle'}><i className="m" />{t('chords.legendPrevChanged')}</span>
             <span><i className="n" />{t('chords.legendCurrentPlaying')}</span>
-          </div>
+          </div>}
 
-          {/* 슬라이더 컨트롤 */}
+          {/* 슬라이더 컨트롤 (D4-B 확정: 하단 유지) */}
           <div className={styles.scSliders} hidden={isKeyboard}>
             <label className={styles.scSl}>
               {t('chords.sliderZoom')}
@@ -1386,37 +1400,10 @@ function LegacyChords(): React.ReactElement {
           </div>
         </div>
 
-        {/* 프렛보드 및 스케일 설정 패널 */}
+        {/* 스케일 핵심 조작 패널 (세부 옵션은 ⚙️ 설정 모달로 이동) */}
         <div className={styles.panel}>
           <div className={styles.scRows}>
             <div id="sc-row-basic" className={styles.scRow}>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <span className={styles.lab}>{t('chords.practiceModeLab')}</span>
-                <div id="sc-mode" className={styles.chips} data-align-group="scRow1:bottom@1150">
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scMode === 'simple'}
-                    onClick={() => {
-                      setScMode('simple');
-                      setScCi(0);
-                    }}
-                  >
-                    {t('chords.modeSimpleScale')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scMode === 'circle'}
-                    onClick={() => {
-                      setScMode('circle');
-                      setScCi(0);
-                    }}
-                  >
-                    {t('chords.modeCircleCycle')}
-                  </button>
-                </div>
-              </div>
               <div className={`${styles.field} ${styles.scField}`}>
                 <label id="sc-root-lab" htmlFor="sc-root">
                   {scMode === 'circle' ? t('chords.startRootLabel') : t('chords.rootNoteLabel')}
@@ -1446,119 +1433,12 @@ function LegacyChords(): React.ReactElement {
                   onChange={setScType}
                 />
               </div>
-            </div>
-            <div id="sc-row-circle" className={styles.scRow} hidden={scMode !== 'circle'}>
-              <div id="sc-circle-opts" className={`${styles.field} ${styles.scField}`}>
-                <span className={styles.lab}>{t('chords.cycleDirectionLab')}</span>
-                <div id="sc-dir" className={styles.chips}>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scDir === 1}
-                    onClick={() => {
-                      setScDir(1);
-                      setScCi(0);
-                    }}
-                  >
-                    {t('chords.fifthUp')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scDir === -1}
-                    onClick={() => {
-                      setScDir(-1);
-                      setScCi(0);
-                    }}
-                  >
-                    {t('chords.fourthUp')}
-                  </button>
-                </div>
-              </div>
               <div className={`${styles.field} ${styles.scField}`}>
-                <label id="sc-bars-lab" htmlFor="sc-bars">{t('chords.barsPerKeyLabel')}</label>
-                <AppSelect
-                  id="sc-bars"
-                  className={styles.selectField}
-                  value={String(scBars)}
-                  ariaLabelledBy="sc-bars-lab"
-                  options={[
-                    { value: '0', label: t('chords.scaleOneCycle') },
-                    { value: '1', label: t('chords.barsOne') },
-                    { value: '2', label: t('chords.barsTwo') },
-                    { value: '4', label: t('chords.barsFour') },
-                  ]}
-                  onChange={(v) => setScBars(+v)}
-                />
-              </div>
-            </div>
-            <div id="sc-row-display" className={styles.scRow}>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <span className={styles.lab}>{t('chords.noteLabelLab')}</span>
-                <div id="sc-label" className={styles.chips} data-align-group="scRow2:bottom@1150">
-                  {(['deg', 'name', 'none'] as const).map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      className={styles.chip}
-                      aria-pressed={scLabel === l}
-                      onClick={() => setScLabel(l)}
-                    >
-                      {l === 'deg' ? t('chords.labelDegree') : l === 'name' ? t('chords.labelNoteName') : t('chords.none')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className={`${styles.field} ${styles.scField}`} hidden={isKeyboard}>
-                <span className={styles.lab}>{t('chords.handednessLab')}</span>
-                <div id="sc-hand" className={styles.chips} data-align-group="scRow2:bottom@1150">
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scHand === 'right'}
-                    onClick={() => setScHand('right')}
-                  >
-                    {t('chords.rightHand')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scHand === 'left'}
-                    onClick={() => setScHand('left')}
-                  >
-                    {t('chords.leftHand')}
-                  </button>
-                </div>
-              </div>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <span className={styles.lab}>{t('chords.playRangeLab')}</span>
-                <div id="sc-range" className={styles.chips} data-align-group="scRow2:bottom@1150">
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scRange === 'oct'}
-                    onClick={() => setScRange('oct')}
-                  >
-                    {t('chords.rangeOneOctave')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={scRange === 'pos'}
-                    onClick={() => setScRange('pos')}
-                  >
-                    {t('chords.rangeVisibleAll')}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div id="sc-row-play" className={styles.scRow}>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <label htmlFor="sc-bpm">{t('chords.bpmLabel')}</label>
+                <label htmlFor="sc-bpm">BPM</label>
                 <input
                   id="sc-bpm"
                   className={styles.numField}
-                  data-align-group="scRow3:bottom@1150; scRow3c:center-y"
+                  data-align-group="scRow1:bottom@1150"
                   type="number"
                   min="30"
                   max="220"
@@ -1566,21 +1446,8 @@ function LegacyChords(): React.ReactElement {
                   onChange={(e) => setScBpm(+e.target.value)}
                 />
               </div>
-              <label className={`${styles.check} ${styles.scCheck}`} data-align-group="scRow3:bottom@1150; scRow3c:center-y">
-                <input
-                  id="sc-rootonly"
-                  type="checkbox"
-                  checked={scRootOnly}
-                  onChange={(e) => setScRootOnly(e.target.checked)}
-                />
-                {t('chords.rootOnlyMem')}
-              </label>
             </div>
             <div className={styles.playBar}>
-              <span id="sc-status" className={`${styles.status} ${styles.playStatus}`}>
-                {isKeyboard ? t('chords.keyboardScaleCount', { from: `${CT.NAMES[scCurrentKey.root]}3`, to: `${CT.NAMES[scCurrentKey.root]}${scRange === 'oct' ? 4 : 5}`, count: new Set(scSeqNotes.map((note) => note.pitch)).size })
-                  : t('chords.scaleVisibleCount', { lo: scWinLo, hi: scWinHi, count: scBoardNotes.length })}
-              </span>
               <button
                 id="sc-play"
                 type="button"
@@ -1598,9 +1465,6 @@ function LegacyChords(): React.ReactElement {
       {/* 2. 코드톤 지도 패널 */}
       <section id="pane-tone" role="tabpanel" className={styles.pane} hidden={activeTab !== 'tone'}>
         <div className={styles.panel}>
-          <p className={styles.lead}>
-            {isKeyboard ? t('chords.keyboardToneIntro') : <><b>{t('chords.toneIntroBold')}</b> {t('chords.toneIntroText')}</>}
-          </p>
           <div className={styles.controls}>
             <div className={styles.field}>
               <label id="tone-root-lab" htmlFor="tone-root">{t('chords.rootNoteLabel')}</label>
@@ -1611,18 +1475,6 @@ function LegacyChords(): React.ReactElement {
                 ariaLabelledBy="tone-root-lab"
                 options={NOTE_OPTIONS}
                 onChange={(v) => setToneRoot(+v)}
-              />
-            </div>
-            <div className={styles.field} hidden={isKeyboard}>
-              <label htmlFor="tone-near">{t('chords.startFretNearLabel')}</label>
-              <input
-                id="tone-near"
-                className={styles.numField}
-                type="number"
-                min="1"
-                max="12"
-                value={toneNear}
-                onChange={(e) => setToneNear(+e.target.value)}
               />
             </div>
             <div className={styles.field}>
@@ -1637,15 +1489,6 @@ function LegacyChords(): React.ReactElement {
                 onChange={(e) => setToneBpm(+e.target.value)}
               />
             </div>
-            <label className={styles.check}>
-              <input
-                id="tone-auto"
-                type="checkbox"
-                checked={toneAuto}
-                onChange={(e) => setToneAuto(e.target.checked)}
-              />
-              {t('chords.toneAutoCycle')}
-            </label>
           </div>
 
           <div className={styles.field}>
@@ -1677,27 +1520,11 @@ function LegacyChords(): React.ReactElement {
                   onClick={() => setToneQ(q)}
                 >
                   {CT.QBY[q]?.name}
-                  <small>{t(RULE[q])}</small>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className={styles.row}>
-            <div id="tone-dir" className={styles.chips}>
-              {(['up', 'down', 'round'] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={toneDir === d}
-                  onClick={() => setToneDir(d)}
-                >
-                  {d === 'up' ? t('chords.dsAscending') : d === 'down' ? t('chords.dsDescending') : t('chords.dsRoundtrip')}
-                </button>
-              ))}
-            </div>
-          </div>
           <div className={styles.playBar}>
             <button
               id="tone-play"
@@ -1718,22 +1545,16 @@ function LegacyChords(): React.ReactElement {
           </h3>
           <div ref={toneScrollRef} className={styles.scroll}>
             <div id="tone-board">
-              {isKeyboard ? <KeyboardDiagramSvg notes={toneBoardNotes.map((n) => ({ pitch: n.pitch!, text: n.deg, now: n.now }))} label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name}`} />
-              : selectedTuning !== 'g6' ? <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={0} hi={Math.max(15, ...toneNotes.map((n: any) => n.f))} notes={toneBoardNotes} label={`${CT.NAMES[toneRoot]} 2NPS`} /> : <FretboardSvg
+              {isKeyboard ? <KeyboardDiagramSvg notes={toneBoardNotes.map((n) => ({ pitch: n.pitch!, text: n.deg, now: n.now }))} labelMode={scLabel} label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name}`} />
+              : selectedTuning !== 'g6' ? <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={0} hi={Math.max(15, ...toneNotes.map((n: any) => n.f))} flip={scHand === 'left'} labelMode={scLabel} notes={toneBoardNotes} label={`${CT.NAMES[toneRoot]} 2NPS`} /> : <FretboardSvg
                 from={0}
                 to={Math.max(15, Math.min(22, Math.max(...toneNotes.map((n: any) => n.f)) + 1))}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name} 2-note-per-string`}
                 notes={toneBoardNotes}
               />}
             </div>
-          </div>
-          <div id="tone-seq" className={styles.seq}>
-            {(toneDir === 'down' ? [...toneNotes].reverse() : toneNotes).map((n: any, i: number) => (
-              <span key={i} className={`seqn ${n.cls || ''} ${n.moved ? 'moved' : ''}`}>
-                {isKeyboard ? `${CT.NAMES[CT.pc(n.pitch)]}${Math.floor(n.pitch / 12) - 1}` : `${scTuning.open.length - n.s}·${n.f}`}
-                <b>{n.deg}</b>
-              </span>
-            ))}
           </div>
         </div>
       </section>
@@ -1741,9 +1562,6 @@ function LegacyChords(): React.ReactElement {
       {/* 3. 보이싱 매트릭스 패널 */}
       {supportedTabs.includes('matrix') && (<section id="pane-matrix" role="tabpanel" className={styles.pane} hidden={activeTab !== 'matrix'}>
         <div className={styles.panel}>
-          <p className={styles.lead}>
-            <b>{t('chords.matrixIntroBold')}</b> {t('chords.matrixIntroText')}
-          </p>
           <div className={styles.controls}>
             <div className={styles.field}>
               <label id="mx-root-lab" htmlFor="mx-root">{t('chords.rootNoteLabel')}</label>
@@ -1757,18 +1575,6 @@ function LegacyChords(): React.ReactElement {
               />
             </div>
             <div className={styles.field}>
-              <label htmlFor="mx-span">{t('chords.handSpanFretLabel')}</label>
-              <input
-                id="mx-span"
-                className={styles.numField}
-                type="number"
-                min="3"
-                max="6"
-                value={mxSpan}
-                onChange={(e) => setMxSpan(+e.target.value)}
-              />
-            </div>
-            <div className={styles.field}>
               <label htmlFor="mx-bpm">BPM</label>
               <input
                 id="mx-bpm"
@@ -1778,18 +1584,6 @@ function LegacyChords(): React.ReactElement {
                 max="160"
                 value={mxBpm}
                 onChange={(e) => setMxBpm(+e.target.value)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="mx-beats">{t('chords.beatsPerChordLabel')}</label>
-              <input
-                id="mx-beats"
-                className={styles.numField}
-                type="number"
-                min="1"
-                max="8"
-                value={mxBeats}
-                onChange={(e) => setMxBeats(+e.target.value)}
               />
             </div>
           </div>
@@ -1828,48 +1622,7 @@ function LegacyChords(): React.ReactElement {
             </div>
           </div>
 
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.stringComboLab')}</span>
-            <div id="mx-set" className={styles.chips}>
-              {mxPlayableSets.map((s: any) => {
-                const sk = s.set.join(',');
-                return (
-                  <button
-                    key={sk}
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={mxSetKey === sk}
-                    onClick={() => setMxSetKey(sk)}
-                  >
-                    {t('chords.stringNum', { n: s.label })}
-                    <small>{s.full ? t('chords.allNineQualities') : t('chords.partialQualities')}</small>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.positionSelectLab')}</span>
-            <div id="mx-place" className={styles.chips}>
-              {mxPlacements.map((p: any, i: number) => (
-                <button
-                  key={i}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={safeMxPlace === i}
-                  onClick={() => setMxPlace(i)}
-                >
-                  {t('chords.fretNearCount', { n: Math.min(...p.frets) })}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className={styles.playBar}>
-            <span id="mx-count" className={`${styles.status} ${styles.playStatus}`}>
-              {t('chords.matrixCombinations', { name: CT.NAMES[mxRoot], span: mxSpan + 1, count: mxCounts.ok })}
-            </span>
             <button
               id="mx-play"
               type="button"
@@ -1883,9 +1636,6 @@ function LegacyChords(): React.ReactElement {
         </div>
 
         <div className={styles.panel}>
-          <div id="mx-struct" className={styles.meta}>
-            {t('chords.matrixFromBottom')}: {mxDropStructure.map((n: any) => (SLOT_NAME_KEYS[n.slot] ? t(SLOT_NAME_KEYS[n.slot]) : CT.SLOT_NAME[n.slot])).join(' → ')}
-          </div>
           <h3 id="mx-btitle" className={styles.h3}>
             {CT.NAMES[mxRoot]}
             {CT.QBY[mxQ]?.name}
@@ -1898,6 +1648,8 @@ function LegacyChords(): React.ReactElement {
                     CT.atR0(mxDropStructure, activeMxSetObj.set, mxR0, mxQ)?.notes || []
                   }
                   ctx={buildCtxNotes(mxRoot, q4Tones(mxQ))}
+                  flip={scHand === 'left'}
+                  labelMode={scLabel}
                   label={t('chords.matrixFretboardLabel', { chord: `${CT.NAMES[mxRoot]}${CT.QBY[mxQ]?.name}` })}
                 />
               )}
@@ -1919,7 +1671,7 @@ function LegacyChords(): React.ReactElement {
                   }}
                 >
                   {a.valid ? (
-                    <ChordBoxSvg notes={a.notes} label={`${CT.NAMES[mxRoot]}${q.name}`} />
+                    <ChordBoxSvg notes={a.notes} flip={scHand === 'left'} labelMode={scLabel} label={`${CT.NAMES[mxRoot]}${q.name}`} />
                   ) : (
                     <div>{t('chords.matrixImpossible')}</div>
                   )}
@@ -2000,32 +1752,6 @@ function LegacyChords(): React.ReactElement {
               />
             </div>
             <div className={styles.field}>
-              <label id="cc-str-lab" htmlFor="cc-str">{t('chords.topNoteStringLabel')}</label>
-              <AppSelect
-                id="cc-str"
-                className={styles.selectField}
-                value={String(ccStr)}
-                ariaLabelledBy="cc-str-lab"
-                options={[5, 4, 3, 2, 1, 0].map((s) => ({
-                  value: String(s),
-                  label: t('chords.stringNum', { n: 6 - s }),
-                }))}
-                onChange={(v) => setCcStr(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="cc-near">{t('chords.nearFretLabel')}</label>
-              <input
-                id="cc-near"
-                className={styles.numField}
-                type="number"
-                min="1"
-                max="17"
-                value={ccNear}
-                onChange={(e) => setCcNear(+e.target.value)}
-              />
-            </div>
-            <div className={styles.field}>
               <label htmlFor="cc-bpm">BPM</label>
               <input
                 id="cc-bpm"
@@ -2037,45 +1763,6 @@ function LegacyChords(): React.ReactElement {
                 onChange={(e) => setCcBpm(+e.target.value)}
               />
             </div>
-            <div className={styles.field}>
-              <label htmlFor="cc-beats">{t('chords.beatsPerChordLabel')}</label>
-              <input
-                id="cc-beats"
-                className={styles.numField}
-                type="number"
-                min="1"
-                max="8"
-                value={ccBeats}
-                onChange={(e) => setCcBeats(+e.target.value)}
-              />
-            </div>
-            <label className={styles.check}>
-              <input
-                id="cc-hint"
-                type="checkbox"
-                checked={ccHint}
-                onChange={(e) => setCcHint(e.target.checked)}
-              />
-              {t('chords.showRecomHint')}
-            </label>
-            <label className={styles.check}>
-              <input
-                id="cc-topsnd"
-                type="checkbox"
-                checked={ccTopSnd}
-                onChange={(e) => setCcTopSnd(e.target.checked)}
-              />
-              {t('chords.soundTopNote')}
-            </label>
-            <label className={styles.check}>
-              <input
-                id="cc-skip"
-                type="checkbox"
-                checked={ccSkip}
-                onChange={(e) => setCcSkip(e.target.checked)}
-              />
-              {t('chords.skipDissonant')}
-            </label>
           </div>
           <div className={styles.playBar}>
             <button
@@ -2104,7 +1791,7 @@ function LegacyChords(): React.ReactElement {
                   );
                 }}
               >
-                <ChordBoxSvg notes={geNotesToDiagram(h.v)} label={h.v.name} />
+                <ChordBoxSvg notes={geNotesToDiagram(h.v)} flip={scHand === 'left'} labelMode={scLabel} label={h.v.name} />
                 <figcaption>
                   <b>{h.kind}</b>
                   <span>{GE.fretStr(h.v)}</span>
@@ -2122,6 +1809,8 @@ function LegacyChords(): React.ReactElement {
                     : [{ s: ccStr, f: ccTopFret, deg: ccCurrentStep?.deg.replace(/ .*/, ''), cls: 'guide' }]
                 }
                 ctx={ccCurrentStep?.q ? buildCtxNotes(ccCurrentStep.root, geTones(ccCurrentStep.q)) : []}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 label={t('chords.circleFretboardLabel', { name: ccCurrentStep?.name })}
               />
             </div>
@@ -2154,11 +1843,7 @@ function LegacyChords(): React.ReactElement {
       {/* 5. 코드 재해석 패널 */}
       {supportedTabs.includes('reint') && (<section id="pane-reint" role="tabpanel" className={styles.pane} hidden={activeTab !== 'reint'}>
         <div className={styles.panel}>
-          <p className={styles.lead}>
-            {isKeyboard ? t('chords.keyboardReintIntro') : <><b>{t('chords.reintIntroBold')}</b> {t('chords.reintIntroText')}</>}
-          </p>
           <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.presetFormLab')}</span>
             <div id="ri-presets" className={styles.chips}>
               {REINT_PRESETS.map((p) => (
                 <button
@@ -2191,9 +1876,11 @@ function LegacyChords(): React.ReactElement {
 
           <div className={styles.scroll}>
             <div id="ri-board">
-              {isKeyboard ? <KeyboardDiagramSvg notes={riNotes.map((note, index) => ({ pitch: note.pitch, text: riSelectedInterp?.degs[index], hand: index === 0 ? 'lh' : 'rh' }))} split label={t('chords.reintInputLabel')} /> : <FretboardSvg
+              {isKeyboard ? <KeyboardDiagramSvg notes={riNotes.map((note, index) => ({ pitch: note.pitch, text: riSelectedInterp?.degs[index], hand: index === 0 ? 'lh' : 'rh' }))} split labelMode={scLabel} label={t('chords.reintInputLabel')} /> : <FretboardSvg
                 from={0}
                 to={15}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 clickable
                 notes={riDegNotes}
                 label={t('chords.reintInputLabel')}
@@ -2265,7 +1952,7 @@ function LegacyChords(): React.ReactElement {
                 <div id="ri-shape">
                   {riNotes.length ? (
                     <figure className={styles.cell}>
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={riNotes} label={t('chords.currentShapeLabel')} /> : <ChordBoxSvg notes={riDegNotes} label={t('chords.currentShapeLabel')} />}</>
+                      <>{isKeyboard ? <KeyboardDiagramSvg notes={riNotes} labelMode={scLabel} label={t('chords.currentShapeLabel')} /> : <ChordBoxSvg notes={riDegNotes} flip={scHand === 'left'} labelMode={scLabel} label={t('chords.currentShapeLabel')} />}</>
                       <figcaption>
                         <b>{isKeyboard ? riNotes.map((note) => `${CT.NAMES[CT.pc(note.pitch)]}${Math.floor(note.pitch / 12) - 1}`).join(' · ') : fretText(riNotes)}</b>
                       </figcaption>
@@ -2307,18 +1994,6 @@ function LegacyChords(): React.ReactElement {
                     onChange={(v) => setRiKey(+v)}
                   />
                 </div>
-                <div className={styles.field}>
-                  <label htmlFor="ri-bpm">BPM</label>
-                  <input
-                    id="ri-bpm"
-                    className={styles.numField}
-                    type="number"
-                    min="40"
-                    max="180"
-                    value={riBpm}
-                    onChange={(e) => setRiBpm(+e.target.value)}
-                  />
-                </div>
               </div>
               <div className={styles.playBar}>
                 <button
@@ -2335,7 +2010,7 @@ function LegacyChords(): React.ReactElement {
                 {riSwapPlan.map((p, i) => (
                   <figure key={i} className={styles.cell} data-align-group="reintSequence:top,height@768">
                     {!p.none ? (
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={p.notes} label={p.name!} /> : <ChordBoxSvg notes={p.notes} label={p.name} />}</>
+                      <>{isKeyboard ? <KeyboardDiagramSvg notes={p.notes} labelMode={scLabel} label={p.name!} /> : <ChordBoxSvg notes={p.notes} flip={scHand === 'left'} labelMode={scLabel} label={p.name} />}</>
                     ) : (
                       <div className={styles.empty}>{t('chords.shapeImpossible')}</div>
                     )}
@@ -2347,12 +2022,12 @@ function LegacyChords(): React.ReactElement {
                 ))}
               </div>
             </div>
-            <section className={styles.riQuiz} data-align-group="reintPanels:top@1024">
+            <section className={styles.riQuiz} data-align-group="reintPanels:top@1024" hidden={!riShowQuiz}>
               <h3 className={styles.h3}>{t('chords.quizTitle')}</h3>
               <div className={styles.quiz}>
                 <div id="qz-box">
                   {quizQuestion && (
-                    <>{isKeyboard ? <KeyboardDiagramSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} /> : <ChordBoxSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} />}</>
+                    <>{isKeyboard ? <KeyboardDiagramSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} /> : <ChordBoxSvg notes={quizQuestion.notes} flip={scHand === 'left'} label={t('chords.quizShapeLabel')} />}</>
                   )}
                 </div>
                 <div className={styles.field}>
@@ -2417,9 +2092,6 @@ function LegacyChords(): React.ReactElement {
       {/* 6. 2-5-1 탐색 패널 */}
       {supportedTabs.includes('tf') && (<section id="pane-tf" role="tabpanel" className={styles.pane} hidden={activeTab !== 'tf'}>
         <div className={styles.panel}>
-          <p className={styles.lead}>
-            {isKeyboard ? t('chords.keyboardTfIntro') : <><b>{t('chords.tfIntroBold')}</b> {t('chords.tfIntroText')}</>}
-          </p>
           <div className={styles.controls}>
             <div className={styles.field}>
               <label id="a-kind-lab" htmlFor="a-kind">{t('chords.tfProgKindLabel')}</label>
@@ -2435,100 +2107,6 @@ function LegacyChords(): React.ReactElement {
                 onChange={(v) => setTfKind(v as 'major' | 'minor')}
               />
             </div>
-            <div className={styles.field} hidden={isKeyboard}>
-              <label htmlFor="a-lo">{t('chords.fretStartLabel')}</label>
-              <input
-                id="a-lo"
-                className={styles.numField}
-                type="number"
-                min="0"
-                max="15"
-                value={tfLo}
-                onChange={(e) => setTfLo(+e.target.value)}
-              />
-            </div>
-            <div className={styles.field} hidden={isKeyboard}>
-              <label htmlFor="a-hi">{t('chords.fretEndLabel')}</label>
-              <input
-                id="a-hi"
-                className={styles.numField}
-                type="number"
-                min="3"
-                max="20"
-                value={tfHi}
-                onChange={(e) => setTfHi(+e.target.value)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label id="a-proot-lab" htmlFor="a-proot">{t('chords.tfPentaRootLabel')}</label>
-              <AppSelect
-                id="a-proot"
-                className={styles.selectField}
-                value={String(tfProot)}
-                ariaLabelledBy="a-proot-lab"
-                options={NOTE_OPTIONS}
-                onChange={(v) => setTfProot(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label id="a-ptype-lab" htmlFor="a-ptype">{t('chords.tfPentaTypeLabel')}</label>
-              <AppSelect
-                id="a-ptype"
-                className={styles.selectField}
-                value={tfPtype}
-                ariaLabelledBy="a-ptype-lab"
-                options={[
-                  { value: 'min', label: t('chords.tfMinorPenta') },
-                  { value: 'maj', label: t('chords.tfMajorPenta') },
-                ]}
-                onChange={(v) => setTfPtype(v as 'min' | 'maj')}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="a-out">{t('chords.tfMaxNotesOutPenta')}</label>
-              <input
-                id="a-out"
-                className={styles.numField}
-                type="number"
-                min="0"
-                max="6"
-                value={tfOutsideMax}
-                onChange={(e) => setTfOutsideMax(+e.target.value)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label id="a-guide-lab" htmlFor="a-guide">{t('chords.tfGuideToneReq')}</label>
-              <AppSelect
-                id="a-guide"
-                className={styles.selectField}
-                value={String(tfNeedGuide)}
-                ariaLabelledBy="a-guide-lab"
-                options={[
-                  { value: '2', label: t('chords.tfBothThreeSevenReq') },
-                  { value: '1', label: t('chords.tfOnlyOneReq') },
-                  { value: '0', label: t('chords.tfNoLimit') },
-                ]}
-                onChange={(v) => setTfNeedGuide(+v)}
-              />
-            </div>
-            <label className={styles.check}>
-              <input
-                id="a-pent"
-                type="checkbox"
-                checked={tfUsePent}
-                onChange={(e) => setTfUsePent(e.target.checked)}
-              />
-              {t('chords.tfFilterPenta')}
-            </label>
-            <label className={styles.check}>
-              <input
-                id="a-var"
-                type="checkbox"
-                checked={tfVariants}
-                onChange={(e) => setTfVariants(e.target.checked)}
-              />
-              {t('chords.tfIncludeTension')}
-            </label>
           </div>
 
           <div className={styles.row}>
@@ -2578,23 +2156,21 @@ function LegacyChords(): React.ReactElement {
 
           <div className={styles.scroll}>
             <div id="a-board">
-              {tfCurrentPath && (isKeyboard ? <KeyboardDiagramSvg notes={tfCurrentPath.chords[tfC].notes} label={t('chords.tfFretboardLabel')} /> :
+              {tfCurrentPath && (isKeyboard ? <KeyboardDiagramSvg notes={tfCurrentPath.chords[tfC].notes} labelMode={scLabel} label={t('chords.tfFretboardLabel')} /> :
                 <ChordNeckSvg
                   press={geNotesToDiagram(tfCurrentPath.chords[tfC])}
                   ctx={buildCtxNotes(
                     tfCurrentPath.chords[tfC].root,
                     geTones(tfCurrentPath.chords[tfC].q)
                   )}
+                  flip={scHand === 'left'}
+                  labelMode={scLabel}
                   block={{ lo: tfLo, hi: tfHi }}
                   label={t('chords.tfFretboardLabel')}
                 />
               )}
             </div>
           </div>
-          <div id="a-vctxl" className={styles.note}>
-            {isKeyboard ? t('chords.keyboardToneContext') : t('chords.tfSameChordToneFull')}
-          </div>
-
           <div id="a-out-list" className={styles.results}>
             {tfOkList.map((k: any) => (
               <article key={k.key} className={styles.panel}>
@@ -2614,7 +2190,7 @@ function LegacyChords(): React.ReactElement {
                         playInstrumentChord(pitchesOf(c.notes), audioEngine.now() + 0.02, 1.5);
                       }}
                     >
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={c.notes} label={c.name} /> : <ChordBoxSvg notes={geNotesToDiagram(c)} label={c.name} />}</>
+                      <>{isKeyboard ? <KeyboardDiagramSvg notes={c.notes} labelMode={scLabel} label={c.name} /> : <ChordBoxSvg notes={geNotesToDiagram(c)} flip={scHand === 'left'} labelMode={scLabel} label={c.name} />}</>
                       <figcaption>
                         <b>{c.name}</b>
                         <span>{isKeyboard ? c.notes.map((note: any) => CT.NAMES[CT.pc(note.pitch)]).join(' · ') : GE.fretStr(c)}</span>
@@ -2631,34 +2207,6 @@ function LegacyChords(): React.ReactElement {
       {/* 7. 더블 스탑 연습 패널 */}
       {supportedTabs.includes('ds') && (<section id="pane-ds" role="tabpanel" className={styles.pane} hidden={activeTab !== 'ds'}>
         <div className={styles.panel}>
-          <p className={styles.lead}>
-            <b>{t('chords.dsIntroBold')}</b> {t('chords.dsIntroText')}
-          </p>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.dsInstrumentLab')}</span>
-            <div id="ds-inst" className={styles.chips}>
-              {CT.TUNINGS.filter((tuning) => tuning.kind === 'guitar').map((tun) => (
-                <button
-                  key={tun.id}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={dsInst === tun.id}
-                  onClick={() => {
-                    const nextTun = CT.TUNING_BY[tun.id] || CT.TUNING_BY.g6;
-                    const nextPair = getSafeDoubleStopPair(nextTun.open.length, dsInterval, dsPair);
-                    changeTuning(tun.id);
-                    setDsPair(nextPair);
-                    setDsSel(0);
-                  }}
-                >
-                  {TUNING_NAME_KEY[tun.id] ? t(TUNING_NAME_KEY[tun.id]) : tun.name}
-                  <small>{t('chords.tuningSummary', { strings: tun.open.length, frets: tun.frets })}</small>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className={styles.controls}>
             <div className={styles.field}>
               <label id="ds-root-lab" htmlFor="ds-root">{t('chords.rootNoteLabel')}</label>
@@ -2713,55 +2261,12 @@ function LegacyChords(): React.ReactElement {
                   }}
                 >
                   {DS_NAME_KEY[iv.id] ? t(DS_NAME_KEY[iv.id]) : iv.name}
-                  <small>{DS_DESC_KEY[iv.id] ? t(DS_DESC_KEY[iv.id]) : iv.desc}</small>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.dsStringPairLab')}</span>
-            <div id="ds-pair" className={styles.chips}>
-              {dsPairOptions.map((opt) => {
-                const isSel = effectiveDsPair[0] === opt.pair[0] && effectiveDsPair[1] === opt.pair[1];
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={isSel}
-                    onClick={() => {
-                      setDsPair(opt.pair);
-                      setDsSel(0);
-                    }}
-                  >
-                    {opt.label}
-                    {opt.sub && <small>{opt.sub}</small>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={styles.row}>
-            <div id="ds-dir" className={styles.chips}>
-              {(['up', 'down', 'round'] as const).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={dsDir === d}
-                  onClick={() => setDsDir(d)}
-                >
-                  {d === 'up' ? t('chords.dsAscending') : d === 'down' ? t('chords.dsDescending') : t('chords.dsRoundtrip')}
-                </button>
-              ))}
-            </div>
-          </div>
           <div className={styles.playBar}>
-            <span id="ds-status" className={`${styles.status} ${styles.playStatus}`}>
-              {t('chords.dsDiatonicSteps', { count: dsStepsList.length })}
-            </span>
             <button
               id="ds-play"
               type="button"
@@ -2786,6 +2291,8 @@ function LegacyChords(): React.ReactElement {
                 isBass={dsTuning.kind === 'bass'}
                 lo={0}
                 hi={dsTuning.frets}
+                flip={scHand === 'left'}
+                labelMode={scLabel}
                 label={t('chords.dsFretboardLabel')}
                 notes={dsBoardNotes}
                 onNoteClick={(pitch) => {
@@ -2798,17 +2305,16 @@ function LegacyChords(): React.ReactElement {
             </div>
           </div>
 
-          <div className={styles.legend}>
-            <span><i className="r" />{t('chords.legendRoot')}</span>
-            <span><i className="g" />{t('chords.dsLegendIntervalNotes')}</span>
-            <span><i className="ctxk" />{t('chords.dsLegendFullScaleNotes')}</span>
-            <span><i className="blkk" />{t('chords.dsLegendCurrentRange')}</span>
-            <span><i className="n" />{t('chords.dsLegendCurrentlyPlaying')}</span>
-          </div>
+          {scShowLegend && (
+            <div className={styles.legend}>
+              <span><i className="r" />{t('chords.legendRoot')}</span>
+              <span><i className="g" />{t('chords.dsLegendIntervalNotes')}</span>
+              <span><i className="ctxk" />{t('chords.dsLegendFullScaleNotes')}</span>
+              <span><i className="blkk" />{t('chords.dsLegendCurrentRange')}</span>
+              <span><i className="n" />{t('chords.dsLegendCurrentlyPlaying')}</span>
+            </div>
+          )}
 
-          <h3 className={styles.h3}>
-            {t('chords.dsCardHint')}
-          </h3>
           <div id="ds-steps" className={styles.strip}>
             {dsStepsList.map((step, idx) => {
               const isSel = idx === safeDsSel;
@@ -2839,7 +2345,9 @@ function LegacyChords(): React.ReactElement {
       {supportedTabs.includes('prog') && (<section id="pane-prog" role="tabpanel" className={styles.pane} hidden={activeTab !== 'prog'}>
         <ProgressionPlayTab
           instrumentKind={isKeyboard ? 'keyboard' : 'guitar'}
-          active={activeTab === 'prog'}
+          active={activeTab === 'prog' && !settingsOpen}
+          labelMode={scLabel}
+          flip={scHand === 'left'}
           hash={progHash}
           onNavigate={(h) => {
             window.location.hash = h;
@@ -2856,6 +2364,366 @@ function LegacyChords(): React.ReactElement {
           }}
         />
       </section>)}
+      {/* ALL 연습실 설정 모달 (공통 + 현재 활성 탭 전용 세부 설정) */}
+      <dialog
+        ref={settingsDialogRef}
+        id="chords-settings-dialog"
+        className={styles.settingsDialog}
+        aria-labelledby="chords-settings-title"
+        onCancel={(event) => {
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeSettings();
+        }}
+      >
+        <header className={styles.settingsDialogHead}>
+          <h2 id="chords-settings-title">{t('chords.settingsTitle')}</h2>
+          <DialogCloseButton label={t('guided.closeSettings')} onClick={closeSettings} />
+        </header>
+        <div className={styles.settingsDialogBody}>
+          <section className={styles.settingsSection}>
+            <h3>{t('chords.settingsCommon')}</h3>
+            <div className={styles.settingsGrid}>
+              {!isKeyboard && (
+                <div className={styles.field}>
+                  <label id="instrument-tuning-lab" htmlFor="instrument-tuning">{t('chords.instrumentTuning')}</label>
+                  <AppSelect
+                    id="instrument-tuning"
+                    className={styles.selectField}
+                    value={selectedTuning}
+                    ariaLabelledBy="instrument-tuning-lab"
+                    options={availableTunings.map((tuning) => ({ value: tuning.id, label: t(TUNING_NAME_KEY[tuning.id]) }))}
+                    onChange={(v) => changeTuning(v as TuningId)}
+                  />
+                </div>
+              )}
+              <div className={styles.field}>
+                <span className={styles.lab}>{t('chords.noteLabelLab')}</span>
+                <div id="sc-label" className={styles.chips}>
+                  {(['deg', 'name', 'none'] as const).map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      className={styles.chip}
+                      aria-pressed={scLabel === l}
+                      onClick={() => setScLabel(l)}
+                    >
+                      {l === 'deg' ? t('chords.labelDegree') : l === 'name' ? t('chords.labelNoteName') : t('chords.none')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {!isKeyboard && (
+                <div className={styles.field}>
+                  <span className={styles.lab}>{t('chords.handednessLab')}</span>
+                  <div id="sc-hand" className={styles.chips}>
+                    <button type="button" className={styles.chip} aria-pressed={scHand === 'right'} onClick={() => setScHand('right')}>
+                      {t('chords.rightHand')}
+                    </button>
+                    <button type="button" className={styles.chip} aria-pressed={scHand === 'left'} onClick={() => setScHand('left')}>
+                      {t('chords.leftHand')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {activeTab !== 'prog' && (
+            <section className={styles.settingsSection}>
+              <h3>{t('chords.settingsMode')} · {t(activeTabLabelKey)}</h3>
+              <div className={styles.settingsGrid}>
+                {activeTab === 'scale' && (
+                  <>
+                    <div className={styles.field}>
+                      <span className={styles.lab}>{t('chords.practiceModeLab')}</span>
+                      <div id="sc-mode" className={styles.chips}>
+                        <button type="button" className={styles.chip} aria-pressed={scMode === 'simple'} onClick={() => { setScMode('simple'); setScCi(0); }}>
+                          {t('chords.modeSimpleScale')}
+                        </button>
+                        <button type="button" className={styles.chip} aria-pressed={scMode === 'circle'} onClick={() => { setScMode('circle'); setScCi(0); }}>
+                          {t('chords.modeCircleCycle')}
+                        </button>
+                      </div>
+                    </div>
+                    {scMode === 'circle' && (
+                      <>
+                        <div className={styles.field}>
+                          <span className={styles.lab}>{t('chords.cycleDirectionLab')}</span>
+                          <div id="sc-dir" className={styles.chips}>
+                            <button type="button" className={styles.chip} aria-pressed={scDir === 1} onClick={() => { setScDir(1); setScCi(0); }}>
+                              {t('chords.fifthUp')}
+                            </button>
+                            <button type="button" className={styles.chip} aria-pressed={scDir === -1} onClick={() => { setScDir(-1); setScCi(0); }}>
+                              {t('chords.fourthUp')}
+                            </button>
+                          </div>
+                        </div>
+                        <div className={styles.field}>
+                          <label id="sc-bars-lab" htmlFor="sc-bars">{t('chords.barsPerKeyLabel')}</label>
+                          <AppSelect
+                            id="sc-bars"
+                            className={styles.selectField}
+                            value={String(scBars)}
+                            ariaLabelledBy="sc-bars-lab"
+                            options={[
+                              { value: '0', label: t('chords.scaleOneCycle') },
+                              { value: '1', label: t('chords.barsOne') },
+                              { value: '2', label: t('chords.barsTwo') },
+                              { value: '4', label: t('chords.barsFour') },
+                            ]}
+                            onChange={(v) => setScBars(+v)}
+                          />
+                        </div>
+                      </>
+                    )}
+                    <div className={styles.field}>
+                      <span className={styles.lab}>{t('chords.playRangeLab')}</span>
+                      <div id="sc-range" className={styles.chips}>
+                        <button type="button" className={styles.chip} aria-pressed={scRange === 'oct'} onClick={() => setScRange('oct')}>
+                          {t('chords.rangeOneOctave')}
+                        </button>
+                        <button type="button" className={styles.chip} aria-pressed={scRange === 'pos'} onClick={() => setScRange('pos')}>
+                          {t('chords.rangeVisibleAll')}
+                        </button>
+                      </div>
+                    </div>
+                    <label className={styles.check}>
+                      <input id="sc-rootonly" type="checkbox" checked={scRootOnly} onChange={(e) => setScRootOnly(e.target.checked)} />
+                      {t('chords.rootOnlyMem')}
+                    </label>
+                    <label className={styles.check}>
+                      <input id="sc-show-legend" type="checkbox" checked={scShowLegend} onChange={(e) => setScShowLegend(e.target.checked)} />
+                      {t('chords.showLegend')}
+                    </label>
+                  </>
+                )}
+
+                {activeTab === 'tone' && (
+                  <>
+                    {!isKeyboard && (
+                      <div className={styles.field}>
+                        <label htmlFor="tone-near">{t('chords.startFretNearLabel')}</label>
+                        <input id="tone-near" className={styles.numField} type="number" min="1" max="12" value={toneNear} onChange={(e) => setToneNear(+e.target.value)} />
+                      </div>
+                    )}
+                    <div className={styles.field}>
+                      <div id="tone-dir" className={styles.chips}>
+                        {(['up', 'down', 'round'] as const).map((d) => (
+                          <button key={d} type="button" className={styles.chip} aria-pressed={toneDir === d} onClick={() => setToneDir(d)}>
+                            {d === 'up' ? t('chords.dsAscending') : d === 'down' ? t('chords.dsDescending') : t('chords.dsRoundtrip')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className={styles.check}>
+                      <input id="tone-auto" type="checkbox" checked={toneAuto} onChange={(e) => setToneAuto(e.target.checked)} />
+                      {t('chords.toneAutoCycle')}
+                    </label>
+                  </>
+                )}
+
+                {activeTab === 'matrix' && (
+                  <>
+                    <div className={styles.field}>
+                      <label htmlFor="mx-span">{t('chords.handSpanFretLabel')}</label>
+                      <input id="mx-span" className={styles.numField} type="number" min="3" max="6" value={mxSpan} onChange={(e) => setMxSpan(+e.target.value)} />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="mx-beats">{t('chords.beatsPerChordLabel')}</label>
+                      <input id="mx-beats" className={styles.numField} type="number" min="1" max="8" value={mxBeats} onChange={(e) => setMxBeats(+e.target.value)} />
+                    </div>
+                    <div className={styles.field}>
+                      <span className={styles.lab}>{t('chords.stringComboLab')}</span>
+                      <div id="mx-set" className={styles.chips}>
+                        {mxPlayableSets.map((s: any) => {
+                          const sk = s.set.join(',');
+                          return (
+                            <button key={sk} type="button" className={styles.chip} aria-pressed={mxSetKey === sk} onClick={() => setMxSetKey(sk)}>
+                              {t('chords.stringNum', { n: s.label })}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className={styles.field}>
+                      <span className={styles.lab}>{t('chords.positionSelectLab')}</span>
+                      <div id="mx-place" className={styles.chips}>
+                        {mxPlacements.map((p: any, i: number) => (
+                          <button key={i} type="button" className={styles.chip} aria-pressed={safeMxPlace === i} onClick={() => setMxPlace(i)}>
+                            {t('chords.fretNearCount', { n: Math.min(...p.frets) })}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {activeTab === 'circle' && (
+                  <>
+                    <div className={styles.field}>
+                      <label id="cc-str-lab" htmlFor="cc-str">{t('chords.topNoteStringLabel')}</label>
+                      <AppSelect
+                        id="cc-str"
+                        className={styles.selectField}
+                        value={String(ccStr)}
+                        ariaLabelledBy="cc-str-lab"
+                        options={[5, 4, 3, 2, 1, 0].map((s) => ({ value: String(s), label: t('chords.stringNum', { n: 6 - s }) }))}
+                        onChange={(v) => setCcStr(+v)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="cc-near">{t('chords.nearFretLabel')}</label>
+                      <input id="cc-near" className={styles.numField} type="number" min="1" max="17" value={ccNear} onChange={(e) => setCcNear(+e.target.value)} />
+                    </div>
+                    <div className={styles.field}>
+                      <label htmlFor="cc-beats">{t('chords.beatsPerChordLabel')}</label>
+                      <input id="cc-beats" className={styles.numField} type="number" min="1" max="8" value={ccBeats} onChange={(e) => setCcBeats(+e.target.value)} />
+                    </div>
+                    <label className={styles.check}>
+                      <input id="cc-hint" type="checkbox" checked={ccHint} onChange={(e) => setCcHint(e.target.checked)} />
+                      {t('chords.showRecomHint')}
+                    </label>
+                    <label className={styles.check}>
+                      <input id="cc-topsnd" type="checkbox" checked={ccTopSnd} onChange={(e) => setCcTopSnd(e.target.checked)} />
+                      {t('chords.soundTopNote')}
+                    </label>
+                    <label className={styles.check}>
+                      <input id="cc-skip" type="checkbox" checked={ccSkip} onChange={(e) => setCcSkip(e.target.checked)} />
+                      {t('chords.skipDissonant')}
+                    </label>
+                  </>
+                )}
+
+                {activeTab === 'reint' && (
+                  <>
+                    <div className={styles.field}>
+                      <label htmlFor="ri-bpm">BPM</label>
+                      <input id="ri-bpm" className={styles.numField} type="number" min="40" max="180" value={riBpm} onChange={(e) => setRiBpm(+e.target.value)} />
+                    </div>
+                    <label className={styles.check}>
+                      <input id="ri-show-quiz" type="checkbox" checked={riShowQuiz} onChange={(e) => setRiShowQuiz(e.target.checked)} />
+                      {t('chords.showQuiz')}
+                    </label>
+                  </>
+                )}
+
+                {activeTab === 'tf' && (
+                  <>
+                    {!isKeyboard && (
+                      <>
+                        <div className={styles.field}>
+                          <label htmlFor="a-lo">{t('chords.fretStartLabel')}</label>
+                          <input id="a-lo" className={styles.numField} type="number" min="0" max="15" value={tfLo} onChange={(e) => setTfLo(+e.target.value)} />
+                        </div>
+                        <div className={styles.field}>
+                          <label htmlFor="a-hi">{t('chords.fretEndLabel')}</label>
+                          <input id="a-hi" className={styles.numField} type="number" min="3" max="20" value={tfHi} onChange={(e) => setTfHi(+e.target.value)} />
+                        </div>
+                      </>
+                    )}
+                    <div className={styles.field}>
+                      <label id="a-guide-lab" htmlFor="a-guide">{t('chords.tfGuideToneReq')}</label>
+                      <AppSelect
+                        id="a-guide"
+                        className={styles.selectField}
+                        value={String(tfNeedGuide)}
+                        ariaLabelledBy="a-guide-lab"
+                        options={[
+                          { value: '2', label: t('chords.tfBothThreeSevenReq') },
+                          { value: '1', label: t('chords.tfOnlyOneReq') },
+                          { value: '0', label: t('chords.tfNoLimit') },
+                        ]}
+                        onChange={(v) => setTfNeedGuide(+v)}
+                      />
+                    </div>
+                    <label className={styles.check}>
+                      <input id="a-pent" type="checkbox" checked={tfUsePent} onChange={(e) => setTfUsePent(e.target.checked)} />
+                      {t('chords.tfFilterPenta')}
+                    </label>
+                    {tfUsePent && (
+                      <>
+                        <div className={styles.field}>
+                          <label id="a-proot-lab" htmlFor="a-proot">{t('chords.tfPentaRootLabel')}</label>
+                          <AppSelect id="a-proot" className={styles.selectField} value={String(tfProot)} ariaLabelledBy="a-proot-lab" options={NOTE_OPTIONS} onChange={(v) => setTfProot(+v)} />
+                        </div>
+                        <div className={styles.field}>
+                          <label id="a-ptype-lab" htmlFor="a-ptype">{t('chords.tfPentaTypeLabel')}</label>
+                          <AppSelect
+                            id="a-ptype"
+                            className={styles.selectField}
+                            value={tfPtype}
+                            ariaLabelledBy="a-ptype-lab"
+                            options={[
+                              { value: 'min', label: t('chords.tfMinorPenta') },
+                              { value: 'maj', label: t('chords.tfMajorPenta') },
+                            ]}
+                            onChange={(v) => setTfPtype(v as 'min' | 'maj')}
+                          />
+                        </div>
+                        <div className={styles.field}>
+                          <label htmlFor="a-out">{t('chords.tfMaxNotesOutPenta')}</label>
+                          <input id="a-out" className={styles.numField} type="number" min="0" max="6" value={tfOutsideMax} onChange={(e) => setTfOutsideMax(+e.target.value)} />
+                        </div>
+                      </>
+                    )}
+                    <label className={styles.check}>
+                      <input id="a-var" type="checkbox" checked={tfVariants} onChange={(e) => setTfVariants(e.target.checked)} />
+                      {t('chords.tfIncludeTension')}
+                    </label>
+                  </>
+                )}
+
+                {activeTab === 'ds' && (
+                  <>
+                    <div className={styles.field}>
+                      <span className={styles.lab}>{t('chords.dsStringPairLab')}</span>
+                      <div id="ds-pair" className={styles.chips}>
+                        {dsPairOptions.map((opt) => {
+                          const isSel = effectiveDsPair[0] === opt.pair[0] && effectiveDsPair[1] === opt.pair[1];
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              className={styles.chip}
+                              aria-pressed={isSel}
+                              onClick={() => {
+                                setDsPair(opt.pair);
+                                setDsSel(0);
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className={styles.field}>
+                      <div id="ds-dir" className={styles.chips}>
+                        {(['up', 'down', 'round'] as const).map((d) => (
+                          <button key={d} type="button" className={styles.chip} aria-pressed={dsDir === d} onClick={() => setDsDir(d)}>
+                            {d === 'up' ? t('chords.dsAscending') : d === 'down' ? t('chords.dsDescending') : t('chords.dsRoundtrip')}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <label className={styles.check}>
+                      <input id="ds-show-legend" type="checkbox" checked={scShowLegend} onChange={(e) => setScShowLegend(e.target.checked)} />
+                      {t('chords.showLegend')}
+                    </label>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+        <footer className={styles.settingsDialogFoot}>
+          <button type="button" className={styles.settingsApplyBtn} onClick={closeSettings}>
+            {t('guided.apply')}
+          </button>
+        </footer>
+      </dialog>
     </div>
     </AppShell>
   );
