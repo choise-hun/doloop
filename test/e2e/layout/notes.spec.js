@@ -243,8 +243,8 @@ for (const width of [390, 768, 1280]) {
   });
 }
 
-// UI-2 검증 테스트 (T5)
-test('T5: NotesPage .noteCard 시안 구조 및 액션 텍스트 링크 검증', async ({ page }) => {
+// UI-2 검증 테스트 (T5) — 2026-12-15 UI_분석 반영(우측 행동 열 상자 없는 재생 아이콘 링크, .note-actions a 유지)
+test('T5: NotesPage .noteCard 2열 구조 및 우측 재생 아이콘 링크 검증', async ({ page }) => {
   await mockApp(page, STATES.userData);
   await page.goto('/notes.html', { waitUntil: 'load' });
   await page.locator('#notesList').waitFor();
@@ -252,15 +252,18 @@ test('T5: NotesPage .noteCard 시안 구조 및 액션 텍스트 링크 검증',
   const firstCard = page.locator('#notesList .note-card').first();
   await expect(firstCard).toBeVisible();
 
-  // .note-actions 및 액션 링크 검증
+  // .note-actions 및 재생 아이콘 링크 검증
   const actions = firstCard.locator('.note-actions');
   await expect(actions).toBeVisible();
   const links = actions.locator('a');
-  await expect(links.first()).toContainText('연습');
-  // ▶는 사전 문구(notes.btnPractice)에 이미 있다 — 마크업에서 한 번 더 붙이면 깨진다
-  expect(((await links.first().textContent()) || '').split('▶').length - 1).toBe(1);
-  // UR-2: 상세 보기는 카드 전체 링크(제목·내용)와 같아 뺐다
   await expect(links).toHaveCount(1);
+  await expect(links.first()).toHaveAttribute('href', /practice\.html\?v=/);
+  await expect(links.first()).toHaveAttribute('aria-label', /연습/);
+  await expect(links.first()).toHaveAttribute('title', /연습/);
+  // ▶는 사전 문구(notes.btnPractice)에 1번만 포함된다
+  expect(((await links.first().getAttribute('aria-label')) || '').split('▶').length - 1).toBe(1);
+  await expect(links.first().locator('svg')).toHaveCount(1);
+  // UR-2: 상세 보기는 카드 전체 링크(제목·내용)와 같아 뺐다
   await expect(firstCard.locator('.note-card-title a')).toHaveAttribute('href', /note\.html\?id=/);
 });
 

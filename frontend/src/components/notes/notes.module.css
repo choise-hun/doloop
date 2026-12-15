@@ -182,7 +182,7 @@
 .card:global(.note-card) {
   position: relative;
   min-width: 0;
-  padding: 12px 0;
+  padding: 16px 0;
   background: transparent;
   border: 0;
   border-top: 1px solid var(--seam-hairline);
@@ -193,23 +193,28 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 0;
   min-width: 0;
 }
 
-.head {
+.rowGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.mainCol {
   display: flex;
-  align-items: flex-start;
-  gap: 4px;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
 }
 
 .title {
-  flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  padding-top: 10px;
   font-size: 16px;
   font-weight: 700;
   line-height: 1.35;
@@ -239,20 +244,7 @@
   z-index: 1;
 }
 
-.menuBtn {
-  flex: none;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  min-width: 44px;
-  min-height: 44px;
-  cursor: pointer;
-}
-
-.row {
+.tagRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -261,10 +253,12 @@
 }
 
 .tag {
-  border: 1px solid var(--seam-hairline);
+  border: 0;
   border-radius: var(--radius-block);
-  padding: 2px 6px;
+  background: var(--surface2);
+  padding: 2px 8px;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -273,30 +267,110 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink);
+  color: var(--muted);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.metaCol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.subMeta {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dateMeta {
+  white-space: nowrap;
+}
+
+.subMeta:empty,
+.dateMeta:empty {
+  display: none;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-inline-start: auto;
+  flex: none;
 }
 
 .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  align-items: center;
-  margin-top: auto;
-}
-
-.actions a {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ink);
-  text-decoration: none;
-  min-height: 44px;
   display: inline-flex;
   align-items: center;
 }
 
-.actions a:hover {
-  text-decoration: underline;
+.practiceBtn,
+.menuBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-block);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.practiceBtn:hover,
+.menuBtn:hover {
+  background: var(--surface2);
+}
+
+.practiceBtn svg,
+.menuBtn svg {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .rowGrid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 24px;
+    align-items: start;
+  }
+
+  .metaCol {
+    display: grid;
+    grid-template-columns: minmax(0, 128px) 112px 92px;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .subMeta {
+    text-align: right;
+  }
+
+  .dateMeta {
+    text-align: right;
+  }
+
+  .subMeta:empty,
+  .dateMeta:empty {
+    display: block;
+  }
+
+  .rowActions {
+    margin-inline-start: 0;
+  }
 }
 
 .menu {

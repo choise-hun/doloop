@@ -1,6 +1,7 @@
 // NT-2a: 통합 노트 그리드의 카드(AI 영상 노트 · 자료 노트). 명세/NT-2_구현명세.md §4.1·§4.6
 // AI 카드는 기존 단언(.note-card · .note-card-title 링크 · .note-actions 연습 링크)을 유지한다. 상세 보기는 카드 전체 링크와 같아 뺐다(UR-2)
 import React, { useState } from 'react';
+import { NavIcon } from '../common/IconButton';
 import { SafeLink } from '../common/SafeLink';
 import type { NoteDocSummaryDto, NoteFolderDto, NoteSummaryDto } from '../../lib/apiClient';
 import { t } from '../../lib/i18n.mts';
@@ -54,6 +55,9 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
 
   const fmt = !isAi && item.doc.firstFile ? noteFileLabel(item.doc.firstFile.mime) : '';
   const kindLabel = isAi ? t('notes.ws.kindAi') : item.doc.kind === 'block' ? t('notes.ws.kindBlock') : t('notes.ws.kindDoc');
+  const subMetaText = isAi ? (item.note.channel || '') : `${fmt ? `${fmt} · ` : ''}${t('notes.ws.files', { n: item.doc.fileCount })}`;
+  const practiceLabel = t('notes.btnPractice');
+  const cardMenuLabel = t('notes.ws.cardMenu', { title });
 
   return (
     <article
@@ -64,37 +68,64 @@ export function NoteCard({ item, folders, canMove, timeText, tagLabel, onMove, o
       data-align-group="noteCards:top,bottom"
     >
       <div className={styles.body}>
-        <div className={styles.head}>
-          <h3 className={`note-card-title ${styles.title}`}>
-            <SafeLink href={href}>{title}</SafeLink>
-          </h3>
-          <button
-            type="button"
-            className={styles.menuBtn}
-            aria-expanded={mode !== null}
-            aria-label={t('notes.ws.cardMenu', { title })}
-            data-card-menu={id}
-            onClick={() => {
-              setError('');
-              setMode((m) => (m === null ? 'menu' : null));
-            }}
-          >
-            ⋯
-          </button>
-        </div>
-        <div className={styles.row}>
-          <span className={styles.tag}>{kindLabel}</span>
-          {isAi && item.note.channel && <span className={styles.meta}>{item.note.channel}</span>}
-          {isAi && Array.isArray(item.note.tags) && item.note.tags.map((tag) => <span key={tag} className={styles.tag}>{tagLabel(tag)}</span>)}
-          {!isAi && <span className={styles.meta}>{fmt && `${fmt} · `}{t('notes.ws.files', { n: item.doc.fileCount })}</span>}
-        </div>
-        {isAi && item.note.headline && <p className={`note-card-desc ${styles.desc}`}>{item.note.headline}</p>}
-        {timeText && <span className={styles.meta}>{timeText}</span>}
-        {isAi && item.note.videoId && (
-          <div className={`note-actions ${styles.actions}`}>
-            <SafeLink href={`practice.html?v=${encodeURIComponent(item.note.videoId)}`}>{t('notes.btnPractice')} →</SafeLink>
+        <div className={styles.rowGrid}>
+          <div className={styles.mainCol}>
+            <h3 className={`note-card-title ${styles.title}`}>
+              <SafeLink href={href}>{title}</SafeLink>
+            </h3>
+            {isAi && item.note.headline && (
+              <p
+                className={`note-card-desc ${styles.desc}`}
+                data-layout-ignore="G3: 노트 요약 2줄 말줄임" // i18n-keep: G3 레이아웃 무시 속성
+              >
+                {item.note.headline}
+              </p>
+            )}
+            <div className={styles.tagRow}>
+              <span className={styles.tag}>{kindLabel}</span>
+              {isAi && Array.isArray(item.note.tags) && item.note.tags.map((tag) => <span key={tag} className={styles.tag}>{tagLabel(tag)}</span>)}
+            </div>
           </div>
-        )}
+
+          <div className={styles.metaCol}>
+            <span
+              className={`${styles.meta} ${styles.subMeta}`}
+              title={subMetaText || undefined}
+              data-layout-ignore="G3: 출처·형식 메타 한 줄 말줄임" // i18n-keep: G3 레이아웃 무시 속성
+            >
+              {subMetaText}
+            </span>
+            <span className={`${styles.meta} ${styles.dateMeta}`}>{timeText}</span>
+            <div className={styles.rowActions}>
+              {isAi && item.note.videoId && (
+                <div className={`note-actions ${styles.actions}`}>
+                  <SafeLink
+                    href={`practice.html?v=${encodeURIComponent(item.note.videoId)}`}
+                    className={styles.practiceBtn}
+                    aria-label={practiceLabel}
+                    title={practiceLabel}
+                  >
+                    <NavIcon icon="play" size={18} />
+                  </SafeLink>
+                </div>
+              )}
+              <button
+                type="button"
+                className={styles.menuBtn}
+                aria-expanded={mode !== null}
+                aria-label={cardMenuLabel}
+                title={cardMenuLabel}
+                data-card-menu={id}
+                onClick={() => {
+                  setError('');
+                  setMode((m) => (m === null ? 'menu' : null));
+                }}
+              >
+                <NavIcon icon="more" size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
         {mode === 'menu' && (
           <div className={styles.menu} role="group" aria-label={t('notes.ws.cardMenu', { title })}>
             {canMove && (
