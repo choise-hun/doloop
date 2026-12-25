@@ -23,6 +23,7 @@ import {
   NOTE_FILES_PER_DOC,
   NOTE_IMAGE_ACCEPT,
   NOTE_TITLE_MAX,
+  clipNoteTitle,
   noteFileMime,
   type FolderPick,
   type NoteStorage,
@@ -126,7 +127,7 @@ function UploadDialog({ initialFile, memo, onUnconfirmed, uid, me, folders, fold
   const request = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [title, setTitle] = useState(() => Array.from(memo?.trim() ?? '').slice(0, NOTE_TITLE_MAX).join(''));
+  const [title, setTitle] = useState(() => clipNoteTitle(memo ?? ''));
   const [titleTouched, setTitleTouched] = useState(memo !== undefined);
   const [pending, setPending] = useState<LinkedStep | null>(null);
   const [closing, setClosing] = useState(false);

@@ -6,7 +6,7 @@ import { auth, useAuth } from '../lib/auth';
 import { apiClient, type NoteFolderDto } from '../lib/apiClient';
 import { t } from '../lib/i18n.mts';
 import { encodeBody } from '../lib/blockNoteBody.mts';
-import { NOTE_TITLE_MAX } from '../lib/noteWorkspace.mts';
+import { clipNoteTitle } from '../lib/noteWorkspace.mts';
 import { thumb, videoIdFrom } from '../lib/security';
 import { playlistUrlFrom } from '../lib/community.mts';
 import styles from './HomePage.module.css';
@@ -92,7 +92,7 @@ export function useHomeLoad(session: ReturnType<typeof useAuth>, onPlaylist: (ur
         if (live()) { uploaded.current = undefined; setFolders(list); }
       } else {
         const doc = await apiClient.noteWorkspace.createNoteDoc({
-          kind: 'block', title: Array.from(text.trim()).slice(0, NOTE_TITLE_MAX).join(''),
+          kind: 'block', title: clipNoteTitle(text),
           body: { ...encodeBody([{ type: 'paragraph', text }]) },
         }, ctl.signal);
         if (live()) window.location.href = 'note.html?doc=' + encodeURIComponent(doc.id);

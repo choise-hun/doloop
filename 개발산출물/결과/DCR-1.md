@@ -52,4 +52,14 @@
 
 ## PR · CI · 리뷰
 
-(게시 뒤 기록)
+PR [#180](https://github.com/choise-hun/doloop/pull/180), `full-e2e` 라벨.
+
+- 첫 head `b8e3a627`: CI run 51810542098 전 항목 성공(Node, Kotlin, E2E 16분할, Docker). run 51810526962의 실패 표시는 라벨 추가로 취소된 실행이다.
+- 자동 리뷰 2건, 모두 **반영**. 상세는 각 스레드 답글.
+
+| 지적 | 수정 | 시험 |
+| --- | --- | --- |
+| 연결만 재시도할 때 못 올린 파일을 건너뛰고 완료 처리 | `linkedNote.ts`: 남은 파일이 있으면 먼저 올린다 | `home-linked-note` ZIP 일부 거절 + 연결 실패 |
+| 제목을 코드 포인트로 잘라 서버 UTF-16 상한 300 초과 | `clipNoteTitle`: UTF-16 단위, 서로게이트 쌍 보존 | 같은 파일 300자 경계(글만·글+파일) |
+
+수정 전 새 시험 3건 실패 → 수정 후 `home-linked-note`·`notes-workspace`·`layout/dcr-home` 107 통과, `npm run build` 성공, Node 676 통과·5 건너뜀. 로컬 전체 E2E는 다시 돌리지 않았고 새 head의 `full-e2e` CI로 확인한다.

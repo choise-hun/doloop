@@ -118,7 +118,8 @@ export async function saveLinkedNote(options: {
     if (!live() || outcome === 'unknown') return stop('check');
     files = outcome === 'added' ? files.slice(1) : options.all; // 결과를 모르던 파일이 맨 앞이다
   }
-  if (options.pending !== 'link' && files.length) {
+  // 연결만 남은 재시도에도 아직 못 올린 파일이 있으면 먼저 올린다
+  if (files.length) {
     const before = doc?.files ?? [];
     const sent = await transferZipSelection({ ...options, doc, files });
     ({ rows, error, retryBlocked } = sent);

@@ -55,6 +55,7 @@ function server(on = {}) {
       return step('create', route, () => {
         const input = request.postDataJSON();
         if (input.body && input.kind !== 'block') return [400, { code: 'INVALID_INPUT', message: 'body' }];
+        if (input.title.length > 300) return [400, { code: 'INVALID_INPUT', message: 'title' }]; // 서버는 UTF-16 길이를 잰다
         const doc = { id: uuid('0d0c', ++ids), kind: input.kind, title: input.title, folderId: input.folderId, rev: 1, body: input.body ?? {},
           createdAt: '2026-12-26T00:00:00Z', updatedAt: '2026-12-26T00:00:00Z' };
         db.docs.set(doc.id, doc);
@@ -448,3 +449,32 @@ for (const [name, plan, googleCalls] of [
   expect(doc.files[0].storage).toBe('drive');
   expect(google).toEqual(googleCalls);
 });
+
+test('H03 ZIP 일부 거절 + 본문 연결 실패 → 재시도가 남은 파일까지 올린 뒤 연결한다', async ({ page }) => {
+  let broken = true;
+  const db = server({ upload: (n) => n === 2 && [502, 'STORAGE_ERROR'], patch: () => broken && [503, 'DB_UNAVAILABLE'] });
+  await compose(page, db, { name: 'pages.zip', mimeType: 'application/zip', buffer: imageZip([{ name: 'p1.png' }, { name: 'p2.png' }]) });
+  await expect(page.locator('#noteUploadSubmit')).toHaveText('다시 시도');
+  await expect(page.locator('#noteZipResult [data-zip-state=waiting]')).toHaveCount(1);
+  broken = false;
+  await page.click('#noteUploadSubmit');
+  await saved(page);
+  expectComplete(db, ['p1.png', 'p2.png']);
+  expect(db.count).toMatchObject({ create: 1, upload: 3 });
+});
+
+for (const [name, file] of [['글만', null], ['글+파일', 'a.pdf']])
+  test('H03 ' + name + ': 300자 경계의 이모지를 쪼개지 않고 서버 길이 안에서 제목을 자른다', async ({ page }) => {
+    const db = server(), memo = '가'.repeat(299) + '😀 끝';
+    if (file) await compose(page, db, picked(file), { memo });
+    else {
+      await mockApp(page, { ...STATES.user, me: PRO_ME, routes: db.routes });
+      await page.goto('/index.html');
+      await page.click('[aria-controls=go]');
+      await page.fill('#goUrl', memo);
+      await page.click('#goPlay');
+    }
+    await saved(page);
+    expect(db.only().title).toBe('가'.repeat(299));
+    expect(db.only().body.blocks[0]).toEqual({ type: 'paragraph', text: memo });
+  });
