@@ -1,6 +1,6 @@
 # DCR · 녹음 콘솔 후속 이식 진행
 
-2026-12-26 · DCR-1 PR #180 머지. DCR-2(G01~G04·T01~T06) 전체 회귀 통과, PR 게시 진행. H05·H06은 미충족 상태로 DCR-4에 분리했다. 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
+2026-12-26 · DCR-1 PR #180 머지. DCR-2(G01~G04·T01~T06) [PR #181](https://github.com/choise-hun/doloop/pull/181) CI·리뷰 검증 완료, 머지 대기. H05·H06은 미충족 상태로 DCR-4에 분리했다. 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
 
 - 목표는 HOME 현재+D, PLAYER·TRAILS 공통 테이크, PRACTICE 정렬, FEED 두 목록 ③과 hover, 전 화면 연속 구분선 제거다. 제품에는 비교 스위치를 넣지 않는다.
 
@@ -117,7 +117,7 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 | step | 범위 | 상태 | 입력 → 결과 | 완료 기준 |
 | --- | --- | --- | --- | --- |
 | DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 머지([#180](https://github.com/choise-hun/doloop/pull/180)) | 구현명세 §4.1, 검증명세 → [결과](결과/DCR-1.md) | 결과 파일의 판정표 |
-| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 전체 회귀 통과, PR 게시 진행 | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
+| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 대기([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
 | DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 미착수 | 구현명세 §6, 검증명세 | P·F·공통 G |
 | DCR-4 | HOME 지표 H05·H06 | **미충족.** 계약 결정 대기 | 위 ‘H05·H06 계약 결정 필요사항’ 표 | 서버 계약 확정·구현 뒤 검증명세 H05·H06 |
 
@@ -183,5 +183,5 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 
 전체 회귀, RemoteBuild, CI, 외부 리뷰, 실계정·실제 Supabase·실제 Drive 녹음, 실기기(iOS·Android), 실제 소리, 영어·일본어 화면의 눈 확인(사전 키 일치만 검사).
 
-- **4단계 전체 회귀(2026-12-26, Gemini 주니어):** `npm run build` 성공(2.52s), `npm test` 675 통과·5 건너뜀·0 실패(총 680건), `npm run test:e2e` **1,775 통과·0 실패**(2.9m, `test-results/dcr-2/e2e-full.log`), `git diff --check` 오류 0. 결과 파일: [결과/DCR-2.md](결과/DCR-2.md).
-- **재개:** DCR-2 PR 게시·CI·리뷰 확인 후 DCR-3을 시작한다.
+- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** `npm run build` 성공(2.52s), `npm test` 675 통과·5 건너뜀·0 실패(총 680건), `npm run test:e2e` **1,775 통과·0 실패**(2.9m, `test-results/dcr-2/e2e-full.log`), `git diff --check` 오류 0. [PR #181](https://github.com/choise-hun/doloop/pull/181)(`58010d86`)에서 `UXR3-PL08` 경합 및 Codex P2 2건 반영·resolve 완료, 타깃 45/45 통과, CI [run 51865718094](https://github.com/choise-hun/doloop/actions/runs/51865718094) 21/21 통과. 결과 파일: [결과/DCR-2.md](결과/DCR-2.md).
+- **재개:** PR #181 머지 뒤 DCR-3을 시작한다.

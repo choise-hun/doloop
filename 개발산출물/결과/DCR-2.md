@@ -72,4 +72,13 @@ RemoteBuild, 실계정·실제 Supabase 저장소·실제 Drive 녹음, 실기�
 
 ## PR · CI · 리뷰
 
-(PR 생성 및 `pr-wait.sh` 확인 후 갱신 예정)
+PR [#181](https://github.com/choise-hun/doloop/pull/181), `full-e2e` 라벨.
+
+- 첫 head `40b3d417`: CI run 51864950713에서 `UXR3-PL08`(`test/e2e/layout/practice.spec.js:1091`) 1건 실패(즉시 500 모의 응답으로 체크박스 상태가 복원돼 Playwright `uncheck()` 단언과 경합). 자동 리뷰(Codex) P2 2건.
+- 수정 head `58010d86`:
+  - `UXR3-PL08`: `.uncheck()` → `.click()` + PATCH 요청 증가 확인 후 되돌림 단언으로 보강.
+  - Codex P2 반영 2건(각 스레드 답글·resolve 완료):
+    1. `useSessionActions.tsx:65`: 저장 중(`saving.current`) 원래 `saved`와 같은 값으로 되돌려도 명시적 초안을 지우지 않도록 수정 + 회귀 테스트(`test/e2e/dcr-takes.spec.js`: T05 저장 중 메모 되돌림).
+    2. `LogPage.tsx:614`: `activeSongIdRef`로 이전 곡에서 시작한 삭제 응답이 다른 곡 상세를 갱신하거나 초점을 뺏지 않도록 진입·응답 검증 추가.
+- 타깃 재검증(`58010d86`): `npm run build` 성공, `dcr-takes.spec.js`·`practice-record.spec.js` 44/44, `UXR3-PL08` 1/1 통과.
+- 최신 CI(`58010d86`): [run 51865718094](https://github.com/choise-hun/doloop/actions/runs/51865718094) **21개 체크 전부 통과**(대기 0 · 실패 0, Node · Kotlin · E2E 16분할 · Docker · `CI ok`).
