@@ -185,6 +185,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
   const folderRead = useRef<AbortController | null>(null);
   const writePending = useRef(false);
   const pick = folderFromSearch(search);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [kind, setKind] = useState<NoteKindFilter>('all');
   const [wsBusy, setWsBusy] = useState(false);
   const [wsMsg, setWsMsg] = useState('');
@@ -509,7 +510,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
   const effectivePick: FolderPick =
     pick !== 'all' && pick !== 'none' && folderState === 'ready' && !folders.some((f) => f.id === pick) ? 'all' : pick;
   const selectedFolder = effectivePick !== 'all' && effectivePick !== 'none' ? folders.find((f) => f.id === effectivePick) : undefined;
-  const items = workspaceItems(notes, docs, effectivePick, kind);
+  const items = workspaceItems(notes, docs, effectivePick, filterTag && kind === 'video' ? 'ai' : kind);
   const allCount = notes.length + docs.length;
   const noneCount = notes.filter((n) => !n.folderId).length + docs.filter((d) => !d.folderId).length;
   const quota =
@@ -532,7 +533,8 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
   const chooseKind = (next: NoteKindFilter) => {
     if (next === kind) return;
     setKind(next);
-    if (next !== 'ai' && filterTagRef.current) {
+    setTagsOpen(false);
+    if (next !== 'video' && filterTagRef.current) {
       // 태그 필터는 AI 노트 전용 — 다른 종류로 가면 풀고 전체 AI 노트를 다시 받는다
       setFilterTag('');
       filterTagRef.current = '';
@@ -594,9 +596,11 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
   // 로그인·권한 확인이 끝나면 `파일 업로드`를 누른 것처럼 한 번 열고 action을 지운다(replace — 새로고침·뒤로가기로 다시 안 열림)
   useEffect(() => {
     const q = new URLSearchParams(search);
-    if (q.get('action') !== 'upload' || !authState.restored) return;
+    const action = q.get('action');
+    if (!authState.restored || (action !== 'upload' && action !== 'jobs' && action !== 'block')) return;
     if (activeUid && (!loggedIn || permissionsPending)) return;
-    if (loggedIn) openUploadItem('upload');
+    if (action === 'jobs') setModal({ kind: 'ai', view: 'jobs' });
+    else if (loggedIn) openUploadItem(action);
     q.delete('action');
     navigate({ pathname, search: q.toString(), hash }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- openUploadItem은 매 렌더 새로 만들어지는 setState 묶음이다
@@ -631,9 +635,9 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
               setMenuOpen(false);
               uploadTrigger.current?.focus();
             }}>
-            <button ref={uploadTrigger} type="button" className={`pillBtn ${styles.uploadPill}`} id="noteUploadBtn"
+            <button ref={uploadTrigger} type="button" className={styles.uploadPill} id="noteUploadBtn"
               aria-expanded={menuOpen} aria-controls="noteUploadMenu" data-primary-cta="true"
-              data-align-group="notesActions:center-y" onClick={() => setMenuOpen((open) => !open)}>UPLOAD</button>
+              data-align-group="notesActions:center-y" onClick={() => setMenuOpen((open) => !open)}>UPLOAD <span aria-hidden="true">⌄</span></button>
             <div ref={uploadMenu} className={styles.uploadMenu} id="noteUploadMenu" hidden={!menuOpen}>
               <button type="button" id="noteBlockAddBtn" onClick={() => openUploadItem('block')}>{t('notes.block.create')}</button>
               <button type="button" id="noteUploadItem" disabled={permissionsPending} onClick={() => openUploadItem('upload')}>
@@ -972,12 +976,15 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
         <div className={styles.wsMain} id="noteFolderHead" data-align-group="notesWs:top@961">
           <div className={styles.folderBar}>
             <div className={styles.filterTags} id="noteKindFilter" data-align-group={alignFolderHeader ? 'notesFolderHead:center-y@961' : undefined} role="group" aria-label={t('notes.ws.ariaKind')}>
-              {([['all', 'notes.ws.kindAll'], ['ai', 'notes.ws.kindAi'], ['doc', 'notes.ws.kindDoc'], ['block', 'notes.ws.kindBlock']] as const).map(([k, key]) => (
+              {([['all', 'notes.ws.kindAll'], ['block', 'notes.dc.note'], ['pdf', null], ['video', 'notes.dc.video'], ['image', 'notes.dc.image']] as const).map(([k, key]) => (
                 <button key={k} type="button" className={styles.filterBtn} data-kind={k} aria-pressed={kind === k} onClick={() => chooseKind(k)}>
-                  {t(key)}
+                  {key ? t(key) : 'PDF'}
                 </button>
               ))}
             </div>
+            {kind === 'video' && <button type="button" className={styles.tagToggle} id="noteTagsToggle"
+              aria-label={t('notes.ariaTagFilter')} aria-expanded={tagsOpen} aria-controls="noteTagFilter"
+              onClick={() => setTagsOpen(!tagsOpen)}>#</button>}
             {selectedFolder && (
               <div className={styles.folderMenuControl}
                 onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFolderMenuOpen(false); }}
@@ -1010,7 +1017,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
             )}
           </div>
           {wsMsg && <p className="msg err" id="noteWsMsg" role="alert">{wsMsg}</p>}
-          <div className={`tags filter-tags ${styles.filterTags}`} id="noteTagFilter" role="group" aria-label={t('notes.ariaTagFilter')} hidden={kind !== 'ai'}>
+          <div className={`tags filter-tags ${styles.filterTags}`} id="noteTagFilter" role="group" aria-label={t('notes.ariaTagFilter')} hidden={!tagsOpen || kind !== 'video'}>
             {NOTE_FILTER_TAGS.map((tag) => (
               <button
                 key={tag || 'all'}
@@ -1029,7 +1036,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
             ))}
           </div>
 
-          <section className={`notes-list ${styles.notesList}`} id="notesList" aria-label={folderTitle}>
+          <section className={`notes-list ${styles.notesList}`} id="notesList" tabIndex={-1} aria-label={folderTitle}>
             {loggedIn && listsFailed && <p role="alert">{t('notes.ws.loadError')}{' '}
               <button type="button" className={styles.textBtn} onClick={() => {
                 void loadWorkspace(activeUid);
@@ -1039,7 +1046,7 @@ function NotesWorkspace({ authState, generation }: { authState: ReturnType<typeo
             {loggedIn && listsLoading && !listsFailed && <p role="status">{t('notes.ws.loading')}</p>}
             {items.length === 0 ? (
               loggedIn && !listsLoading && !listsFailed && <div className={`empty ${styles.empty}`}>
-                {filterTag && kind === 'ai' ? (
+                {filterTag && kind === 'video' ? (
                   <p>{t('notes.emptyFilteredNotes', { tag: noteTagLabel(filterTag) })}</p>
                 ) : allCount > 0 ? (
                   <p>{t('notes.ws.emptyFolder')}</p>

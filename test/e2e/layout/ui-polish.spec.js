@@ -195,12 +195,12 @@ test('DS24-N1 Notes: 폼 네 변 1px · 대표 채움은 #noteUploadBtn 1개(3px
   await page.goto('/notes.html', { waitUntil: 'load' });
   await page.locator('.note-card').first().waitFor();
   const colors = await ds24Colors(page);
-  expect(await visiblePills(page)).toEqual(['noteUploadBtn']);
+  expect(await visiblePills(page)).toEqual([]);
   await page.locator('#noteAiBtn').click();
   await page.locator('#noteAiCreate').click();
   await expectPlainCard(page.locator('#form'), colors, '#form');
   expect(await page.locator('main [data-primary-cta="true"]').evaluateAll((els) => els.map((el) => el.id))).toEqual(['noteUploadBtn']);
-  expect(await page.locator('#noteUploadBtn').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('9999px');
+  expect(await page.locator('#noteUploadBtn').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
   expect(await page.locator('#tags button').evaluateAll((els) => [...new Set(els.map((el) => window.getComputedStyle(el).borderTopLeftRadius))])).toEqual(['3px']);
   const card = await ds24Box(page.locator('.note-card').first());
   expect(card.leftW).toBe('0px');
@@ -231,13 +231,12 @@ test('DS24-G1 Progressions 목록: 필은 #progAddBtn 1개 · 행 연주 텍스�
   await page.goto('/progressions.html', { waitUntil: 'load' });
   await page.locator('#progList > li').first().waitFor();
   const colors = await ds24Colors(page);
-  // UR-2(2026-12-10 사용자 결정): 목록 정렬 선택은 필(액션 그룹이 아닌 목록 도구)
-  expect(await visiblePills(page)).toEqual(['progAddBtn', 'progSort']);
-  expect(await page.locator('#progScope').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+  // DP-4: 진행 넣기는 필, 정렬은 검색 옆 아이콘
+  expect(await visiblePills(page)).toEqual(['progAddBtn']);
   const on = await ds24Box(page.locator('#progScope button[aria-pressed="true"]'));
-  expect(on.bg).toBe(colors.paper);
-  const onShadow = await page.locator('#progScope button[aria-pressed="true"]').evaluate((el) => window.getComputedStyle(el).boxShadow);
-  expect((onShadow.match(/rgba?\([^)]*\)/g) || []).map(ds24Rgb)).toContain(ds24Rgb(colors.inkStrong));
+  expect(on.radius).toBe('3px');
+  expect(on.bg).toBe(colors.ink);
+  await page.locator('#progRatios').click();
   const play = await ds24Box(page.locator('#progList > li').first().locator('[data-act="play"]'));
   expect(play.topW).toBe('0px');
   expect(play.bg).toBe('rgba(0, 0, 0, 0)');
@@ -369,6 +368,7 @@ test('DS24-D1 다크: 카드 네 변·본체 값 (1280)', async ({ page }) => {
 
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/progressions.html', { waitUntil: 'load' });
+  await page.locator('#progRatios').click();
   await page.locator('#progTaste').waitFor();
   await dark();
   expect(await sides('#progTaste')).toBe(DARK_SEAM);

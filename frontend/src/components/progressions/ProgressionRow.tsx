@@ -64,27 +64,28 @@ export function ProgressionRow({ p, seed, initiallyOpen, onUpdate, onRemove }: P
   return (
     <li ref={rowRef} className={styles.row} data-progression={p.id} data-kind={p.kind} id={`p-${p.id}`}
       data-target={initiallyOpen || undefined} data-linked={noteHref ? 'true' : undefined}>
-      <div className={styles.cardHead}>
-        <h3 className={styles.rowTitle}>
-          {noteHref ? <SafeLink href={noteHref} data-act="note">{p.title}</SafeLink> : p.title}
-        </h3>
+      <p className={styles.rowChords}>{chordLine(p)}</p>
+      <div className={styles.rowActs}>
+        <SafeLink href={playHref(p)} data-act="play">{t('notes.dc.room')} →</SafeLink>
+        {noteHref && <SafeLink href={noteHref} data-act="note">{t('notes.dc.source')}</SafeLink>}
         {menuItems.some(Boolean) && (
           <span className={styles.cardMenu}>
             <MoreMenu size={32} label={t('prog.rowMenu', { title: p.title })} items={menuItems} />
           </span>
         )}
       </div>
-      <div className={styles.rowMeta}>
-        <span className={styles.kindBadge}>{KIND_LABEL[p.kind]}</span>
-        {sub && <span className={styles.rowSub}>{sub}</span>}
-        <span>{meta}{seed ? t('prog.rowBadgeBasic') : ''}</span>
+      <div className={styles.cardHead}>
+        <h3 className={styles.rowTitle}>
+          {noteHref ? <SafeLink href={noteHref} data-act="title">{p.title}</SafeLink> : p.title}
+        </h3>
+        <div className={styles.rowMeta}>
+          <span className={styles.kindBadge}>{KIND_LABEL[p.kind]}</span>
+          {sub && <span className={styles.rowSub}>{sub}</span>}
+          <span>{meta}{seed ? t('prog.rowBadgeBasic') : ''}</span>
+        </div>
       </div>
-      <p className={styles.rowChords}>{chordLine(p)}</p>
       {roman && <p className={styles.rowRoman}>{roman}</p>}
       {p.memo && <p className={styles.rowMemo}>{p.memo}</p>}
-      <div className={styles.rowActs}>
-        <SafeLink href={playHref(p)} data-act="play">{t('notes.btnPractice')} →</SafeLink>
-      </div>
 
       {editing && onUpdate && (
         <div className={styles.detail} id={`pd-${p.id}`}>

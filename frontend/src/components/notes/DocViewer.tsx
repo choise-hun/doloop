@@ -1,3 +1,4 @@
+import { notePractice } from './notePractice';
 import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
@@ -476,25 +477,7 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
       setPracticeError(undefined);
       const controller = new AbortController();
       try {
-        let scoreId: string;
-        try {
-          if (target.storage === 'drive') throw Object.assign(new Error('drive'), { code: 'SCORE_SOURCE_DRIVE' });
-          scoreId = (await apiClient.scores.fromNoteFile(target.id, controller.signal)).id;
-        } catch (error) {
-          const failure = error as ApiClientError;
-          if (failure.code !== 'SCORE_SOURCE_DRIVE') throw error;
-          // Drive에 있는 파일은 서버가 읽을 수 없으니 브라우저가 받아 올린다(A1 + noteFileId)
-          const bytes = await fetchNoteFileBytes(uid, target, controller.signal);
-          const upload = new File([bytes], target.fileName, { type: target.mime });
-          try {
-            scoreId = (await apiClient.scores.upload(upload, controller.signal, { noteFileId: target.id })).id;
-          } catch (uploadError) {
-            const known = uploadError as ApiClientError & { data?: { detail?: { scoreId?: string } } };
-            const existing = known.code === 'SCORE_ALREADY_EXISTS' ? known.data?.detail?.scoreId : undefined;
-            if (!existing) throw uploadError;
-            scoreId = existing;
-          }
-        }
+        const scoreId = await notePractice(uid, target, controller.signal);
         if (live()) navigate('/practice.html?view=score&score=' + encodeURIComponent(scoreId));
       } catch (error) {
         if (!live()) return;

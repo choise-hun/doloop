@@ -347,7 +347,7 @@ test.describe('E1 생성·필터·호환', () => {
     await page.locator('#noteKindFilter [data-kind="block"]').click();
     await expect(page.locator('#notesList .note-card')).toHaveCount(1);
     expect((await titles()).join()).toContain('새 연습 노트');
-    await page.locator('#noteKindFilter [data-kind="doc"]').click();
+    await page.locator('#noteKindFilter [data-kind="pdf"]').click();
     await expect(page.locator('#notesList .note-card')).toHaveCount(1);
     expect((await titles()).join()).toContain('자료 하나');
     await page.locator('#noteKindFilter [data-kind="all"]').click();
@@ -947,7 +947,8 @@ test.describe('E6 음악 블록·미저장 이탈 보호', () => {
     const db = { doc: blockDoc() };
     await mockEditor(page, db);
     await page.goto('/notes.html');
-    await page.locator('#notesList .note-card-title a').click();
+    await page.locator('#notesList [data-doc-row]').click();
+    await page.getByText('전체 화면으로 열기').click();
     await typeAtEnd(page, 0, 'draft');
     await expect(status(page)).toHaveAttribute('data-state', 'dirty');
 

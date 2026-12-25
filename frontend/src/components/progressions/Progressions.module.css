@@ -1,13 +1,14 @@
 /* CH-5: 코드 진행 모음 컴포넌트 공용 스타일 (행·폼·칩·붙여넣기·안내) */
 
-/* ── 행: UR-2 노트북 카드(notes.module.css .card·.head·.title·.row·.tag·.actions)와 같은 형태 ── */
+/* DP-4: 코드와 출처 왼쪽, 연습실·노트·메뉴 오른쪽 */
 .row {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
   min-width: 0;
-  padding: 12px 0 4px;
+  padding: 12px 0;
   border-top: 1px solid var(--seam-hairline);
 }
 
@@ -16,19 +17,22 @@
   background: var(--select-bg);
 }
 
+.row > .detail, .row > :global(.msg) { grid-column: 1/-1; }
 .cardHead {
+  grid-column: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 4px;
   min-width: 0;
 }
 
 .rowTitle {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  padding-top: 6px;
-  font-size: 16px;
+  color: var(--muted);
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -92,14 +96,16 @@
 }
 
 .rowChords {
-  margin: 4px 0 0;
-  font-family: var(--font-mono);
-  font-size: 15px;
+  letter-spacing: -.02em;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
   font-weight: 700;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 
+.rowRoman, .rowMemo { grid-column: 1; }
 .rowRoman {
   margin: 0;
   font-family: var(--font-mono);
@@ -117,13 +123,14 @@
 }
 
 .rowActs {
+  grid-area: 1 / 2 / span 3;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  align-self: flex-start;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
 
+.rowActs a[data-act=note] { color: var(--muted); }
 .rowActs a {
   display: inline-flex;
   align-items: center;

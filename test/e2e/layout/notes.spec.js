@@ -85,7 +85,7 @@ const FREE = { name: 'free', mock: { ...STATES.userData, me: FREE_ME, routes: ws
 
 async function notesReady(page, state) {
   await page.locator('#notesList').waitFor({ state: 'attached' });
-  if (state === 'userData') await expect(page.locator('#notesList a').first()).toBeVisible();
+  if (state === 'userData') await expect(page.locator('#notesList [data-doc-row]').first()).toBeVisible();
   if (state === 'pro') {
     await page.locator('#noteAiBtn').click();
     await page.locator('#noteAiCreate').click();
@@ -142,7 +142,7 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280, 1972]) {
     }
     if (width < 961) {
       const chips = await page.locator('#noteFolderChips').boundingBox();
-      const title = await page.locator('.note-card-title').first().boundingBox();
+      const title = await page.locator('[data-doc-row]').first().boundingBox();
       const firstChip = await page.locator('[data-folder-chip="all"]').boundingBox();
       const add = await page.locator('#noteFolderAddMobileBtn').boundingBox();
       expect(Math.abs(chips.x - title.x)).toBeLessThanOrEqual(1);
@@ -243,28 +243,15 @@ for (const width of [390, 768, 1280]) {
   });
 }
 
-// UI-2 검증 테스트 (T5) — 2026-12-15 UI_분석 반영(우측 행동 열 상자 없는 재생 아이콘 링크, .note-actions a 유지)
-test('T5: NotesPage .noteCard 2열 구조 및 우측 재생 아이콘 링크 검증', async ({ page }) => {
+test('DP4 영상 행 → 패널 재생·전체 화면', async ({ page }) => {
   await mockApp(page, STATES.userData);
-  await page.goto('/notes.html', { waitUntil: 'load' });
-  await page.locator('#notesList').waitFor();
-
-  const firstCard = page.locator('#notesList .note-card').first();
-  await expect(firstCard).toBeVisible();
-
-  // .note-actions 및 재생 아이콘 링크 검증
-  const actions = firstCard.locator('.note-actions');
-  await expect(actions).toBeVisible();
-  const links = actions.locator('a');
-  await expect(links).toHaveCount(1);
-  await expect(links.first()).toHaveAttribute('href', /practice\.html\?v=/);
-  await expect(links.first()).toHaveAttribute('aria-label', /연습/);
-  await expect(links.first()).toHaveAttribute('title', /연습/);
-  // ▶는 사전 문구(notes.btnPractice)에 1번만 포함된다
-  expect(((await links.first().getAttribute('aria-label')) || '').split('▶').length - 1).toBe(1);
-  await expect(links.first().locator('svg')).toHaveCount(1);
-  // UR-2: 상세 보기는 카드 전체 링크(제목·내용)와 같아 뺐다
-  await expect(firstCard.locator('.note-card-title a')).toHaveAttribute('href', /note\.html\?id=/);
+  await page.goto('/notes.html');
+  const card = page.locator('[data-note-kind=ai]').first();
+  await expect(card.locator('a,[data-card-menu]')).toHaveCount(0);
+  await card.locator('[data-doc-row]').click();
+  await expect(card.locator('a[href*="practice.html"]')).toHaveAccessibleName(/연습/);
+  await expect(card.locator('a[href*="practice.html"]')).toHaveAttribute('href', /practice\.html\?v=/);
+  await expect(card.getByText('전체 화면으로 열기')).toHaveAttribute('href', /note\.html\?id=/);
 });
 
 for (const width of [390, 768, 1150, 1280]) {
@@ -408,4 +395,20 @@ test('UX13A V4 file chooser cancel keeps the upload and the selected files', asy
   await input.setInputFiles({ name: 'three.csv', mimeType: 'text/plain', buffer: Buffer.from('third') });
   await expect(dialog.locator('#noteUploadFiles li')).toHaveText([/one.csv/, /two.csv/, /three.csv/]);
   expect(writes).toHaveLength(0);
+});
+
+for (const width of [390, 1280]) test(`DP4 문서 행과 패널 ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await mockApp(page, WS.mock);
+  await page.goto('/notes.html');
+  const row = page.locator('[data-doc-row]').first();
+  await expect(row).toBeVisible({ timeout: 2500 });
+  await expect(row).toHaveCSS('height', '64px');
+  await expect(page.locator('#noteKindFilter button')).toHaveText(['전체','노트','PDF','영상','이미지']);
+  await row.click();
+  const panel = page.locator('dialog[open]');
+  await expect(panel.getByText('전체 화면으로 열기')).toBeVisible();
+  if (width > 820) await expect(panel).toHaveCSS('width', '420px');
+  await page.keyboard.press('Escape');
+  await expect(row).toBeFocused();
 });

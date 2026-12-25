@@ -272,7 +272,7 @@ const PAGES = [
     },
     ready: async (page) => {
       await page.locator('#notesList').waitFor({ state: 'attached' });
-      await expect(page.locator('#notesList a').first()).toBeVisible();
+      await expect(page.locator('#notesList [data-doc-row]').first()).toBeVisible();
     },
   },
   {

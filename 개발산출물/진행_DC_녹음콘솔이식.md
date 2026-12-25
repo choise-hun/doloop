@@ -29,9 +29,9 @@
 | **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #174](https://github.com/choise-hun/doloop/pull/174) 머지·운영 배포 완료** · [결과](결과/DC-3b.md) |
 | **DP-1a** PRACTICE 허브·CORE·PRO | 허브, 계기판, 5도권 칸, 지판, 범례, 조작줄, 설정 창 | 명세 §6.4, [화면 계약 §6](명세/화면계약_악기연습실.md) | CORE·PRO의 모든 선택지를 쓸 수 있다 | high | **완료, [PR #175](https://github.com/choise-hun/doloop/pull/175) 머지·운영 배포 완료** — [결과](결과/DP-1a.md) |
 | **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, [화면 계약 §7](명세/화면계약_악기연습실.md), 이 파일 "DP-1b 시니어 구현" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #176](https://github.com/choise-hun/doloop/pull/176) 머지·운영 배포 완료** · [결과](결과/DP-1b.md) |
-| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) 머지 완료. 운영 배포는 main CI 실패로 건너뜀**(DP-3에서 테스트 수정) · [결과](결과/DP-2.md) |
-| **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5, [화면 계약 §8](명세/화면계약_FEED.md), 이 파일 "DP-3 시니어 구현" | 담기·재생·공유·신고 | medium | **완료, [PR #178](https://github.com/choise-hun/doloop/pull/178) 머지 대기**. 머지 뒤 main CI·배포(DP-2 포함) 확인 · [결과](결과/DP-3.md) |
-| **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드 | high | 대기 |
+| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) 머지 완료. #178과 함께 배포 완료**(DP-3에서 테스트 수정) · [결과](결과/DP-2.md) |
+| **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5, [화면 계약 §8](명세/화면계약_FEED.md), 이 파일 "DP-3 시니어 구현" | 담기·재생·공유·신고 | medium | **완료, [PR #178](https://github.com/choise-hun/doloop/pull/178) 머지·main CI·운영 배포(DP-2 포함) 성공** · [결과](결과/DP-3.md) |
+| **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드·연습실 이동 | high | 주니어 4단계 진행 중(전체 회귀 완료, PR·CI 대기) |
 
 ## DC-1 구현 결과 (2026-12-25, Claude 시니어)
 
@@ -489,3 +489,54 @@ PR #177 머지(`c0953e5f`) 뒤 main을 동기화하고 `step/DP-3`을 만들었�
 ### 4단계 (2026-12-25 Mac · Claude)
 [PR #178](https://github.com/choise-hun/doloop/pull/178)를 열었다. 결함 2건(톱니 뒤로가기 뒤 포커스, 노트 뷰어 버튼 글꼴)을 고쳤다. 시니어 기록의 "기본 모양 0건"에서 노트 뷰어 버튼 글꼴이 빠져 있었다. 검증·CI·리뷰는 [결과/DP-3](결과/DP-3.md).
 - 다음: 사용자 머지 → main CI와 배포(DP-2 포함) 확인 → `main`을 `git pull --ff-only` → DP-4(NOTES) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K16~K19). 중간 step 끝이라 DP-4의 4단계에서 전체 회귀를 1회 돌린다.
+
+## DP-4 시니어 구현 (2026-12-25 Mac · GPT)
+
+#178 머지 0bfa477b, main CI 51772416291·Cloud Run 51773076145 성공(이미지 교체·트래픽·smoke 포함). main git pull --ff-only 후 step/DP-4. 사용자 승인으로 700줄 초과·공용 머리/진행 행과 CSS·noteWorkspace.mts·DocViewer.tsx·연습 함수 추가 포함 단일 단계. 계약 §7 참조.
+
+| 상태 | 390·768 / 1150·1280 | 배치 약속 |
+| --- | --- | --- |
+| 비로그인·무료·PRO·빈 목록·실패·혼합 | 칩 1열 / 왼쪽 목록과 오른쪽 자료 | 제목과 탭 시작선, 별과 UPLOAD 중심, 노트북과 필터 윗선, 64px 행 종류와 날짜 중심 |
+| 문서·쓰기·오류 | 아래 시트 / 오른쪽 420px | 패널 머리와 ⋯·닫기, 호출 행 초점 복귀 |
+| 진행 시드·긴 제목·검색·빈 통계 | 모두 한 열 | 탭·범위·검색·목록 시작선, 통계 최대 3칸 |
+
+### 변경 파일·동작 (미커밋)
+
+- `frontend/src/pages/NotesPage.tsx`·`NotesPage.module.css`, `components/notes/NotesHeader.tsx`·`NotesHeader.module.css`·`NoteFolderNav.tsx`(이하 frontend/src 기준). 기존 설명은 접근 이름으로 유지, NOTES 라벨·제목·별·UPLOAD ⌄·보기 탭, 노트북 개수·색·저장량·칩, 영상 # 태그 펼침, 진행에서 jobs/block/upload 1회 진입. 노트북 드래그와 무료 잠금 유지.
+- `lib/noteWorkspace.mts`의 종류 판별·필터, `components/notes/NoteCard.tsx`의 64px 행·Sheet·메타·AI 요약과 영상 재생·PDF/이미지 첫 페이지·전체 화면·머리 ⋯. 기존 canvas 지원 형식(PDF/PNG/JPEG/WebP)에만 연습 모드. `components/notes/DocViewer.tsx`에서 `components/notes/notePractice.ts`(신규, 반드시 포함)로 악보 복사·Drive 업로드·중복 재사용을 분리했다. 패널 해제·세션 교체 시 요청을 취소하고 늦은 이동을 막는다.
+- `pages/ProgressionsPage.tsx`·`ProgressionsPage.module.css`, `components/progressions/ProgressionRow.tsx`·`Progressions.module.css`. 범위 칩, 검색 필과 정렬 아이콘, 비율로 전체 통계 펼침(#progTaste 직접 진입 유지), 24px 코드·연습실과 연결된 원본 노트. 검색 전 범위의 tasteStats.patterns 상위 3개까지만 사용. 같은 횟수의 부분 묶음은 기존 dropContained가 제외한다.
+- `lib/i18n/{ko,en,ja}.mts`. 진행 넣기 앞 + 제거, 검색 안내를 진행·곡 찾기로 변경. 노트·영상·이미지·전체 화면으로 열기·연습실·원본 노트 추가. 기타는 전체에서 FILE. 서버 API·DB 변경 없음.
+- `test/e2e/{layout/notes,layout/progressions,layout/ui-polish,notes-workspace,notes-form,note-editor,progressions,i18n-lang,xss}.spec.js`. 전체 test/e2e 검색 후 제목 링크·태그·자료 필터·재생·⋯·취향 통계와 메타/XSS 단언을 새 경로로 이전했다. 이동·이름·삭제·초점·PDF 픽셀·연습 요청·지연/계정 전환·머리 진입·정렬·비율 검사. 계약 `명세/화면계약_NOTES워크스페이스.md` §7, 이 파일, `인수인계_메모.md` 갱신.
+
+### 비교·흐름 점검 (4단계 결과 파일로 옮길 것)
+
+`PORT=3184 node server.js` + Chromium 가짜 API. `test-results/dp4/`(Git 제외)에서 390·1280 × light·dark × nb·prog와 같은 이름의 ref를 비교했다. 시안의 버튼 초기화만 §2.1대로 메모리에서 보정. 공통 검사 8화면 실패 0, 320·360 양쪽 보기에서도 실패 0, 문서 폭=뷰포트 폭, 정렬 목록 안쪽 표시.
+
+| 비교 | 로컬 결과와 차이 |
+| --- | --- |
+| 제목·탭·선·색 | 제목 36/56px, UPLOAD 48px·3px, 현재 탭 3px, 목록 2px·행 1px, 밝고 어두운 토큰 적용. 시안 기기 상태줄은 제외, 기존 앱 테마 푸터 유지 |
+| 노트북 | 390 가로 칩 끝 +, 1280 왼쪽 256px, 행 64px·종류 40px·제목 15px. 실제 날짜·노트북 한도와 작업 수 유지. G3 예외는 제목·노트북 메타 한 줄만, 패널에 전문 |
+| 패널 | 아래 시트/420px 오른쪽. 시안 그림 자리에 테스트 PDF 첫 페이지와 PNG를 실제 렌더링. 제목 옆 ⋯, 연습 모드와 전체 화면은 아래 고정 |
+| 진행 | 정렬·편집 메뉴와 기존 범위 개수·키·로마숫자·메모가 남아 시안보다 행이 길 수 있다. 예시 비율 대신 표본 3건 중 2건의 1묶음 67% 표시 |
+
+- F1·F2 행 전체로 열고 메뉴에서 수정한다. 선택 칩·필터 수와 패널, 작업 중 잠금·오류로 피드백을 준다.
+- F3 배경/X/Esc로 닫기, 원래 행 또는 제거 뒤 목록 초점. 연습 요청 중 Esc·계정 전환은 지연 응답을 폐기한다.
+- F4 전체 화면·연습 모드는 각 2번, 삭제는 행 → ⋯ → 삭제 후 확인, 이동은 행 → ⋯ → 이동 대상 선택·저장, 진행 연습실은 1번.
+- F5 빈 결과·권한·지연·재시도·세션 전환, 좁은 폭 줄바꿈을 확인했다. 실제 서비스와 Drive 파일은 검증하지 않았다.
+
+### 검증과 재개
+
+- 이전 빌드에서 `npx playwright test layout/notes.spec.js layout/progressions.spec.js -g DP4` 3건 실패(행 2·비율 1). 이후 기존 UI 검사와 G3·DR-6·번역 검사 지적 수정. 비율 표본의 중복 패턴 3개 예상은 stats.mts의 dropContained를 확인해 실제 독립 묶음 1개로 바로잡았다.
+- 중간 E2E 297/298, 진행 → 작성 창 미표시 1회. 단독 6회 재현되지 않아 원인 단정 안 함. 경로별 독립 테스트로 분리하고 첫 항목에 layout effect로 초점을 주며 이동과 1회 소비를 모두 검사한다.
+- 최종 `npm run build`(tsc + Vite) 종료 0. dist/index.html·assets/index-CAhq8Zm2.js·index-BTZ50crU.css 확인. Vite CJS·config.js·큰 청크 경고. `git diff --check` 통과.
+- `node --test test/{ch5_progressions,ch5b_progression_play,ch7c_note_link_taste_filter,design_rules,i18n,m21b_note_form,nt2a_note_upload}.test.js` 82 통과, `node --test test/r0_core.test.js` 4 통과.
+- 최종 `npx playwright test 'layout/notes.spec.js|layout/progressions.spec.js|/notes-workspace.spec.js|/notes-form.spec.js|/note-editor.spec.js|layout/ui-polish.spec.js|/xss.spec.js|/i18n-lang.spec.js|/progressions.spec.js|/progression-play.spec.js|/note-viewer.spec.js|/notes-range.spec.js|/beta-badge.spec.js|/global-nav.spec.js' --workers=10 --reporter=list` 302 통과, 종료 0. 별도 `npx playwright test /notes-workspace.spec.js /score.spec.js -g 'DP4|SC3-E[78]'` 7 통과(중복 제외 기존 뷰어 SC3-E7·8 2건, 이후 진행 메뉴 초점 변경). 390에서 PNG 첫 파일 ID 전달과 SCORES URL, 390·1280 X·배경 클릭 후 호출 행 복귀도 확인.
+- 미실행: 실제 계정·서버·Drive·실기기, 전체 회귀, 커밋·push·PR·DP-4 CI/배포. 타깃 한정으로 Node 전체를 실행하고 미추적 파일도 복사하는 RemoteBuild verify는 제외. Mac 로그 /tmp/dp4build, /tmp/dp4node, /tmp/dp4core, /tmp/dp4e2e, /tmp/dp4quick.
+- 다음은 주니어 4단계(중간 step 끝). 전체 회귀 1회, 결과/DP-4.md 작성, 승인 파일만 게시하고 CI·리뷰 판정. 미추적 명세/YT_구현명세.md는 제외한다.
+
+## DP-4 주니어 4단계 (2026-12-25 Mac · Gemini)
+
+- `step/DP-4`(기준 `0bfa477b`)의 승인 변경 28개(수정 27개 + 신규 `frontend/src/components/notes/notePractice.ts`)가 계약·진행 기록과 일치함을 확인했다. 미추적 `개발산출물/명세/YT_구현명세.md`는 제외한다.
+- 시니어 로그(`/tmp/dp4build`, `/tmp/dp4node`, `/tmp/dp4core`, `/tmp/dp4e2e`, `/tmp/dp4quick`)에서 최종 빌드·Node 86건·타깃 E2E 302건·추가 7건(기존 뷰어 `SC3-E7`·`SC3-E8` 2건 포함) 통과를 확인했다.
+- 중간 step 끝 전체 회귀 1회 실행: `npm test` 675 통과·5 건너뜀·0 실패, `npm run test:e2e -- --workers=10 --reporter=dot` 1,619 통과·1 실패(`layout/notes.spec.js:203` `UX11`). `UX11` 단건 3/3 및 `layout/notes.spec.js` 58/58 재실행 통과(부하성 일시 지연 판정). 상세는 [결과/DP-4](결과/DP-4.md).
+- 제품·테스트 코드 수정 없음. 커밋·push·PR 생성 후 `pr-wait.sh`로 CI·리뷰를 확인한다.
