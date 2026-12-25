@@ -179,6 +179,22 @@ fun Route.registerSongScoreRoutes(scoreService: ScoreService) {
         call.respond(HttpStatusCode.OK, buildJsonObject { put("ok", true) })
     }
 
+    put("/{songId}/score/sections") {
+        val user = call.requireAuthUser()
+        val songId = parsePathUuid(call.parameters["songId"])
+        val body = call.receiveJsonObjectLimited(131_072L, "SCORE_SECTIONS_TOO_LARGE", "구간 요청은 128 KiB 이하여야 합니다.")
+        if (body.keys != setOf("scoreId", "scoreRev", "rev", "sections") || body["sections"] is JsonNull) {
+            throw InvalidInputException("scoreId, scoreRev, rev, sections만 빠짐없이 보내 주세요.")
+        }
+        val scoreId = body.requireUuid("scoreId")
+        val scoreRev = body.requireInt("scoreRev", 1, Int.MAX_VALUE)
+        val rev = body.requireInt("rev", 1, Int.MAX_VALUE)
+        val sections = ScoreLayout.parseSections(body.getValue("sections"))
+        val link = scoreService.putSections(user.id, songId, scoreId, scoreRev, rev, sections)
+        call.noStore()
+        call.respond(HttpStatusCode.OK, ScoreLinkEnvelope(link))
+    }
+
     put("/{songId}/score/anchors") {
         val user = call.requireAuthUser()
         val songId = parsePathUuid(call.parameters["songId"])

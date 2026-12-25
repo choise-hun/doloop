@@ -6,6 +6,9 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlinx.serialization.json.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.deleteAll
@@ -299,6 +302,7 @@ class SongPresetAndPartApiTest {
             contentType(ContentType.Application.Json)
             setBody(buildJsonObject {
                 put("name", "솔로파트")
+                put("waitSec", 3)
                 put("a", 60.0)
                 put("b", 90.0)
                 put("rate", 1.0)
@@ -356,5 +360,97 @@ class SongPresetAndPartApiTest {
         val pList = Json.parseToJsonElement(presetListRes.bodyAsText()).jsonObject["presets"]!!.jsonArray
         val soloPreset = pList.first { it.jsonObject["name"]!!.jsonPrimitive.content == "솔로파트" }.jsonObject
         assertEquals(true, soloPreset["completed"]!!.jsonPrimitive.boolean)
+        assertEquals(3, soloPreset.getValue("waitSec").jsonPrimitive.int)
+    }
+
+    @Test
+    fun `DC-S preset waits merge overwrite legacy concurrency and ownership`() = testApplication {
+        configureApiTestApp(dbConfig)
+        val owner = UUID.randomUUID()
+        val outsider = UUID.randomUUID()
+        val a = TestJwt.token(owner)
+        val b = TestJwt.token(outsider)
+        ensureUser(client, a)
+        ensureUser(client, b)
+        val song = createTestSong(client, a)
+        val other = createTestSong(client, b)
+        val path = "/api/v1/songs/$song"
+        suspend fun HttpResponse.read(status: Int = 200): JsonObject {
+            val text = bodyAsText()
+            assertEquals(status, this.status.value, text)
+            assertEquals("no-store", headers[HttpHeaders.CacheControl])
+            val obj = Json.parseToJsonElement(text).jsonObject
+            if (status != 200) assertEquals(when (status) {
+                401 -> "UNAUTHORIZED"
+                404 -> "NOT_FOUND"
+                else -> "INVALID_INPUT"
+            }, obj.getValue("code").jsonPrimitive.content)
+            return obj
+        }
+        suspend fun save(name: String, wait: String?, merge: Boolean = true, token: String? = a, id: String = song) =
+            client.put("/api/v1/songs/$id/presets") {
+                if (token != null) bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                val extra = wait?.let { ""","waitSec":$it""" }.orEmpty()
+                setBody("""{"name":"$name","a":1,"b":2,"merge":$merge$extra}""")
+            }
+        suspend fun list(token: String = a, suffix: String = "/presets") =
+            client.get(path + suffix) { bearerAuth(token) }.read().getValue("presets").jsonArray
+        suspend fun write(name: String, wait: String?, expected: Int, merge: Boolean = true): JsonObject {
+            val item = save(name, wait, merge).read().getValue("preset").jsonObject
+            assertEquals(JsonPrimitive(expected), item["waitSec"])
+            assertTrue(item in list())
+            assertEquals(list(), list(suffix = ""))
+            return item
+        }
+        val first = write("A", "3", 3)
+        write("B", null, 0)
+        write("C", "0", 0, false)
+        for (merge in listOf(true, false)) {
+            for ((value, expected) in listOf(null to 3, "0" to 0, "3" to 3)) {
+                val row = write("A", value, expected, merge)
+                assertEquals(first["id"], row["id"])
+                assertEquals(first["createdAt"], row["createdAt"])
+                assertEquals(JsonPrimitive(0), list()[1].jsonObject["waitSec"])
+            }
+        }
+        val before = list()
+        for (bad in listOf("null", "\"3\"", "3.0", "true", "-1", "1", "4", "3e0")) save("A", bad).read(400)
+        save("A", "0", token = null).read(401)
+        save("A", "0", token = b).read(404)
+        save("A", "0", id = other).read(404)
+        assertTrue(list(b).isEmpty())
+        client.get(path) { bearerAuth(b) }.read(404)
+        val id = first.getValue("id").jsonPrimitive.content
+        client.delete("$path/presets/$id") { bearerAuth(b) }.read(404)
+        client.delete("/api/v1/songs/$other/presets/$id") { bearerAuth(b) }.read(404)
+        val sibling = UUID.randomUUID()
+        transaction(db) {
+            SongsTable.insert {
+                it[SongsTable.id] = sibling
+                it[userId] = owner
+                it[title] = "다른 곡"
+                it[videoId] = "12345678901"
+            }
+            // V9의 두 FK가 개별적으로 유효해도 소유자가 일치하지 않을 수 있다.
+            SongPresetsTable.insert {
+                it[SongPresetsTable.songId] = UUID.fromString(song)
+                it[userId] = outsider
+                it[name] = "불일치"
+                it[SongPresetsTable.a] = java.math.BigDecimal.ZERO
+                it[SongPresetsTable.b] = java.math.BigDecimal.ONE
+            }
+        }
+        client.delete("/api/v1/songs/$sibling/presets/$id") { bearerAuth(a) }.read(404)
+        save("불일치", "3").read(404)
+        assertTrue(list(b).isEmpty())
+        assertEquals(before, list())
+        client.delete("$path/presets/$id") { bearerAuth(a) }.read()
+        assertNotEquals(first["id"], write("A", null, 0)["id"])
+        val results = coroutineScope {
+            listOf("3", null).map { value -> async { save("race", value).read().getValue("preset").jsonObject } }.awaitAll()
+        }
+        assertEquals(results.first()["id"], results.last()["id"])
+        assertEquals(JsonPrimitive(3), list().single { it.jsonObject["name"] == JsonPrimitive("race") }.jsonObject["waitSec"])
     }
 }

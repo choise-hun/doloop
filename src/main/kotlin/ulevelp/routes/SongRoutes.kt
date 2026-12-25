@@ -359,6 +359,11 @@ fun Route.registerSongRoutes(
             val rate = BigDecimal.valueOf(rateDbl).setScale(2, RoundingMode.HALF_UP)
             val completed = body.optBoolean("completed", false)
             val merge = body.optBoolean("merge", true)
+            val waitSec = if ("waitSec" in body) {
+                val seconds = body.requireInt("waitSec", 0, 3)
+                if (seconds != 0 && seconds != 3) throw InvalidInputException("waitSec은 0 또는 3이어야 합니다.")
+                seconds
+            } else null
 
             val preset = songService.upsertPreset(
                 userId = user.id,
@@ -369,7 +374,8 @@ fun Route.registerSongRoutes(
                     b = b,
                     rate = rate,
                     completed = completed,
-                    merge = merge
+                    merge = merge,
+                    waitSec = waitSec
                 )
             )
             call.response.headers.append(HttpHeaders.CacheControl, "no-store")

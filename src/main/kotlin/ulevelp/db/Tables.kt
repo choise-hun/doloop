@@ -167,6 +167,7 @@ object SongPresetsTable : Table("song_presets") {
     val b = decimal("b", 8, 1)
     val rate = decimal("rate", 4, 2).default(BigDecimal("1.00"))
     val completed = bool("completed").default(false)
+    val waitSec = integer("wait_sec").default(0)
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
     val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
 
@@ -291,6 +292,7 @@ object ScoreLinksTable : Table("score_links") {
     val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
     val scoreId = uuid("score_id").references(ScoresTable.id, onDelete = ReferenceOption.CASCADE)
     val anchors = jsonb<JsonElement>("anchors", Json)
+    val sections = jsonb<JsonElement>("sections", Json).databaseGenerated()
     val rev = integer("rev").default(1)
     val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
 

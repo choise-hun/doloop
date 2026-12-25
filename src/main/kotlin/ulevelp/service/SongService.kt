@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import org.jetbrains.exposed.sql.*
+import org.jetbrains.exposed.sql.vendors.ForUpdateOption
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import ulevelp.api.ApiException
@@ -68,6 +69,7 @@ data class SongPresetDto(
     val b: Double,
     val rate: Double,
     val completed: Boolean,
+    val waitSec: Int,
     val createdAt: String,
     val updatedAt: String
 )
@@ -84,7 +86,8 @@ data class UpsertPresetInput(
     val b: BigDecimal,
     val rate: BigDecimal = BigDecimal("1.00"),
     val completed: Boolean = false,
-    val merge: Boolean = true
+    val merge: Boolean = true,
+    val waitSec: Int? = null
 )
 
 @Serializable
@@ -799,28 +802,37 @@ class SongService(
     suspend fun listPresets(userId: UUID, songId: UUID): List<SongPresetDto> {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            SongPresetsTable.selectAll()
-                .where { (SongPresetsTable.songId eq songId) and (SongPresetsTable.userId eq userId) }
+            SongPresetsTable.innerJoin(SongsTable).select(SongPresetsTable.columns)
+                .where {
+                    (SongPresetsTable.songId eq songId) and (SongPresetsTable.userId eq userId) and
+                        (SongsTable.userId eq userId)
+                }
                 .orderBy(SongPresetsTable.createdAt to SortOrder.ASC)
                 .map { rowToPresetDto(it) }
         }
     }
 
+    private fun lockPresetSong(userId: UUID, songId: UUID) {
+        SongsTable.select(SongsTable.id)
+            .where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
+            .forUpdate(ForUpdateOption.ForUpdate).singleOrNull() ?: throw NotFoundException("곡을 찾을 수 없습니다.")
+    }
+
+    private fun presetKey(userId: UUID, songId: UUID, id: UUID) =
+        (SongPresetsTable.userId eq userId) and (SongPresetsTable.songId eq songId) and (SongPresetsTable.id eq id)
+
     suspend fun upsertPreset(userId: UUID, songId: UUID, input: UpsertPresetInput): SongPresetDto {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            // 1. 곡 존재 확인
-            val songExists = SongsTable.selectAll()
-                .where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
-                .count() > 0L
-            if (!songExists) throw NotFoundException("곡을 찾을 수 없습니다.")
-
-            // 2. 기존 동일 이름 프리셋 확인
+            // 같은 이름의 첫 INSERT도 직렬화한다.
+            lockPresetSong(userId, songId)
             val existing = SongPresetsTable.selectAll()
                 .where { (SongPresetsTable.songId eq songId) and (SongPresetsTable.name eq input.name) }
-                .singleOrNull()
+                .forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
 
             if (existing != null) {
+                if (existing[SongPresetsTable.userId] != userId) throw NotFoundException("프리셋을 찾을 수 없습니다.")
+                val key = presetKey(userId, songId, existing[SongPresetsTable.id])
                 val finalA = if (input.merge) {
                     val exA = existing[SongPresetsTable.a]
                     if (input.a < exA) input.a else exA
@@ -835,16 +847,17 @@ class SongService(
                     input.completed || existing[SongPresetsTable.completed]
                 } else input.completed
 
-                SongPresetsTable.update({ SongPresetsTable.id eq existing[SongPresetsTable.id] }) {
+                SongPresetsTable.update({ key }) {
                     it[a] = finalA
                     it[b] = finalB
                     it[rate] = input.rate
                     it[completed] = finalCompleted
+                    if (input.waitSec != null) it[waitSec] = input.waitSec
                     it[updatedAt] = java.time.OffsetDateTime.now(ZoneOffset.UTC)
                 }
 
                 val updatedRow = SongPresetsTable.selectAll()
-                    .where { SongPresetsTable.id eq existing[SongPresetsTable.id] }
+                    .where { key }
                     .single()
                 rowToPresetDto(updatedRow)
             } else {
@@ -858,10 +871,11 @@ class SongService(
                     it[b] = input.b
                     it[rate] = input.rate
                     it[completed] = input.completed
+                    it[waitSec] = input.waitSec ?: 0
                 }
 
                 val insertedRow = SongPresetsTable.selectAll()
-                    .where { SongPresetsTable.id eq newId }
+                    .where { presetKey(userId, songId, newId) }
                     .single()
                 rowToPresetDto(insertedRow)
             }
@@ -871,11 +885,8 @@ class SongService(
     suspend fun deletePreset(userId: UUID, songId: UUID, presetId: UUID): Boolean {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            SongPresetsTable.deleteWhere {
-                (SongPresetsTable.id eq presetId) and
-                (SongPresetsTable.songId eq songId) and
-                (SongPresetsTable.userId eq userId)
-            } > 0
+            lockPresetSong(userId, songId)
+            SongPresetsTable.deleteWhere { presetKey(userId, songId, presetId) } > 0
         }
     }
 
@@ -888,6 +899,7 @@ class SongService(
             b = row[SongPresetsTable.b].toDouble(),
             rate = row[SongPresetsTable.rate].toDouble(),
             completed = row[SongPresetsTable.completed],
+            waitSec = row[SongPresetsTable.waitSec],
             createdAt = DateTimeFormatter.ISO_INSTANT.format(row[SongPresetsTable.createdAt].toInstant()),
             updatedAt = DateTimeFormatter.ISO_INSTANT.format(row[SongPresetsTable.updatedAt].toInstant())
         )

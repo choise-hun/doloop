@@ -1,7 +1,10 @@
 package ulevelp.service
 
 import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import ulevelp.api.InvalidInputException
+import ulevelp.api.requireUuid
 import ulevelp.api.ApiException
 import kotlin.math.abs
 import kotlin.math.round
@@ -44,6 +47,57 @@ object ScoreLayout {
 
     private fun JsonElement?.text(): String? =
         (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+    @Serializable
+    data class Section(val id: String, val name: String, val startMeasureId: String, val endMeasureId: String)
+
+    private val sectionFields = setOf("id", "name", "startMeasureId", "endMeasureId")
+
+    private fun invalidSection(field: String): Nothing =
+        throw ApiException(HttpStatusCode.BadRequest, "SCORE_SECTIONS_INVALID", "$field 값이 올바르지 않습니다.")
+
+    fun parseSections(raw: JsonElement): List<Section> {
+        if (raw !is JsonArray || raw.size > 100) invalidSection("sections")
+        val ids = mutableSetOf<String>()
+        return raw.mapIndexed { i, item ->
+            val path = "sections[$i]"
+            if (item !is JsonObject) invalidSection(path)
+            item.keys.firstOrNull { it !in sectionFields }?.let { invalidSection("$path.$it") }
+            val id = try {
+                item.requireUuid("id").toString()
+            } catch (_: InvalidInputException) {
+                invalidSection("$path.id")
+            }
+            if (!ids.add(id)) invalidSection("$path.id")
+            val name = item["name"].text() ?: invalidSection("$path.name")
+            if (name.any { it.isISOControl() } || name.trim().length !in 1..50) invalidSection("$path.name")
+            fun endpoint(key: String) = item[key].text()?.takeIf { ID_REGEX.matches(it) }
+                ?: invalidSection("$path.$key")
+            Section(id, name.trim(), endpoint("startMeasureId"), endpoint("endMeasureId"))
+        }
+    }
+
+    fun checkSections(sections: List<Section>, info: Info) {
+        sections.forEachIndexed { i, section ->
+            val start = info.measureIndex[section.startMeasureId] ?: invalidSection("sections[$i].startMeasureId")
+            val end = info.measureIndex[section.endMeasureId] ?: invalidSection("sections[$i].endMeasureId")
+            if (start > end) invalidSection("sections[$i].endMeasureId")
+        }
+    }
+
+    fun relocateSections(raw: JsonElement, moved: Map<String, String>, info: Info): Relocated<JsonArray> {
+        fun target(id: String) = if (id in info.measureIds) id else moved[id]
+        var count = 0
+        val sections = Json.decodeFromJsonElement<List<Section>>(raw)
+        val kept = sections.mapNotNull { section ->
+            val start = target(section.startMeasureId) ?: return@mapNotNull null
+            val end = target(section.endMeasureId) ?: return@mapNotNull null
+            if (info.measureIndex.getValue(start) > info.measureIndex.getValue(end)) return@mapNotNull null
+            if (start != section.startMeasureId || end != section.endMeasureId) count++
+            section.copy(startMeasureId = start, endMeasureId = end)
+        }
+        return Relocated(Json.encodeToJsonElement(kept).jsonArray, count, sections.size - kept.size)
+    }
 
     private fun roundedTo(value: Double, decimals: Int): Boolean {
         val scale = Math.pow(10.0, decimals.toDouble())
