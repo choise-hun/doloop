@@ -35,4 +35,6 @@
 
 ## CI와 리뷰
 
-PR 게시 뒤 기록한다.
+- [PR #172](https://github.com/choise-hun/doloop/pull/172), 제품 커밋 `e3f0987c`의 [CI run 51730942588](https://github.com/choise-hun/doloop/actions/runs/51730942588): 변경 감지, Node 22, Kotlin(JDK 21), Playwright 스모크, Docker 빌드·스모크, `CI ok` 6개 통과.
+- `bash ~/config/bin/pr-wait.sh 172` 종료 코드 0. [Codex 코드 리뷰](https://github.com/choise-hun/doloop/pull/172#issuecomment-8056968358)는 `e3f0987c`에서 지적 0건, 미해결 스레드 없음. 판정할 항목이 없다. 보안 리뷰는 실행되지 않았다.
+- 머지는 사용자 담당이다.
