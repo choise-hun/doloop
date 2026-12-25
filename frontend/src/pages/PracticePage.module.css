@@ -21,9 +21,13 @@
 }
 
 .headRow {
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
+
+/* 글자를 키워 줄이 나뉘어도 오른쪽 끝을 지킨다 */
+.headActions { margin-left: auto; }
 
 .headTitle {
   min-width: 0;
@@ -1661,7 +1665,7 @@
   min-width: 0;
   padding: 0;
   border: 0;
-  border-block: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -1669,7 +1673,7 @@
 }
 
 /* SCORES: 계기판의 2px 밑줄 바로 아래라 윗줄을 겹쳐 긋지 않는다 */
-.ppMain[data-view='score'] .presetTrigger { margin-top: -14px; border-top: 0; }
+.ppMain[data-view='score'] .presetTrigger { margin-top: -14px; border-top: 0; border-bottom: 1px solid var(--line); }
 .presetTrigger strong { font-size: 15px; overflow-wrap: anywhere; }
 .presetTrigger small { color: var(--muted); flex: none; font-size: 12px; }
 .markError { margin: 4px 0 0; color: var(--bad); }

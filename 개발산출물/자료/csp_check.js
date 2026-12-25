@@ -29,12 +29,12 @@ const PAGES = [
     before: { 'gv-theme': 'dark', 'gv-tab': 'matrix', 'pp-lead': '2', 'ul-notion-practice': 'javascript:window.__xss=1', 'ul-notion-notes': 'https://www.notion.so/x' },
     expect: `({ theme: document.documentElement.dataset.theme, copied: localStorage.getItem('ulp:theme'), tab: localStorage.getItem('ulp:tab'),
       lead: localStorage.getItem('ulp:lead'), oldKept: localStorage.getItem('gv-theme'), flag: localStorage.getItem('ulp:copied'),
-      practiceLinkHidden: document.getElementById('nlPractice').hidden, notesLink: document.getElementById('nlNotes').href, cur: document.querySelector('#modes .cur a').getAttribute('href') })`,
+      practiceLink: document.getElementById('nlPractice').getAttribute('href'), notesLink: document.getElementById('nlNotes').href, cur: document.querySelector('#modes .cur a').getAttribute('href') })`,
   },
   {
     name: '첫 화면 링크 붙여넣기', url: 'index.html',
-    act: `(() => { const i = document.getElementById('goUrl'); i.value = 'https://youtu.be/${VIDEO}'; i.dispatchEvent(new Event('input')); })()`,
-    expect: `({ thumb: document.getElementById('goThumb').src, play: document.getElementById('goPlay').getAttribute('href') })`,
+    act: `(async () => { document.querySelector('[aria-controls="go"]').click(); await new Promise(requestAnimationFrame); const i = document.getElementById('goUrl'); i.value = 'https://youtu.be/${VIDEO}'; i.dispatchEvent(new Event('input')); })()`,
+    expect: `({ thumb: document.getElementById('goThumb').src, play: document.getElementById('goPlay').textContent, videoNote: document.getElementById('goNote').getAttribute('href') })`,
   },
   {
     name: '첫 화면 비로그인 곡 안내', url: 'index.html',

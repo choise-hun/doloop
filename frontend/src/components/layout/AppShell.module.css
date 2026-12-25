@@ -52,6 +52,8 @@
 }
 
 /* 열린 검색·계정 팝오버가 본문의 떠 있는 요소보다 위에 온다. 닫혀 있으면 서랍(z 20)이 상단 바를 덮는다 */
+.siteNav:has([aria-controls="go"]) { border-bottom: 0; }
+
 .navOpen {
   z-index: 45;
 }
@@ -129,7 +131,6 @@
   display: flex;
   align-items: center;
   padding-top: 16px;
-  border-top: 1px solid var(--seam-hairline);
 }
 
 .themeGroup {
@@ -257,12 +258,18 @@
     justify-content: center;
     gap: 4px;
     min-height: 60px;
+    min-width: 0;
     color: var(--muted);
     text-decoration: none;
-    white-space: nowrap;
     text-align: center;
     font-size: 12px;
     font-weight: 700;
+  }
+
+  /* 글자를 키워 칸보다 넓어질 때만 접는다. 이웃 탭과 겹치지 않는다 */
+  .tabItem span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .tabItem[aria-current="page"] {

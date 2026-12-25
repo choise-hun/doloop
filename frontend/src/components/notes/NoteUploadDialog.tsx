@@ -8,7 +8,7 @@ import { drive, DRIVE_NOTES_FOLDER_NAME } from '../../lib/drive';
 import { matchesNotePreview, validateNoteUpload } from '../../lib/noteDocumentValidation';
 import { NoteImageZipError, prepareNoteImageZip, type ZipSkip } from '../../lib/noteImageZip.mts';
 import { t, type I18nKey } from '../../lib/i18n.mts';
-import { BODY_MAX_BYTES } from '../../lib/blockNoteBody.mts';
+import { BODY_MAX_BYTES, encodeBody } from '../../lib/blockNoteBody.mts';
 import { isTextNoteFile, textFileToBlocks, TextNoteImportError, type TextNoteError } from '../../lib/markdownToBlocks.mts';
 import { ProDialog } from './NoteFolderNav';
 import { SafeLink } from '../common/SafeLink';
@@ -29,6 +29,7 @@ import {
   type UploadErrorText,
 } from '../../lib/noteWorkspace.mts';
 import styles from './notes.module.css';
+import { discardLinkedNote, isLinked, saveLinkedNote, type LinkedStep } from './linkedNote';
 import { transferZipSelection, type ZipUploadControl, type ZipUploadRow } from './noteZipUpload';
 
 export interface NoteUploadDialogProps {
@@ -38,6 +39,11 @@ export interface NoteUploadDialogProps {
   /** 지금 선택한 노트북(전체면 기본 노트북) */
   folder: FolderPick;
   trigger: HTMLElement | null;
+  initialFile?: File;
+  /** DCR H03: 이 글을 본문으로 하는 block 노트 하나에 파일을 첨부하고 본문에 연결한다 */
+  memo?: string;
+  /** memo 저장이 끝났는지 알 수 없는 노트가 서버에 남았을 수 있다 */
+  onUnconfirmed?(): void;
   targetDoc?: NoteDocDetailDto;
   /** NT-3: 블록 노트 이미지 첨부 — PNG·JPEG·WebP만 고르고 PDF는 미리 막는다(기본 false = 기존 그대로) */
   imageOnly?: boolean;
@@ -115,13 +121,16 @@ export function NoteUploadDialog(props: NoteUploadDialogProps): React.ReactEleme
   return <UploadDialog key={JSON.stringify([props.uid, props.targetDoc?.id, props.imageOnly])} {...props} />;
 }
 
-function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded, onImportCheck }: NoteUploadDialogProps): React.ReactElement {
+function UploadDialog({ initialFile, memo, onUnconfirmed, uid, me, folders, folder, trigger, targetDoc, imageOnly = false, onClose, onUploaded, onImportCheck }: NoteUploadDialogProps): React.ReactElement {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [title, setTitle] = useState('');
-  const [titleTouched, setTitleTouched] = useState(false);
+  const [title, setTitle] = useState(() => Array.from(memo?.trim() ?? '').slice(0, NOTE_TITLE_MAX).join(''));
+  const [titleTouched, setTitleTouched] = useState(memo !== undefined);
+  const [pending, setPending] = useState<LinkedStep | null>(null);
+  const [closing, setClosing] = useState(false);
+  const saved = useRef(false);
   const [folderId, setFolderId] = useState<string>(folder === 'all' ? 'none' : folder);
   const limits = me?.limits;
   const driveAllowed = Boolean(limits?.drive);
@@ -165,14 +174,15 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
   const effectiveCheck = effectiveStorage === storage ? check : checkUploadFiles(files, effectiveStorage, remaining, checkOptions);
   const canImport = !targetDoc && !imageOnly && Boolean(onImportCheck);
   const filesLocked = canImport && me?.limits?.noteFiles !== true;
-  const busy = run !== null || checking || importPhase !== null;
+  const busy = run !== null || closing || checking || importPhase !== null;
   const zipFiles = zip?.files ?? [];
   const registered = targetDoc?.fileCount ?? docRef.current?.fileCount ?? 0;
   const freeSlots = Math.max(0, NOTE_FILES_PER_DOC - registered - (result ? result.filter((row) => row.state === 'waiting').length : files.length));
   const tooMany = effectiveCheck.tooMany || files.length + registered > NOTE_FILES_PER_DOC;
   const canSubmit = effectiveCheck.ok && !tooMany && !busy && !uncertain && !retryBlocked && (!zip || zip.files.length > 0) && Boolean(docRef.current || title.trim()) &&
     !(redoBlocked && effectiveStorage === 'supabase');
-  const hasRetry = files.length > 0 && !uncertain && !retryBlocked;
+  const canContinue = (pending === 'check' || pending === 'link') && !busy && !retryBlocked;
+  const hasRetry = canContinue || files.length > 0 && !uncertain && !retryBlocked;
 
   useEffect(() => {
     if (result && !busy && !dialog.current?.contains(document.activeElement)) {
@@ -342,10 +352,34 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     if (!zip?.files.length && !titleTouched && !docRef.current && next[0]) setTitle(defaultNoteTitle(next[0].name));
   };
 
+  // Reuse picker validation, including ZIP inspection and plan limits.
+  useEffect(() => {
+    if (initialFile) void addFiles([initialFile]);
+  }, [initialFile]);
+
   const current = (ctl: AbortController, generation: number) => () =>
     !ctl.signal.aborted && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
 
+  /** memo 저장을 그만둔다. 본문만 남은 노트를 지우고, 지웠는지 모르면 화면에 알린다. 글과 파일은 HOME이 그대로 갖고 있다 */
+  const closeLinked = async () => {
+    const doc = docRef.current;
+    if (saved.current || (!doc && pending !== 'created')) return onClose();
+    if (!doc) {
+      onUnconfirmed?.();
+      return onClose();
+    }
+    const generation = auth.getSessionGeneration();
+    const live = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+    setClosing(true);
+    const fresh = pending === 'link' ? await apiClient.noteWorkspace.getNoteDoc(doc.id).catch(() => null) : null;
+    if (!live()) return;
+    if (fresh && isLinked(fresh)) onUploaded(fresh);
+    else if (!await discardLinkedNote(doc.id) && live()) onUnconfirmed?.();
+    if (live()) onClose();
+  };
+
   const stopOrClose = () => {
+    if (closing) return;
     if (importRequest.current) {
       if (importRequest.current.sent) return;
       importRequest.current.controller.abort();
@@ -373,7 +407,63 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
     const changed = files.length > 0 || (titleTouched && title !== '') ||
       folderId !== initialFolder.current || storage !== initialStorage.current;
     if (!run && !result && changed && !window.confirm(t('notes.ws.discard'))) return;
-    onClose();
+    if (memo !== undefined) void closeLinked();
+    else onClose();
+  };
+
+  const submitLinked = async (text: string) => {
+    const body = encodeBody([{ type: 'paragraph', text }]);
+    // 첨부 블록이 붙을 자리까지 미리 잰다. 만든 뒤에 크기 때문에 연결하지 못하는 일을 막는다
+    if (new TextEncoder().encode(JSON.stringify(body)).byteLength + 2048 * files.length > BODY_MAX_BYTES) {
+      setError({ text: t('notes.import.bodyLimit'), upgrade: false, suggestDrive: false });
+      return;
+    }
+    const control: ZipUploadControl = { controller: new AbortController(), stopped: false };
+    const generation = auth.getSessionGeneration();
+    const live = () => zipRun.current === control && auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
+    zipRun.current = control;
+    setStopping(false);
+    setError(null);
+    setZipError('');
+    setRun({ i: 0, n: files.length, name: files[0]?.name ?? '' });
+    const transfer = await saveLinkedNote({
+      files, all: result?.filter((row) => row.state !== 'replace').map((row) => row.file) ?? files,
+      doc: docRef.current, pending, storage: effectiveStorage, control, live,
+      create: (signal) => apiClient.noteWorkspace.createNoteDoc({
+        kind: 'block', title: title.trim().slice(0, NOTE_TITLE_MAX), folderId: folderId === 'none' ? null : folderId, body: { ...body },
+      }, signal),
+      driveFolder: (valid, signal) => notesFolder(uid, valid, signal),
+      progress: (i, n, name) => setRun({ i, n, name }),
+      describe: describeUploadError,
+    });
+    clearTimeout(control.timer);
+    if (!live()) return;
+    zipRun.current = null;
+    setRun(null);
+    setStopping(false);
+    docRef.current = transfer.doc;
+    const updates = new Map(transfer.rows.map((row) => [row.file, row]));
+    const rows: ZipUploadRow[] = (result ?? transfer.rows).map((row) => updates.get(row.file) ?? row).map((row) =>
+      row.state === 'replace' ? row
+        : transfer.restart && !updates.has(row.file) || transfer.restart && !transfer.doc ? { ...row, state: 'waiting' }
+          : updates.has(row.file) || transfer.pending === 'check' ? row : { ...row, state: 'added', error: undefined });
+    const failed = rows.filter((row) => row.state !== 'added');
+    if (transfer.linked && transfer.doc) {
+      saved.current = true;
+      onUploaded(transfer.doc);
+      if (!failed.length) {
+        onClose();
+        return;
+      }
+    }
+    setPending(transfer.pending);
+    setUncertain(transfer.pending === 'created');
+    setRetryBlocked(transfer.retryBlocked);
+    // 결과를 모르는 파일은 다시 확인할 때 맨 앞에 둔다
+    setFiles(failed.filter((row) => row.state !== 'replace').map((row) => row.file));
+    setError(transfer.error && !transfer.pending ? transfer.error : transfer.pending
+      ? { text: t(transfer.pending === 'created' ? 'home.dcr.check' : 'notes.upload.err.linkPending'), upgrade: false, suggestDrive: false } : null);
+    setResult(rows);
   };
 
   const submitZip = async () => {
@@ -436,6 +526,10 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (memo !== undefined) {
+      if ((canSubmit || canContinue) && !zipRun.current && !inspection.current) await submitLinked(memo);
+      return;
+    }
     if (!canSubmit || request.current || inspection.current || zipRun.current ||
         files.length + (docRef.current?.fileCount ?? 0) > NOTE_FILES_PER_DOC) return;
     if (zip) {
@@ -633,6 +727,7 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
           {!busy && <DialogCloseButton size={40} id="noteUploadCancel" label={t('notes.ws.close')} onClick={stopOrClose} />}
         </div>
         {canImport && <p>{t('notes.import.hint')}</p>}
+        {memo !== undefined && <p id="noteUploadMemo">{t('home.dcr.together')}</p>}
         {importPhase && <p role="status">{t(importPhase === 'reading' ? 'notes.import.reading' : 'notes.import.creating')}</p>}
         {textPick && !importPhase && (
           <div className={styles.textChoice} id="noteTextChoice" role="group" aria-labelledby="noteTextChoiceTitle">
@@ -788,12 +883,12 @@ function UploadDialog({ uid, me, folders, folder, trigger, targetDoc, imageOnly 
             void onImportCheck?.();
             onClose();
           }}>{t('notes.import.checkFolder')}</button>}
-          {busy && importPhase !== 'creating' && <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
-            {zip && run ? t('notes.zip.stop') : t('notes.ws.cancel')}
+          {busy && !closing && importPhase !== 'creating' && <button type="button" className="ghostBtn" id="noteUploadCancel" data-align-group="noteUploadActs:center-y" disabled={stopping} onClick={stopOrClose}>
+            {(zip || memo !== undefined) && run ? t('notes.zip.stop') : t('notes.ws.cancel')}
           </button>}
           {!filesLocked && (!result || hasRetry) && (
-            <button type="submit" className={`ghostBtn ${styles.uploadSubmit}`} id="noteUploadSubmit" data-align-group="noteUploadActs:center-y" disabled={!canSubmit}>
-              {t(result ? 'notes.zip.retry' : 'notes.upload.submit')}
+            <button type="submit" className={`ghostBtn ${styles.uploadSubmit}`} id="noteUploadSubmit" data-align-group="noteUploadActs:center-y" disabled={!canSubmit && !canContinue}>
+              {t(canContinue ? 'home.dcr.retry' : result ? 'notes.zip.retry' : 'notes.upload.submit')}
             </button>
           )}
         </div>

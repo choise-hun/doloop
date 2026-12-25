@@ -194,6 +194,7 @@ test('CM-6 가져오기(홈): watch?v=x&list=PL1 입력 → #goImport → 새 �
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   const plUrl = 'https://www.youtube.com/watch?v=abcdefghij1&list=PL1';
+  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill(plUrl);
   await expect(page.locator('#goImport')).toBeVisible();
   await page.locator('#goImport').click();
@@ -239,6 +240,7 @@ test('CM-7 분류 칸 없음: remainingCategorySlots:0이면 새 분류 라디�
   await page.goto('/index.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
+  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill('https://www.youtube.com/playlist?list=PL1');
   await page.locator('#goImport').click();
 
@@ -2718,4 +2720,30 @@ test.describe('DP-3 터치', () => {
     await expect(row.locator('a[data-rank]')).toHaveCount(5);
     await expect(row.locator('[data-rail-next]')).toBeHidden();
   });
+});
+
+test('DCR H06 HOME 공개 기록과 ON AIR 재생 대상, CUE·OUT 독립',async({page})=>{
+  const hits=[];
+  await page.addInitScript(()=>{ HTMLMediaElement.prototype.play=async function(){}; });
+  await mockApp(page,{...STATES.userData,me:COMMUNITY_FREE_ME,
+    local:{'ulp:notion-practice':'https://www.notion.so/abc','ulp:notion-notes':'javascript:bad()'},
+    routes:communityRoutes({onAttachmentUrl:(route,json,post,att)=>{
+      hits.push([post,att]);
+      return json(route,{url:'/mock-audio/take.webm',expiresIn:300});
+    }})});
+  await page.goto('/index.html');
+  const air=page.locator('[data-align-group^="homeTools:"]').last();
+  await expect(air).toContainText(EPISODE_POST_1.youtubeTitle);
+  await air.locator('button').click();
+  await expect.poll(()=>hits).toEqual([[EPISODE_POST_1.postId,EPISODE_POST_1.attachments[0].attachmentId]]);
+  await expect(page).toHaveURL(/index\.html$/);
+  await expect(page.locator('#nlPractice')).toHaveAttribute('target','_blank');
+  await expect(page.locator('#nlNotes')).toHaveAttribute('href','settings.html#links');
+  await page.locator('#progScope [data-scope=reference]').click();
+  const current=await page.locator('#progRefChords').innerText();
+  await page.click('#btnRandRef');
+  await expect(page.locator('#progRefChords')).not.toHaveText(current);
+  await page.locator('#progRefBox button:not(#btnRandRef)').first().click();
+  await expect(page).toHaveURL(/index\.html$/);
+  await expect(page.locator('#progRefPlay')).toHaveAttribute('href',await page.locator('#progRefChords').getAttribute('href'));
 });

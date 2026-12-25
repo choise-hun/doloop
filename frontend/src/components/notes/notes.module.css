@@ -95,6 +95,9 @@
   font-weight: 700;
 }
 
+/* 행은 다음 행과의 경계에만 선을 둔다. 마지막 행 밑선은 바로 아래 구역 선과 이어진다(DCR G01) */
+.sideRow:not(:has(~ .sideRow)) > .sideItem:not([aria-pressed="true"]) { border-bottom-color: transparent; }
+
 .sideItem:hover:not([aria-pressed="true"]) {
   background: var(--cream);
 }
@@ -670,7 +673,7 @@
 }
 .uploadActs .uploadSubmit {
   background: var(--accent);
-  color: var(--page-paper);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 

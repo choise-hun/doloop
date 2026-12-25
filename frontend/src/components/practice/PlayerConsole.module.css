@@ -184,7 +184,6 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
   gap: 10px;
   padding: 10px 0 14px;
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 
 .readRow {
@@ -319,8 +318,11 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
     flex-direction: column;
     align-items: stretch;
     padding: 0;
-    border-top: 2px solid var(--ink);
+    border-bottom: 0;
   }
+
+  /* 위는 머리 밑선, 아래는 연습 기록 머리의 윗선이 이미 구분한다. SCORES만 조작줄 바로 아래라 윗선을 둔다 */
+  .cells[data-stack][id='scoreCells'] { border-top: 2px solid var(--ink); }
 
   .cells[data-stack] .cell {
     display: grid;
@@ -331,6 +333,8 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
     border-bottom: 1px solid var(--line);
     text-align: left;
   }
+
+  .cells[data-stack] .cell:last-child { border-bottom: 0; }
 
   .cells[data-stack] .cell b {
     grid-row: 1 / 3;

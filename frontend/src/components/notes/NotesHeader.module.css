@@ -16,6 +16,7 @@
   text-decoration: none;
   font-family: var(--font-display); font-size: 14px; font-weight: 800;
   color: var(--muted);
+  margin-bottom: -1px;
   border-bottom: 3px solid transparent;
 }
 .views a[aria-current] { border-bottom-color: var(--ink); color: var(--ink); }

@@ -63,6 +63,9 @@ export function DocViewer({ docId }: { docId: string }): React.ReactElement {
   const uid = authState.user?.id;
   const previous = useRef(uid);
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // DCR H03: 블록 노트 본문의 파일 블록이 여는 첨부
+  const file = params.get('file') ?? undefined;
   const accountChanged = Boolean(previous.current && previous.current !== uid);
   useEffect(() => {
     if (accountChanged) navigate('/notes.html', { replace: true });
@@ -71,13 +74,13 @@ export function DocViewer({ docId }: { docId: string }): React.ReactElement {
 
   return <AppShell activeNav="notes">
     {!accountChanged && (uid
-      ? <Viewer key={uid + ':' + auth.getSessionGeneration() + ':' + docId} uid={uid} docId={docId} me={authState.me} />
+      ? <Viewer key={uid + ':' + auth.getSessionGeneration() + ':' + docId + ':' + (file ?? '')} uid={uid} docId={docId} file={file} me={authState.me} />
       : <p role="status">{t('notes.viewer.signIn')}</p>)}
   </AppShell>;
 }
 
 /** NT-3: 노트를 한 번 읽어 종류로 나눈다 — 자료(document)는 기존 뷰어, 블록(block)은 블록 에디터(명세/NT-3 §5·P5) */
-function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile | null }) {
+function Viewer({ uid, docId, file, me }: { uid: string; docId: string; file?: string; me: MeProfile | null }) {
   const [loaded, setLoaded] = useState<NoteDocDetailDto>();
   const [folders, setFolders] = useState<NoteFolderDto[]>([]);
   const [foldersFailed, setFoldersFailed] = useState(false);
@@ -113,6 +116,12 @@ function Viewer({ uid, docId, me }: { uid: string; docId: string; me: MeProfile 
     {docError === 'failed' && <> <button type="button" onClick={() => { setDocError(undefined); setAttempt((n) => n + 1); }}>
       {t('notes.viewer.retry')}</button></>}</p>;
   if (!loaded) return <p role="status">{t('note.loading')}</p>;
+  if (loaded.kind === 'block' && file) {
+    const target = loaded.files.find((item) => item.id === file);
+    if (!target) return <p role="alert">{t('notes.viewer.missing')} <Link to={'/note.html?doc=' + encodeURIComponent(docId)}>{loaded.title}</Link></p>;
+    return <DocumentViewer uid={uid} docId={docId} me={me} initialDoc={{ ...loaded, files: [target], fileCount: 1 }} folders={folders}
+      foldersFailed={foldersFailed} fromBlock />;
+  }
   if (loaded.kind === 'block') {
     return <Suspense fallback={<p role="status">{t('note.loading')}</p>}>
       <BlockEditor uid={uid} initialDoc={loaded} folders={folders} me={me} />
@@ -128,9 +137,11 @@ interface DocumentViewerProps {
   initialDoc: NoteDocDetailDto;
   folders: NoteFolderDto[];
   foldersFailed: boolean;
+  /** 블록 노트의 첨부 하나를 본다. 노트·파일을 고치는 일은 편집기가 맡으므로 보기·필기·내려받기만 둔다 */
+  fromBlock?: boolean;
 }
 
-function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: DocumentViewerProps) {
+function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed, fromBlock = false }: DocumentViewerProps) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [doc, setDoc] = useState<NoteDocDetailDto | undefined>(initialDoc);
@@ -167,7 +178,8 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
   const generation = useRef(auth.getSessionGeneration()).current;
   const live = () => auth.getUser()?.id === uid && auth.getSessionGeneration() === generation;
   const folderName = folders.find((folder) => folder.id === doc?.folderId)?.name ?? t('notes.ws.defaultFolder');
-  const back = '/notes.html?folder=' + encodeURIComponent(doc?.folderId ?? 'none');
+  const back = fromBlock ? '/note.html?doc=' + encodeURIComponent(docId) : '/notes.html?folder=' + encodeURIComponent(doc?.folderId ?? 'none');
+  const backLabel = fromBlock ? t('notes.viewer.backToNote') : t('notes.block.backToFolder', { name: folderName });
   const file = doc?.files.find((item) => item.id === selection) ?? doc?.files[0];
   const fileId = file?.id;
   const selectedFile = useRef(fileId);
@@ -510,10 +522,10 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
     <PageHeader
       id="docBar"
       back={<Link to={back} id="docBackBtn" className={pageBackClass} data-align-group="docBar:center-y"
-        aria-label={t('notes.block.backToFolder', { name: folderName })} title={t('notes.block.backToFolder', { name: folderName })}>
+        aria-label={backLabel} title={backLabel}>
         <NavIcon icon="back" />
       </Link>}
-      title={<button type="button" className={styles.title} title={t('notes.ws.rename')}
+      title={fromBlock ? <span className={styles.title}>{doc.title}</span> : <button type="button" className={styles.title} title={t('notes.ws.rename')}
         onClick={() => { setField(doc.title); setAction('rename'); }}>{doc.title}</button>}
       titleAlignGroup="docBar:center-y"
       actions={<MoreMenu id="docMoreBtn" label={t('notes.viewer.noteActions')} alignGroup="docBar:center-y" items={[
@@ -521,10 +533,10 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
           key: 'practice', id: 'docPracticeMode', label: practiceBusy ? t('score.practice.busy') : t('score.practice.start'),
           disabled: busy || practiceBusy || me?.limits?.scores === false, onSelect: startPractice,
         } : null,
-        { key: 'addFile', id: 'docAddFile', label: t('notes.viewer.addFile'), disabled: !canUpload || busy,
+        !fromBlock && { key: 'addFile', id: 'docAddFile', label: t('notes.viewer.addFile'), disabled: !canUpload || busy,
           onSelect: () => setUpload(document.getElementById('docMoreBtn') ?? undefined) },
-        { key: 'move', label: t('notes.ws.moveTo'), onSelect: () => { setField(doc.folderId ?? ''); setAction('move'); } },
-        { key: 'delete', label: t('notes.ws.delete'), disabled: busy, onSelect: deleteDoc },
+        !fromBlock && { key: 'move', label: t('notes.ws.moveTo'), onSelect: () => { setField(doc.folderId ?? ''); setAction('move'); } },
+        !fromBlock && { key: 'delete', label: t('notes.ws.delete'), disabled: busy, onSelect: deleteDoc },
         { key: 'clearCopy', label: t('notes.viewer.clearCopy'),
           disabled: busy || Boolean(file && view !== 'download' && !textTooLarge && !currentFile && !fileError), onSelect: clearFiles },
       ]} />}
@@ -550,8 +562,8 @@ function DocumentViewer({ uid, docId, me, initialDoc, folders, foldersFailed }: 
           </button>
           <IconButton icon="save" className={styles.fileIcon} data-align-group={`noteFileRow${index}:center-y`} label={t('notes.viewer.saveFileNamed', { name: item.fileName })}
             disabled={saves[item.id] === 'busy' || busy} onClick={() => void saveFile(item)} />
-          <IconButton icon="delete" className={styles.fileIcon} data-align-group={`noteFileRow${index}:center-y`} label={t('notes.viewer.removeFileNamed', { name: item.fileName })}
-            disabled={busy} onClick={() => deleteFile(item.id, item.fileName)} />
+          {!fromBlock && <IconButton icon="delete" className={styles.fileIcon} data-align-group={`noteFileRow${index}:center-y`} label={t('notes.viewer.removeFileNamed', { name: item.fileName })}
+            disabled={busy} onClick={() => deleteFile(item.id, item.fileName)} />}
         </div>
         {saveLinks[item.id] && <SafeLink external href={saveLinks[item.id]} className={styles.button}>
           {t('notes.viewer.saveFileNamed', { name: item.fileName })}

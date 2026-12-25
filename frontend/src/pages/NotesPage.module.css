@@ -497,6 +497,7 @@
   font: inherit;
   cursor: pointer;
 }
+.notesList > :global(.note-card):last-child .docRow { border-bottom: 0; }
 .docRow:hover { background: var(--select-bg); }
 .docRow b, .docRow small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .docRow b { font-size: 15px; font-weight: 700; }

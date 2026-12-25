@@ -77,6 +77,18 @@ test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회
   expect(urlHits[0]).toContain(NEW_TAKE.id);
   expect(await page.evaluate(() => window.__audioLog)).toContain('play:' + takeUrl);
 
+  // H05 실제 미디어 길이와 DTO 중 짧은 쪽으로 제한하고 부모 이동은 하지 않는다.
+  await page.locator('#recentSongCard audio').evaluate(el => {
+    Object.defineProperty(el, 'duration', {value: 45});
+    Object.defineProperty(el, 'currentTime', {value: 43, writable: true});
+  });
+  await page.getByRole('button',{name:'+5',exact:true}).click();
+  await expect(page.locator('#recentTakeTime')).toHaveText('0:45 / 0:45');
+  await page.locator('#recentSongCard audio').evaluate(el => { el.currentTime = 2; });
+  await page.getByRole('button',{name:'−5',exact:true}).click();
+  await expect(page.locator('#recentTakeTime')).toHaveText('0:00 / 0:45');
+  await expect(page).toHaveURL(/index\.html$/);
+
   // 다시 누르면 일시정지, 그다음 재생은 URL을 다시 받지 않는다
   await btn.click();
   await expect(btn).toHaveText('▶');

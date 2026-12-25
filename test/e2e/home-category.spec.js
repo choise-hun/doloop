@@ -123,7 +123,7 @@ async function openHome(page) {
   return true;
 }
 
-const shownNames = (page) => page.locator('#categoryRow a[data-category]').evaluateAll((els) => els.map((e) => e.textContent.trim()));
+const shownNames = (page) => page.locator('#categoryRow a[data-category] > span').evaluateAll((els) => els.map((e) => e.textContent.trim()));
 
 async function addCategory(page, name) {
   const pop = page.locator('#categorySettings');
@@ -141,8 +141,8 @@ test('C4a-2 로그인 빈 상태: 안내 + 설정 버튼', async ({ page }) => {
   const store = fakeCategoryStore();
   await setupLoggedIn(page, (route) => store.handle(route));
   test.skip(!(await openHome(page)), 'legacy 모드: React 화면 아님');
-  await expect(page.locator('#categoryHint')).toHaveText('+를 눌러 분류를 만들어 보세요');
-  await expect(page.locator('#categoryRow #categorySettingsBtn')).toHaveText('+');
+  await expect(page.locator('#categoryHint')).toHaveText('분류 관리에서 분류를 만들어 보세요');
+  await expect(page.locator('#categoryRow #categorySettingsBtn')).toHaveAccessibleName('분류 관리');
   await page.locator('#categorySettingsBtn').click();
   await expect(page.locator('#categorySettings')).toContainText('아직 분류가 없어요');
 });
@@ -159,6 +159,7 @@ test('C4a-3 추가·중복 오류·이름 변경·홈 끄기·순서 → 새로�
   await addCategory(page, 'Pop');
   await expect(page.locator('#categoryRow a[data-category]')).toHaveCount(3);
   expect(await shownNames(page)).toEqual(['Jazz', '연습곡', 'Pop']);
+  await expect(page.locator('#categoryRow a[data-category] > small')).toHaveText(['0','0','0']);
   await expect(page.locator('#categoryHint')).toHaveCount(0);
 
   // 빈 이름은 보내지 않음, 대소문자만 다른 이름은 서버 409 문구

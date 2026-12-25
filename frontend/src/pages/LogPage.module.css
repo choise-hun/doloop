@@ -41,11 +41,15 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 8px 16px;
-  border-bottom: 2px solid var(--ink);
 }
 
 .overview .tabs {
-  border-bottom: 0;
+  align-self: flex-end;
+  border-bottom: 1px solid var(--line);
+}
+
+.overview .tabs button {
+  margin-bottom: -1px;
 }
 
 .filterRow {
@@ -104,7 +108,7 @@
   gap: 10px;
   min-width: 0;
   padding: 18px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius-block);
   background: var(--surface);
 }
@@ -320,9 +324,6 @@
   min-width: 0;
 }
 
-.dayContent [data-surface="day"] {
-  border-color: var(--line);
-}
 
 @media (max-width: 767px) {
   .recordGrid {

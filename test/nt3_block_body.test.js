@@ -81,9 +81,10 @@ const ALL = [
   { type: 'timestamp', source: 'tab', target: UUID, sec: 0 },
   { type: 'chord', label: 'G7', notes: [{ s: 0, f: 3 }, { s: 1, f: 2 }, { s: 5, f: 1 }] },
   { type: 'image', fileId: UUID, alt: '바레' },
+  { type: 'file', fileId: UUID, name: '악보 1.pdf' },
 ];
 
-test('NT3-B1 9종 블록 v1 왕복: encode → JSON → decode가 순서·값 그대로', async () => {
+test('NT3-B1 10종 블록 v1 왕복: encode → JSON → decode가 순서·값 그대로', async () => {
   const { decodeBody, encodeBody, invalidBlockIndex } = await body;
   const encoded = encodeBody(ALL);
   assert.equal(encoded.version, 1);
@@ -194,6 +195,17 @@ test('NT3-B8 첨부 참조 집합 · 표 편집 상한 · 새 블록 기본값',
   assert.equal(blockIssue(newBlock('table')), null);
   assert.notEqual(blockIssue(newBlock('timestamp')), null); // 입력 전에는 저장이 막힌다
   assert.notEqual(blockIssue(newBlock('chord')), null);
+});
+
+test('DCR H03 file 블록: 잘못된 ID·빈 이름·여벌 키 거절, 첨부 참조에 포함', async () => {
+  const { blockIssue, decodeBody, referencedFileIds } = await body;
+  const file = { type: 'file', fileId: UUID, name: 'a.pdf' };
+  assert.equal(blockIssue(file), null);
+  for (const bad of [{ ...file, fileId: 'x' }, { ...file, name: '' }, { ...file, name: 1 }, { type: 'file', fileId: UUID }]) {
+    assert.notEqual(blockIssue(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(decodeBody({ version: 1, blocks: [{ ...file, url: 'https://example.org' }] }).ok, false);
+  assert.deepEqual([...referencedFileIds([file])], [UUID]); // 저장 뒤 정리에서 지워지지 않는다
 });
 
 test('NT3-W1 NOTES 종류 필터 블록 · imageOnly 업로드 검사', async () => {

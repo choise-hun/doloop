@@ -13,6 +13,8 @@ export type BlockItemV1 =
   | { type: 'timestamp'; source: 'youtube' | 'tab'; target: string; sec: number; label?: string }
   | { type: 'chord'; label: string; notes: Array<{ s: number; f: number }> }
   | { type: 'image'; fileId: string; alt: string }
+  /** 이미지로 그릴 수 없는 첨부(PDF·문서 등). 본문에서 자료 보기로 연다 */
+  | { type: 'file'; fileId: string; name: string }
   | { type: 'drawing'; strokes: Stroke[] }
   | { type: 'code'; text: string; language?: string };
 
@@ -118,6 +120,8 @@ export function blockIssue(raw: unknown): string | null {
     }
     case 'image':
       return onlyKeys(b, ['type', 'fileId', 'alt']) && isStr(b.fileId) && UUID_RE.test(b.fileId) && isStr(b.alt) ? null : 'image';
+    case 'file':
+      return onlyKeys(b, ['type', 'fileId', 'name']) && isStr(b.fileId) && UUID_RE.test(b.fileId) && isStr(b.name) && b.name.trim() !== '' ? null : 'file';
     default:
       return 'type';
   }
@@ -171,6 +175,8 @@ function normalizeBlock(raw: unknown): BlockItemV1 {
       return { type: 'chord', label: b.label.trim(), notes: [...b.notes].sort((x, y) => x.s - y.s).map((n) => ({ s: n.s, f: n.f })) };
     case 'image':
       return { type: 'image', fileId: b.fileId, alt: b.alt };
+    case 'file':
+      return { type: 'file', fileId: b.fileId, name: b.name };
   }
 }
 
@@ -199,10 +205,10 @@ export function sameBody(a: unknown, b: unknown): boolean {
   return canon(a) === canon(b);
 }
 
-/** 본문 이미지 블록이 가리키는 fileId 집합 */
+/** 본문의 이미지·파일 블록이 가리키는 fileId 집합 */
 export function referencedFileIds(...docs: ReadonlyArray<ReadonlyArray<BlockItemV1>>): Set<string> {
   const out = new Set<string>();
-  for (const blocks of docs) for (const b of blocks) if (b.type === 'image') out.add(b.fileId);
+  for (const blocks of docs) for (const b of blocks) if (b.type === 'image' || b.type === 'file') out.add(b.fileId);
   return out;
 }
 
@@ -280,6 +286,8 @@ export function newBlock(type: BlockType): BlockItemV1 {
       return { type, label: '', notes: [] };
     case 'image':
       return { type, fileId: '', alt: '' };
+    case 'file':
+      return { type, fileId: '', name: '' };
     case 'drawing':
       return { type, strokes: [] };
     default:

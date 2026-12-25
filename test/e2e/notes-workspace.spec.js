@@ -1065,3 +1065,74 @@ for (const switchUser of [false, true]) test(`DP4 연습 대기 중 ${switchUser
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page).toHaveURL('/notes.html');
 });
+
+for (const text of ['한글 초안  그대로', 'https://example.org/?q=a&b=1']) {
+  test('DCR H02 H03 글·일반 링크를 블록 노트로 한 번만 저장 '+text, async ({page}) => {
+    const db = fixture(), calls = [];
+    await open(page, {db, calls, path:'/index.html'});
+    await page.click('[aria-controls=go]');
+    const input = page.locator('#goUrl');
+    await input.fill(text);
+    await input.dispatchEvent('keydown', {key:'Enter',isComposing:true});
+    expect(calls.filter(([m])=>m==='POST')).toHaveLength(0);
+    if (text.startsWith('https')) await input.press('Enter');
+    else await page.locator('#goPlay').evaluate(el => { el.click(); el.click(); });
+    await expect(page).toHaveURL(new RegExp('/note.html\\?doc='+DID(8)+'$'));
+    await expect(page.locator('#blockDocTitle')).toHaveValue(text);
+    expect(calls.filter(([m])=>m==='POST')).toEqual([['POST','/api/v1/note-docs',{
+      kind:'block',title:text,folderId:null,body:{version:1,blocks:[{type:'paragraph',text}]}
+    }]]);
+    await page.goto('/notes.html');
+    await page.locator('[data-doc-row="'+DID(8)+'"]').click();
+    await page.locator('#notesList a[href$="'+DID(8)+'"]').click();
+    await expect(page.locator('#blockDocTitle')).toHaveValue(text);
+  });
+}
+
+test('DCR H03 파일 우선, 동시 메모는 한 노트로 안내, 파일만 올리면 기존 문서 노트', async ({page}) => {
+  const db = fixture(), calls = [];
+  await open(page,{db,calls,path:'/index.html'});
+  await page.click('[aria-controls=go]');
+  await page.fill('#goUrl','원문');
+  const file = {name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')};
+  const picker=page.locator('#go input[type=file]');
+  await picker.setInputFiles(file);
+  await expect(page.locator('#goPlay')).toHaveText('노트로 올리기');
+  await page.click('#goPlay');
+  await expect(page.locator('#noteUploadMemo')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#noteUploadCancel');
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  await page.getByText(/첨부 빼기/).click();
+  await expect(page.locator('#goUrl')).toHaveValue('원문');
+  await page.fill('#goUrl','');
+  await picker.setInputFiles(file);
+  await page.click('#goPlay');
+  await expect(page.locator('#noteUploadFiles')).toContainText('sample.pdf');
+  await page.locator('#noteUploadInput').dispatchEvent('cancel',{bubbles:true});
+  await expect(page.locator('#noteUploadDialog')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#noteUploadCancel');
+  await expect(page.locator('#noteUploadDialog')).toHaveCount(0);
+  expect(calls.filter(([m])=>m==='POST')).toHaveLength(0);
+  await page.click('#goPlay');
+  await page.click('#noteUploadSubmit');
+  await expect(page).toHaveURL(new RegExp('/note.html\\?doc='+DID(8)+'$'));
+  expect(calls.filter(([m])=>m==='POST').map(([,url])=>url)).toEqual(['/api/v1/note-docs','/api/v1/note-docs/'+DID(8)+'/files']);
+  expect(db.docs.at(-1).fileCount).toBe(1);
+});
+
+test('DCR H03 응답 유실 시 같은 글을 다시 만들지 않는다', async ({page})=>{
+  const calls=[];
+  await open(page,{path:'/index.html',calls,opts:{createDoc:route=>route.abort('failed')}});
+  await page.click('[aria-controls=go]');
+  await page.fill('#goUrl','확인 전');
+  await page.click('#goPlay');
+  await expect(page.locator('#goPlay')).toBeDisabled();
+  await expect(page.locator('#go a[href="notes.html"]')).toBeVisible();
+  await page.fill('#goUrl','확인 전 수정');
+  await expect(page.locator('#goPlay')).toBeEnabled();
+  await page.fill('#goUrl','확인 전');
+  await expect(page.locator('#goPlay')).toBeDisabled();
+  expect(calls.filter(([method])=>method==='POST')).toHaveLength(1);
+});

@@ -114,17 +114,17 @@ test('TR-L1 데스크톱(1280·1150·768): 2열 패널 상·하단 일치, 원�
       const agenda = document.getElementById('agendaPanel').getBoundingClientRect();
       return { cal, agenda };
     });
-    expect(panels.agenda.left).toBeGreaterThan(panels.cal.right);
+    expect(panels.agenda.left - panels.cal.right).toBeCloseTo(20, 0);
     expect(Math.abs(panels.cal.top - panels.agenda.top)).toBeLessThanOrEqual(1);
     expect(Math.abs(panels.cal.bottom - panels.agenda.bottom)).toBeLessThanOrEqual(1);
 
-    // 테두리형 패널(1px, 3px 곡률, 종이 배경)
+    // DCR G01 패널 외곽 제거, 기존 곡률과 표면·20px 간격 유지
     for (const id of ['#calPanel', '#agendaPanel']) {
       const st = await page.locator(id).evaluate((el) => {
         const s = getComputedStyle(el);
         return { bg: s.backgroundColor, radius: s.borderTopLeftRadius, leftWidth: s.borderLeftWidth };
       });
-      expect(st).toEqual({ bg: tk.surface, radius: '3px', leftWidth: '1px' });
+      expect(st).toEqual({ bg: tk.surface, radius: '3px', leftWidth: '0px' });
     }
 
     // 밑줄 탭 및 개요 합계

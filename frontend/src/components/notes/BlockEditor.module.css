@@ -644,6 +644,17 @@
   font-size: 14px;
 }
 
+/* 본문 안의 PDF·문서 첨부 */
+.fileLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 /* ---- 충돌 비교(961+ 2열 / 960 이하 1열) ---- */
 .conflict {
   display: grid;

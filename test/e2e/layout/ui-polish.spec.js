@@ -183,8 +183,11 @@ test('DS24-C2 textarea.inpField 3px · 홈 #goNote 회귀 없음 (1280)', async 
   expect(await page.locator('#noteMemoInput').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
 
   await page.goto('/', { waitUntil: 'load' });
-  await page.locator('#goNote').waitFor({ state: 'attached' });
-  expect(await page.locator('#goNote').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+  // DCR H01·H02: LOAD는 ＋로 열고, 노트 진입은 영상 주소를 넣으면 나오는 글자 링크다
+  await page.locator('[aria-controls=go]').click();
+  await expect(page.locator('#goUrl')).toHaveCSS('border-top-left-radius', '3px');
+  await page.locator('#goUrl').fill('https://youtu.be/abcdefghij1');
+  await expect(page.locator('#goNote')).toHaveCSS('border-top-width', '0px');
 });
 
 // NT-2a(명세/NT-2 V2 B): 노트가 있으면 AI 상자는 접히고 대표 주 행동은 `＋ 자료 올리기`(#noteUploadBtn) 하나
