@@ -224,7 +224,7 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
   font-weight: 700;
 }
 
-.read .recText { color: var(--ink); }
+.readRow > button:first-of-type { margin-left: auto; }
 
 /* 오른쪽 칸은 녹음 버튼보다 좁아지지 않는다(375px 보정) */
 .keys {
@@ -349,9 +349,7 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
   .rec { width: 44px; height: 44px; }
   .rec i { width: 30px; height: 30px; }
   .presetText { display: none; }
-  /* 임시 녹음 시간은 남는 폭이 부족하면 다음 줄에 표시한다. */
   .read { flex-wrap: wrap; }
-  .read .recText { margin-left: 0; }
 }
 
 @media (max-width: 374px) {
@@ -361,7 +359,7 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
 
 /* 녹음 버튼을 윗줄 오른쪽 끝으로 */
 @media (max-width: 339px) {
-  .readRow { min-height: 44px; padding-right: 52px; }
+  .readRow { min-height: 44px; padding-right: 52px; flex-wrap: wrap; gap: 4px; }
   .keys { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .rec { position: absolute; top: 10px; right: 0; }
 }

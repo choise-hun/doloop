@@ -354,16 +354,16 @@ test.describe('LB-3 T3-4·T3-5 플레이어 참조 폴더', () => {
     const track = page.locator(`#refSongList [data-ref-video="${original.videoId}"] button`);
     const pressedRate = page.locator('#rates');
     await track.click();
-    await expect(page.locator('#aTime')).toHaveText('0:38.0');
-    await expect(page.locator('#bTime')).toHaveText('0:55.0');
+    await expect(page.locator('#seekRow').getByText(/^A /)).toHaveText('A 0:38.0');
+    await expect(page.locator('#seekRow').getByText(/^B /)).toHaveText('B 0:55.0');
     await expect(pressedRate).toHaveAttribute('data-value', '0.75');
 
     for (const { label, folder, aTime, bTime, speed } of variants) {
       await test.step(label, async () => {
         await choosePinned(page, folder.folderId);
         await track.click();
-        await expect(page.locator('#aTime')).toHaveText(aTime);
-        await expect(page.locator('#bTime')).toHaveText(bTime);
+        await expect(page.locator('#seekRow').getByText(/^A /)).toHaveText(`A ${aTime}`);
+        await expect(page.locator('#seekRow').getByText(/^B /)).toHaveText(`B ${bTime}`);
         await expect(pressedRate).toHaveAttribute('data-value', speed);
         await expect(track).toHaveAttribute('aria-current', 'true');
       });

@@ -187,8 +187,8 @@ export interface PlayerTransportProps {
   durationText: string;
   /** `프리셋 1/8`. 데스크톱에서만 보인다 */
   presetText: string;
-  /** 녹음 중일 때 경과 시간(2b에서 녹음 시트로 옮긴다) */
-  recText: string;
+  markPoint: 'a' | 'b' | null;
+  onMark: () => void;
   disabled: boolean;
   playing: boolean;
   recording: boolean;
@@ -211,12 +211,15 @@ export function PlayerTransport(p: PlayerTransportProps): React.ReactElement {
         <span className={styles.read}>
           <b id="tNow">{p.nowText}</b>
           <span> / <span id="tDur">{p.durationText}</span></span>
-          {p.recText ? <small className={styles.recText} id="recElapsed">{p.recText}</small>
-            : p.presetText && <small className={styles.presetText} id="presetPos">{p.presetText}</small>}
+          {p.presetText && <small className={styles.presetText} id="presetPos">{p.presetText}</small>}
         </span>
         <button type="button" className={controls.key} id="btnWaitTimer" data-state={p.waitSec > 0 ? 'on' : undefined}
           aria-pressed={p.waitSec > 0} disabled={p.disabled} onClick={p.onWait}>
           {p.waitSec > 0 ? t('practice.waitKey', { sec: p.waitSec }) : t('practice.waitLeadNone')}
+        </button>
+        <button type="button" className={controls.key} id="markLoop" data-state={p.markPoint ? 'arm' : undefined}
+          aria-haspopup={p.markPoint ? undefined : 'dialog'} disabled={p.disabled} onClick={p.onMark}>
+          {t(p.markPoint === 'a' ? 'practice.markA' : p.markPoint === 'b' ? 'practice.markB' : 'practice.markBoth')}
         </button>
       </div>
       <div className={styles.keys}>

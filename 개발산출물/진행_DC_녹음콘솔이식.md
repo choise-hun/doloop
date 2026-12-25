@@ -22,8 +22,8 @@
 | 단계 | 범위 | 입력 | 끝난 것으로 보는 기준 | effort | 상태 |
 | --- | --- | --- | --- | --- | --- |
 | **DC-1** 토대 | 토큰, 공통 요소, 전역 틀 | 명세 §3·§4·§6.1 | 전 화면이 라이트·다크에서 깨지지 않고 구간 막대·건반·빗금이 보인다 | high | **완료, [PR #169](https://github.com/choise-hun/doloop/pull/169) 머지됨** — [결과](결과/DC-1.md) |
-| **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | 4단계 완료, [PR #170](https://github.com/choise-hun/doloop/pull/170) 머지 대기 · [결과](결과/DC-2a.md) |
-| **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | 2a 머지 뒤 |
+| **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | **완료, [PR #170](https://github.com/choise-hun/doloop/pull/170) 머지됨** · [결과](결과/DC-2a.md) |
+| **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | **[PR #171](https://github.com/choise-hun/doloop/pull/171) 머지 대기** · [결과](결과/DC-2b.md) |
 | **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | 명세 없음 |
 | **DC-3** SCORES | 명세 §6.3, K8·K9 | 명세 §6.3, DC-S 결과 | 두 방식 모두 한 마디씩 따라간다 | high | 대기 |
 | **DP-1** PRACTICE | 명세 §6.4 | 명세 §6.4 | 8탭과 CORE·PRO의 모든 선택지를 쓸 수 있다 | high | 대기 |
@@ -150,8 +150,46 @@ npx playwright test test/e2e/layout test/e2e/global-nav.spec.js test/e2e/instrum
 - [PR #170](https://github.com/choise-hun/doloop/pull/170)은 제품 커밋 `ce9a31c5`의 CI 통과와 Codex 리뷰 지적 0건을 확인했다. [결과](결과/DC-2a.md)에 근거를 기록했다.
 - 전체 회귀 미실행 — DC-2b 마지막 4단계에서 일괄.
 
-## 다음 세션 시작 지시
+## DC-2b 시니어 구현 (2026-12-25 Mac, Codex)
 
-1. DC-2a PR #170이 실제 머지됐는지 확인한다. 작업 트리의 사용자 변경을 보존하고 `main`을 `git pull --ff-only`로 안전하게 동기화한 뒤 DC-2b를 시작한다.
-2. K7은 곡 목록 패널에 폴더 선택을 먼저 제공한 다음 폴더 진입 때만 카드를 표시할지 사용자 결정을 받는다. 2a의 기존 진입점은 그 전까지 보존한다. Q4 저장 칸과 SCORES는 별도 범위다.
-3. DC-2 전체 회귀는 DC-2b 마지막 4단계에서 한 번 실행한다.
+- [PR #170](https://github.com/choise-hun/doloop/pull/170)이 2026-12-25 12:09:53 KST에 main에 머지됐다. 깨끗한 작업 트리에서 main을 `git pull --ff-only`로 `e5cb97f4`까지 동기화하고 `step/DC-2b`를 분기했다.
+- K7 사용자 선택은 “테이크 아래의 현재 폴더 카드와 선택 위치 유지”다. 화면 계약 §10.3에 기록했다.
+- 마감 종류는 **중간 step DC-2 끝**이다. 주니어 4단계가 전체 회귀를 한 번 실행한다. 이 작업 트리의 변경은 미커밋 상태다.
+
+### 변경 지점
+
+| 파일 | 변경 |
+| --- | --- |
+| `frontend/src/pages/PracticePage.tsx` | YOUTUBE 구간 상자를 계기판·A·B 키가 여는 구간 시트와 프리셋 이름이 여는 목록 시트로 교체. 현재 시각·±0.2초 보정, 구간 최소 1초 검사, A→B 찍기와 짧은 간격 안내, 새 찍기 중 기존 반복 해제, B 성공 후 반복 및 횟수 초기화. 곡·계정·뷰 전환과 프리셋 선택에서 찍기 상태 종료. 이름 입력과 덮어쓰기·삭제·구간 지우기 기존 확인 창을 시트 내부에 표시하고 초점 복귀. 덮어쓰기·삭제·지우기 확인 후 곡/계정 선택 가드. 녹음 시작 시 현재 범위·배속·프리셋 이름을 고정하고 정지 시각으로 1초를 판정. 버리기·짧은 녹음에서 업로드 없이 트랙 종료. 녹음 중 정지 및 기존 업로드·한도·다운로드·재시도, Drive 연결 안내 경로 유지. YOUTUBE Drive 상태는 테이크 머리로 이동하고 미연결일 때 표시. |
+| `frontend/src/components/practice/PlayerSheets.tsx`, `PlayerSheets.module.css` | 구간 조정 2행, 프리셋 검색(6개부터)·현재 항목 점·현재 항목 전용 편집 아이콘·새 저장 푸터. 주황 녹음 시트에 입력 파형 40칸, −24/−12/0 눈금, 경과 시간, 72px 정지, 버리기·Drive 안내. 실시간 파형은 해당 마이크 입력을 분석하고 시트를 내리면 타이머와 분석기를 종료. |
+| `frontend/src/components/practice/PlayerConsole.tsx`, `PlayerConsole.module.css` | 경과 시간을 녹음 시트로 이동, 기다림 키 옆 A·B/A 찍기/B 찍기와 찍는 중 강조, 340px 미만 줄바꿈 및 녹음 버튼 자리 확보. |
+| `frontend/src/pages/PracticePage.module.css` | 프리셋 이름/개수 줄, 촬영 간격 경고, 테이크 머리 위 2px 선과 44px 상태 조작, Drive 안내 화면 내 위치. 1600px 이상에서 기존 영상 폭과 첫 화면 재생 줄을 함께 유지하도록 수직 여백 압축. |
+| `frontend/src/components/songRecord/SongRecordPanel.tsx`, `SongRecordParts.tsx`, `SongRecordParts.module.css` | 테이크 수와 K6 조작을 기록 헤더에 표시. PLAYER의 테이크마다 현지 날짜·이름·길이 32px 줄을 추가. 세션·듣기·A/B 비교·완료·삭제 기능 유지. |
+| `frontend/src/lib/i18n/{ko,en,ja}.mts` | `practice.` 아래 `armLoop, setNow, loopMinGap, markBoth, markA, markB, presetSheet, presetSaveNew, presetSearch, presetEmpty, fullSong, presetCount, recordingNow, discardRecording, stopSavesTake, recordingTooShort, takeCount, takeName` 추가. 조작줄 전용 `recElapsed` 제거. |
+| `test/e2e/layout/practice.spec.js` | 시트 열기·닫기와 화면 조작, 구간 간격·초점·저장 가드·좁은 폭·검색·미달/폐기/정지 업로드·신규 테이크 행. 임시 상자를 검사하던 배치 단언을 프리셋 줄/시트 기준으로 갱신. 이름 입력·합치기·덮어쓰기·지우기 기존 확인 동작을 새 진입점에서 검사. |
+| `test/e2e/lb3-pinned.spec.js`, `test/e2e/practice-record.spec.js` | 참조 곡 A·B 시각을 구간 막대에서 확인하고, 무료 녹음 한도 사례는 1초를 채워 주황 시트에서 정지하도록 갱신. |
+| `개발산출물/명세/화면계약_내비_PLAYER.md`, 이 진행 파일, `개발산출물/인수인계_메모.md` | §10.3에 새 조작 경로와 K7 결정, 진행에 변경·검증·4단계 범위, 인수인계에 현재 상태와 진행 링크. |
+
+### 표적 검증과 로컬 비교
+
+- Red 확인. 기존 main 빌드에서 신규 `DC-2b 구간 시트에서 새로 찍고 짧은 B를 거절한 뒤 프리셋을 고른다`가 `#loopSheet` 없음으로 실패했다.
+- `npm run build` 성공. `dist/index.html`이 참조하는 `dist/assets/index-Dv-s0oUA.js`, `dist/assets/index-CCKMjpFa.css` 실물과 JS의 세 시트·A·B 키 식별자를 확인했다. 기존 Vite CJS·`config.js`·큰 청크 경고가 있었다.
+- `node --test test/{design_rules,r0_core,r3_practice_log,i18n,native_navigation,yt_bridge}.test.js` 48/48 통과.
+- `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/practice.spec.js test/e2e/practice-record.spec.js test/e2e/lb3-pinned.spec.js test/e2e/score-practice.spec.js --workers=8 --fully-parallel --reporter=dot` 179/179 통과. 이 Mac에서는 기존 설치 위치 `PLAYWRIGHT_BROWSERS_PATH=/tmp/dc2a.Qjxj6p/browser`를 사용했다.
+- 로컬 Chromium에서 구간 찍기와 유효하지 않은 B 안내 → 프리셋 선택·이름 저장 → 녹음 시트·정지 → 업로드 요청과 새 테이크 표시를 조작했다. 390·1280 폭에서 1초 미만과 버리기가 업로드 없이 트랙을 종료하는지, 정지 버튼·M 키·재생 멈춤 진입점, Drive 안내의 복귀 초점과 무료 한도 재업로드, 기존 참조 폴더와 SCORES 동작을 확인했다. API·YouTube·마이크는 모의 응답을 사용했다.
+- 비교 자료는 Git 제외 경로 `test-results/dc2b/compare-{loop,preset,rec}-{390,1280}-{light,dark}.png`에 있다. 44px 원형 ± 버튼, 56px 현재 위치, 프리셋의 선택 점·행 구분선·검색·푸터, 430px/오른쪽 40px의 데스크톱 녹음 시트 및 72px 정지 버튼을 대조했다. 녹음 시트 높이는 바를 뺀 본문 기준 64%/76%다. 실제 앱은 모의 영상으로 검게 보이고 시안의 가상 상태 표시줄은 렌더링하지 않는다. 모의 마이크 파형은 평평하며 Drive 미연결 안내와 초점 표시가 추가된다. 일반 구간·프리셋 시트는 프로젝트 공통 `Sheet`의 화면 기준 위치를 따른다. 독립 시안 판정은 주니어 4단계에 인계한다.
+- `git diff --check` 통과. 시안 원본 두 파일, Q4 서버 저장 계약, DC-3 SCORES 본문, API·DB는 변경 범위 밖이다. 실제 마이크 입력·음질, YouTube 스트리밍, Drive OAuth, 운영 서버·실기기는 미검증이다. 전체 회귀와 Git 게시·CI·리뷰는 주니어 4단계에 남겨 둔다.
+
+### 주니어 4단계 인계
+
+`step/DC-2b`의 위 파일에서 승인된 DC-2b 변경을 확인한다. 전체 회귀 1회, 변경 정리·커밋·push·main 대상 PR·최신 head CI와 리뷰 확인(`bash ~/config/bin/pr-wait.sh <PR 번호>`)·`결과/DC-2b.md` 갱신을 같은 4단계에서 마친다. 사용자가 머지한다. 서버 저장 칸 DC-S와 SCORES 본문 DC-3은 별도 범위다.
+
+## DC-2b 주니어 4단계 (2026-12-25 Mac, Codex)
+
+- 이번 사용자 지시로 `step/DC-2b`의 승인 변경을 커밋·push하고 `main` 대상 PR의 최신 CI와 리뷰를 확인한다. PR 머지는 사용자 담당이다. Q4 서버 저장 계약, DC-3 SCORES 본문, 배포는 범위 밖이다.
+- 시작 기준 `e5cb97f4`와 PR #170 머지를 확인했다. staged 변경 없이 시니어 인계 목록에 일치하는 18개 파일이 있었다(수정 16개, 신규 2개).
+- 390px와 1280px 라이트·다크에서 구간·프리셋·녹음 시트의 비교 이미지 12장을 검토했다. 공통 시트의 화면 기준 위치, 실행용 영상·파형과 예시의 차이, Q4 미적용에 따른 프리셋별 대기 생략을 확인했다.
+- 전체 E2E에서 `NAVG-2`가 1초 미만에 멈춰 미완료 테이크 잠금을 검사할 수 없었다. `test/e2e/native-navigation.spec.js`에서 모의 시계로 녹음 1초를 경과시킨 다음 기존 잠금 단언을 실행한다. 제품 동작과 단언은 그대로다.
+- 전체 E2E 1회에서 1,530건이 통과했다. `NAVG-2` 수정 후 관련 16건이 통과했고, `note-editor E3-①`은 기준 커밋의 독립 빌드에서도 같은 실패가 났다. [결과](결과/DC-2b.md)에 명령과 근거를 기록했다.
+- [PR #171](https://github.com/choise-hun/doloop/pull/171)의 제품 커밋 `ee4ead87`에서 CI 및 Codex 리뷰(지적 0건)를 확인했다. 사용자가 머지한다.
+- 다음 세션은 PR #171의 실제 머지와 사용자 변경 보존을 확인한 뒤 `main`을 `git pull --ff-only`로 동기화한다. 별도 승인 범위에서 [구현 명세 §5.2](명세/DC_구현명세.md#52-시안에는-있지만-데이터가-없는-것)와 단계 표의 DC-S 서버 저장 칸을 세부 명세로 작성한다. 승인 전에는 구현하지 않는다.

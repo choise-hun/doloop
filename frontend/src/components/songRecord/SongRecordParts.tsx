@@ -6,7 +6,7 @@ import { auth, useAuth } from '../../lib/auth';
 import { apiClient, SongSessionDto, TakeDto } from '../../lib/apiClient';
 import { drive } from '../../lib/drive';
 import { safeAudioUrl } from '../../lib/security';
-import { t } from '../../lib/i18n.mts';
+import { getLang, t } from '../../lib/i18n.mts';
 import { PracticeSessionCard } from './PracticeSessionCard';
 import { fromSongSession, deleteConfirmText } from '../../lib/episode.mts';
 // i18n-keep: 'record.sessionSegment' 'record.sessionDurationLoops' 'record.btnDetailAccordion' 호환 키 보존
@@ -177,6 +177,11 @@ export function TakeItemRow({
     }
   };
 
+  const recorded = new Date(take.recordedAt);
+  const takeDate = Number.isNaN(recorded.getTime()) ? take.recordedAt : recorded.toLocaleString(getLang(), {
+    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+
   const currentSlotVal = abSlot !== undefined ? abSlot : abChecked ? 'a' : '';
 
   return (
@@ -203,6 +208,11 @@ export function TakeItemRow({
         />
       )}
       <span className={`take-meta ${styles.takeMeta}`}>🎙 {fmtTakeMeta(take)}</span>
+      <div className={`playerTakeSummary ${styles.playerTakeSummary}`} title={fmtTakeMeta(take)}>
+        <time dateTime={take.recordedAt}>{takeDate}</time>
+        <strong>{take.partName || t('practice.takeName')}</strong>
+        <span>{take.durationSec == null ? '–' : fmtDuration(take.durationSec)}</span>
+      </div>
       <button
         type="button"
         className={`ghost mini ${styles.ghostMini}`}

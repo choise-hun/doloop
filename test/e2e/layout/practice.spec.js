@@ -187,12 +187,11 @@ test('T2: 프리셋 저장 및 병합 다이얼로그 호출', async ({ page }) 
   };
 
   await mockApp(page, mockWithPresets);
-  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await page.goto('/practice.html?v=jNQXAC9IVRw&a=10&b=20', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
   await page.locator('#presetSelect').waitFor();
 
-  await page.locator('#setA').click();
-  await page.locator('#setB').click();
+  await page.locator('#presetSelect').click();
 
   // 브라우저 기본 입력창(prompt/confirm)은 더 쓰지 않는다 — 모달로 이름을 받는다
   const dialogTypes = [];
@@ -253,10 +252,9 @@ test('T2b: 프리셋 저장 응답을 기다리는 동안 초점이 모달 안�
       return route.fulfill({ json: { preset: { id: 'p-new', name: body.name, a: body.a, b: body.b, rate: 1, parts: [] } } });
     }]],
   });
-  await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
+  await page.goto('/practice.html?v=jNQXAC9IVRw&a=10&b=20', { waitUntil: 'load' });
   await page.locator('#presetSelect').waitFor();
-  await page.locator('#setA').click();
-  await page.locator('#setB').click();
+  await page.locator('#presetSelect').click();
   await page.locator('#btnSavePreset').click();
   await page.locator('#presetDialogInput').fill('벌스');
   await page.locator('#presetDialogInput').press('Enter');
@@ -362,7 +360,7 @@ test('T4: 테이크 .ab-select 매핑 및 구간 완료 토글', async ({ page }
   await expect(btnComp).toContainText('✓');
 });
 
-// DC-2a에서도 기존 A·B 상자는 유지한다.
+// DC-2b: 시작·끝과 현재 위치 설정은 시트에서 확인한다.
 test('T5: 시작/끝 라벨, 대기 기본값과 본문 폭', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -370,8 +368,12 @@ test('T5: 시작/끝 라벨, 대기 기본값과 본문 폭', async ({ page }) =
   await page.locator('#seekRow').waitFor();
 
   // 1. A/B 라벨이 '시작' / '끝'으로 렌더링되는지 확인
-  await expect(page.locator('#setA small')).toHaveText('시작');
-  await expect(page.locator('#setB small')).toHaveText('끝');
+  await page.locator('#loopCell').click();
+  await expect(page.locator('#loopSheet')).toBeVisible();
+  await expect(page.locator('#setA')).toHaveAttribute('aria-label', '시작 · 지금 위치로');
+  await expect(page.locator('#setB')).toHaveAttribute('aria-label', '끝 · 지금 위치로');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#loopCell')).toBeFocused();
 
   await expect(page.locator('#waitSelect')).toHaveCount(0);
   await expect(page.locator('#btnWaitTimer')).toHaveText('대기 없음');
@@ -409,14 +411,14 @@ const ds23Box = (el) => {
   };
 };
 
-test('DC-2a 영상 곡률과 기존 구간·폴더·곡 기록 카드 (1280)', async ({ page }) => {
+test('DC-2a 영상 곡률과 기존 폴더·곡 기록 카드 (1280)', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
   await page.locator('#songRecord .panel:visible').first().waitFor();
   const tk = await ds23Tokens(page);
-  for (const sel of ['#ppCtl', '#ppFolderPanel', '#songRecord .panel:visible']) {
+  for (const sel of ['#ppFolderPanel', '#songRecord .panel:visible']) {
     const b = await page.locator(sel).first().evaluate(ds23Box);
     expect(b.widths, sel).toBe('1px');
     expect(b.colors, sel).toBe(tk.seamHairline);
@@ -439,28 +441,19 @@ test('DC-2a 계기판 속도와 프리셋 저장 버튼 (1280)', async ({ page }
   await expect(page.locator('button#rates')).toHaveAttribute('data-value', '0.75');
   await expect(page.locator('#rates i')).toHaveCount(4);
   await expect(page.locator('#rates i[data-on]')).toHaveCount(1);
-  // C3: 구간을 지정하면 높이 44px의 테두리 아이콘을 표시한다.
   await expect(page.locator('#saveBtn')).toHaveCount(0);
-  await page.locator('#setA').click();
-  await page.locator('#setB').click();
-  const presetBtns = page.locator('#presetSection button');
-  expect(await presetBtns.count()).toBe(1);
+  await page.locator('#presetSelect').click();
   const save = page.locator('#btnSavePreset');
-  const st = await save.evaluate(ds23Box);
-  expect(st.border).toBe('solid');
-  expect(st.topColor).toBe(tk.seamHairline);
-  expect(st.radius).toBe('3px');
-  expect((await save.boundingBox()).height).toBe(44);
-  await expect(save).toHaveAttribute('aria-label', '구간 프리셋 저장');
-  await expect(save).toHaveAttribute('title', '구간 프리셋 저장');
-  await expect(save).toHaveText('');
+  await expect(save).toHaveCSS('border-radius', '9999px');
+  await expect(save).toHaveCSS('height', '48px');
+  await expect(save).toHaveText('지금 구간 새로 저장');
 });
 
 test('DC-2a 영상 없음: 곡 목록에서 URL 열기, 조작줄 비활성', async ({ page }) => {
   await mockApp(page, STATES.guest);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html', { waitUntil: 'load' });
-  await expect(page.locator('#playerTransport button')).toHaveCount(7);
+  await expect(page.locator('#playerTransport button')).toHaveCount(8);
   await expect(page.locator('#playerTransport button:enabled')).toHaveCount(0);
   await page.locator('#libBtn').click();
   const input = await page.locator('#urlInput').evaluate((el) => ({ r: window.getComputedStyle(el).borderTopLeftRadius, f: window.getComputedStyle(el).fontSize }));
@@ -480,9 +473,9 @@ test('DS23-P4 다크: 네 변 1px 줄눈(SB-1)·평면 배경 (1280)', async ({ 
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  const ctl = await page.locator('#ppCtl').evaluate(ds23Box);
-  expect(ctl.widths).toBe('1px');
-  expect(ctl.colors).toBe('rgb(38, 40, 45)');
+  const folder = await page.locator('#ppFolderPanel').evaluate(ds23Box);
+  expect(folder.widths).toBe('1px');
+  expect(folder.colors).toBe('rgb(38, 40, 45)');
   const play = await page.locator('#ppPlayCard').evaluate(ds23Box);
   expect(play.bgImage).toBe('none'); // UF-1 D1: 그라데이션 두께감 제거
 });
@@ -549,14 +542,15 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
   await page.locator('#seekRow').waitFor();
   await page.locator('#presetSelect').waitFor();
 
-  // UX0-2 P6: 프리셋 선택 시 덮어쓰기(세이브)·삭제(휴지통) 아이콘 2개만, '다른 이름 저장' 없음
+  // DC-2b: 현재 항목에는 덮어쓰기와 삭제, 푸터에는 새로 저장.
   await pickOption(page, 'presetSelect', 'preset-1');
-  await expect(page.locator('#presetSection button')).toHaveCount(2);
+  await page.locator('#presetSelect').click();
+  await expect(page.locator('#presetSelect-list [aria-current="true"]')).toHaveAttribute('data-value', 'preset-1');
+  await expect(page.locator('#presetSelect-list button')).toHaveCount(3);
   await expect(page.locator('#btnUpdatePreset')).toHaveAttribute('aria-label', '현재 구간으로 덮어쓰기');
   await expect(page.locator('#btnDeletePreset')).toHaveAttribute('aria-label', '프리셋 삭제');
   await expect(page.locator('#btnDeletePreset')).toHaveAttribute('title', '프리셋 삭제');
-  await expect(page.locator('#btnSavePreset')).toHaveCount(0);
-  await expect(page.locator('#presetSection')).not.toContainText('다른 이름 저장');
+  await expect(page.locator('#btnSavePreset')).toHaveText('지금 구간 새로 저장');
 
   // 360px 모바일 뷰포트에서 프리셋 액션 버튼 줄바꿈(flex-wrap) 및 가로 스크롤 없음 검증
   await page.setViewportSize({ width: 360, height: 740 });
@@ -573,7 +567,9 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
   await expect.poll(() => putPayload).not.toBeNull();
   expect(putPayload.merge).toBe(false);
 
-  // ✕ 클릭 시 루프 해제 확인 모달 검증 (UXP D6)
+  // 구간 시트의 지우기에서 확인 창을 유지한다 (UXP D6)
+  await page.keyboard.press('Escape');
+  await page.locator('#loopCell').click();
   await page.locator('#clearBtn').click();
   await expect(page.locator('#confirmDialog')).toBeVisible();
   await page.locator('#confirmDialogOk').click();
@@ -621,11 +617,11 @@ for (const width of [1280, 1150, 1000, 999, 900, 768, 390, 375, 360, 340, 320]) 
     await expect(page.locator('#ppRecCard')).toHaveCount(0);
     const boxes = await page.locator('#playerTransport button').evaluateAll(nodes =>
       nodes.map(el => ({ id: el.id, ...el.getBoundingClientRect().toJSON() })));
-    expect(boxes.map(b => b.id)).toEqual(['btnWaitTimer', 'startBtn', 'backBtn', 'playBtn', 'fwdBtn', 'nextPresetBtn', 'recBtn']);
+    expect(boxes.map(b => b.id)).toEqual(['btnWaitTimer', 'markLoop', 'startBtn', 'backBtn', 'playBtn', 'fwdBtn', 'nextPresetBtn', 'recBtn']);
     for (const [i, b] of boxes.entries()) {
-      if (b.id === 'btnWaitTimer') {
+      if (['btnWaitTimer', 'markLoop'].includes(b.id)) {
         expect(b.height).toBe(32);
-        const hit = await page.locator('#btnWaitTimer').evaluate(el => getComputedStyle(el, '::after').top);
+        const hit = await page.locator('#' + b.id).evaluate(el => getComputedStyle(el, '::after').top);
         expect(hit).toBe('-6px');
       } else expect(Math.min(b.width, b.height), b.id).toBeGreaterThanOrEqual(44);
       expect(b.left).toBeGreaterThanOrEqual(0);
@@ -634,10 +630,10 @@ for (const width of [1280, 1150, 1000, 999, 900, 768, 390, 375, 360, 340, 320]) 
         expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, a.id + '/' + b.id).toBe(true);
       }
     }
-    const play = boxes[3];
+    const play = boxes[4];
     expect(play.width).toBe(width < 375 ? 60 : width <= 820 ? 64 : 76);
-    expect(boxes[6].width).toBe(width <= 820 ? 44 : 56);
-    for (const [i, b] of boxes.slice(1).entries()) {
+    expect(boxes[7].width).toBe(width <= 820 ? 44 : 56);
+    for (const [i, b] of boxes.slice(2).entries()) {
       if (i === 5 && width < 340) expect(b.bottom).toBeLessThanOrEqual(play.top);
       else expect(Math.abs(b.y + b.height / 2 - play.y - play.height / 2)).toBeLessThanOrEqual(1);
     }
@@ -688,6 +684,7 @@ test('WF2-P2: Drive 미연결은 주황 점 + 짧은 글자, 누르면 팝오버
   await expect(page.locator('#btnRecDriveConnect')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#recPop')).toBeHidden();
+  await expect(status).toBeFocused();
 });
 
 test('DC-2a 재생 상태 전환 중 원형 버튼 크기 유지', async ({ page }) => {
@@ -808,7 +805,8 @@ for (const width of [1280, 1150]) {
     expect(r.folder.top).toBeGreaterThanOrEqual(r.record.bottom);
     expect(r.seek.top).toBeGreaterThanOrEqual(r.video.bottom);
     expect(r.transport.top).toBeGreaterThanOrEqual(r.seek.bottom);
-    expect(r.ctl.top).toBeGreaterThanOrEqual(r.transport.bottom);
+    expect(r.preset.top).toBeGreaterThanOrEqual(r.seek.bottom);
+    expect(r.transport.top).toBeGreaterThanOrEqual(r.preset.bottom);
   });
 }
 
@@ -818,7 +816,7 @@ test('UXR3-PL02: 모바일 단일 열·DOM 순서·목록 바로 표시(SL-1 D9)
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#ppFolderPanel').waitFor();
   const order = await page.evaluate(() => {
-    const ids = ['videoBox', 'playerCells', 'seekRow', 'playerTransport', 'ppCtl', 'songRecord', 'ppFolderPanel'];
+    const ids = ['videoBox', 'playerCells', 'seekRow', 'presetSelect', 'playerTransport', 'songRecord', 'ppFolderPanel'];
     const tops = ids.map((i) => document.getElementById(i).getBoundingClientRect().top);
     return { tops, hScroll: document.documentElement.scrollWidth > window.innerWidth };
   });
@@ -1196,92 +1194,71 @@ test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 메뉴 버�
   await expect(add).toHaveCount(0);
   await expect(page.locator('#syncState')).toHaveText('보관함에 추가했어요');
   await expect(page.locator('#playerMoreBtn')).toBeFocused();
+  await page.locator('#presetSelect').click();
   await expect(page.locator('#btnSavePreset')).toBeVisible();
   expect(postCount).toBe(1);
 });
 
 for (const width of [320, 360, 390, 768, 880, 1150, 1280]) {
-  test(`UX11-C3 ${width}px 시작·프리셋 양 끝 정렬, 저장 버튼 상시 표시(PX-1)`, async ({ page }) => {
+  test(`DC-2b ${width}px 구간 시트 열 정렬과 프리셋 저장 가드(PX-1)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await mockApp(page, USER_DATA_SR);
-    await page.route(/https:\/\/(www\.)?youtube\.com\/.*/, (route) => route.fulfill({
-      contentType: 'application/javascript',
-      body: `window.YT = { Player: function(el, options) {
-        let time = 0;
-        queueMicrotask(() => options.events.onReady());
-        return {
-          getCurrentTime: () => time, getDuration: () => 100,
-          getAvailablePlaybackRates: () => [1], setPlaybackRate() {},
-          seekTo(seconds) { time = seconds; }, pauseVideo() {}, destroy() {},
-        };
-      }}; window.onYouTubeIframeAPIReady?.();`,
-    }));
-    await page.goto('/practice.html?v=jNQXAC9IVRw&t=0');
-    await expect(page.locator('#playBtn')).toBeEnabled();
-    await expect(page.locator('#waitSelect')).toHaveCount(0);
-    await expect(page.locator('#songTitleBtn')).toBeVisible();
-    await expect(page.locator('#saveBtn')).toHaveCount(0);
+    await setupConsole(page, 0, { ...SONG_0, a: null, b: null, pos: 0 });
+    await page.goto('/practice.html?v=jNQXAC9IVRw');
+    await page.locator('#presetSelect').click();
     const save = page.locator('#btnSavePreset');
-    const row = page.locator('.pp-looprow');
-    const preset = page.locator('#presetSelect');
-    const start = page.locator('#setA').locator('..');
-    const checkAlignment = async () => {
-      const a = await start.boundingBox();
-      const b = await preset.boundingBox();
-      expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(a.x + a.width - b.x - b.width)).toBeLessThanOrEqual(1);
-      const controls = await row.locator('button').evaluateAll((els) =>
-        els.map((el) => el.getBoundingClientRect().toJSON()));
-      const bounds = await row.boundingBox();
-      for (const [i, control] of controls.entries()) {
-        expect(control.y).toBe(b.y);
-        expect(control.height).toBe(44);
-        expect(control.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
-        if (i > 0) expect(control.x).toBeGreaterThanOrEqual(controls[i - 1].right);
-      }
-    };
     const hint = page.locator('#presetHint');
     await expect(save).toBeVisible();
     await expect(save).toHaveAttribute('aria-disabled', 'true');
-    await checkAlignment();
-    // 구간이 없을 때 누르면 저장 창 대신 먼저 할 일을 알린다
     await save.dispatchEvent('click');
     await expect(hint).toHaveText('시작·끝을 먼저 지정하세요');
     await expect(page.locator('#presetDialog')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await expect(page.locator('#seek')).toBeEnabled();
+    await page.locator('#loopCell').click();
     await page.locator('#setA').click();
-    await expect(save).toHaveAttribute('aria-disabled', 'true');
-    await checkAlignment();
-    await page.locator('#fwdBtn').click();
+    await expect(page.locator('#aTime')).toHaveText('0:00.0');
+    await page.evaluate(() => { window.position = 5; });
     await page.locator('#setB').click();
+    await expect(page.locator('#bTime')).toHaveText('0:05.0');
+    const a = await page.locator('#setA').boundingBox();
+    const b = await page.locator('#setB').boundingBox();
+    expect(a.x).toBeCloseTo(b.x);
+    expect(a.width).toBeCloseTo(b.width);
+    expect(a.height).toBeGreaterThanOrEqual(44);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    const dialog = await page.locator('#loopSheet').boundingBox();
+    expect(dialog.x).toBeGreaterThanOrEqual(0);
+    expect(dialog.x + dialog.width).toBeLessThanOrEqual(width);
+    if (process.env.LAYOUT_SHOTS && [390, 1280].includes(width)) {
+      await page.locator('#loopSheet').screenshot({ path: `test-results/dc2b/loop-${width}.png` });
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.locator('#loopSheet').screenshot({ path: `test-results/dc2b/loop-${width}-dark.png` });
+    }
+    await page.keyboard.press('Escape');
+
+    await page.locator('#presetSelect').click();
     await expect(save).not.toHaveAttribute('aria-disabled');
     await expect(hint).toHaveText('');
-    await expect(row.locator('#presetSection #btnSavePreset')).toHaveCount(1);
-    await checkAlignment();
+    await page.keyboard.press('Escape');
+    await page.locator('#loopCell').click();
     await page.locator('#clearBtn').click();
     await page.locator('#confirmDialogOk').click();
+    await page.keyboard.press('Escape');
+    await page.locator('#presetSelect').click();
     await expect(save).toHaveAttribute('aria-disabled', 'true');
-    await expect(hint).toHaveText('');
-    await checkAlignment();
-    const wait=page.locator('#btnWaitTimer');
-    for(let i=0;i<3;i++) {
-      await expect(wait).toHaveText('대기 없음');await wait.click();await expect(wait).toHaveText('대기 3s');
-      await expect(wait).toHaveAttribute('aria-pressed','true');await wait.click();await expect(wait).toHaveText('대기 없음');
-    }
-    if (process.env.LAYOUT_SHOTS && [390, 1280].includes(width)) {
-      await page.locator('#setA').click();
-      await page.locator('#fwdBtn').click();
-      await page.locator('#setB').click();
-      await expect(save).toBeVisible();
-      await page.locator('#ppCtl').evaluate((panel) => panel.scrollIntoView({ block: 'center' }));
-      await page.locator('#ppCtl').screenshot({ path: `test-results/ux1-1/c3-${width}.png` });
-      if (width === 390) {
-        await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
-        await page.locator('#ppCtl').screenshot({ path: 'test-results/ux1-1/c3-390-dark.png' });
-      }
+    await page.keyboard.press('Escape');
+
+    const wait = page.locator('#btnWaitTimer');
+    for (let i = 0; i < 3; i++) {
+      await expect(wait).toHaveText('대기 없음');
+      await wait.click();
+      await expect(wait).toHaveText('대기 3s');
+      await expect(wait).toHaveAttribute('aria-pressed', 'true');
+      await wait.click();
     }
   });
 }
-
 
 test('UXN-AC timer: three seconds only, cancellation never resumes playback', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
@@ -1802,7 +1779,8 @@ test('PX1-T1 제목 저장 실패: 입력을 유지하고 알린다, 바깥을 �
   await expect(page.locator('#syncState')).toHaveText('제목 저장 실패(테스트)');
   await expect(input).toHaveValue('고친 제목');
   fail = false;
-  await page.locator('#ppCtl .pp-lab').first().click();
+  await page.locator('#loopCell').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#songTitleBtn')).toHaveText('고친 제목');
   await expect(page.locator('#syncState')).toHaveText('');
   expect(bodies).toEqual([{ title: '고친 제목' }, { title: '고친 제목' }]);
@@ -2081,10 +2059,13 @@ test('UXP-E1: --:-- +/- 시간 지정, 정렬 전환, EDIT 카드 ✕ 모달 삭
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
 
+  await page.locator('#loopCell').click();
   // D1: --:-- 상태에서 - 버튼 클릭해도 현재 재생 시간(0:20.0)으로 시작 시간이 지정된다
   await expect(page.locator('#aTime')).toHaveText('--:--');
   await page.locator('button[data-pt="a"][data-d="-0.2"]').click();
   await expect(page.locator('#aTime')).toHaveText('0:20.0');
+
+  await page.keyboard.press('Escape');
 
   // D3: 정렬 전환(이름순 → 추가순)
   await pickOption(page, 'folderSortSelect', 'added_asc');
@@ -2126,7 +2107,7 @@ async function wideRects(page) {
     const b = (sel) => document.querySelector(sel).getBoundingClientRect();
     return {
       main: b('.pp-main'), video: b('#videoBox'), cells: b('#playerCells'), record: b('#songRecord'), seek: b('#seekRow'), transport: b('#playerTransport'),
-      ctl: b('#ppCtl'), folder: b('#ppFolderPanel'),
+      preset: b('#presetSelect'), folder: b('#ppFolderPanel'),
     };
   });
 }
@@ -2153,7 +2134,7 @@ test('WP1-L1: 1280 크게 보기 — 영상 폭 = 본문 폭, 테이크·곡 목
   expect(Math.abs(r.video.width - r.main.width), JSON.stringify(r)).toBeLessThanOrEqual(1);
   expect(Math.abs(r.video.width / r.video.height - 16 / 9)).toBeLessThan(0.02);
   expect(Math.abs(r.record.top - r.folder.top)).toBeLessThanOrEqual(1);
-  expect(r.record.top).toBeGreaterThanOrEqual(r.ctl.bottom - 1);
+  expect(r.record.top).toBeGreaterThanOrEqual(r.transport.bottom - 1);
   expect(r.record.right).toBeLessThanOrEqual(r.folder.left);
   expect(Math.abs(r.record.left - r.main.left)).toBeLessThanOrEqual(1);
   expect(Math.abs(r.folder.right - r.main.right)).toBeLessThanOrEqual(1);
@@ -2201,7 +2182,7 @@ test('WP1-L3: 999에서 버튼 숨김·켜진 상태여도 1열, 999↔1000 전�
   await page.keyboard.press('Escape');
   await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'false');
   const narrow = await page.evaluate(() => {
-    const ids = ['videoBox', 'playerCells', 'seekRow', 'playerTransport', 'ppCtl', 'songRecord', 'ppFolderPanel'];
+    const ids = ['videoBox', 'playerCells', 'seekRow', 'presetSelect', 'playerTransport', 'songRecord', 'ppFolderPanel'];
     const rs = ids.map((i) => document.getElementById(i).getBoundingClientRect());
     return { tops: rs.map((r) => r.top), ctl: rs[3], folder: rs[4] };
   });
@@ -2319,11 +2300,11 @@ for (const [w, h] of [[1920, 1080], [1920, 1000], [2200, 1200]]) {
 }
 
 // 기본 mock의 playVideo는 상태를 보내지 않으므로 재생과 탐색을 관측할 수 있게 한다.
-async function setupConsole(page, count = 2) {
-  const presets = ['인트로', '후렴'].slice(0, count).map((name, i) => ({
-    id: 'p' + i, name, songId: SONG_0.id, a: 10 + 30 * i, b: 20 + 30 * i, rate: 1, completed: false,
+async function setupConsole(page, count = 2, song = SONG_0) {
+  const presets = Array.from({ length: count }, (_, i) => ['인트로', '후렴'][i] ?? `다른 구간 ${i}`).map((name, i) => ({
+    id: 'p' + i, name, songId: SONG_0.id, a: 10 + (i === 1 ? 30 : i * 2), b: 20 + (i === 1 ? 30 : i * 2), rate: 1, completed: false,
   }));
-  await mockApp(page, { ...USER_DATA_SR, routes: [
+  await mockApp(page, { ...USER_DATA_SR, songs: [song], songDetail: { ...SR_SONG_DETAIL, song }, routes: [
     EMPTY_CATEGORIES_ROUTE,
     [url => url.pathname.endsWith('/presets'), route => route.fulfill({ json: { presets } })],
   ] });
@@ -2382,7 +2363,9 @@ for (const count of [0, 1]) {
     await loaded;
     await expect(page.locator('#nextPresetBtn')).toBeDisabled();
     await page.locator('#loopCell').click();
-    await expect(page.locator('#setA')).toBeFocused();
+    await expect(page.locator('#loopSheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#loopCell')).toBeFocused();
     const a = page.locator('#barHandleA');
     const b = page.locator('#barHandleB');
     await a.press('ArrowRight');
@@ -2401,7 +2384,7 @@ for (const count of [0, 1]) {
   });
 }
 
-test('DC-2a 320px 녹음 경과 표시와 재생 멈춤 시 테이크 업로드', async ({ page }) => {
+test('DC-2b 320px 녹음 시트, 재생 멈춤 시 테이크 업로드', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await setupConsole(page);
   await page.addInitScript(() => {
@@ -2423,17 +2406,20 @@ test('DC-2a 320px 녹음 경과 표시와 재생 멈춤 시 테이크 업로드'
   await play.click();
   await expect(play).toHaveAttribute('data-playing', 'true');
   await page.locator('#recBtn').click();
-  await expect(page.locator('#recElapsed')).toBeVisible();
+  await expect(page.locator('#recordingSheet')).toBeVisible();
+  await expect(page.locator('#recordingSheet svg rect')).toHaveCount(40);
   await page.clock.install();
   await page.clock.fastForward(1600);
-  const wait = await page.locator('#btnWaitTimer').boundingBox();
+  const mark = await page.locator('#markLoop').boundingBox();
   const rec = await page.locator('#recBtn').boundingBox();
-  expect(wait.x + wait.width).toBeLessThanOrEqual(rec.x);
+  expect(mark.x + mark.width).toBeLessThanOrEqual(rec.x);
+  await expect(page.locator('#stopRecording')).toHaveCSS('width', '72px');
   const upload = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/v1/takes'));
-  await play.click();
+  await play.focus();
+  await play.press('Space');
   await upload;
   await expect(page.locator('#recBtn')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#recElapsed')).toHaveCount(0);
+  await expect(page.locator('#recordingSheet')).toHaveCount(0);
 });
 
 test('DC-2a 멈춘 뒤 마이크 승인이 도착하면 트랙을 닫고 녹음을 시작하지 않는다', async ({ page }) => {
@@ -2453,3 +2439,125 @@ test('DC-2a 멈춘 뒤 마이크 승인이 도착하면 트랙을 닫고 녹음�
   await expect.poll(() => page.evaluate(() => window.trackClosed)).toBe(true);
   await expect(page.locator('#recBtn')).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('DC-2b 구간 시트에서 새로 찍고 짧은 B를 거절한 뒤 프리셋을 고른다', async ({ page }) => {
+  await setupConsole(page);
+  await page.goto('/practice.html?v=jNQXAC9IVRw&a=10&b=20');
+  await page.locator('#loopCell').click();
+  await expect(page.locator('#loopSheet')).toBeVisible();
+  await page.locator('#armLoop').click();
+  const mark = page.locator('#markLoop');
+  await expect(mark).toHaveText('A 찍기');
+  await page.evaluate(() => { window.position = 24; });
+  await mark.click();
+  await expect(mark).toHaveText('B 찍기');
+  await page.evaluate(() => { window.position = 24.5; });
+  await mark.click();
+  await expect(page.locator('#markError')).toContainText('1초');
+  await page.evaluate(() => { window.position = 29; });
+  await mark.click();
+  await expect(mark).toHaveText('A·B');
+  await expect(page.locator('#barHandleA')).toHaveAttribute('aria-valuenow', '24');
+  await expect(page.locator('#barHandleB')).toHaveAttribute('aria-valuenow', '29');
+  await page.locator('#presetSelect').click();
+  await page.locator('#presetSelect-list [data-value="p0"]').click();
+  await expect(page.locator('#presetSelect')).toBeFocused();
+  await expect(page.locator('#barHandleA')).toHaveAttribute('aria-valuenow', '10');
+  await expect(page.locator('#songRecord .playerTakeSummary').first()).toBeVisible();
+});
+
+for (const width of [390, 1280]) {
+  test(`DC-2b ${width}px 프리셋 검색 → 녹음 → 테이크와 짧은 녹음·버리기 검증`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await setupConsole(page, 6);
+    await page.addInitScript(() => {
+      window.trackStops = 0;
+      navigator.mediaDevices.getUserMedia = async () => ({
+        getTracks: () => [{ stop() { window.trackStops++; } }],
+      });
+      window.MediaRecorder = class {
+        static isTypeSupported() { return true; }
+        mimeType = 'audio/webm';
+        start() { this.state = 'recording'; }
+        stop() {
+          this.state = 'inactive';
+          this.ondataavailable({ data: new Blob(['test'], { type: this.mimeType }) });
+          this.onstop();
+        }
+      };
+    });
+    const take = { ...SR_SONG_DETAIL.takes[0], id: 'dc2b-take', partName: '후렴', durationSec: 2, sessionId: 'new-session' };
+    let uploads = 0;
+    await page.route('**/api/v1/takes', route => {
+      uploads++;
+      return route.fulfill({ status: 201, json: { take } });
+    });
+    await page.route(`**/api/v1/songs/${SONG_0.id}`, route => route.request().method() !== 'GET'
+      ? route.fallback()
+      : route.fulfill({ json: { ...SR_SONG_DETAIL, takes: uploads ? [take, ...SR_SONG_DETAIL.takes] : SR_SONG_DETAIL.takes } }));
+    await page.goto('/practice.html?v=jNQXAC9IVRw&a=7.2&b=38&r=0.75');
+    await page.locator('#presetSelect').click();
+    const search = page.getByRole('searchbox', { name: '프리셋 이름 찾기' });
+    await expect(search).toBeVisible();
+    await search.fill('없는 이름');
+    await expect(page.locator('#presetSelect-list')).toContainText('표시할 프리셋이 없어요.');
+    await search.fill('후렴');
+    await expect(page.locator('#presetSelect-list button')).toHaveCount(1);
+    await page.locator('#presetSelect-list button').click();
+    await expect(page.locator('#presetSelect')).toContainText('후렴');
+    if (process.env.LAYOUT_SHOTS) {
+      await page.locator('#presetSelect').click();
+      await page.screenshot({ path: `test-results/dc2b/preset-${width}.png` });
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.screenshot({ path: `test-results/dc2b/preset-${width}-dark.png` });
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    }
+
+    await page.clock.install();
+    const rec = page.locator('#recBtn');
+    const panel = page.locator('#recordingSheet');
+    const stop = page.locator('#stopRecording');
+    await rec.click();
+    await expect(panel).toBeVisible();
+    await expect(stop).toBeFocused();
+    await expect(panel).toContainText('녹음 중 · 후렴 · 0:40–0:50 · 1×');
+    const bounds = await panel.boundingBox();
+    expect(bounds.width).toBe(width === 390 ? width : 430);
+    const tabBar = width === 390 ? await page.locator('[data-tabbar]').boundingBox() : null;
+    expect(bounds.height).toBeCloseTo((tabBar ? (tabBar.y - 56) * .64 : (800 - 64) * .76), 0);
+    expect(bounds.y + bounds.height).toBeCloseTo(tabBar?.y ?? 800, 0);
+    expect(width - bounds.x - bounds.width).toBe(width === 390 ? 0 : 40);
+    await page.clock.fastForward(500);
+    await stop.click();
+    await expect(page.locator('#recMsg')).toHaveText('1초 이상 녹음해야 저장돼요');
+    expect(uploads).toBe(0);
+    await page.locator('#recPopClose').click();
+
+    await rec.click();
+    await expect(panel).toBeVisible();
+    await page.clock.fastForward(2000);
+    await page.locator('#discardRecording').click();
+    await expect(panel).toHaveCount(0);
+    expect(uploads).toBe(0);
+
+    // M 키 진입도 현재 선택한 프리셋과 같은 녹음 문맥을 사용한다.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('m');
+    await expect(panel).toContainText('녹음 중 · 후렴');
+    await page.clock.fastForward(2000);
+    await expect(page.locator('#recT')).toHaveText('0:02');
+    if (process.env.LAYOUT_SHOTS) {
+      await page.screenshot({ path: `test-results/dc2b/rec-${width}.png` });
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.screenshot({ path: `test-results/dc2b/rec-${width}-dark.png` });
+    }
+    await stop.click();
+    await expect(panel).toHaveCount(0);
+    const row = page.locator('#srUnlinked .playerTakeSummary');
+    await expect(row).toContainText('후렴');
+    await expect(row).toContainText('2초');
+    expect(uploads).toBe(1);
+    expect(await page.evaluate(() => window.trackStops)).toBe(3);
+  });
+}

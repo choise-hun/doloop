@@ -320,8 +320,11 @@ test('SR1-5: 무료 녹음 한도 초과(403 FREE_TAKE_SONG_LIMIT_EXCEEDED) 모�
   expect(detailCalls).toBe(1);
 
   // 녹음 시작 → 정지 (자동 업로드 → 403 FREE_TAKE_SONG_LIMIT_EXCEEDED)
+  await page.clock.install();
   await page.locator('#recBtn').click();
-  await page.locator('#recBtn').click();
+  await expect(page.locator('#recordingSheet')).toBeVisible();
+  await page.clock.fastForward(1100);
+  await page.locator('#stopRecording').click();
 
   const modal = page.locator('#takeLimitModal');
   await expect(modal).toBeVisible();

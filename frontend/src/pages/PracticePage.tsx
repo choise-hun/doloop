@@ -1,5 +1,6 @@
 // frontend/src/pages/PracticePage.tsx
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { ScoreCard, type ScoreTransport, type VideoBridge } from '../components/score/ScoreCard';
 import { BPM_STEP } from '../lib/score/scoreMetronome';
@@ -29,6 +30,7 @@ import { createYouTubeEngine, type YouTubePlayer } from '../lib/youtubeEngine';
 import type { PracticePlayerEngine } from '../lib/playerEngine';
 import { SmartPasteModal } from '../components/practice/SmartPasteModal';
 import { LoopBar, MIN_LOOP_SEC, PlayerCells, PlayerTransport, useMedia } from '../components/practice/PlayerConsole';
+import { LoopSheet, PresetSheet, RecordingSheet } from '../components/practice/PlayerSheets';
 import { MoreMenu } from '../components/common/MoreMenu';
 import { Sheet } from '../components/common/Sheet';
 import controls from '../components/common/controls.module.css';
@@ -329,6 +331,10 @@ export function PracticePage(): React.ReactElement {
   const [orderDraft, setOrderDraft] = useState<{ scope: string; id: string; ids: string[] } | null>(null);
   const [orderSaving, setOrderSaving] = useState(false);
   const [orderErr, setOrderErr] = useState('');
+  const videoSheetRef = useRef<HTMLDialogElement>(null);
+  const [videoSheet, setVideoSheet] = useState<'loop' | 'preset' | null>(null);
+  const [markPoint, setMarkPoint] = useState<'a' | 'b' | null>(null);
+  const [markError, setMarkError] = useState('');
   const [presetHintOn, setPresetHintOn] = useState(false);
   const orderSeqRef = useRef(0);
   const dragRef = useRef<(() => void) | null>(null);
@@ -363,6 +369,7 @@ export function PracticePage(): React.ReactElement {
   // WF-2: 녹음 팝오버. 메시지가 새로 오면 열리고, ×·Esc로 닫는다. recInfoOpen = Drive 상태 글자를 눌러 설명을 연 경우
   const [recPopOpen, setRecPopOpen] = useState(false);
   const [recInfoOpen, setRecInfoOpen] = useState(false);
+  const recPopTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (recMsg.text) setRecPopOpen(true);
   }, [recMsg]);
@@ -376,6 +383,7 @@ export function PracticePage(): React.ReactElement {
       uploadingTake ||
       Boolean(take && !take.done) ||
       libOpen ||
+      videoSheet !== null ||
       takeLimitModalOpen ||
       presetDialogSongId !== null ||
       bulkTitleOpen ||
@@ -441,6 +449,7 @@ export function PracticePage(): React.ReactElement {
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recStartedAtRef = useRef(0);
+  const presetNameRef = useRef<string | null>(null);
   const recRequestRef = useRef(0);
   const recordingFinishedRef = useRef<Promise<void> | null>(null);
   const takeUploadFinishedRef = useRef<Promise<void> | null>(null);
@@ -455,6 +464,7 @@ export function PracticePage(): React.ReactElement {
     b: number | null;
     rate: number;
     recordedAt: string;
+    presetName: string;
   } | null>(null);
   const takeRef = useRef<PendingTakeState | null>(null);
   takeRef.current = take;
@@ -989,6 +999,10 @@ export function PracticePage(): React.ReactElement {
 
   const handleSetPoint = (which: 'a' | 'b', explicitTime?: number) => {
     if (!stRef.current.ready && explicitTime == null) return;
+    if (playerViewRef.current === 'video') {
+      setVideoLoopPoint(which, explicitTime);
+      return;
+    }
     const d = stRef.current.duration || Infinity;
     const rawT = explicitTime == null ? safePlayerTime() : explicitTime;
     const t = Math.max(0, Math.min(round1(rawT), d));
@@ -1019,6 +1033,62 @@ export function PracticePage(): React.ReactElement {
     markDirty({ a: nextA, b: nextB });
   };
 
+  const setVideoLoopPoint = (which: 'a' | 'b', explicitTime?: number, fresh = false) => {
+    const cur = stRef.current;
+    if (!cur.ready || cur.duration <= 0) return false;
+    const time = Math.max(0, Math.min(round1(explicitTime ?? safePlayerTime()), cur.duration));
+    const a = which === 'a' ? time : cur.a;
+    const b = which === 'b' ? time : fresh ? null : cur.b;
+    if ((fresh && cur.duration - time < MIN_LOOP_SEC) ||
+        (a != null && b != null && round1(b - a) < MIN_LOOP_SEC)) {
+      setMarkError(t('practice.loopMinGap'));
+      return false;
+    }
+    cur.a = a;
+    cur.b = b;
+    const enableLoop = which === 'b' && explicitTime == null && a != null;
+    if (enableLoop) {
+      cur.loops = 0;
+      setLoops(0);
+    }
+    cur.loopOn = a != null && b != null && (enableLoop || cur.loopOn);
+    setPointA(a);
+    setPointB(b);
+    setLoopOn(cur.loopOn);
+    setMarkError('');
+    markDirty({ a, b });
+    return true;
+  };
+
+  const closeVideoSheet = () => {
+    setVideoSheet(null);
+    setMarkError('');
+  };
+
+  useEffect(() => {
+    closeVideoSheet();
+    setMarkPoint(null);
+  }, [videoId, activeUid, effectiveView]);
+
+  const armLoop = () => {
+    closeVideoSheet();
+    const cur = stRef.current;
+    cur.loopOn = false;
+    setLoopOn(false);
+    clearLoopCountdown();
+    if (cur.ready && !cur.playing) playerRef.current?.play();
+    setMarkPoint('a');
+    requestAnimationFrame(() => document.getElementById('markLoop')?.focus());
+  };
+
+  const handleMark = () => {
+    if (!markPoint) {
+      openLoopSheet();
+    } else if (setVideoLoopPoint(markPoint, undefined, markPoint === 'a')) {
+      setMarkPoint(markPoint === 'a' ? 'b' : null);
+    }
+  };
+
   const handleNudge = (which: 'a' | 'b', delta: number) => {
     const curVal = which === 'a' ? stRef.current.a : stRef.current.b;
     if (curVal != null) {
@@ -1046,13 +1116,16 @@ export function PracticePage(): React.ReactElement {
   };
 
   const handleClearLoop = async () => {
+    const currentSelection = selectionGuard();
     if (stRef.current.a != null || stRef.current.b != null) {
       const ok = await confirmModal({
         title: t('practice.confirmClearLoopTitle'),
         message: t('practice.clearLoopConfirm'),
       });
-      if (!ok) return;
+      if (!ok || !currentSelection()) return;
     }
+    setMarkPoint(null);
+    setMarkError('');
     stRef.current.a = null;
     stRef.current.b = null;
     stRef.current.loopOn = false;
@@ -1111,7 +1184,7 @@ export function PracticePage(): React.ReactElement {
     if (presetDialogSongId != null || !presetFocusIdRef.current) return;
     const id = presetFocusIdRef.current;
     presetFocusIdRef.current = null;
-    document.getElementById(id)?.focus();
+    (document.getElementById(id) ?? document.getElementById('btnSavePreset'))?.focus();
   }, [presetDialogSongId, selectedPresetId]);
 
   /** 저장 성공이면 null, 실패면 모달에 보여 줄 문구. 같은 이름이면 기존 구간에 합친다(merge) */
@@ -1148,11 +1221,12 @@ export function PracticePage(): React.ReactElement {
     const curPreset = presets.find((p) => p.id === selectedPresetId);
     if (!curPreset) return;
     const rangeStr = `${formatPlayerTime(pointA)}–${formatPlayerTime(pointB)}`;
+    const currentSelection = selectionGuard();
     const ok = await confirmModal({
       title: t('practice.confirmPresetUpdateTitle'),
       message: t('practice.presetUpdateConfirm', { range: rangeStr }),
     });
-    if (!ok) return;
+    if (!ok || !currentSelection()) return;
     const token = ++presetReqSeqRef.current;
     try {
       const res = await apiClient.songs.putPreset(song.id, {
@@ -1162,7 +1236,7 @@ export function PracticePage(): React.ReactElement {
         rate,
         merge: false,
       });
-      if (token !== presetReqSeqRef.current) return;
+      if (token !== presetReqSeqRef.current || !currentSelection()) return;
       setPresets((prev) => prev.map((p) => (p.id === selectedPresetId ? res.preset : p)));
     } catch (err: any) {
       if (token === presetReqSeqRef.current) window.alert(err.message || 'Error');
@@ -1170,6 +1244,8 @@ export function PracticePage(): React.ReactElement {
   };
 
   const handleSelectPreset = (presetId: string) => {
+    setMarkPoint(null);
+    setMarkError('');
     setSelectedPresetId(presetId);
     const p = presets.find((it) => it.id === presetId);
     if (!p) return;
@@ -1203,19 +1279,22 @@ export function PracticePage(): React.ReactElement {
 
   const handleDeletePreset = async () => {
     if (!song || !selectedPresetId) return;
+    const currentSelection = selectionGuard();
     const ok = await confirmModal({
       title: t('practice.confirmPresetDeleteTitle'),
       message: t('practice.presetDeleteConfirm'),
       confirmLabel: t('practice.presetDelete'),
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || !currentSelection()) return;
     const token = ++presetReqSeqRef.current;
     try {
       await apiClient.songs.deletePreset(song.id, selectedPresetId);
-      if (token !== presetReqSeqRef.current) return;
+      if (token !== presetReqSeqRef.current || !currentSelection()) return;
       setPresets((prev) => prev.filter((p) => p.id !== selectedPresetId));
+      const hadFocus = document.activeElement === document.getElementById('btnDeletePreset');
       setSelectedPresetId('');
+      if (hadFocus) document.getElementById('btnSavePreset')?.focus();
     } catch (err: any) {
       if (token === presetReqSeqRef.current) window.alert(err.message || 'Error');
     }
@@ -1344,9 +1423,11 @@ export function PracticePage(): React.ReactElement {
   };
 
   // ---------- 녹음 및 Google Drive 기본 연결 / 1곡 제한 교체 모달 ----------
-  const stopRecordingNow = () => {
+  const recStopRef = useRef<{ elapsedMs: number; discard: boolean } | null>(null);
+  const stopRecordingNow = (discard = false) => {
     if (mrRef.current && mrRef.current.state !== 'inactive') {
       try {
+        recStopRef.current = { elapsedMs: Date.now() - recStartedAtRef.current, discard };
         mrRef.current.stop();
       } catch {
         /* ignore */
@@ -1551,6 +1632,8 @@ export function PracticePage(): React.ReactElement {
     }
 
     chunksRef.current = [];
+    recStopRef.current = null;
+    const videoRecording = playerViewRef.current === 'video';
     streamRef.current = stream;
     recMetaRef.current = {
       videoId: stRef.current.videoId,
@@ -1562,6 +1645,7 @@ export function PracticePage(): React.ReactElement {
       b: stRef.current.b,
       rate: stRef.current.rate,
       recordedAt: new Date().toISOString(),
+      presetName: presetNameRef.current ?? t('practice.fullSong'),
     };
 
     mr.ondataavailable = (ev) => {
@@ -1578,7 +1662,10 @@ export function PracticePage(): React.ReactElement {
 
     mr.onstop = () => {
       const mime = (mr.mimeType || supportedMime || 'audio/webm').split(';')[0];
-      const seconds = Math.round((Date.now() - recStartedAtRef.current) / 1000);
+      const stop = recStopRef.current;
+      recStopRef.current = null;
+      const elapsedMs = stop?.elapsedMs ?? Date.now() - recStartedAtRef.current;
+      const seconds = Math.round(elapsedMs / 1000);
       const blob = new Blob(chunksRef.current, { type: mime });
       stream.getTracks().forEach((tr) => tr.stop());
       mrRef.current = null;
@@ -1590,6 +1677,12 @@ export function PracticePage(): React.ReactElement {
       const meta = recMetaRef.current;
       recMetaRef.current = null;
       if (!meta || requestGeneration !== auth.getSessionGeneration() || requestUid !== (auth.getUser()?.id ?? null)) {
+        markRecordingFinished();
+        return;
+      }
+
+      if (stop?.discard || (videoRecording && elapsedMs < 1000)) {
+        if (!stop?.discard) setRecMsg({ text: t('practice.recordingTooShort'), err: true });
         markRecordingFinished();
         return;
       }
@@ -1640,7 +1733,8 @@ export function PracticePage(): React.ReactElement {
     setRecPopOpen(false);
     setRecInfoOpen(false);
     setRecMsg({ text: '', err: false });
-    if (refocus) document.getElementById('recBtn')?.focus();
+    if (refocus) (recPopTrigger.current ?? document.getElementById('recBtn'))?.focus();
+    recPopTrigger.current = null;
   };
   // 상태 글자(Drive 연동/미연결 · 방금 녹음)를 누르면 팝오버를 열고 닫는다
   const toggleRecPop = (withInfo: boolean) => {
@@ -1648,13 +1742,17 @@ export function PracticePage(): React.ReactElement {
       closeRecPop(false);
       return;
     }
+    recPopTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setRecInfoOpen(withInfo);
     setRecPopOpen(true);
   };
   useEffect(() => {
     if (!recPopVisible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRecPop(false);
+      if (e.key !== 'Escape') return;
+      const waitingOnDialog = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]'))
+        .some((dialog) => dialog.getClientRects().length > 0);
+      if (!waitingOnDialog) closeRecPop(true);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -2254,6 +2352,7 @@ export function PracticePage(): React.ReactElement {
         : t('practice.loopSec', { sec: (pointB! - pointA!).toFixed(1) }))
     : '';
   const presetIndex = presets.findIndex((p) => p.id === selectedPresetId);
+  presetNameRef.current = presets[presetIndex]?.name ?? null;
   const showAddSong = Boolean(activeUid && apiClient.isLoggedIn() && videoId && !song);
   const addSongPending = addingSong?.videoId === videoId && addingSong.uid === activeUid;
   const canSavePreset = Boolean(activeUid && apiClient.isLoggedIn() && song && hasBothPoints);
@@ -2872,6 +2971,28 @@ export function PracticePage(): React.ReactElement {
     if (countdownTimerRef.current) clearLoopCountdown();
   };
 
+  const openLoopSheet = () => {
+    setMarkError('');
+    setVideoSheet('loop');
+  };
+  const recordingMeta = recMetaRef.current;
+  const driveActionNeeded = Boolean(activeUid && !isDrive);
+  // 네이티브 시트의 최상위 레이어 안에서 기존 이름 입력·확인 창에 상호작용할 수 있다.
+  const insideVideoSheet = (dialog: React.ReactElement) => videoSheet && videoSheetRef.current
+    ? createPortal(dialog, videoSheetRef.current)
+    : dialog;
+
+  const takeStatus = (
+    <div className={styles.takeStatus} hidden={!(take && !recording) && !driveActionNeeded}>
+      <button type="button" className={styles.ppRecStatus} id="recTakeBtn"
+        hidden={!take || recording} aria-expanded={recPopVisible && !recInfoOpen} aria-controls="recPop"
+        onClick={() => toggleRecPop(false)}>{t('practice.recTakeReady')}</button>
+      <button type="button" className={`${styles.ppRecStatus} ${styles.ppDriveOff}`}
+        id="recDriveBanner" hidden={!driveActionNeeded} aria-expanded={recPopVisible && recInfoOpen}
+        aria-controls="recPop" onClick={() => toggleRecPop(true)}>{t('practice.driveStatusOff')}</button>
+    </div>
+  );
+
   // 크게 보기는 한 줄 배치라 계기판이 영상 아래에 온다
   const sideCells = threeZone && !wide;
   const cells = (
@@ -2884,15 +3005,12 @@ export function PracticePage(): React.ReactElement {
       availRates={availRates}
       loops={loops}
       countdownSec={countdownSec}
-      onLoop={() => {
-        document.getElementById('ppCtl')?.scrollIntoView({ block: 'nearest' });
-        document.getElementById('setA')?.focus({ preventScroll: true });
-      }}
+      onLoop={openLoopSheet}
       onRate={handleSetRate}
     />
   );
 
-  /** 구간 상자. YOUTUBE는 2b에서 시트로 바뀌고, SCORES는 DC-3까지 이 모양을 쓴다 */
+  /** SCORES 구간 상자. DC-3까지 기존 모양을 유지한다 */
   const controlBox = (
       <section
         id="ppCtl"
@@ -2975,7 +3093,7 @@ export function PracticePage(): React.ReactElement {
 
       <div className={`pp-group ${styles.ppGroup}`}>
         <div className={`pp-lab ${styles.ppLab}`}>
-          <span>{t(effectiveView === 'score' ? 'practice.secLoopLead' : 'practice.loopBox')}</span>
+          <span>{t('practice.secLoopLead')}</span>
           <span>
             <span id="loopInfo" className={`pp-loopinfo ${styles.ppLoopInfo}`}>
               {presetHint ? '' : loopDurationText}
@@ -3299,6 +3417,7 @@ export function PracticePage(): React.ReactElement {
 
             {effectiveView === 'video' && !sideCells && cells}
             {effectiveView === 'video' ? (
+              <>
               <LoopBar
                 duration={ready ? duration : 0}
                 currentTime={currentTime}
@@ -3319,6 +3438,14 @@ export function PracticePage(): React.ReactElement {
                 onMovePoint={movePoint}
                 onMoveEnd={() => markDirty({ a: stRef.current.a, b: stRef.current.b })}
               />
+              <button type="button" id="presetSelect" className={styles.presetTrigger}
+                data-value={selectedPresetId} disabled={!videoId} aria-haspopup="dialog"
+                aria-expanded={videoSheet === 'preset'} onClick={() => setVideoSheet('preset')}>
+                <strong>{presets[presetIndex]?.name ?? t('practice.fullSong')}</strong>
+                <span aria-hidden="true">⌄</span>
+                <small>{t('practice.presetCount', { total: presets.length })}</small>
+              </button>
+              </>
             ) : (
               <div className={`pp-seek ${styles.ppSeek}`} id="seekRow">
                 <span className={`pp-time ${styles.ppTime}`} id="tNow">
@@ -3428,6 +3555,7 @@ export function PracticePage(): React.ReactElement {
             <div
               id="recPop"
               className={`${styles.ppRecPop} ${recMsg.err ? styles.ppRecPopErr : ''}`}
+              data-drive-info={effectiveView === 'video' && recInfoOpen || undefined}
               role="group"
               aria-label={t('practice.secRecToday')}
               hidden={!recPopVisible}
@@ -3500,7 +3628,8 @@ export function PracticePage(): React.ReactElement {
                 nowText={formatPlayerTime(currentTime, true)}
                 durationText={formatPlayerTime(duration)}
                 presetText={presetIndex >= 0 ? t('practice.presetPos', { n: presetIndex + 1, total: presets.length }) : ''}
-                recText={recording ? t('practice.recElapsed', { time: formatPlayerTime(recElapsedSec) }) : ''}
+                markPoint={markPoint}
+                onMark={handleMark}
                 disabled={!videoId}
                 playing={playing}
                 recording={recording}
@@ -3620,7 +3749,10 @@ export function PracticePage(): React.ReactElement {
               </button>
             </div>
             )}
-            <div className={styles.ppFoot}>
+            {effectiveView === 'video' && videoSheet !== 'loop' && (
+              <p className={styles.markError} id="markError" role="status">{markError}</p>
+            )}
+            {effectiveView === 'score' && <div className={styles.ppFoot}>
               <span className={styles.ppFootStatus}>
                 <button
                   type="button"
@@ -3656,22 +3788,21 @@ export function PracticePage(): React.ReactElement {
                   {t('practice.driveStatusOff')}
                 </button>
               </span>
-            </div>
+            </div>}
             </section>
-            {/* DC-2a 임시 자리: 2b에서 구간 다듬기·구간 프리셋 시트로 옮긴다 */}
-            {effectiveView === 'video' && controlBox}
           </div>
 
           <div className={styles.ppSide}>
             {effectiveView === 'video' ? sideCells && cells : controlBox}
-            {videoId && (
+            {(videoId || (effectiveView === 'video' && driveActionNeeded)) && (
               <section id="songRecord" className={styles.songRecord} aria-label={t('practice.ariaSongRecord')} hidden={effectiveView === 'score'}>
-                <SongRecordPanel
+                {videoId ? <SongRecordPanel
+                  headerActions={effectiveView === 'video' ? takeStatus : undefined}
                   songId={song?.id ?? null}
                   loggedIn={Boolean(activeUid) && apiClient.isLoggedIn()}
                   reloadKey={srReloadKey}
                   onSessionDeleted={() => void loadSongList({ silent: true })}
-                />
+                /> : takeStatus}
               </section>
             )}
             <section
@@ -4069,7 +4200,28 @@ export function PracticePage(): React.ReactElement {
         </div>
       </div>
 
-      {song && presetDialogSongId === song.id && pointA != null && pointB != null ? (
+      {effectiveView === 'video' && videoSheet === 'loop' && (
+        <LoopSheet dialogRef={videoSheetRef} a={pointA} b={pointB} format={formatPlayerTime} error={markError}
+          onClose={closeVideoSheet} onSet={handleSetPoint} onNudge={handleNudge}
+          onClear={() => void handleClearLoop()} onArm={armLoop} />
+      )}
+      {effectiveView === 'video' && videoSheet === 'preset' && (
+        <PresetSheet dialogRef={videoSheetRef} presets={presets} selected={selectedPresetId} format={formatPlayerTime}
+          canSave={canSavePreset} hint={presetHint} onClose={closeVideoSheet}
+          onSelect={(id) => { handleSelectPreset(id); closeVideoSheet(); }}
+          onSave={() => canSavePreset ? handleSavePreset() : setPresetHintOn(true)}
+          onUpdate={() => canSavePreset ? void handleUpdatePreset() : setPresetHintOn(true)}
+          onDelete={() => void handleDeletePreset()} />
+      )}
+      {effectiveView === 'video' && recording && recordingMeta && (
+        <RecordingSheet stream={streamRef.current} time={formatPlayerTime(recElapsedSec)}
+          context={`${recordingMeta.presetName}${recordingMeta.a != null && recordingMeta.b != null
+            ? ` · ${formatPlayerTime(recordingMeta.a)}–${formatPlayerTime(recordingMeta.b)}` : ''} · ${recordingMeta.rate}×`}
+          driveNotice={driveActionNeeded ? t('practice.driveNotConnectedNotice') : undefined}
+          onDiscard={() => stopRecordingNow(true)} onStop={() => stopRecordingNow()} />
+      )}
+
+      {song && presetDialogSongId === song.id && pointA != null && pointB != null ? insideVideoSheet(
         <PresetNameDialog
           existingNames={presets.map((p) => p.name)}
           onCancel={() => closePresetDialog()}
@@ -4150,7 +4302,7 @@ export function PracticePage(): React.ReactElement {
         />
       ) : null}
 
-      {confirmState ? (
+      {confirmState ? insideVideoSheet(
         <ConfirmDialog
           title={confirmState.title}
           message={confirmState.message}
