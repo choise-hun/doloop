@@ -368,3 +368,61 @@ test('401은 편집값을 비우고 유효한 세션이 확인될 때까지 저�
   await expect(instrument(page)).toHaveValue('bass');
   expect(writes).toBe(1);
 });
+
+// DC-1 공통 시트(Sheet) — 개발산출물/명세/DC_구현명세.md §4.4. PRACTICE 설정이 첫 사용처다
+for (const [width, height, want] of [
+  [1280, 800, { x: 860, y: 0, width: 420, height: 800 }],
+  [821, 700, { x: 401, y: 0, width: 420, height: 700 }],
+]) {
+  test(`DC1-S1 ${width}px 설정은 오른쪽 420px 전체 높이 패널, 왼쪽 2px 선`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await mockApp(page, STATES.guest);
+    await page.goto(entry);
+    await gear(page).click();
+    const dialog = page.getByRole('dialog');
+    expect(await dialog.boundingBox()).toEqual(want);
+    const edge = await dialog.evaluate((el) => { const s = getComputedStyle(el, '::before'); return [s.width, s.height, s.backgroundColor]; });
+    expect(edge).toEqual(['2px', `${height}px`, 'rgb(29, 29, 31)']);
+  });
+}
+
+test('DC1-S2 390px 설정은 아래 시트: 화면 86% 이하, 위 모서리만 3px, 본문만 스크롤', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  await gear(page).click();
+  const dialog = page.getByRole('dialog');
+  const box = await dialog.boundingBox();
+  expect([box.x, box.width, box.y + box.height]).toEqual([0, 390, 700]);
+  expect(box.height).toBeLessThanOrEqual(700 * 0.86 + 0.5);
+  expect(await dialog.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('3px 3px 0px 0px');
+  const apply = await dialog.getByRole('button', { name: '적용' }).boundingBox();
+  expect(apply.y + apply.height).toBeLessThanOrEqual(700);
+  expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+});
+
+test('DC1-S3 시트는 Esc·X·배경 누르기로 닫히고 연 버튼으로 포커스가 돌아온다, 안쪽 누름·끌어 나가기·하위 cancel은 닫지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  const dialog = page.getByRole('dialog');
+  const closers = [
+    () => page.keyboard.press('Escape'),
+    () => dialog.getByRole('button', { name: '설정 닫기' }).click(),
+    () => page.mouse.click(300, 400),
+  ];
+  for (const close of closers) {
+    await gear(page).click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(870, 400); // 패널 안 여백
+    await page.mouse.move(870, 400);
+    await page.mouse.down();
+    await page.mouse.move(300, 400);
+    await page.mouse.up();
+    await dialog.locator('select').first().dispatchEvent('cancel', { bubbles: true });
+    await expect(dialog).toBeVisible();
+    await close();
+    await expect(dialog).toHaveCount(0);
+    await expect(gear(page)).toBeFocused();
+  }
+});

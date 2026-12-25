@@ -50,6 +50,12 @@ function browserCheck(o) {
     return tag + (cls ? '.' + cls : '') + (text ? ` "${text.length > 16 ? text.slice(0, 16) + '…' : text}"` : '');
   };
 
+  // DC-1: 상단 바는 스크롤해도 화면 위에 고정된다(sticky). 스크롤된 상태에서는 본문 위에 겹쳐 보이는 것이 정상이므로
+  // 재는 동안만 문서 안의 원래 자리로 되돌린다. 원래 자리에서의 겹침은 그대로 잡는다
+  const stuck = document.querySelector('nav.site-nav');
+  const stuckInline = stuck ? stuck.style.position : '';
+  if (stuck) stuck.style.position = 'relative';
+
   // --- 보이는 요소
   const inSvg = (el) => el.tagName !== 'svg' && el.closest('svg') !== null;
   const visible = (el) => {
@@ -452,6 +458,7 @@ function browserCheck(o) {
     }
   }
 
+  if (stuck) stuck.style.position = stuckInline;
   return { fails: [...new Set(fails)], warns: [...new Set(warns)], cards: [...cards].map(label) };
 }
 

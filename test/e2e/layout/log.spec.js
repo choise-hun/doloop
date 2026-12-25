@@ -37,7 +37,7 @@ test('UI-1 T4 TRAILS 타이틀 검증: LogPage의 h1 텍스트가 TRAILS인지 �
   await expect(page.locator('#logHeader h1')).toHaveText('TRAILS');
 });
 
-test('UI-1 T5 1120px 레이아웃 검증: LogPage 메인 컨테이너 최대 너비가 1120px', async ({ page }) => {
+test('UI-1 T5 레이아웃 검증: LogPage 본문 폭 1200px(여백 40px씩 더해 1280px, DC-1)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApp(page, STATES.guest);
   await page.goto('/log.html', { waitUntil: 'load' });
@@ -45,7 +45,7 @@ test('UI-1 T5 1120px 레이아웃 검증: LogPage 메인 컨테이너 최대 너
   const main = page.locator('main');
   const box = await main.boundingBox();
   expect(box).not.toBeNull();
-  expect(Math.abs(box.width - 1120)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.width - 1200)).toBeLessThanOrEqual(1);
 });
 
 // DS2-3: TRAILS 4:6 전환 — 네 변 1px 패널(SB-1)·세그먼트 3px 틀·종이+밑줄 선택·필은 상태마다 1개 이하

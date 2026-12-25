@@ -582,11 +582,13 @@ test('UF1-1 홈 틀은 넓은 창에서 1760px까지, 1280에선 창 폭을 따�
     await page.setViewportSize({ width: vw, height: 1000 });
     await page.goto('/index.html', { waitUntil: 'load' });
     await page.locator('#weeklyStreakCard').waitFor();
-    const w = await page.locator('[data-shell-variant="home"]').evaluate((el) => el.getBoundingClientRect().width);
+    const w = await page.locator('[data-shell-variant="home"] > main').evaluate((el) => el.getBoundingClientRect().width);
     if (want) expect(Math.round(w)).toBe(want);
     else expect(w).toBeGreaterThan(1120 - 80);
     const nav = await page.locator('nav.site-nav').evaluate((el) => el.getBoundingClientRect().width);
-    expect(Math.abs(nav - w)).toBeLessThanOrEqual(1);
+    // DC-1: 상단 바는 본문 틀이 아니라 화면 폭 전체다
+    const page100 = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(Math.abs(nav - page100)).toBeLessThanOrEqual(1);
   }
 });
 

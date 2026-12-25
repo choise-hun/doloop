@@ -1,122 +1,133 @@
-.shell {
+/* DC-1(2026-12-25): 상단 바·하단 탭 바는 화면 폭 전체, 본문만 가운데 틀 안에 둔다.
+   값의 근거: 개발산출물/명세/DC_구현명세.md §4.2·§6.1, 시안 .dtop/.mtop/.tabs/.pg */
+.frame {
   width: 100%;
-  max-width: var(--container-max);
+}
+
+.shell,
+.playerShell {
+  width: 100%;
   margin: 0 auto;
+  padding: 28px max(var(--page-side), env(safe-area-inset-right, 0px)) 40px
+    max(var(--page-side), env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
+}
+
+/* 여백을 포함해 1280px */
+.shell {
+  max-width: calc(var(--container-max) + 2 * var(--page-side));
   gap: 20px;
 }
 
 .playerShell {
-  width: 100%;
   /* WF-2: 창이 넓으면 영상도 커진다. 상한은 --player-max, 그리고 영상(16:9)+타임라인+재생 줄이 창 높이 안에 들어오는 폭.
-     376px = 오른쪽 열 360 + 열 간격 16, 511px = 영상 밖 세로 요소(UR2-2 PLAYER 머리: 제목 42 + 설명 20 + 탭 줄 41 + 간격 ≈ 119 + 곡 제목 행·타임라인·재생 줄·여백 383 + 여유).
-     창이 낮아도 기존 폭(--container-max)보다 줄이지는 않는다 */
-  max-width: max(var(--container-max), min(var(--player-max), calc((100dvh - 511px) * 16 / 9 + 376px)));
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
+     376px = 오른쪽 열 360 + 열 간격 16, 517px = 영상 밖 세로 요소(UR2-2 PLAYER 머리: 제목 42 + 설명 20 + 탭 줄 41 + 간격 ≈ 119 + 곡 제목 행·타임라인·재생 줄·여백 389(DC-1 상단 바) + 여유).
+     창이 낮아도 1120px보다 줄이지는 않는다. DC-2에서 새 배치로 다시 정한다 */
+  max-width: calc(max(1120px, min(var(--player-max), calc((100dvh - 517px) * 16 / 9 + 376px))) + 2 * var(--page-side));
+  /* DC-2 전까지의 임시값(시안 28px): 1920×1080에서 영상 1000px 이상 + 재생 줄까지 한 화면(WF-2)을 지킨다 */
+  padding-top: 26px;
   gap: 12px;
 }
 
+/* UF-1 D2: 홈은 큰 화면에서 플레이어 틀 상한(--player-max)까지 넓어진다 */
+.homeShell {
+  max-width: calc(var(--player-max) + 2 * var(--page-side));
+}
+
 .siteNav {
+  position: sticky;
+  top: 0;
+  z-index: 15;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  width: 100%;
-  max-width: var(--container-max);
-  min-height: var(--header-height);
-  margin: 0 auto;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--seam-hairline);
+  gap: 6px;
+  height: var(--topbar-real-height);
+  padding: env(safe-area-inset-top, 0px) max(28px, env(safe-area-inset-right, 0px)) 0
+    max(28px, env(safe-area-inset-left, 0px));
+  border-bottom: 2px solid var(--ink);
+  background: var(--bg);
   font-family: var(--font-display);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 14px;
-  letter-spacing: 0.02em;
 }
 
-.brandLink {
-  display: inline-flex;
-  align-items: center;
-  color: var(--ink);
-  text-decoration: none;
-  padding: 8px 2px;
-  white-space: nowrap;
-}
-
-.navLogo {
-  display: block;
-  height: 16px;
-  aspect-ratio: 416 / 100;
-  flex-shrink: 0;
-}
-
-.brandLink:hover,
-.navItem:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.brandLink[aria-current="page"],
-.navItem[aria-current="page"] {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+/* 열린 검색·계정 팝오버가 본문의 떠 있는 요소보다 위에 온다. 닫혀 있으면 서랍(z 20)이 상단 바를 덮는다 */
+.navOpen {
+  z-index: 45;
 }
 
 .navMain {
   display: flex;
-  align-items: center;
-  gap: 0 20px;
-  flex-wrap: wrap;
+  align-self: stretch;
+  gap: 4px;
   min-width: 0;
 }
 
 .navLinks {
   display: flex;
+  align-self: stretch;
   align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
 }
 
-/* UR2-1: 로그인 상단 우측(업로드·검색·계정)은 8px 간격 */
-.navLinks.navLinksUser {
-  gap: 8px;
+.brandLink {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-right: 24px;
+  color: var(--ink);
+}
+
+.navLogo {
+  display: block;
+  width: 86px;
+  height: auto;
+  aspect-ratio: 416 / 100;
+  flex-shrink: 0;
 }
 
 .navItem {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 14px;
   color: var(--ink);
   text-decoration: none;
-  padding: 8px 2px;
   white-space: nowrap;
+}
+
+.navMainItem {
+  color: var(--muted);
+}
+
+.navItem:hover {
+  color: var(--ink);
+}
+
+.navItem[aria-current="page"] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--ink);
 }
 
 .navIconLink {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-block);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   color: var(--ink);
 }
 
 .navIconLink:hover,
 .navIconLink[aria-current="page"] {
-  background: var(--surface2);
-}
-
-/* UR2-1(2026-12-10 요구 §2.2-1): PLAYER도 다른 메뉴와 같은 검정 글자. ▶·주황(UR-1)은 지웠다.
-   클래스는 정렬 검사 묶음(navRow:center-y@821)을 위해 남긴다 */
-.navPlayer {
-  color: var(--ink);
+  background: var(--select-bg);
 }
 
 .siteFoot {
   width: 100%;
-  max-width: var(--container-max);
-  margin: 0 auto;
   display: flex;
   align-items: center;
   padding-top: 16px;
@@ -179,19 +190,6 @@
   min-width: 0;
 }
 
-/* WF-2: 플레이어 화면은 머리 메뉴·꼬리(라이트|다크)도 넓어진 틀 폭을 따른다 */
-.playerShell .siteNav,
-.playerShell .siteFoot {
-  max-width: none;
-}
-
-/* UF-1 D2: 홈은 큰 화면에서 플레이어 틀 상한(--player-max)까지 넓어진다. 1120px 이하 창은 그대로 */
-.homeShell {
-  max-width: var(--player-max);
-}
-
-.homeShell .siteNav,
-.homeShell .siteFoot,
 .homeShell .mainDefault {
   max-width: none;
 }
@@ -201,62 +199,41 @@
   display: none;
 }
 
-/* DS-2: 로고(66.56px + 간격)가 들어간 만큼 빠듯한 폭에서 메뉴 간격을 줄여 한 줄을 지킨다.
-   기능 메뉴가 다 보이는 821px 바로 위 구간과, 가장 좁은 전화 폭 두 곳이다 */
+/* 메뉴 5개와 검색 필이 함께 들어가는 가장 좁은 구간 */
 @media (min-width: 821px) and (max-width: 960px) {
-  .siteNav {
-    gap: 0 12px;
-  }
-
   .navMain {
-    gap: 0 8px;
-  }
-
-  .navLinks {
-    gap: 12px;
-  }
-
-}
-
-/* DS-3: 비로그인 821~840px은 간격을 다 줄여도 약 20px이 모자란다.
-   821~880px에서만 홈 링크의 글자를 숨기고 로고만 둔다(로고의 읽기 이름 RE:DO가 링크 이름으로 남는다) */
-@media (max-width: 360px) {
-  .siteNav {
-    gap: 0 8px;
-  }
-
-  .navLinks {
-    gap: 8px;
+    gap: 0;
   }
 
   .brandLink {
-    gap: 8px;
+    margin-right: 12px;
+  }
+
+  .navItem {
+    padding: 0 10px;
   }
 }
 
 @media (max-width: 820px) {
-  /* DS-3: 탭 바가 있는 폭에서는 위 메뉴 링크의 터치 높이를 44px로 맞춘다.
-     .navItem의 display를 정하므로 아래 .navMainItem(display: none)보다 앞에 둔다 */
-  .brandLink,
+  .shell,
+  .playerShell {
+    padding-top: 8px;
+    /* 고정 탭 바의 실제 높이(안전 영역 포함) + 아래 여백 28px */
+    padding-bottom: calc(var(--tabbar-real-height, 62px) + 28px);
+  }
+
+  .siteNav {
+    padding-left: max(var(--page-side), env(safe-area-inset-left, 0px));
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    border-bottom: 0;
+  }
+
   .navItem {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+    padding: 0 10px;
   }
 
   .navMainItem {
     display: none;
-  }
-
-  .navIconLink {
-    width: 44px;
-    height: 44px;
-  }
-
-  .shell,
-  .playerShell {
-    /* 고정 탭 바 높이 + 하단 여백(16px) + safe-area (CM-UI) */
-    padding-bottom: calc(var(--tabbar-real-height, 56px) + 16px + env(safe-area-inset-bottom, 0px));
   }
 
   .tabBar {
@@ -269,14 +246,10 @@
     right: 0;
     bottom: 0;
     z-index: 10;
-    padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
-      max(8px, env(safe-area-inset-left, 0px));
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     background: var(--bg);
-    border-top: 1px solid var(--seam-hairline);
+    border-top: 2px solid var(--ink);
     font-family: var(--font-display);
-    font-weight: 800;
-    font-size: 12px;
-    letter-spacing: 0.02em;
   }
 
   .tabItem {
@@ -284,29 +257,24 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    min-height: 56px;
+    gap: 4px;
+    min-height: 60px;
     color: var(--muted);
     text-decoration: none;
     white-space: nowrap;
     text-align: center;
     font-size: 12px;
-    line-height: 1.1;
-    padding: 6px 2px;
-  }
-
-  .tabPlayer {
-    color: var(--ink);
+    font-weight: 700;
   }
 
   .tabItem[aria-current="page"] {
     color: var(--ink);
-    box-shadow: inset 0 2px 0 var(--fill1);
+    font-weight: 800;
   }
 }
 
-/* PX-1: 5칸이 되면 360px 이하에서 PRACTICE(약 66px)가 같은 폭 칸보다 넓다 → 글자 길이에 맞춰 칸을 나눈다 */
-@media (max-width: 360px) {
+/* PX-1: 340px 미만에서는 PRACTICE가 같은 폭 칸보다 넓다 → 글자 길이에 맞춰 칸을 나눈다 */
+@media (max-width: 339px) {
   .tabBar {
     grid-auto-columns: auto;
   }

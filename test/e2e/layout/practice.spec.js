@@ -378,8 +378,8 @@ test('T5 (UI-3): 시작/끝 라벨, 0/3초 버튼, 1120px 정렬 및 재생 버�
   await expect(page.locator('#btnWaitTimer')).toHaveText('0s');
 
   // 3. WF-2: 창이 낮으면(1280×800) 플레이어 틀은 기존 1120px을 유지한다(넓은 창은 WF2-W)
-  const shell = page.locator('[data-shell-variant="player"]');
-  const box = await shell.boundingBox();
+  const main = page.locator('[data-shell-variant="player"] > main');
+  const box = await main.boundingBox();
   expect(box.width).toBe(1120);
 
   // 4. 재생 버튼(#playBtn)도 보조 버튼(#backBtn)과 같은 3px 블록(UXR-1 D8 같은 모양 유지 + DS2-3 블록 3px)
@@ -639,19 +639,20 @@ for (const [w, h, minVideo, fits] of [[1920, 1080, 1000, true], [1440, 900, 720,
     await page.locator('#seekRow').waitFor();
     const r = await page.evaluate(() => {
       const b = (sel) => document.querySelector(sel).getBoundingClientRect();
-      return { shell: b('[data-shell-variant="player"]'), nav: b('nav.site-nav'), foot: b('footer'), video: b('#videoBox'), play: b('#ppPlayCard'), ctl: b('#ppCtl') };
+      return { shell: b('[data-shell-variant="player"]'), page: document.documentElement.clientWidth, nav: b('nav.site-nav'), foot: b('footer'), video: b('#videoBox'), play: b('#ppPlayCard'), ctl: b('#ppCtl') };
     });
     expect(r.video.width).toBeGreaterThanOrEqual(minVideo);
-    expect(r.shell.width).toBeLessThanOrEqual(1760);
+    expect(r.foot.width).toBeLessThanOrEqual(1760);
     // 1440×900은 UR2-2 머리 +75px로 틀 폭이 바닥(--container-max 1120)에 닿아 재생 줄이 첫 화면 아래(≈928px)로 내려간다 — 결과/UR2-2.md
     if (fits) expect(r.play.bottom).toBeLessThanOrEqual(h);
     else expect(r.play.bottom).toBeLessThanOrEqual(h + 40);
-    expect(Math.abs(r.nav.left - r.video.left)).toBeLessThanOrEqual(1);
-    expect(Math.abs(r.nav.right - r.ctl.right)).toBeLessThanOrEqual(1);
+    // DC-1: 상단 바는 화면 폭 전체, 본문은 가운데 틀
+    expect(Math.abs(r.nav.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.nav.right - r.page)).toBeLessThanOrEqual(1);
     expect(Math.round(r.ctl.width)).toBe(360); // 오른쪽 열은 그대로
-    // 꼬리(라이트|다크 줄)도 머리 메뉴처럼 넓어진 틀 폭을 따른다
-    expect(Math.abs(r.foot.left - r.nav.left)).toBeLessThanOrEqual(1);
-    expect(Math.abs(r.foot.right - r.nav.right)).toBeLessThanOrEqual(1);
+    // 꼬리(라이트|다크 줄)도 넓어진 본문 틀 폭을 따른다
+    expect(Math.abs(r.foot.left - r.video.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.foot.right - r.ctl.right)).toBeLessThanOrEqual(1);
   });
 }
 

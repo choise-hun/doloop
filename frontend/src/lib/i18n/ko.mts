@@ -60,8 +60,7 @@ export const KO = {
   'nav.login': 'LOGIN',
   'nav.loginAria': 'Google 계정으로 로그인',
   // UR2-1 상단 통합 내비 · 업로드 메뉴 · 곡 추가 · 전역 검색
-  'nav.upload': "업로드",
-  'nav.search': "검색",
+  'nav.searchPill': "곡·노트 검색",
   'nav.accountMenu': "계정 메뉴 ({who})",
   'nav.menuAccount': "계정 설정",
   'nav.menuActivity': "커뮤니티 활동 이력",

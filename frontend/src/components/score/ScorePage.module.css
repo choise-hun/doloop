@@ -209,7 +209,7 @@
 .drawHint { margin: 0; font-size: 13px; color: var(--ink); }
 .selbar {
   position: sticky;
-  top: 0;
+  top: var(--topbar-real-height);
   z-index: 3;
   display: flex;
   align-items: center;

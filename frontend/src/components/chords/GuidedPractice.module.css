@@ -4,13 +4,13 @@
   min-width: 0;
 }
 
-.header, .dialogHeader, .runHeader, .actions {
+.header, .runHeader, .actions {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.header h1, .dialogHeader h2, .runHeader h2, .runHeader p, .actions p {
+.header h1, .runHeader h2, .runHeader p, .actions p {
   margin: 0;
 }
 
@@ -155,27 +155,6 @@
   opacity: 0.55;
 }
 
-.dialog {
-  box-sizing: border-box;
-  width: min(600px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  padding: 16px;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-.dialogBody {
-  min-height: 0;
-  overflow-y: auto;
-}
-
 /* UR-1: 악기·튜닝은 다른 설정 칸처럼 내용 폭(fit-content) — 반 폭씩 늘이면 열린 목록이 창을 덮는다 */
 .instrumentFields {
   display: flex;
@@ -183,24 +162,7 @@
   gap: 8px 12px;
 }
 
-.dialog::backdrop {
-  background: var(--scrim);
-}
-
-.dialogHeader {
-  justify-content: space-between;
-}
-
-.dialogHeader h2 {
-  font-size: 18px;
-}
-
-.dialogHeader button {
-  height: 44px;
-  width: 44px;
-}
-
-.dialog > .status:empty {
+.notice:empty {
   display: none;
 }
 
@@ -268,10 +230,6 @@
 .settingsSection summary {
   padding-block: 8px;
   cursor: pointer;
-}
-
-.dialog footer {
-  margin-top: 12px;
 }
 
 @media (max-width: 600px) {

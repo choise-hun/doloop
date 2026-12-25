@@ -915,7 +915,7 @@ test('SR-19 tab height tracks content changes without resize', async ({ page }) 
   const tabs = page.locator('[data-tabbar]');
   await tabs.locator('a').first().evaluate((el) => { el.textContent = 'Long navigation label '.repeat(15); });
   await expect.poll(() => tabs.evaluate((el) => {
-    const shell = el.parentElement;
+    const shell = document.querySelector('[data-shell-variant]');
     return parseFloat(getComputedStyle(shell).paddingBottom) - el.getBoundingClientRect().height;
   })).toBeGreaterThanOrEqual(16);
 });

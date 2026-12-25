@@ -9,7 +9,7 @@ import { communityEnabled } from '../../lib/features';
 import { filterAndRank, SEARCH_GROUP_LIMIT, searchGroupOrder, type SearchGroup } from '../../lib/globalSearch.mts';
 import { folderTitle } from '../community/CommunityParts';
 import { NavIcon } from '../common/IconButton';
-import { usePopoverDismiss } from './NavUploadMenu';
+import { usePopoverDismiss } from './navPopover';
 import styles from './NavPopover.module.css';
 
 /** FEED 검색과 같은 지연(CommunityPage 검색 250ms) */
@@ -38,7 +38,7 @@ export function GlobalSearch({ open, onOpenChange, onCommunity }: GlobalSearchPr
   const anchor = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   usePopoverDismiss(open, anchor, trigger, () => onOpenChange(false));
-  const label = t('nav.search');
+  const label = t('nav.searchPill');
 
   return (
     <span ref={anchor} className={styles.anchor}>
@@ -46,7 +46,7 @@ export function GlobalSearch({ open, onOpenChange, onCommunity }: GlobalSearchPr
         ref={trigger}
         type="button"
         id="navSearchBtn"
-        className={styles.iconTrigger}
+        className={`${styles.iconTrigger} ${styles.searchTrigger}`}
         aria-label={label}
         title={label}
         aria-expanded={open}
@@ -55,6 +55,7 @@ export function GlobalSearch({ open, onOpenChange, onCommunity }: GlobalSearchPr
         onClick={() => onOpenChange(!open)}
       >
         <NavIcon icon="search" size={20} />
+        <span className={styles.searchLabel}>{label}</span>
       </button>
       {/* 닫으면 패널을 내린다 → 검색어·기억한 목록·진행 중 요청이 함께 사라진다(다시 열면 최신) */}
       {open && <SearchPanel trigger={trigger} onCommunity={onCommunity} onNavigate={() => onOpenChange(false)} />}

@@ -66,10 +66,13 @@
   --card-shadow: 0 6px 18px var(--shadow-ambient);
 
   /* 8. 레이아웃 정렬 규격 */
-  --container-max: 1120px;
+  --container-max: 1200px; /* DC-1: 본문 폭. 좌우 여백 40px씩을 더하면 1280px */
   --page-narrow-max: 840px;
   --player-max: 1760px; /* WF-2: 플레이어 화면 틀 폭 상한 */
-  --header-height: 48px;
+  --header-height: 64px; /* DC-1: 데스크톱 상단 바. ≤820px은 56px(아래) */
+  --page-side: 40px; /* DC-1: 화면 좌우 여백. ≤820px 20px, ≤374px 16px(아래) */
+  /* 고정된 상단 바가 실제로 차지하는 높이(앱의 상태 표시줄 여백 포함) */
+  --topbar-real-height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
 
   /* 9. DS2 표면·조형 색·줄눈·릴리프 (파생 색은 oklab 산식을 미리 계산한 hex) */
   --paper: #F1F4F7;
@@ -237,8 +240,24 @@
   box-sizing: border-box;
 }
 
+/* DC-1: 하단 탭 바가 나오는 폭의 상단 바와 여백 */
+@media (max-width: 820px) {
+  :root {
+    --header-height: 56px;
+    --page-side: 20px;
+  }
+}
+
+@media (max-width: 374px) {
+  :root {
+    --page-side: 16px;
+  }
+}
+
 html {
   -webkit-text-size-adjust: 100%;
+  /* 고정된 상단 바가 scrollIntoView·해시로 찾아간 제목을 가리지 않게 한다 */
+  scroll-padding-top: calc(var(--topbar-real-height) + 8px);
 }
 
 body {
@@ -248,11 +267,7 @@ body {
   font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.55;
-  padding-block: 20px 56px;
-  /* M1A-2: 앱(노치·상태 표시줄) 위 여백. 브라우저에서는 env()가 0이라 20px 그대로 */
-  padding-top: calc(20px + env(safe-area-inset-top, 0px));
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  /* DC-1: 화면 여백과 앱의 안전 영역은 AppShell이 맡는다(상단 바가 화면 폭 전체) */
 }
 
 a {

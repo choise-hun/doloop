@@ -128,8 +128,8 @@ for (const width of [304, 320, 390, 768, 960, 961, 1150, 1280, 1972]) {
     expect(pageSize[0]).toBe(pageSize[1]);
     if (width >= 961) {
       const main = await page.locator('main').boundingBox();
-      const nav = await page.locator('.site-nav').boundingBox();
-      expect(Math.abs(main.width - nav.width)).toBeLessThanOrEqual(1);
+      // DC-1: 본문은 좌우 40px 여백, 최대 1200px. 상단 바는 화면 폭 전체다
+      expect(Math.abs(main.width - Math.min(1200, pageSize[1] - 80))).toBeLessThanOrEqual(1);
       const add = await page.locator('#noteFolderAddBtn').boundingBox();
       const filter = await page.locator('#noteKindFilter').boundingBox();
       expect(Math.abs(add.y + add.height / 2 - filter.y - filter.height / 2)).toBeLessThanOrEqual(1);
