@@ -355,17 +355,24 @@ function LegacyChords(): React.ReactElement {
   const scWinLo = Math.max(0, Math.min(scPos, scTuning.frets + 1 - scWindowCount));
   const scWinHi = scWinLo + scWindowCount - 1;
 
-  /** 순환 자리 ci의 키·폼·칠 순서. 재생 중 다음 키의 첫 음도 여기서 바로 구한다 */
-  function scaleAt(ci: number) {
+  /** 순환 자리 ci의 키와 폼. 지판 범위(줌·위치)와 무관하다 */
+  function scaleFormAt(ci: number) {
     const key = scMode === 'circle' ? scCircleList[ci] : CT.scaleInfo(scRoot, scType);
     const blocks = scEffBlock > 0 ? CT.scaleBlocks(key.root, scType, scTuning.open, scTuning.frets) : [];
     const nps = scEffNps > 0 ? CT.scaleNps3(key.root, scType, selectedTuning, scEffNps) : null;
     // 활성 폼 일반화(명세 §7.3): CAGED 블럭과 3NPS 포지션이 같은 경로로 지판·재생에 들어간다.
     const form = blocks.find((b) => b.blockId === scEffBlock) || blocks[0] || nps;
-    return { key, nps, form, seq: scaleSequence(isKeyboard, key, scType, scRange, scTuning, scWinLo, scWinHi, form) };
+    return { key, nps, form };
   }
-  const scale = useMemo(() => scaleAt(scCi),
-    [scCi, scMode, scCircleList, scRoot, scType, scEffBlock, scEffNps, selectedTuning, isKeyboard, scRange, scWinLo, scWinHi]);
+  /** 키·폼에 칠 순서를 더한다. 재생 중 다음 키의 첫 음도 여기서 바로 구한다 */
+  function withSequence(shape: ReturnType<typeof scaleFormAt>) {
+    return { ...shape, seq: scaleSequence(isKeyboard, shape.key, scType, scRange, scTuning, scWinLo, scWinHi, shape.form) };
+  }
+  const scaleAt = (ci: number) => withSequence(scaleFormAt(ci));
+  // 폼을 범위와 따로 기억한다. 범위에 묶으면 위치를 옮길 때마다 폼이 새로 생겨 아래 자동 맞춤이 되돌린다
+  const scShape = useMemo(() => scaleFormAt(scCi),
+    [scCi, scMode, scCircleList, scRoot, scType, scEffBlock, scEffNps, selectedTuning]);
+  const scale = useMemo(() => withSequence(scShape), [scShape, isKeyboard, scRange, scWinLo, scWinHi]);
   const { key: scCurrentKey, nps: scNpsForm, form: scActiveForm, seq: scSeqNotes } = scale;
   const scNow = activeTab === 'scale' && loop.step != null ? scSeqNotes[loop.step] : undefined;
 
@@ -448,8 +455,11 @@ function LegacyChords(): React.ReactElement {
       if (step === order.length) {
         step = 0;
         if (toneAuto) {
-          quality = CT.ARP_Q[(CT.ARP_Q.indexOf(quality) + 1) % CT.ARP_Q.length];
-          order = toneAt(quality).order;
+          // 이 악기·근음에서 칠 수 없는 성질은 건너뛴다. 지금 성질은 칠 수 있으므로 반드시 끝난다
+          do {
+            quality = CT.ARP_Q[(CT.ARP_Q.indexOf(quality) + 1) % CT.ARP_Q.length];
+            order = toneAt(quality).order;
+          } while (!order.length);
           setToneQ(quality);
         }
       }

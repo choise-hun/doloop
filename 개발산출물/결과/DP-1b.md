@@ -12,7 +12,7 @@
 - 매트릭스는 전위 그림 4장과 성질 칩 9개(사용자 결정 2026-12-25). 드롭 6종은 그대로다.
 - 시안에 없는 기존 그림·카드는 조작줄 아래에 이어 둔다.
 
-파일별 목록은 [진행 파일 "DP-1b 시니어 구현"](../진행_DC_녹음콘솔이식.md)에 있다. 4단계에서 제품·테스트 코드는 고치지 않았다.
+파일별 목록은 [진행 파일 "DP-1b 시니어 구현"](../진행_DC_녹음콘솔이식.md)에 있다. 4단계에서는 아래 "CI와 리뷰"의 리뷰 지적 3건만 고쳤다.
 
 ## 검증 (4단계, Node 24.16.0)
 
@@ -21,14 +21,14 @@
 | `git diff --check` | 통과 |
 | `npm run build` (tsc 포함) | 성공 |
 | `npm test` | 675건 중 670 통과·5 스킵·실패 0 |
-| `npm run test:e2e` (**중간 step 전체 회귀**) | 1,592건 중 1,591 통과·1 실패(`E3-①`) |
+| `npm run test:e2e` (**중간 step 전체 회귀**) | 1,595건 중 1,594 통과·1 실패(`E3-①`). 리뷰 수정 뒤 다시 실행한 결과다(수정 전 1,591/1,592) |
 | `LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/chords.spec.js` | 91 통과, 캡처 생성 |
 
 `note-editor.spec.js` `E3-①`은 Mac에서 원래 나는 실패다(테스트의 `Control+End`가 macOS에서 커서를 끝으로 옮기지 않는다, [결과/SB-1 §4](SB-1.md#4-검증)). 노트 편집기는 이번 변경 범위 밖이다.
 
-캡처 가운데 390(매트릭스·탑노트 5도권·재해석), 768(더블 스탑), 1150(코드톤), 1280(2-5-1 탐색·진행 연주·스케일 다크)을 눈으로 확인했고 겹침·잘림은 찾지 못했다. 로컬 앱 직접 조작은 시니어가 했고 그 뒤 제품 코드가 바뀌지 않아 반복하지 않았다.
+캡처 가운데 390(매트릭스·탑노트 5도권·재해석), 768(더블 스탑), 1150(코드톤), 1280(2-5-1 탐색·진행 연주·스케일 다크)을 눈으로 확인했고 겹침·잘림은 찾지 못했다. 로컬 앱 직접 조작은 시니어가 했다. 캡처는 리뷰 수정 전 코드이며, 수정 3건의 화면 동작은 `DP1B-S6`~`S8`이 Chromium에서 조작해 확인한다.
 
-코드 검토(`ChordsPage.tsx`, `ProgressionPlayTab.tsx`, `AllParts.tsx`, `allMusic.ts`, `usePracticeLoop.ts`, `ChordDiagrams.tsx`)에서 고칠 결함은 찾지 못했다.
+코드 검토(`ChordsPage.tsx`, `ProgressionPlayTab.tsx`, `AllParts.tsx`, `allMusic.ts`, `usePracticeLoop.ts`, `ChordDiagrams.tsx`)에서 4단계가 직접 찾은 결함은 없었고, 아래 3건은 놓쳤다가 자동 리뷰에서 잡혔다.
 
 ## 흐름 점검
 
@@ -53,4 +53,12 @@
 
 ## CI와 리뷰
 
-PR 생성 뒤 기록한다.
+[PR #176](https://github.com/choise-hun/doloop/pull/176). 첫 head `4b7c3f1`: CI 체크 6개 통과, Codex P2 3건. 셋 다 현재 코드에서 재현돼 **반영**했다. 회귀 검사 3개는 수정 전 실패, 수정 후 통과를 확인했다.
+
+| 지적 | 판정·수정 | 검사 |
+| --- | --- | --- |
+| [자동 전환이 칠 수 없는 성질로 넘어가면 예외로 멈춤](https://github.com/choise-hun/doloop/pull/176#discussion_r5053765141)(6현 베이스 등) | 반영. 칠 수 없는 성질은 건너뛴다 | `DP1B-S6` |
+| [악기를 바꾸면 탭 줄 화살표가 사라짐](https://github.com/choise-hun/doloop/pull/176#discussion_r5053765148) | 반영. `EdgeScroller`가 새 자식도 다시 잰다 | `DP1B-S7` |
+| [스케일 `위치` 손잡이가 폼 자리로 되돌아감](https://github.com/choise-hun/doloop/pull/176#discussion_r5053765154) | 반영. 폼 계산을 지판 범위와 분리했다 | `DP1B-S8` |
+
+커밋 `9e2e614`에 같은 작업 폴더의 다른 세션이 만들던 `명세/YT_구현명세.md`가 섞여 `4b7c3f1`에서 추적을 해제했다. 파일은 디스크에 그대로 있고 PR의 최종 diff에는 없다(중간 커밋 이력에는 남는다).

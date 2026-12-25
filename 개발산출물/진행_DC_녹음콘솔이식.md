@@ -385,5 +385,5 @@ PR #175 머지(`ad4d7f78`) 뒤 main을 동기화하고 `step/DP-1b`를 만들었
 
 ## DP-1b 주니어 4단계 (2026-12-25 Mac · Claude)
 
-- 변경 목록 31개가 `git status`와 일치했다. 빌드·`npm test`(670 통과·5 스킵), 전체 E2E 1,591 통과·1 실패(`E3-①` Mac 기존). 제품·테스트 코드는 고치지 않았다. [결과](결과/DP-1b.md)
+- 변경 목록 31개가 `git status`와 일치했다. 빌드·`npm test`(670 통과·5 스킵), 전체 E2E 1,594 통과·1 실패(`E3-①` Mac 기존). [PR #176](https://github.com/choise-hun/doloop/pull/176) Codex P2 3건을 고치고 `DP1B-S6`~`S8`을 더했다. [결과](결과/DP-1b.md)
 - 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-2(TRAILS) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K11·K12).

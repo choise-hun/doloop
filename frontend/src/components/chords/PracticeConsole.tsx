@@ -66,9 +66,17 @@ export function EdgeScroller({ label, className, scroller, children, ...rest }: 
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    for (const child of element.children) observer.observe(child);
+    const watch = () => {
+      for (const child of element.children) observer.observe(child);
+      measure();
+    };
+    watch();
+    // 악기를 바꾸면 탭 목록이 갈린다. 새 자식도 재야 화살표가 맞는다
+    const children = new MutationObserver(watch);
+    children.observe(element, { childList: true });
     element.addEventListener('scroll', measure, { passive: true });
     return () => {
+      children.disconnect();
       observer.disconnect();
       element.removeEventListener('scroll', measure);
     };

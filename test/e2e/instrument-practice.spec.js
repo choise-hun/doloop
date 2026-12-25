@@ -1,6 +1,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('./support/mock-app');
+const { pickSetting, withSettings, expectPlaying } = require('./support/all-practice');
 
 const api = '**/api/v1/me/instrument-practice-settings';
 const entry = '/chords.html';
@@ -727,4 +728,44 @@ test('DP1B-S5 진행 입력: 고치면 연주하기, 뒤로가기로 앞 진행,
   await expect(page.locator('#pp-pick-dialog a[data-seed]')).toHaveCount(10);
   await page.keyboard.press('Escape');
   await expect(page.locator('#pp-pick')).toBeFocused();
+});
+
+test('DP1B-S6 코드톤 자동 전환은 그 악기에서 칠 수 없는 성질을 건너뛰고 계속 친다', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openAll(page, 'tone');
+  await page.locator('#instrument-bass').click();
+  await pickSetting(page, 'instrument-tuning', 'b6');
+  await pickSetting(page, 'tone-root', '10');
+  const quality = page.getByRole('button', { name: /^성질 / });
+  while (!(await quality.locator('b').textContent()).includes('dim7')) await quality.click();
+  await expect(page.locator('#tone-play')).toBeEnabled();
+  await withSettings(page, () => page.locator('#tone-auto').check());
+  await page.locator('#tone-bpm').fill('220');
+  await page.locator('#tone-play').click();
+  await page.clock.runFor(137 * 14);
+  await expectPlaying(page, 'tone-play', true);
+  await expect(laps(page)).toHaveText('1');
+  await expect(quality.locator('b')).not.toContainText('dim7');
+  await expect(count(page)).not.toHaveText('–');
+  expect(errors).toEqual([]);
+});
+
+test('DP1B-S7 악기를 바꿔 탭 줄이 다시 넘치면 화살표가 돌아온다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openAll(page, 'scale');
+  const next = page.locator('[role="tablist"] ~ button[data-side="next"]');
+  await expect(next).toBeVisible();
+  await page.locator('#instrument-bass').click();
+  await expect(next).toBeHidden();
+  await page.locator('#instrument-guitar').click();
+  await expect(next).toBeVisible();
+});
+
+test('DP1B-S8 스케일 위치 손잡이로 옮긴 지판은 폼으로 되돌아가지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openAll(page, 'scale');
+  const position = page.locator('#sc-pos');
+  await position.fill('5');
+  await expect(position).toHaveValue('5');
 });
