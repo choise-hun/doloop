@@ -7,10 +7,12 @@ import styles from '../../pages/ChordsPage.module.css';
 export type NoteLabelMode = 'deg' | 'name' | 'none';
 
 /** MIDI notes, or octave-qualified names, with the server keyboard's hand semantics. */
-export function KeyboardDiagramSvg({ notes, label, split = false, labelMode, onNoteClick }: {
+export function KeyboardDiagramSvg({ notes, label, split = false, handLegend = split, labelMode, onNoteClick }: {
   notes: ReadonlyArray<{ pitch: number | string; text?: string; hand?: 'lh' | 'rh'; now?: boolean }>;
   label: string;
   split?: boolean;
+  /** 그림 안의 LH·RH 표시. 옆으로 넘기는 지판은 가려지므로 끄고 아래 범례로 적는다 */
+  handLegend?: boolean;
   labelMode?: NoteLabelMode;
   onNoteClick?: (pitch: number) => void;
 }): React.ReactElement {
@@ -36,11 +38,11 @@ export function KeyboardDiagramSvg({ notes, label, split = false, labelMode, onN
     const black = [1, 3, 6, 8, 10].includes(pitch % 12);
     keys.push({ pitch, x: black ? whites * 20 - 6 : whites++ * 20, black });
   }
-  const top = split ? 22 : 0;
+  const top = handLegend ? 22 : 0;
   return (
     <svg className={styles.keyboard} data-keyboard="true" viewBox={`0 0 ${whites * 20 + 2} ${top + 94}`} role="img" aria-label={label}>
       <title>{label}</title>
-      {split && <g className={styles.keyLegend}>
+      {handLegend && <g className={styles.keyLegend}>
         <text x={2} y={13} className={styles.keyLeft}>LH</text>
         <text x={40} y={13} className={styles.keyRight}>RH</text>
       </g>}
@@ -179,7 +181,7 @@ export function geNotesToDiagram(v: { notes: Array<{ s: number; f: number; pitch
     f: n.f,
     pitch: n.pitch,
     deg: n.deg,
-    cls: n.cls === 'root' ? 'root' : n.cls === '3' || n.cls === '7' ? 'guide' : '',
+    cls: n.cls === 'root' ? 'root' : n.cls === '3' || n.cls === '7' ? 'guide' : 'other',
   }));
 }
 
@@ -300,143 +302,7 @@ function resolveDiagramNoteText(
   return n.deg ?? n.text ?? '';
 }
 
-/** 1. 기본 6현 가로 지판 (코드톤 지도 · 코드 재해석 입력용) */
-export interface FretboardSvgProps {
-  from?: number;
-  to?: number;
-  fretW?: number;
-  flip?: boolean;
-  labelMode?: NoteLabelMode;
-  open?: number[];
-  label?: string;
-  clickable?: boolean;
-  notes: ReadonlyArray<DiagramNote>;
-  onCellClick?: (s: number, f: number) => void;
-}
-
-export function FretboardSvg({
-  from = 0,
-  to = 15,
-  fretW = 44,
-  flip = false,
-  labelMode,
-  open = CT.OPEN,
-  label = t('chords.fretboardDefaultLabel'),
-  clickable = false,
-  notes,
-  onCellClick,
-}: FretboardSvgProps): React.ReactElement {
-  const L = 30;
-  const T = 14;
-  const GAP = 22;
-  const W = fretW;
-  const first = Math.max(1, from);
-  const showOpen = from === 0;
-  const xL = L + (showOpen ? 26 : 0);
-  const width = xL + (to - first + 1) * W + 10;
-  const height = T + GAP * 5 + 30;
-  const fx = (x: number) => (flip ? width - x : x);
-  // 개방현 점은 줄 시작(L)~너트(xL) 칸 가운데(DS23-C5)
-  const xOf = (f: number) => fx(f === 0 ? (L + xL) / 2 : xL + (f - first + 0.5) * W);
-  const yOf = (s: number) => T + (5 - s) * GAP;
-
-  const fretLines: number[] = [];
-  for (let f = first - 1; f <= to; f++) fretLines.push(f);
-
-  const fretLabels: number[] = [];
-  for (let f = first; f <= to; f++) fretLabels.push(f);
-
-  return (
-    <svg
-      className="fb"
-      viewBox={`0 0 ${width} ${height}`}
-      width={width}
-      height={height}
-      role="img"
-      aria-label={label}
-    >
-      {fretLines.map((f) => {
-        const x = fx(xL + (f - first + 1) * W);
-        return (
-          <line
-            key={`line-${f}`}
-            className={f === 0 ? 'nut' : 'fret'}
-            x1={x}
-            x2={x}
-            y1={T - 6}
-            y2={T + GAP * 5 + 6}
-          />
-        );
-      })}
-      {[0, 1, 2, 3, 4, 5].map((s) => (
-        <React.Fragment key={`str-${s}`}>
-          <line
-            className="str"
-            strokeWidth={(0.7 + (6 - s) * 0.22).toFixed(2)}
-            x1={fx(showOpen ? L : xL)}
-            x2={fx(width - 10)}
-            y1={yOf(s)}
-            y2={yOf(s)}
-          />
-          <text className="slab" x={fx(10)} y={yOf(s)}>
-            {6 - s}
-          </text>
-        </React.Fragment>
-      ))}
-      {fretLabels.map((f) => (
-        <text key={`flab-${f}`} className="flab" x={xOf(f)} y={T + GAP * 5 + 20}>
-          {f}
-        </text>
-      ))}
-      {clickable &&
-        [0, 1, 2, 3, 4, 5].map((s) => (
-          <React.Fragment key={`hit-row-${s}`}>
-            {showOpen && (
-              <rect
-                className="hit"
-                data-s={s}
-                data-f={0}
-                x={Math.min(fx(L - 4), fx(xL))}
-                y={yOf(s) - GAP / 2}
-                width={xL - L + 4}
-                height={GAP}
-                onClick={() => onCellClick && onCellClick(s, 0)}
-              />
-            )}
-            {fretLabels.map((f) => (
-              <rect
-                key={`hit-${s}-${f}`}
-                className="hit"
-                data-s={s}
-                data-f={f}
-                x={Math.min(fx(xL + (f - first) * W), fx(xL + (f - first + 1) * W))}
-                y={yOf(s) - GAP / 2}
-                width={W}
-                height={GAP}
-                onClick={() => onCellClick && onCellClick(s, f)}
-              />
-            ))}
-          </React.Fragment>
-        ))}
-      {notes
-        .filter((n) => n.f >= from && n.f <= to)
-        .map((n, idx) => {
-          const x = xOf(n.f);
-          const y = yOf(n.s);
-          return (
-            <g key={`nd-${n.s}-${n.f}-${idx}`} className={dotClassOf(n)}>
-              <circle cx={x} cy={y} r={9.5} />
-              <text x={x} y={y}>
-                {resolveDiagramNoteText(n, labelMode, open)}
-              </text>
-            </g>
-          );
-        })}
-    </svg>
-  );
-}
-
-/** 2. 가변 줄 수(4~7현) 넓은 가로 지판 (스케일 연습 · 보이싱 매트릭스 · 탑노트 5도권 · 2-5-1 탐색 · 더블 스탑 연습) */
+/** 1. 가변 줄 수(4~7현) 가로 지판. 연습실의 모든 가로 지판이 쓴다 */
 export interface NeckSvgProps {
   open?: number[];
   isBass?: boolean;
@@ -449,6 +315,8 @@ export interface NeckSvgProps {
   notes: ReadonlyArray<DiagramNote>;
   showStringLabels?: boolean;
   onNoteClick?: (pitch: number, note: DiagramNote) => void;
+  /** 칸을 눌러 음을 찍는 지판(코드 재해석). 칸이 음 위를 덮는다 */
+  onCellClick?: (s: number, f: number) => void;
 }
 
 export function NeckSvg({
@@ -463,6 +331,7 @@ export function NeckSvg({
   notes,
   showStringLabels = false,
   onNoteClick,
+  onCellClick,
 }: NeckSvgProps): React.ReactElement {
   const n = open.length;
   // 화면에서 음 원이 시안의 반지름 12.5px에 가깝게 보이는 그림 폭(DP-1a)
@@ -580,11 +449,29 @@ export function NeckSvg({
             </g>
           );
         })}
+      {onCellClick && open.map((_, s) => fretNums.map((f) => {
+        // 첫 프렛 칸은 너트에서 시작한다(개방현 칸을 덮지 않게)
+        const left = f === 0 ? L : f === first ? xL : lineX(f - 1);
+        const right = f === 0 ? xL : lineX(f);
+        return (
+          <rect
+            key={`hit-${s}-${f}`}
+            className="hit"
+            data-s={s}
+            data-f={f}
+            x={Math.min(fx(left), fx(right))}
+            y={yOf(s) - GAP / 2}
+            width={right - left}
+            height={GAP}
+            onClick={() => onCellClick(s, f)}
+          />
+        );
+      }))}
     </svg>
   );
 }
 
-/** 3. 코드 보이싱 + 배경 코드톤 통합 지판 래퍼 */
+/** 2. 코드 보이싱 + 배경 코드톤 통합 지판 래퍼 */
 export interface ChordNeckSvgProps {
   press: ReadonlyArray<DiagramNote>;
   ctx: ReadonlyArray<DiagramNote>;
@@ -645,7 +532,7 @@ export function ChordNeckSvg({
   );
 }
 
-/** 4. 세로 코드 다이어그램 박스 (<svg className="cb" />) */
+/** 3. 세로 코드 다이어그램 박스 (<svg className="cb" />) */
 export interface ChordBoxSvgProps {
   notes: ReadonlyArray<DiagramNote>;
   label?: string;
@@ -731,54 +618,60 @@ export function ChordBoxSvg({
   );
 }
 
-/** 5. 탑노트 5도권 바퀴 (<svg className="wheel" />) */
-export interface CircleWheelSvgProps {
-  steps: ReadonlyArray<{ i: number; root: number; topPc: number; deg: string; q: string | null }>;
+/** 4. 5도권 원 (<svg className="wheel" />). 지금 칸은 먹, 다음 칸은 주황 고리, 가운데에 지금 값 */
+function WheelSvg({ label, items, idx, dir = 1, title, caption, onSelect }: {
+  label: string;
+  items: ReadonlyArray<{ text: string; bad?: boolean }>;
   idx: number;
-  onSelectStep?: (i: number) => void;
-}
-
-export function CircleWheelSvg({ steps, idx, onSelectStep }: CircleWheelSvgProps): React.ReactElement {
-  const R = 74;
-  const C = 92;
-  const cur = steps[idx] || steps[0];
+  dir?: number;
+  title: string;
+  caption: string;
+  onSelect?: (i: number) => void;
+}): React.ReactElement {
+  const R = 140;
+  const C = 180;
   return (
-    <svg className="wheel" viewBox="0 0 184 184" width={184} height={184} role="img" aria-label={t('chords.circleProgAria')}>
+    <svg className="wheel" viewBox="0 0 360 360" role="img" aria-label={label}>
       <circle className="ring" cx={C} cy={C} r={R} />
-      {steps.map((s, i) => {
-        const a = -Math.PI / 2 + (i / 12) * Math.PI * 2;
+      {items.map((item, i) => {
+        const a = -Math.PI / 2 + (i / 12) * Math.PI * 2 * dir;
         const x = Number((C + R * Math.cos(a)).toFixed(1));
         const y = Number((C + R * Math.sin(a)).toFixed(1));
-        const cls = i === idx ? 'cur' : i === (idx + 1) % 12 ? 'nxt' : !s.q ? 'bad' : '';
+        const cls = `${i === idx ? 'cur' : i === (idx + 1) % 12 ? 'nxt' : ''}${item.bad ? ' bad' : ''}`;
         return (
-          <g
-            key={`cw-${i}`}
-            className={`wn ${cls}`}
-            data-i={i}
-            onClick={() => onSelectStep && onSelectStep(i)}
-          >
-            <circle cx={x} cy={y} r={13} />
-            <text x={x} y={y}>
-              {CT.NAMES[s.root]}
-            </text>
+          <g key={i} className={`wn ${cls}`} data-i={i} onClick={() => onSelect && onSelect(i)}>
+            <circle cx={x} cy={y} r={20} />
+            <text x={x} y={y}>{item.text}</text>
           </g>
         );
       })}
-      {cur && (
-        <>
-          <text className="wc" x={C} y={C - 6}>
-            {t('chords.topPrefix')} {CT.NAMES[cur.topPc]}
-          </text>
-          <text className="wc2" x={C} y={C + 12}>
-            {cur.deg}
-          </text>
-        </>
-      )}
+      <text className="wc" x={C} y={C - 4}>{title}</text>
+      <text className="wc2" x={C} y={C + 20}>{caption}</text>
     </svg>
   );
 }
 
-/** 6. 스케일 5도권 순환 바퀴 (<svg className="wheel" />) */
+export interface CircleWheelSvgProps {
+  steps: ReadonlyArray<{ root: number; topPc: number; name: string; q: string | null }>;
+  idx: number;
+  onSelectStep?: (i: number) => void;
+}
+
+/** 탑노트 5도권. 고른 탑노트를 얹을 수 없는 근음은 옅게 */
+export function CircleWheelSvg({ steps, idx, onSelectStep }: CircleWheelSvgProps): React.ReactElement {
+  const cur = steps[idx];
+  return (
+    <WheelSvg
+      label={t('chords.circleProgAria')}
+      items={steps.map((s) => ({ text: CT.NAMES[s.root], bad: !s.q }))}
+      idx={idx}
+      title={cur.q ? cur.name : `${CT.NAMES[cur.root]}7`}
+      caption={t('chords.wheelCaption', { top: CT.NAMES[cur.topPc], next: CT.NAMES[steps[(idx + 1) % 12].root] })}
+      onSelect={onSelectStep}
+    />
+  );
+}
+
 export interface ScaleWheelSvgProps {
   keys: ReadonlyArray<{ root: number; rootName: string }>;
   idx: number;
@@ -786,43 +679,17 @@ export interface ScaleWheelSvgProps {
   onSelectKey?: (i: number) => void;
 }
 
+/** 스케일 5도권 순환. 4도 방향이면 반대로 돈다 */
 export function ScaleWheelSvg({ keys, idx, dir, onSelectKey }: ScaleWheelSvgProps): React.ReactElement {
-  const R = 74;
-  const C = 92;
-  const cur = keys[idx] || keys[0];
   return (
-    <svg className="wheel" viewBox="0 0 184 184" width={184} height={184} role="img" aria-label={t('chords.circleCycleAria')}>
-      <circle className="ring" cx={C} cy={C} r={R} />
-      {keys.map((k, i) => {
-        const a = -Math.PI / 2 + (i / 12) * Math.PI * 2 * dir;
-        const x = Number((C + R * Math.cos(a)).toFixed(1));
-        const y = Number((C + R * Math.sin(a)).toFixed(1));
-        const cls = i === idx ? 'cur' : i === (idx + 1) % 12 ? 'nxt' : '';
-        return (
-          <g
-            key={`sw-${i}`}
-            className={`wn ${cls}`}
-            data-i={i}
-            onClick={() => onSelectKey && onSelectKey(i)}
-          >
-            <circle cx={x} cy={y} r={14} />
-            <text x={x} y={y}>
-              {k.rootName}
-            </text>
-          </g>
-        );
-      })}
-      {cur && (
-        <>
-          <text className="wc" x={C} y={C - 6}>
-            {idx + 1} / 12
-          </text>
-          <text className="wc2" x={C} y={C + 12}>
-            {cur.rootName}
-          </text>
-        </>
-      )}
-    </svg>
+    <WheelSvg
+      label={t('chords.circleCycleAria')}
+      items={keys.map((k) => ({ text: k.rootName }))}
+      idx={idx}
+      dir={dir}
+      title={keys[idx].rootName}
+      caption={`${idx + 1} / 12`}
+      onSelect={onSelectKey}
+    />
   );
 }
-

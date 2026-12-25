@@ -2,6 +2,7 @@
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('./support/mock-app');
 const { pickOption } = require('./support/app-select');
+const { expectPlaying } = require('./support/all-practice');
 
 test('CH-B 건반 5모드의 MIDI 표시·재생·입력·악기 전환 취소', async ({ page }) => {
   const errors = [];
@@ -61,9 +62,9 @@ test('CH-B 건반 5모드의 MIDI 표시·재생·입력·악기 전환 취소',
   await expect(page.locator('#pane-prog svg').first().locator('[data-midi="50"]')).toHaveAttribute('data-hand', 'rh');
   await expect(page.locator('#pp-open-matrix, #pp-lo, #pp-hi')).toHaveCount(0);
   await page.locator('#pp-play').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'true');
+  await expectPlaying(page, 'pp-play', true);
   await page.locator('#instrument-guitar').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'false');
+  await expectPlaying(page, 'pp-play', false);
   await expect(page.locator('#pp-boxes svg.cb').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -82,13 +83,13 @@ test('PR166: 진행 연주 재생 중 설정 모달을 열면 재생과 타이�
   await page.goto('/chords.html#prog?c=C%2FE,Dm7,G7');
   await expect(page.locator('#pp-play')).toBeEnabled();
   await page.locator('#pp-play').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'true');
+  await expectPlaying(page, 'pp-play', true);
   const beforeOpen = await page.evaluate(() => window.__oscStarts);
   expect(beforeOpen).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: '연습실 설정' }).click();
   await expect(page.locator('#chords-settings-dialog')).toBeVisible();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'false');
+  await expectPlaying(page, 'pp-play', false);
 
   const afterOpen = await page.evaluate(() => window.__oscStarts);
   await page.clock.runFor(5000);
@@ -96,7 +97,7 @@ test('PR166: 진행 연주 재생 중 설정 모달을 열면 재생과 타이�
 
   await page.keyboard.press('Escape');
   await expect(page.locator('#chords-settings-dialog')).toBeHidden();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'false');
+  await expectPlaying(page, 'pp-play', false);
 });
 
 test('PR166: 공통 설정(음표 라벨·손잡이)이 코드톤·보이싱 매트릭스·더블 스탑 지판에도 반영된다', async ({ page }) => {

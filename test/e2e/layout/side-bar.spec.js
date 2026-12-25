@@ -7,6 +7,7 @@ const { test, expect } = require('@playwright/test');
 const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { STATES, FIXTURES, mockApp } = require('../support/mock-app');
 const { pickOption } = require('../support/app-select');
+const { pickSetting } = require('../support/all-practice');
 const { COMMUNITY_FREE_ME } = require('../support/community-fixtures');
 const { PRO_ME, blockDoc, editorMock, fullBody, imageFile, path: editorPath } = require('../support/note-editor');
 
@@ -257,8 +258,8 @@ suite('callout', editorPath, editorMock({
 // --- 악기 연습실: 넓은 운지 안내
 suite('nps-wide', '/chords.html#scale', STATES.guest, async (page) => {
   await expect(page.locator('#sc-board svg')).toBeVisible();
-  await pickOption(page, 'sc-root', '11');
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-root', '11');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   const wide = page.locator('#sc-nps-wide');
   await expect(wide).toContainText('넓은 운지 · 손 이동 필요');
   const tk = await tokens(page);

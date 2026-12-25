@@ -29,7 +29,7 @@ test('R2-C1: 탭 구성 및 #hash / ulp:tab 라우팅 연동', () => {
     assert.ok(chordsTsx.includes(`id: '${t}'`), `ChordsPage.tsx must have tab '${t}'`);
     assert.ok(chordsTsx.includes(`id="pane-${t}"`), `ChordsPage.tsx must have #pane-${t}`);
   }
-  assert.ok(chordsTsx.includes('id={`tab-${tab.id}`}'), 'ChordsPage.tsx must render #tab-<id>');
+  assert.ok(readText('frontend/src/components/chords/AllParts.tsx').includes('id={`tab-${tab.id}`}'), 'AllTabs must render #tab-<id>');
   assert.ok(chordsTsx.includes("'ulp:tab'"), 'ChordsPage.tsx must sync ulp:tab storage');
 });
 
@@ -52,7 +52,8 @@ test('R2-C3: CAGED 5블럭(#1~#5) 지판 .press/.ctx/.lowestRoot 구분 및 시�
 
   assert.ok(chordsTsx.includes('id="sc-board"'), 'ChordsPage.tsx must have #sc-board');
   assert.ok(!chordsTsx.includes('id="sc-seq"'), 'CH-A removes the visual sequence grid');
-  assert.ok(chordsTsx.includes('let seq = scSeqNotes'), 'Playback must preserve the calculated sequence');
+  // DP-1b: 재생과 그림이 같은 계산(scaleAt)의 칠 순서를 쓴다
+  assert.ok(chordsTsx.includes('latest.current.scaleAt(ci)') && chordsTsx.includes('seq: scSeqNotes } = scale'), 'Playback must preserve the calculated sequence');
   assert.ok(diagramsTsx.includes("'blk'"), 'Hand window box .blk must be present in ChordDiagrams.tsx');
   assert.ok(diagramsTsx.includes("parts.push('press')"), 'Block notes should have press class');
   assert.ok(diagramsTsx.includes("parts.push('lowestRoot')"), 'Lowest root should have lowestRoot class');

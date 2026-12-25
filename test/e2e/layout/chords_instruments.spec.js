@@ -3,6 +3,7 @@ const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('../support/mock-app');
 const { layoutSuite } = require('../support/layout-check');
 const { pickOption, expectValue } = require('../support/app-select');
+const { expectPlaying, withSettings } = require('../support/all-practice');
 
 test('CH-B 악기 전환은 지원 탭과 튜닝을 첫 렌더부터 정규화한다', async ({ page }) => {
   const errors = [];
@@ -100,8 +101,10 @@ test.describe('UXR-2', () => {
         const rects = [];
         for (const kind of ['guitar', 'bass', 'keyboard']) {
           const r = await rectOf(page, `#instrument-${kind}`);
-          expect(r.height).toBeGreaterThanOrEqual(44);
-          expect(r.width).toBeGreaterThanOrEqual(72);
+          // DP-1b: 두 갈래 단추(.seg) 32px, 누르는 높이는 ::after로 44px
+          expect(r.height).toBe(32);
+          expect(r.width).toBeGreaterThanOrEqual(44);
+          expect(await page.locator(`#instrument-${kind}`).evaluate((el) => parseFloat(getComputedStyle(el, '::after').height))).toBeGreaterThanOrEqual(44);
           rects.push(r);
         }
         for (let i = 1; i < rects.length; i++) {
@@ -172,12 +175,15 @@ test.describe('UXR-2', () => {
     await page.setViewportSize({ width: 1150, height: 900 });
     await mockApp(page, STATES.guest);
     await page.goto('/chords.html#scale');
-    for (const sel of ['#sc-root', '#sc-type', '#sc-bpm', '#sc-play']) {
-      expect((await rectOf(page, sel)).height).toBeGreaterThanOrEqual(44);
-    }
-    const a = await rectOf(page, '#sc-root');
-    const b = await rectOf(page, '#sc-type');
-    expect(Math.abs(a.bottom - b.bottom)).toBeLessThanOrEqual(1);
+    expect((await rectOf(page, '#sc-play')).height).toBeGreaterThanOrEqual(44);
+    // 선택칸은 설정 안에서 오른쪽 끝을 맞춘다
+    await withSettings(page, async () => {
+      const a = await rectOf(page, '#sc-root');
+      const b = await rectOf(page, '#sc-type');
+      expect(a.height).toBeGreaterThanOrEqual(44);
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(a.right - b.right)).toBeLessThanOrEqual(1);
+    });
   });
 
   test('UXR2-6 재생 유지', async ({ page }) => {
@@ -186,12 +192,12 @@ test.describe('UXR-2', () => {
     await page.locator('#sc-bpm').fill('90');
     await expect(page.locator('#sc-bpm')).toHaveValue('90');
     await page.locator('#sc-play').click();
-    await expect(page.locator('#sc-play')).toHaveAttribute('aria-pressed', 'true');
+    await expectPlaying(page, 'sc-play', true);
     await page.locator('#sc-play').click();
-    await expect(page.locator('#sc-play')).toHaveAttribute('aria-pressed', 'false');
+    await expectPlaying(page, 'sc-play', false);
   });
 
-  for (const [width, twoCols] of [[1024, true], [1023, false], [768, false], [767, false]]) {
+  for (const [width, twoCols] of [[1000, true], [999, false], [768, false], [390, false]]) {
     test(`UXR2-7 재해석 열 ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await mockApp(page, STATES.guest);
@@ -199,31 +205,22 @@ test.describe('UXR-2', () => {
       await page.getByRole('button', { name: '연습실 설정' }).click();
       await page.locator('#ri-show-quiz').check();
       await page.keyboard.press('Escape');
-      if (process.env.LAYOUT_SHOTS === '1' && (width === 1023 || width === 1024)) {
+      if (process.env.LAYOUT_SHOTS === '1' && (width === 999 || width === 1000)) {
         await page.screenshot({ path: `test-results/layout-shots/chords-reint-guest-${width}.png`, fullPage: true });
       }
-      const [main, quiz] = await page.locator('[data-align-group^="reintPanels"]').evaluateAll((els) => els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
-      }));
-      if (twoCols) {
-        expect(Math.abs(main.top - quiz.top)).toBeLessThanOrEqual(1);
-        expect(main.right).toBeLessThanOrEqual(quiz.left + 1);
-      } else {
-        expect(quiz.top).toBeGreaterThanOrEqual(main.bottom - 1);
-      }
-      const cards = await page.locator('#ri-swap figure').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+      const board = await rectOf(page, '#ri-board');
+      const counters = await rectOf(page, '[data-testid="practice-counters"]');
+      const swap = await rectOf(page, '#ri-swap');
+      const quiz = await rectOf(page, '#qz-box');
+      if (twoCols) expect(board.right).toBeLessThanOrEqual(counters.left + 1);
+      else expect(board.top).toBeGreaterThanOrEqual(counters.bottom - 1);
+      expect(swap.top).toBeGreaterThanOrEqual(board.bottom - 1);
+      expect(quiz.top).toBeGreaterThanOrEqual(swap.bottom - 1);
+      const cards = await page.locator('#ri-swap > button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
       expect(cards.length).toBe(3);
-      if (width >= 768) {
-        expect(Math.abs(cards[0].top - cards[2].top)).toBeLessThanOrEqual(1);
-        expect(Math.abs(cards[0].width - cards[1].width)).toBeLessThanOrEqual(1);
-      } else {
-        expect(cards[1].top).toBeGreaterThan(cards[0].bottom - 1);
-      }
-      const opts = await page.locator('#qz-opts button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-      expect(opts.length).toBeGreaterThanOrEqual(2);
-      if (width >= 768) expect(Math.abs(opts[0].top - opts[1].top)).toBeLessThanOrEqual(1);
-      else expect(opts[1].top).toBeGreaterThan(opts[0].bottom - 1);
+      expect(Math.abs(cards[0].top - cards[2].top)).toBeLessThanOrEqual(1);
+      expect(Math.abs(cards[0].width - cards[1].width)).toBeLessThanOrEqual(1);
+      await expect(page.locator('#qz-opts button').nth(1)).toBeVisible();
     });
   }
 

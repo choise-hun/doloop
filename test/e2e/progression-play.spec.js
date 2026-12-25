@@ -3,6 +3,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { pickOption, expectValue } = require('./support/app-select');
+const { expectPlaying, pickSetting, withSettings } = require('./support/all-practice');
 
 const MODES = ['scale', 'tone', 'matrix', 'circle', 'reint', 'tf', 'ds'];
 
@@ -59,7 +60,7 @@ test('PP2 진행 → 연습실 → 돌아오기 (시드 행)', async ({ page }) 
   await expect(page.locator('#pp-title')).toContainText('A min');
   await expect(page.locator('#pp-chips > button')).toHaveCount(4);
   await expect(page.locator('#pp-chips > button').first()).toContainText('FM9');
-  await expect(page.locator('#pp-boxes > figure')).toHaveCount(4);
+  await expect(page.locator('#pp-boxes > button')).toHaveCount(4);
   // 경로는 최대 3개(시작 보이싱이 다른 것만 — CH-2b §3)
   const nPaths = await page.locator('#pp-paths > button').count();
   expect(nPaths).toBeGreaterThanOrEqual(1);
@@ -82,13 +83,13 @@ test('PP3 진행 연주: 못 읽는 코드 빠짐, 정석 폼, 키 옮기기, �
   await expect(chips.nth(4)).toBeDisabled();
   await expect(chips.nth(4)).toContainText('못 읽음');
   await expect(page.locator('#pp-skipped')).toContainText('1개');
-  await expect(page.locator('#pp-boxes > figure')).toHaveCount(5);
+  await expect(page.locator('#pp-boxes > button')).toHaveCount(5);
   await expect(chips.nth(0)).toHaveAttribute('data-kind', 'table');
   await expect(chips.nth(0)).toContainText('I');
   await expect(page.locator('#pp-back')).toHaveAttribute('href', 'progressions.html?scope=all#p-00000000-0000-4000-8000-0000000000b1');
 
   // 키 옮기기 +2 → D Major, 심볼·로마숫자
-  await pickOption(page, 'pp-semis', '2');
+  await pickSetting(page, 'pp-semis', '2');
   await expect(page.locator('#pp-title')).toContainText('D Major');
   await expect(chips.nth(1)).toContainText('A');
   await expect(chips.nth(2)).toContainText('Bm');
@@ -98,13 +99,13 @@ test('PP3 진행 연주: 못 읽는 코드 빠짐, 정석 폼, 키 옮기기, �
   // 다른 보이싱으로 바꾸기
   await chips.nth(5).click();
   await expect(page.locator('#pp-cur')).toContainText('A7/C#');
-  const before = await page.locator('#pp-boxes > figure').nth(4).locator('figcaption span').textContent();
+  const before = await page.locator('#pp-boxes > button').nth(4).locator('small').textContent();
   await page.locator('#pp-alt').click();
-  const alts = page.locator('#pp-alts > figure');
+  const alts = page.locator('#pp-alts > button');
   expect(await alts.count()).toBeGreaterThan(1);
   let picked = null;
   for (let i = 0; i < (await alts.count()); i++) {
-    const f = await alts.nth(i).locator('figcaption span').textContent();
+    const f = await alts.nth(i).locator('b').textContent();
     if (f !== before) {
       await alts.nth(i).click();
       picked = f;
@@ -112,13 +113,13 @@ test('PP3 진행 연주: 못 읽는 코드 빠짐, 정석 폼, 키 옮기기, �
     }
   }
   expect(picked).not.toBeNull();
-  await expect(page.locator('#pp-boxes > figure').nth(4).locator('figcaption span')).toHaveText(picked);
+  await expect(page.locator('#pp-boxes > button').nth(4).locator('small')).toHaveText(picked);
 
   // 재생 → 멈춤
   await page.locator('#pp-play').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'true');
+  await expectPlaying(page, 'pp-play', true);
   await page.locator('#pp-play').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'false');
+  await expectPlaying(page, 'pp-play', false);
 
   // 재생은 첫 코드부터 → 다시 A7/C# (퀄리티 7)를 골라 보이싱 매트릭스에서 열기 → 루트 A
   await chips.nth(2).click();
@@ -126,7 +127,8 @@ test('PP3 진행 연주: 못 읽는 코드 빠짐, 정석 폼, 키 옮기기, �
   await chips.nth(5).click();
   await page.locator('#pp-open-matrix').click();
   await expect(tab(page, 'matrix')).toHaveAttribute('aria-selected', 'true');
-  await expectValue(page, 'mx-root', '9');
+  await withSettings(page, () => expectValue(page, 'mx-root', '9'));
+  await expect(page.locator('#mx-q [aria-pressed="true"]')).toHaveText('7');
   expect(new URL(page.url()).hash).toBe('#matrix');
   // 진행 연주 탭으로 돌아오면 같은 진행
   await tab(page, 'prog').click();
@@ -136,10 +138,10 @@ test('PP3 진행 연주: 못 읽는 코드 빠짐, 정석 폼, 키 옮기기, �
 
   // 재생 중 다른 탭으로 가면 멈춘다
   await page.locator('#pp-play').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'true');
+  await expectPlaying(page, 'pp-play', true);
   await tab(page, 'scale').click();
   await tab(page, 'prog').click();
-  await expect(page.locator('#pp-play')).toHaveAttribute('aria-pressed', 'false');
+  await expectPlaying(page, 'pp-play', false);
   expect(errors).toEqual([]);
 });
 
@@ -153,7 +155,7 @@ test('PP4 빈 진행 연주 탭: 시드 고르기·직접 입력, 잘못된 입�
   await page.locator('#pp-empty button[type="submit"]').click();
   await expect(page.locator('#pp-chips > button')).toHaveCount(3);
   expect(page.url()).toContain('#prog?c=Dm7%2CG7%2CCmaj7');
-  await expect(page.locator('#pp-boxes > figure')).toHaveCount(3);
+  await expect(page.locator('#pp-boxes > button')).toHaveCount(3);
   // 잘못된 입력
   await page.goto('/chords.html#prog', { waitUntil: 'load' });
   await page.locator('#pp-input').fill('zzz');
@@ -164,7 +166,7 @@ test('PP4 빈 진행 연주 탭: 시드 고르기·직접 입력, 잘못된 입�
   await page.goto('/chords.html#prog', { waitUntil: 'load' });
   await page.locator('#pp-seeds a[data-seed="ref-seed-1"]').click();
   await expect(page.locator('#pp-title')).toContainText('Neo-Soul Minor Plagal Cadence');
-  await expect(page.locator('#pp-boxes > figure')).toHaveCount(4);
+  await expect(page.locator('#pp-boxes > button')).toHaveCount(4);
   expect(errors).toEqual([]);
 });
 

@@ -102,7 +102,7 @@ const SMALL_TEXT = new Set(['6px', '8px', '9px', '10px', '11px']);
 // 11px 이하는 지판·건반·다이어그램·썸네일·요일 칸처럼 공간이 정해진 표기에만 쓴다.
 // 본문용으로 이 표에 파일을 추가하거나 숫자를 올리지 않는다.
 const KNOWN_SMALL_TEXT = {
-  'frontend/src/pages/ChordsPage.module.css': 19,
+  'frontend/src/pages/ChordsPage.module.css': 11,
   'frontend/src/pages/HomePage.module.css': 2,
   'frontend/src/components/songRecord/EpisodeShareDialog.module.css': 1,
 };

@@ -1,7 +1,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('./support/mock-app');
-const { pickOption } = require('./support/app-select');
+const { expectPlaying, pickSetting } = require('./support/all-practice');
 
 async function openScale(page) {
   await mockApp(page, STATES.guest);
@@ -30,13 +30,13 @@ test('CH-A 전체·5블럭과 두 단음계 3NPS 교체·복귀', async ({ page 
   // E2-1/R2-2(명세 §8.3): g6의 두 단음계는 CAGED 줄 대신 3NPS 줄(#sc-nps)을 같은 자리에 보인다.
   // 미지원 튜닝(b6·g7)의 전체 지판 폴백은 chords_nps.spec.js가 검사한다.
   for (const scale of ['harmMinor', 'melMinor']) {
-    await pickOption(page, 'sc-type', scale);
+    await pickSetting(page, 'sc-type', scale);
     await expect(page.locator('#sc-block')).toBeHidden();
     await expect(page.locator('#sc-block-msg')).toBeHidden();
     await expect(page.locator('#sc-nps')).toBeVisible();
     await expect(page.locator('#sc-board .blk')).toHaveCount(1);
   }
-  await pickOption(page, 'sc-type', 'major');
+  await pickSetting(page, 'sc-type', 'major');
   await expect(buttons.nth(3)).toBeEnabled();
   await expect(buttons.nth(3)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#sc-block-msg')).toBeHidden();
@@ -62,12 +62,12 @@ for (const tuning of ['g6', 'b4']) {
     if (tuning === 'b4') await page.locator('#instrument-bass').click();
     await page.locator('#sc-play').click();
     await page.clock.runFor(400);
-    await expect(page.locator('#sc-play')).toHaveAttribute('aria-pressed', 'true');
+    await expectPlaying(page, 'sc-play', true);
     await expect(page.locator('#sc-board g.nd.now')).toHaveCount(1);
     expect(await page.evaluate(() => window.__audioStarts)).toBeGreaterThan(0);
     await page.locator('#sc-play').click();
     await expect(page.locator('#sc-board g.nd.now')).toHaveCount(0);
-    await expect(page.locator('#sc-play')).toHaveAttribute('aria-pressed', 'false');
+    await expectPlaying(page, 'sc-play', false);
     const stopped = await page.evaluate(() => window.__audioStarts);
     await page.clock.runFor(1000);
     expect(await page.evaluate(() => window.__audioStarts)).toBe(stopped);
@@ -80,6 +80,6 @@ for (const tuning of ['g6', 'b4']) {
     expect(await page.evaluate(() => window.__audioStarts)).toBe(left);
     await page.locator('#tab-scale').click();
     await expect(page.locator('#sc-board g.nd.now')).toHaveCount(0);
-    await expect(page.locator('#sc-play')).toHaveAttribute('aria-pressed', 'false');
+    await expectPlaying(page, 'sc-play', false);
   });
 }
