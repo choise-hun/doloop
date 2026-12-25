@@ -886,6 +886,7 @@
 }
 
 .presetDialogLabel {
+  min-height: 24px;
   font-size: 14px;
   font-weight: 700;
 }

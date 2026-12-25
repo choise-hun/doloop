@@ -204,7 +204,7 @@ test.describe('악보 연습 본문', () => {
     await open(page, { score: { tempo: { base: { bpm: 400, num: 2, den: 4 }, changes: [] } } });
     expect(await loopMenu(page)).toEqual({ checked: 'false', disabled: true });
     await expect(page.locator('#btnWaitTimer')).toHaveCount(0);
-    await expect(page.locator('#nextSectionBtn')).toBeDisabled(); // 저장한 구간은 DC-3b
+    await expect(page.locator('#nextSectionBtn')).toBeDisabled(); // 저장한 구간이 없다
     await expect(page.locator('#scoreSection')).toContainText('곡 전체');
     await goMeasure(page, 2);
     await page.locator('#scoreMeasureCell').click();
@@ -542,8 +542,8 @@ test.describe('바로 고치기(T3·T4)', () => {
     await expect(dlg).toBeVisible();
     await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'false');
     expect(await page.evaluate(() => window.__ytPauses)).toBeGreaterThanOrEqual(1);
-    await expect(dlg).toContainText('2마디 고치기');
-    await expect(dlg).toContainText('연습은 멈췄어요 · 고치면 바로 저장돼요');
+    await expect(dlg).toContainText('마디 2 고치기');
+    await expect(dlg).toContainText('고친 내용은 바로 저장돼요. 메트로놈과 영상은 멈췄어요.');
     // 그 마디가 있는 단 하나만(마디 3개)
     await expect(dlg.locator('[data-measure]')).toHaveCount(3);
     await dlg.locator('#scoreFixMerge').click();
@@ -572,7 +572,7 @@ test.describe('바로 고치기(T3·T4)', () => {
     await expect(dlg.locator('#scoreFixMerge')).toBeDisabled(); // 1마디는 단의 첫 마디
     await dlg.locator('[data-measure="ma2"]').click();
     await expect(dlg.locator('#scoreFixMerge')).toBeEnabled();
-    await expect(dlg).toContainText('2마디 고치기');
+    await expect(dlg).toContainText('마디 2 고치기');
     await dlg.locator('#scoreFixSplit').click();
     await expect.poll(() => layoutCalls(server).length).toBe(1);
     expect(measureIds(layoutCalls(server)[0].body.layout)).toHaveLength(9);
@@ -624,6 +624,199 @@ test.describe('바로 고치기(T3·T4)', () => {
     await expect(dlg).toContainText('자동 저장됨');
     await dlg.locator('#scoreFixDone').click();
     await expect(dlg).toBeHidden();
+  });
+});
+
+test.describe('DC-3b 저장한 마디 구간', () => {
+  const SEC = (n, name, startMeasureId, endMeasureId) => ({ id: `00000000-0000-4000-8000-00000000900${n}`, name, startMeasureId, endMeasureId });
+  const SAVED = [SEC(1, '인트로', 'ma1', 'ma2'), SEC(2, '솔로', 'mb1', 'mb3')];
+  const sectionCalls = (server) => server.state.calls.filter((c) => c.method === 'PUT' && c.path.endsWith('/score/sections'));
+  /** 구간이 저장된 곡을 연다. ?score= 없이 곡의 연결을 읽는다 */
+  async function openSaved(page, { server = scoreServer(), sections = SAVED, score = {} } = {}) {
+    const made = server.state.make({ title: '샘플 악보', layout: seedLayout(), status: 'ready', rev: 5, pageCount: 2, ...score });
+    server.state.links.set(SONG_ID, { scoreId: made.id, anchors: [], sections, rev: 3, updatedAt: '' });
+    await openWithScore(page, { server, songs: SONGS });
+    await page.route(...ytRoute);
+    await page.goto('/practice.html?v=jNQXAC9IVRw&view=score');
+    await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+    return { server, score: made };
+  }
+  const sheet = (page) => page.locator('#scoreSectionSheet');
+  const row = (page, name) => sheet(page).locator('[data-section]').filter({ hasText: name });
+
+  test('DC3b-E1 지금 마디로 새 구간: 이름 창 → 저장 → 바로 그 구간을 반복, 범위를 바꾸면 덮어쓰기·새로 저장, 삭제', async ({ page }) => {
+    const { server, score } = await openSaved(page, { sections: [] });
+    await goMeasure(page, 3);
+    await page.locator('#scoreMeasureCell').click();
+    await expect(page.locator('#scoreSectionNew')).toHaveText('지금 마디로 새 구간');
+    await page.locator('#scoreSectionNew').click();
+    const input = page.locator('#sectionDialogInput');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('구간 1');
+    await expect(page.locator('#sectionDialog')).toContainText('구간 이름 · 마디 3');
+    // Esc는 이름 창만 닫는다
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveCount(0);
+    await expect(sheet(page)).toBeVisible();
+    await expect(page.locator('#scoreSectionNew')).toBeFocused();
+    await page.locator('#scoreSectionNew').click();
+    await input.fill(' 솔로 ');
+    await page.locator('#sectionDialogSave').click();
+    await expect(input).toHaveCount(0);
+    const [first] = sectionCalls(server);
+    expect(first.body).toEqual({ scoreId: score.id, scoreRev: 5, rev: 3, sections: [{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: '솔로', startMeasureId: 'ma3', endMeasureId: 'ma3' }] });
+    await expect(row(page, '솔로')).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('#scoreSectionUpdate')).toHaveCount(0); // 범위가 같으면 덮어쓸 것이 없다
+
+    await page.getByRole('button', { name: '끝 마디 뒤로' }).click();
+    await expect(row(page, '지금 구간')).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('#scoreSectionNew')).toHaveText('지금 구간 새로 저장');
+    await page.locator('#scoreSectionUpdate').click();
+    await expect(page.locator('#confirmDialog')).toContainText('마디 3–4');
+    await page.locator('#confirmDialogOk').click();
+    await expect(row(page, '솔로')).toContainText('마디 3–4');
+    await expect(row(page, '지금 구간')).toHaveCount(0);
+    expect(sectionCalls(server)[1].body).toMatchObject({ rev: 4, sections: [{ id: first.body.sections[0].id, startMeasureId: 'ma3', endMeasureId: 'mb1' }] });
+
+    await page.locator('#scoreSectionDelete').click();
+    await page.locator('#confirmDialogOk').click();
+    await expect(row(page, '솔로')).toHaveCount(0);
+    await expect(page.locator('#scoreSectionNew')).toBeFocused();
+    expect(sectionCalls(server)[2].body.sections).toEqual([]);
+    await expect(row(page, '지금 구간')).toBeVisible(); // 반복하던 범위는 남는다
+  });
+
+  test('DC3b-E2 >|는 다음 구간으로 돌고, |<는 1초 안에 두 번이면 이전 구간', async ({ page }) => {
+    await openSaved(page);
+    const next = page.locator('#nextSectionBtn');
+    const start = page.locator('#startBtn');
+    await page.clock.install();
+    await next.click();
+    await expect(page.locator('#scoreSection')).toContainText('인트로');
+    await at(page, 1);
+    await next.click();
+    await expect(page.locator('#scoreSection')).toContainText('솔로');
+    await expect(page.locator('#scoreSection')).toContainText('마디 4–6');
+    await at(page, 4);
+    await expect(page.getByText('다음 구간: 솔로')).toBeVisible();
+    await page.locator('#scoreNext2').click();
+    await start.click();
+    await at(page, 4);
+    await page.clock.fastForward(1100);
+    await start.click();
+    await expect(page.locator('#scoreSection')).toContainText('솔로');
+    await start.click();
+    await expect(page.locator('#scoreSection')).toContainText('인트로');
+    await expect(page.getByText('이전 구간: 인트로')).toBeVisible();
+    await next.click();
+    await next.click();
+    await expect(page.locator('#scoreSection')).toContainText('인트로'); // 끝에서 처음으로
+  });
+
+  test('DC3b-E3 연습 중 다른 구간으로 넘기면 그 구간 안에서만 친다', async ({ page }) => {
+    await openSaved(page, { score: { tempo: { base: { bpm: 400, num: 2, den: 4 }, changes: [] } } });
+    await page.locator('#nextSectionBtn').click();
+    await page.locator('#playBtn').click();
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'true');
+    // 넘긴 뒤 화면에 나온 마디를 모두 모은다
+    await page.evaluate(() => {
+      window.__bars = [];
+      const cell = document.querySelector('#scoreMeasureCell b');
+      new MutationObserver(() => window.__bars.push(Number.parseInt(cell.textContent, 10))).observe(cell, { childList: true, characterData: true, subtree: true });
+      document.querySelector('#nextSectionBtn').addEventListener('click', () => { window.__bars.length = 0; }, { capture: true });
+    });
+    await page.locator('#nextSectionBtn').click();
+    await expect.poll(async () => Number((await page.locator('#scoreLoopCount b').innerText()).slice(1)), { timeout: 8000 }).toBeGreaterThanOrEqual(2);
+    const bars = await page.evaluate(() => window.__bars);
+    expect(bars.length).toBeGreaterThan(3);
+    expect(bars.filter((n) => n < 4 || n > 6)).toEqual([]);
+    await expect(page.locator('#playBtn')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('DC3b-E4 저장 충돌: 이름을 남기고 서버 구간을 다시 읽는다. 다시 누르면 둘 다 남는다', async ({ page }) => {
+    const { server } = await openSaved(page, { sections: [] });
+    await page.locator('#scoreMeasureCell').click();
+    await page.locator('#scoreSectionNew').click();
+    await page.locator('#sectionDialogInput').fill('엔딩');
+    Object.assign(server.state.links.get(SONG_ID), { sections: [SAVED[0]], rev: 9 }); // 다른 기기에서 먼저 저장
+    await page.locator('#sectionDialogSave').click();
+    await expect(page.locator('#sectionDialogNote')).toContainText('다시 불러왔어요');
+    await expect(page.locator('#sectionDialogInput')).toHaveValue('엔딩');
+    expect(sectionCalls(server)).toHaveLength(1); // 저절로 다시 보내지 않는다
+    await page.locator('#sectionDialogSave').click();
+    await expect(page.locator('#sectionDialogInput')).toHaveCount(0);
+    expect(server.state.links.get(SONG_ID).sections.map((s) => s.name)).toEqual(['인트로', '엔딩']);
+  });
+
+  test('DC3b-E5 저장 실패는 창에 알리고, 응답만 못 받은 저장은 두 번 만들지 않는다', async ({ page }) => {
+    let mode = 'fail';
+    const server = scoreServer({ sectionsHook: async (route, body, link) => {
+      if (mode === 'ok') return undefined;
+      if (mode === 'lost') { link.sections = body.sections; link.rev += 1; }
+      await route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: 'x' } });
+      return true;
+    } });
+    await openSaved(page, { server, sections: [] });
+    await page.locator('#scoreMeasureCell').click();
+    await page.locator('#scoreSectionNew').click();
+    await page.locator('#sectionDialogSave').click();
+    await expect(page.locator('#sectionDialogNote')).toContainText('구간을 저장하지 못했어요');
+    mode = 'lost';
+    await page.locator('#sectionDialogSave').click();
+    await expect(page.locator('#sectionDialogInput')).toHaveCount(0);
+    await expect(row(page, '구간 1')).toHaveCount(1);
+    mode = 'ok';
+    await page.locator('#scoreSectionDelete').click();
+    await page.locator('#confirmDialogOk').click();
+    await expect(row(page, '구간 1')).toHaveCount(0);
+    expect(server.state.links.get(SONG_ID).sections).toEqual([]);
+  });
+
+  test('DC3b-E6 구간 저장이 가는 동안 찍은 맞춤점은 새 버전으로 이어서 저장된다', async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const server = scoreServer({ sectionsHook: async () => { await held; return undefined; } });
+    await openSaved(page, { server, sections: [] });
+    await page.locator('#scoreMeasureCell').click();
+    await page.locator('#scoreSectionNew').click();
+    await page.locator('#sectionDialogSave').click();
+    await expect.poll(() => sectionCalls(server).length).toBe(1);
+    await page.evaluate(() => { document.querySelector('#scoreMode-sync').click(); window.__ytTime = 12.5; });
+    await page.evaluate(() => document.querySelector('#scoreMark').click());
+    expect(anchorCalls(server)).toHaveLength(0);
+    release();
+    await expect.poll(() => anchorCalls(server).length).toBe(1);
+    expect(anchorCalls(server)[0].body.rev).toBe(4);
+    await expect.poll(() => server.state.links.get(SONG_ID).rev).toBe(5);
+    expect(server.state.links.get(SONG_ID)).toMatchObject({ sections: [{ name: '구간 1' }], anchors: [{ measureId: 'ma1', videoSec: 12.5 }] });
+  });
+
+  test('DC3b-E7 앞 마디와 합치면 지금 마디와 구간이 합쳐진 마디를 가리킨다', async ({ page }) => {
+    await openSaved(page, { sections: [SEC(1, '벌스', 'ma2', 'ma3')] });
+    await page.locator('#nextSectionBtn').click();
+    await at(page, 2);
+    await page.locator('#scoreFixBtn').click();
+    await page.locator('#scoreFixMerge').click();
+    await expect(page.locator('#scoreFixDialog')).toContainText('마디 1 고치기');
+    await at(page, 1, 7);
+    await page.locator('#scoreFixDone').click();
+    await at(page, 1, 7);
+    await expect(page.locator('#scoreSection')).toContainText('벌스');
+    await expect(page.locator('#scoreSection')).toContainText('마디 1–2');
+    await page.locator('#scoreNotice').getByRole('button', { name: '되돌리기' }).click();
+    await at(page, 1, 8);
+  });
+
+  test('DC3b-E8 곡이 계정에 없으면 저장하지 않고 이유를 알린다', async ({ page }) => {
+    const server = scoreServer();
+    const score = server.state.make({ title: '샘플 악보', layout: seedLayout(), status: 'ready', rev: 5, pageCount: 2 });
+    await openWithScore(page, { server, songs: [] });
+    await page.goto(`/practice.html?view=score&score=${score.id}`);
+    await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
+    await page.locator('#scoreMeasureCell').click();
+    await page.locator('#scoreSectionNew').click({ force: true }); // aria-disabled여도 누르면 이유를 알려 준다
+    await expect(page.locator('#scoreSectionError')).toHaveText('곡을 먼저 열어 주세요');
+    await expect(page.locator('#sectionDialog')).toHaveCount(0);
   });
 });
 

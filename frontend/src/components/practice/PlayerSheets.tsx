@@ -85,7 +85,7 @@ export function PresetSheet({ presets, selected, format, canSave, hint, onClose,
                 onClick={() => onSelect(preset.id)}>
                 <i aria-hidden="true" />
                 <b title={preset.name}>{preset.name}</b>
-                <small>{format(preset.a, true)}–{format(preset.b, true)} · {preset.rate}×</small>
+                <small>{format(preset.a, true)}–{format(preset.b, true)} · {preset.rate}× · {preset.waitSec > 0 ? t('practice.waitKey', { sec: preset.waitSec }) : t('practice.waitLeadNone')}</small>
               </button>
               {current && <>
                 <IconButton icon="save" id="btnUpdatePreset" label={t('practice.presetUpdate')} size={44}

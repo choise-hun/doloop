@@ -113,6 +113,37 @@ layoutSuite({
   },
 });
 
+// DC-3b: 저장한 구간이 있는 마디 구간 시트와 이름 창
+const sectionServer = scoreServer();
+const sectionScore = sectionServer.state.make({ title: '샘플 악보', layout: seedLayout(), status: 'ready', rev: 5, pageCount: 2 });
+sectionServer.state.links.set(FIXTURES.longSongs(3)[0].id, { scoreId: sectionScore.id, anchors: [], rev: 1, updatedAt: '', sections: [
+  { id: '00000000-0000-4000-8000-000000009001', name: '인트로', startMeasureId: 'ma1', endMeasureId: 'ma2' },
+  { id: '00000000-0000-4000-8000-000000009002', name: '이름이 아주 길어서 한 줄에 다 들어가지 않는 솔로 코러스 두 번째 반복 구간', startMeasureId: 'mb1', endMeasureId: 'mb3' },
+] });
+const openSections = async (page) => {
+  await cardReady(page);
+  await page.locator('#nextSectionBtn').click();
+  await page.locator('#nextSectionBtn').click();
+  await page.locator('#scoreMeasureCell').click();
+  await page.getByRole('button', { name: '끝 마디 앞으로' }).click();
+  await expect(page.locator('#scoreSectionUpdate')).toBeVisible();
+};
+
+layoutSuite({
+  name: 'score-sections',
+  path: '/practice.html?v=jNQXAC9IVRw&view=score',
+  states: [{ name: 'sheet', mock: practiceMock(sectionServer) }],
+  dark: 'sheet',
+  ready: openSections,
+});
+
+layoutSuite({
+  name: 'score-sections',
+  path: '/practice.html?v=jNQXAC9IVRw&view=score',
+  states: [{ name: 'name', mock: practiceMock(sectionServer) }],
+  ready: async (page) => { await openSections(page); await page.locator('#scoreSectionNew').click(); await expect(page.locator('#sectionDialogInput')).toBeFocused(); },
+});
+
 layoutSuite({
   name: 'player-head',
   path: '/practice.html',

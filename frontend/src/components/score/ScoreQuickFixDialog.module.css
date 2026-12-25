@@ -1,95 +1,33 @@
-.dialog {
-  width: min(680px, calc(100vw - 32px));
-  max-width: 680px;
-  padding: 0;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--card-shadow);
-}
-.dialog::backdrop { background: color-mix(in srgb, var(--ink) 40%, transparent); }
+/* 틀은 공통 Sheet. 키 입력(Ctrl+Z)만 받는 감싸개라 자리를 차지하지 않는다 */
+.keys { display: contents; }
 
-.panel { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.state { display: flex; flex: none; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.state p { flex: 1 1 auto; min-width: 0; margin: 0; }
 
-.head { display: flex; align-items: center; gap: 8px; }
-.titles { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; flex: 1 1 auto; min-width: 0; }
-.title { margin: 0; font-size: 18px; font-weight: 800; }
-.sub { margin: 0; font-size: 13px; color: var(--muted); }
-
-.body { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; }
-
-/* 단 그림: 좁은 폭에서는 단이 화면보다 넓어 가로로 밀어 본다(스크롤바는 숨김) */
+/* 단 그림: 단이 창보다 넓어 가로로 밀어 본다(스크롤바는 숨김, 좌우 끝 버튼) */
+.stageWrap { position: relative; }
 .stage {
   overflow-x: auto;
   scrollbar-width: none;
-  border: 1px solid var(--seam-hairline);
+  border: 1px solid var(--line);
   background: var(--paper);
 }
 .stage::-webkit-scrollbar { display: none; }
 .sys { position: relative; min-width: 560px; }
 .crop { display: block; width: 100%; height: auto; }
 
-.tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.edge {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  transform: translateY(-50%);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel-frosted);
+  backdrop-filter: blur(6px);
+}
+.edgeLeft { left: 4px; }
+.edgeRight { right: 4px; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .snack { margin: 0; font-size: 13px; color: var(--muted); }
-
-.foot { display: flex; align-items: center; gap: 12px; }
-.foot .primaryBtn { flex: none; margin-inline-start: auto; }
-
-.textBtn {
-  display: inline-flex;
-  align-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-  text-align: center;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.outlineBtn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.outlineBtn:hover:not(:disabled) { border-color: var(--ink); }
-.outlineBtn:disabled { opacity: 0.4; cursor: default; }
-.primaryBtn {
-  min-height: 44px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: var(--radius-block);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-/* 좁은 폭: 아래에서 올라오는 시트 */
-@media (max-width: 768px) {
-  .dialog {
-    width: 100vw;
-    max-width: 100vw;
-    margin: auto 0 0;
-    border-radius: 0;
-    max-height: 92vh;
-  }
-  .foot { gap: 8px; }
-  .foot .textBtn { padding-inline: 2px; }
-  .foot .primaryBtn { padding-inline: 12px; }
-}

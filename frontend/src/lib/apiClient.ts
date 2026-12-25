@@ -3,6 +3,7 @@ import { t, getLang } from './i18n.mts';
 import { resolveApiUrl } from './apiUrl';
 import { auth, ApiClientError, KeySummaryDto, MeProfile, ProfilePatchInput } from './auth';
 import type { MovedMeasure, ScoreLayout, ScoreTempo } from './score/scoreLayout.mts';
+import type { ScoreSection } from './score/scoreSections.mts';
 
 // TX-1: TAB 곡은 폐기됐다. 목록 요청에 include=tab을 보내지 않으므로 서버는 유튜브 곡만 준다
 type SongMedia = { mediaType: 'youtube'; videoId: string };
@@ -44,6 +45,8 @@ export interface SongPresetDto {
   b: number;
   rate: number;
   completed: boolean;
+  /** 반복 사이에 기다리는 초(0 또는 3) */
+  waitSec: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,6 +67,8 @@ export interface UpsertPresetInput {
   rate?: number;
   completed?: boolean;
   merge?: boolean;
+  /** 0 또는 3. 생략하면 서버에 있던 값이 남는다 */
+  waitSec?: number;
 }
 
 export interface TakeDto {
@@ -2547,9 +2552,9 @@ export interface ScoreDto {
   createdAt: string;
   updatedAt: string;
 }
-export interface ScoreRelocatedDto { anchorsMoved: number; anchorsDropped: number; tempoMoved: number; tempoDropped: number }
+export interface ScoreRelocatedDto { anchorsMoved: number; anchorsDropped: number; tempoMoved: number; tempoDropped: number; sectionsMoved: number; sectionsDropped: number }
 export interface ScoreAnchorDto { measureId: string; videoSec: number }
-export interface SongScoreLinkDto { scoreId: string; anchors: ScoreAnchorDto[]; rev: number; updatedAt: string }
+export interface SongScoreLinkDto { scoreId: string; anchors: ScoreAnchorDto[]; sections: ScoreSection[]; rev: number; updatedAt: string }
 export interface ScoreUrlDto { url: string; expiresIn: number; mime: string; sizeBytes: number }
 
 /** A1: 파일을 올려 악보를 만든다(multipart `file`, 선택 `title`·`noteFileId`) */
@@ -2648,6 +2653,12 @@ async function unlinkSongScore(songId: string): Promise<{ ok: boolean }> {
 async function putSongScoreAnchors(songId: string, input: { rev: number; anchors: ScoreAnchorDto[] }, signal?: AbortSignal): Promise<{ link: SongScoreLinkDto }> {
   requireLogin();
   return await getAuthRef().apiFetch('/api/v1/songs/' + enc(songId) + '/score/anchors', { method: 'PUT', body: JSON.stringify(input), signal });
+}
+
+/** DC-S: 마디 구간 목록 전체 교체. 연결 rev와 악보 rev가 모두 맞아야 한다(다르면 409) */
+async function putSongScoreSections(songId: string, input: { scoreId: string; scoreRev: number; rev: number; sections: ScoreSection[] }, signal?: AbortSignal): Promise<{ link: SongScoreLinkDto }> {
+  requireLogin();
+  return await getAuthRef().apiFetch('/api/v1/songs/' + enc(songId) + '/score/sections', { method: 'PUT', body: JSON.stringify(input), signal });
 }
 
 export const apiClient = {
@@ -2802,6 +2813,7 @@ export const apiClient = {
     link: linkSongScore,
     unlink: unlinkSongScore,
     putAnchors: putSongScoreAnchors,
+    putSections: putSongScoreSections,
   },
   progressions: {
     list: listProgressions,

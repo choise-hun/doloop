@@ -11,6 +11,9 @@ import {
 } from '../../lib/score/scoreLayout.mts';
 import { drawCrop, type PageCache } from '../../lib/score/scorePageCache';
 import { IconButton } from '../common/IconButton';
+import { Sheet } from '../common/Sheet';
+import controls from '../common/controls.module.css';
+import cardStyles from './ScoreCard.module.css';
 import pageStyles from './ScorePage.module.css';
 import styles from './ScoreQuickFixDialog.module.css';
 
@@ -48,7 +51,6 @@ const geo = (v: { l?: string; t?: string; w?: string; h?: string }) => (el: HTML
 
 export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo, onSaved, onClose }: ScoreQuickFixDialogProps): React.ReactElement {
   const navigate = useNavigate();
-  const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
@@ -71,12 +73,8 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  // 열기: 모달로 연다(Esc·바깥 누름은 닫기와 같음). 닫히면 연 버튼으로 포커스가 돌아가는 건 부모가 맡는다
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    first.current?.focus();
-  }, []);
+  // 창은 Sheet가 연다(Esc·바깥 누름은 닫기와 같음). 닫히면 연 버튼으로 포커스가 돌아가는 건 부모가 맡는다
+  useEffect(() => { first.current?.focus(); }, []);
 
   const startRef = useMemo(() => findMeasure(initial, measureId), [initial, measureId]);
   const ref = findMeasure(layout, selected.id) ?? findMeasure(layout, measureId) ?? measureOrder(layout)[0];
@@ -108,6 +106,24 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
     // 처음 열 때와 단이 바뀔 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, system?.id]);
+
+  // 단이 창보다 넓으면 좌우 끝 버튼으로도 넘긴다
+  const [edge, setEdge] = useState({ left: false, right: false });
+  const measureEdge = useCallback(() => {
+    const el = stage.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdge((v) => (v.left === left && v.right === right ? v : { left, right }));
+  }, []);
+  useEffect(() => {
+    measureEdge();
+    const el = stage.current;
+    if (!el) return;
+    const observer = new ResizeObserver(measureEdge);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measureEdge, ready]);
+  const scrollStage = (dir: -1 | 1) => stage.current?.scrollBy({ left: dir * stage.current.clientWidth * 0.8, behavior: 'smooth' });
 
   // ---- 저장(한 번에 하나씩, 낙관적 잠금 rev) ----
   const flush = useCallback((): Promise<void> => {
@@ -185,8 +201,6 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
       await flush();
       while (dirty.current && !failedSave.current && alive.current && !signal.aborted) await flush();
       if (failedSave.current || !alive.current || signal.aborted) return;
-      const el = dialog.current;
-      if (el?.open) el.close();
       onClose({
         before: initial,
         changed: JSON.stringify(histRef.current.present.layout.pages) !== JSON.stringify(initial.pages) || histRef.current.present.layout.review.length !== initial.review.length,
@@ -221,29 +235,19 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
   const isFirst = ref ? ref.index === 0 : true;
   const full = '/score.html?id=' + encodeURIComponent(score.id) + '&m=' + encodeURIComponent(ref?.measure.id ?? measureId) + '&return=' + encodeURIComponent(returnTo);
 
-  return <dialog ref={dialog} className={styles.dialog} id="scoreFixDialog" aria-labelledby="scoreFixTitle"
-    onKeyDown={onKeyDown}
-    onCancel={(event) => {
-      if (event.target !== event.currentTarget) return; // 하위 요소(파일 선택 등)에서 올라온 cancel은 무시
-      event.stopPropagation();
-      event.preventDefault();
-      void finish(false);
-    }}
-    onClick={(event) => { if (event.target === event.currentTarget) void finish(false); }}>
-    <div className={styles.panel}>
-      <header className={styles.head}>
-        <div className={styles.titles}>
-          <h2 id="scoreFixTitle" className={styles.title}>{t('score.fix.title', { n: ref?.number ?? 0 })}</h2>
-          <p className={styles.sub} role="status">{saveText || t('score.fix.sub')}</p>
-        </div>
-        {saveState === 'failed' && <button type="button" className={styles.textBtn} data-align-group="quickFixHead:center-y" onClick={() => void flush()}>{t('score.save.retry')}</button>}
-        {saveState === 'conflict' && <button type="button" className={styles.textBtn} data-align-group="quickFixHead:center-y" onClick={() => window.location.reload()}>{t('score.save.reload')}</button>}
-        <IconButton icon="undo" label={t('score.undo')} disabled={hist.past.length === 0} onClick={undo} id="scoreFixUndo" data-align-group="quickFixHead:center-y" />
-        <IconButton icon="close" label={t('score.fix.close')} onClick={() => void finish(false)} id="scoreFixClose" data-align-group="quickFixHead:center-y" />
-      </header>
+  const flagged = Boolean(ref && layout.review.some((v) => v.src === 'user' && v.measureId === ref.measure.id));
 
-      <div className={styles.body}>
-        <div className={styles.stage} ref={stage}>
+  return <div className={styles.keys} onKeyDown={onKeyDown}>
+    <Sheet id="scoreFixDialog" title={t('score.fix.title', { n: ref?.number ?? 0 })} closeLabel={t('score.fix.close')} onClose={() => void finish(false)}
+      notice={<div className={styles.state}>
+        <p role="status">{saveText || t('score.fix.sub')}</p>
+        {saveState === 'failed' && <button type="button" className={cardStyles.textBtn} onClick={() => void flush()}>{t('score.save.retry')}</button>}
+        {saveState === 'conflict' && <button type="button" className={cardStyles.textBtn} onClick={() => window.location.reload()}>{t('score.save.reload')}</button>}
+      </div>}
+      footer={<button type="button" className={controls.primary} id="scoreFixDone" data-primary-cta="true" onClick={() => void finish(false)}>{t('score.fix.done')}</button>}>
+      <div className={styles.stageWrap}>
+        {edge.left && <IconButton icon="prev" size={44} label={t('score.fix.scrollPrev')} className={`${styles.edge} ${styles.edgeLeft}`} onClick={() => scrollStage(-1)} />}
+        <div className={styles.stage} ref={stage} onScroll={measureEdge}>
           {system && box && <div className={styles.sys} data-sys={system.id} id="scoreFixSystem"
             data-layout-ignore="G1: 좁은 폭에서 가로로 밀어 보는 단 그림" // i18n-keep: G1 레이아웃 무시 속성(SC-4)
           >
@@ -286,19 +290,19 @@ export function ScoreQuickFixDialog({ score, cache, measureId, signal, returnTo,
             </div>
           </div>}
         </div>
-        <div className={styles.tools} role="toolbar" aria-label={t('score.sel.aria')}>
-          <button type="button" ref={first} className={styles.outlineBtn} id="scoreFixSplit" onClick={doSplit}>{t('score.sel.split')}</button>
-          <button type="button" className={styles.outlineBtn} id="scoreFixMerge" disabled={isFirst} onClick={doMerge}>{t('score.sel.merge')}</button>
-        </div>
-        {snack && <p role="status" className={styles.snack}>{snack}</p>}
+        {edge.right && <IconButton icon="disclosure" size={44} label={t('score.fix.scrollNext')} className={`${styles.edge} ${styles.edgeRight}`} onClick={() => scrollStage(1)} />}
       </div>
-
-      <footer className={styles.foot} data-align-group="quickFixFoot:center-y">
-        <button type="button" className={styles.textBtn} id="scoreFixLater" data-align-group="quickFixFoot:center-y" onClick={() => void finish(true)}>{t('score.fix.later')}</button>
-        <Link className={styles.textBtn} to={full} id="scoreFixFull" data-align-group="quickFixFoot:center-y"
-          onClick={(event) => { event.preventDefault(); void (async () => { await flush(); if (!failedSave.current) navigate(full); })(); }}>{t('score.fix.full')}</Link>
-        <button type="button" className={styles.primaryBtn} id="scoreFixDone" data-primary-cta="true" data-align-group="quickFixFoot:center-y" onClick={() => void finish(false)}>{t('score.fix.done')}</button>
-      </footer>
-    </div>
-  </dialog>;
+      <div className={styles.tools} role="toolbar" aria-label={t('score.sel.aria')}>
+        <button type="button" ref={first} className={controls.ghost} id="scoreFixSplit" onClick={doSplit}>{t('score.sel.split')}</button>
+        <button type="button" className={controls.ghost} id="scoreFixMerge" disabled={isFirst} onClick={doMerge}>{t('score.sel.merge')}</button>
+        <button type="button" className={controls.ghost} id="scoreFixUndo" disabled={hist.past.length === 0} onClick={undo}>{t('score.undo')}</button>
+      </div>
+      {snack && <p role="status" className={styles.snack}>{snack}</p>}
+      <button type="button" className={cardStyles.sheetRow} id="scoreFixLater" onClick={() => void finish(true)}>
+        <span>{t('score.fix.later')}</span>{flagged && <small>{t('score.fix.flagged')}</small>}</button>
+      <Link className={cardStyles.sheetRow} to={full} id="scoreFixFull"
+        onClick={(event) => { event.preventDefault(); void (async () => { await flush(); if (!failedSave.current) navigate(full); })(); }}>
+        <span>{t('score.fix.full')}</span><small>{t('score.fix.fullScreen')}</small></Link>
+    </Sheet>
+  </div>;
 }
