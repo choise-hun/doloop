@@ -4,7 +4,6 @@
 const { test, expect } = require('@playwright/test');
 const { layoutSuite, checkLayout } = require('../support/layout-check');
 const { mockApp, STATES, FIXTURES, DEFAULT_ME, LONG_TITLE } = require('../support/mock-app');
-const { pickOptionAt, expectValueAt } = require('../support/app-select');
 
 const SONG_0 = FIXTURES.longSongs(1)[0];
 
@@ -105,7 +104,10 @@ layoutSuite({
     await page.locator('#songRecord').waitFor();
     if (state === 'userData') {
       await expect(page.locator('#songRecord .take-row')).toHaveCount(2);
-      await expect(page.locator('#srTimeline .tl-row')).toHaveCount(5);
+      // 녹음 2줄 + 녹음 없는 세션 3줄(나머지 1줄은 더 보기)
+      await expect(page.locator('#srTimeline .session-row')).toHaveCount(3);
+      await page.locator('#songRecord .take-head').first().click();
+      await page.locator('#songRecord .btnPlay').waitFor();
     } else if (state === 'userEmpty') {
       await expect(page.locator('#songRecord .take-row')).toHaveCount(0);
       await expect(page.locator('#srTimeline')).toContainText('아직 연습 세션 기록이 없어요');
@@ -270,7 +272,7 @@ test('T2b: 프리셋 저장 응답을 기다리는 동안 초점이 모달 안�
   await expect(page.locator('#presetDialog')).toHaveCount(0);
 });
 
-test('T3: 세션 커버리지 게이지 바 및 아코디언 상세 목록', async ({ page }) => {
+test('T3: 세션 시트의 커버리지와 파트 상세 목록', async ({ page }) => {
   const sessionWithParts = {
     ...USER_DATA_SR,
     songDetail: {
@@ -302,8 +304,8 @@ test('T3: 세션 커버리지 게이지 바 및 아코디언 상세 목록', asy
   await page.locator('#songRecord').waitFor();
 
   await expect(page.locator('.tl-memo')).toHaveCount(0);
-  const covBar = page.locator('.tlCoverageBar').first();
-  await expect(covBar).toBeVisible();
+  await page.locator('#songRecord .session-row').click();
+  await expect(page.locator('#sessionSheet')).toContainText('커버리지 75%');
 
   const btnAccordion = page.locator('.btnAccordion').first();
   await expect(btnAccordion).toBeVisible();
@@ -315,7 +317,7 @@ test('T3: 세션 커버리지 게이지 바 및 아코디언 상세 목록', asy
   await expect(partStats).toContainText('Part B');
 });
 
-test('T4: 테이크 .ab-select 매핑 및 구간 완료 토글', async ({ page }) => {
+test('T4: 테이크 비교 고르기 및 구간 완료 토글', async ({ page }) => {
   let patchCompleted = null;
   const mockWithPatch = {
     ...USER_DATA_SR,
@@ -345,14 +347,18 @@ test('T4: 테이크 .ab-select 매핑 및 구간 완료 토글', async ({ page }
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#srTimeline .take-row').first().waitFor();
 
-  const abSelects = page.locator('#songRecord .ab-select');
-  await expect(abSelects).toHaveCount(2);
-  await pickOptionAt(page, abSelects.nth(0), 'a');
-  await pickOptionAt(page, abSelects.nth(1), 'b');
-  await expectValueAt(abSelects.nth(0), 'a');
-  await expectValueAt(abSelects.nth(1), 'b');
+  const heads = page.locator('#songRecord .take-head');
+  await expect(heads).toHaveCount(2);
+  await page.locator('#srCompareBtn').click();
+  await heads.nth(0).click();
+  await heads.nth(1).click();
+  await expect(heads.nth(0).locator('i')).toHaveText('A');
+  await expect(heads.nth(1).locator('i')).toHaveText('B');
+  await page.locator('#srCompareBtn').click();
 
-  const btnComp = page.locator('#songRecord .btnComplete').first();
+  // 완료 응답은 첫 녹음(901, 오래된 쪽)이다
+  await heads.nth(1).click();
+  const btnComp = page.locator('#songRecord .btnComplete');
   await expect(btnComp).toBeVisible();
   await btnComp.click();
   await expect.poll(() => patchCompleted).not.toBeNull();
@@ -411,21 +417,21 @@ const ds23Box = (el) => {
   };
 };
 
-test('DC-2a 영상 곡률과 기존 폴더·곡 기록 카드 (1280)', async ({ page }) => {
+test('DC-2a 영상 곡률과 기존 폴더 카드, 상자 없는 테이크 목록 (1280)', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
-  await page.locator('#songRecord .panel:visible').first().waitFor();
+  await page.locator('#songRecord .take-row').first().waitFor();
   const tk = await ds23Tokens(page);
-  for (const sel of ['#ppFolderPanel', '#songRecord .panel:visible']) {
-    const b = await page.locator(sel).first().evaluate(ds23Box);
-    expect(b.widths, sel).toBe('1px');
-    expect(b.colors, sel).toBe(tk.seamHairline);
-    expect(b.radius, sel).toBe('3px');
-    expect(b.shadow, sel).toContain(tk.shadowAmbient);
-    expect(b.shadow, sel).not.toContain(tk.reliefBottomMid);
-  }
+  const b = await page.locator('#ppFolderPanel').evaluate(ds23Box);
+  expect(b.widths).toBe('1px');
+  expect(b.colors).toBe(tk.seamHairline);
+  expect(b.radius).toBe('3px');
+  expect(b.shadow).toContain(tk.shadowAmbient);
+  expect(b.shadow).not.toContain(tk.reliefBottomMid);
+  // DCR-2: 테이크 목록은 상자 없이 선으로만 나눈다
+  await expect(page.locator('#songRecord .panel')).toHaveCount(0);
   await expect(page.locator('#videoBox')).toHaveCSS('border-top-left-radius', '3px');
   await expect(page.locator('#ppPlayCard')).toHaveCSS('border-top-width', '0px');
 });
@@ -435,7 +441,7 @@ test('DC-2a 계기판 속도와 프리셋 저장 버튼 (1280)', async ({ page }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
-  await page.locator('#songRecord .panel:visible').first().waitFor();
+  await page.locator('#songRecord .take-row').first().waitFor();
   const tk = await ds23Tokens(page);
   await expect(page.locator('#playerCells > *')).toHaveCount(3);
   await expect(page.locator('button#rates')).toHaveAttribute('data-value', '0.75');
@@ -1908,8 +1914,16 @@ for (const width of [390, 768]) {
   });
 }
 
-// ⑩ 세션 ✕: 플레이어 "이 곡의 연습 기록" 카드 아래 줄 오른쪽 끝
-const SL2_SESSION = SR_SONG_DETAIL.sessions[0].id; // 2026-11-06, 18분, 녹음 tk2(…802)는 다른 세션
+// ⑩ 세션 삭제: 테이크를 펼쳐 ⋯ → 세션 시트의 맨 아래
+const SL2_SESSION = SR_SONG_DETAIL.sessions[0].id; // 2026-11-06, 18분, 녹음 …901
+const SL2_TAKE = SR_SONG_DETAIL.takes[0].id;
+async function openSl2Sheet(page) {
+  const row = page.locator(`#songRecord .take-row[data-take-id="${SL2_TAKE}"]`);
+  await row.locator('.take-head').click();
+  await row.locator('.btnMore').click();
+  await expect(page.locator('#sessionSheet')).toBeVisible();
+  return row;
+}
 
 function sl2SessionMock({ onDelete } = {}) {
   const mock = ux3Mock();
@@ -1933,7 +1947,8 @@ function sl2SessionMock({ onDelete } = {}) {
         if (route.request().method() !== 'GET') return route.fallback();
         calls.detail++;
         const sessions = SR_SONG_DETAIL.sessions.filter((s) => !(deleted && s.id === SL2_SESSION));
-        return UX3_JSON(route, { ...SR_SONG_DETAIL, sessions });
+        const takes = SR_SONG_DETAIL.takes.filter((tk) => !(deleted && tk.sessionId === SL2_SESSION));
+        return UX3_JSON(route, { ...SR_SONG_DETAIL, sessions, takes });
       },
     ],
     [
@@ -1947,21 +1962,18 @@ function sl2SessionMock({ onDelete } = {}) {
   return { mock, calls };
 }
 
-test('SL2-07: 세션 ✕ → 확인 취소면 요청 없음, 확인하면 DELETE 후 카드가 빠지고 요약·곡 목록을 다시 읽는다', async ({ page }) => {
+test('SL2-07: 세션 시트 삭제 → 확인 취소면 요청 없음, 확인하면 DELETE 후 그 녹음 줄이 빠지고 요약·곡 목록을 다시 읽는다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const { mock, calls } = sl2SessionMock();
   await mockApp(page, mock);
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
-  const card = page.locator(`#srTimeline [data-session-id="${SL2_SESSION}"]`);
-  const x = page.locator(`#sessionDelete-player-${SL2_SESSION}`);
-  await expect(x).toBeVisible();
-  await expect(x).toHaveAttribute('aria-label', '이 연습 세션 삭제');
-  const xb = await x.boundingBox();
-  const cb = await card.boundingBox();
-  expect(xb.width).toBeGreaterThanOrEqual(44);
-  expect(xb.height).toBeGreaterThanOrEqual(44);
-  expect(Math.abs(cb.x + cb.width - (xb.x + xb.width))).toBeLessThanOrEqual(24); // 카드 오른쪽 끝(카드 안쪽 여백)
-  expect(xb.y + xb.height).toBeGreaterThan(cb.y + cb.height - 40); // 아래 줄
+  const card = await openSl2Sheet(page);
+  const more = await card.locator('.btnMore').boundingBox();
+  expect(more.width).toBeGreaterThanOrEqual(44);
+  expect(more.height).toBeGreaterThanOrEqual(44);
+  const x = page.locator('#sessionSheet [data-session-action="delete-session"]');
+  await expect(x).toHaveText('이 연습 세션 삭제');
+  expect((await x.boundingBox()).height).toBeGreaterThanOrEqual(44);
 
   let message = '';
   page.once('dialog', (d) => { message = d.message(); return d.dismiss(); });
@@ -1980,8 +1992,8 @@ test('SL2-07: 세션 ✕ → 확인 취소면 요청 없음, 확인하면 DELETE
   await expect.poll(() => calls.detail).toBeGreaterThan(detailBefore);
   await expect.poll(() => calls.list).toBeGreaterThan(listBefore);
   expect(calls.del).toEqual([`/api/v1/sessions/${SL2_SESSION}`]);
-  // 남은 세션 5개(6개 중 1개 삭제)가 처음 5개로 보인다
-  await expect(page.locator('#srTimeline .tl-row')).toHaveCount(5);
+  // 남은 녹음 1줄 + 녹음 없는 세션 4줄이 처음 5줄로 보인다
+  await expect(page.locator('#srTimeline .take-row, #srTimeline .session-row')).toHaveCount(5);
 });
 
 test('SL2-08: 세션 삭제 실패 500 → 카드 유지·오류 문구', async ({ page }) => {
@@ -1991,14 +2003,15 @@ test('SL2-08: 세션 삭제 실패 500 → 카드 유지·오류 문구', async 
   });
   await mockApp(page, mock);
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
-  const card = page.locator(`#srTimeline [data-session-id="${SL2_SESSION}"]`);
+  const card = await openSl2Sheet(page);
+  const sheet = page.locator('#sessionSheet');
   page.once('dialog', (d) => d.accept());
   const resP = page.waitForResponse((r) => r.request().method() === 'DELETE');
-  await page.locator(`#sessionDelete-player-${SL2_SESSION}`).click();
+  await sheet.locator('[data-session-action="delete-session"]').click();
   await resP;
-  await expect(card).toContainText('삭제 실패(테스트)');
+  await expect(sheet).toContainText('삭제 실패(테스트)');
   await expect(card).toHaveCount(1);
-  await expect(page.locator(`#sessionDelete-player-${SL2_SESSION}`)).toBeEnabled();
+  await expect(sheet.locator('[data-session-action="delete-session"]')).toBeEnabled();
 });
 
 test('UXP-E1: --:-- +/- 시간 지정, 정렬 전환, EDIT 카드 ✕ 모달 삭제, 서랍 EDIT 인라인 제목 수정 및 이름 일괄 정리', async ({ page }) => {
@@ -2504,7 +2517,7 @@ test('DC-2b 구간 시트에서 새로 찍고 짧은 B를 거절한 뒤 프리�
   await page.locator('#presetSelect-list [data-value="p0"]').click();
   await expect(page.locator('#presetSelect')).toBeFocused();
   await expect(page.locator('#barHandleA')).toHaveAttribute('aria-valuenow', '10');
-  await expect(page.locator('#songRecord .playerTakeSummary').first()).toBeVisible();
+  await expect(page.locator('#songRecord .take-head').first()).toBeVisible();
 });
 
 for (const width of [390, 1280]) {
@@ -2595,9 +2608,9 @@ for (const width of [390, 1280]) {
     }
     await stop.click();
     await expect(panel).toHaveCount(0);
-    const row = page.locator('#srUnlinked .playerTakeSummary');
+    const row = page.locator('#songRecord .take-row[data-take-id="dc2b-take"] .take-head');
     await expect(row).toContainText('후렴');
-    await expect(row).toContainText('2초');
+    await expect(row).toContainText('0:02');
     expect(uploads).toBe(1);
     expect(await page.evaluate(() => window.trackStops)).toBe(3);
   });

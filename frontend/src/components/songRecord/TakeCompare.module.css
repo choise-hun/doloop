@@ -38,6 +38,10 @@
   fill: var(--surface3);
 }
 
+.wave rect[data-played] {
+  fill: var(--ink);
+}
+
 .take small {
   grid-column: 2;
   font-family: var(--font-display);

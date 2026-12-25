@@ -69,9 +69,14 @@ async function fillShareTitle(page, value) {
   await page.locator('#shareTitleInput').fill(value);
 }
 
-// S3b-3 D1·D2: 공유된 카드의 행동은 헤더 공유 아이콘 메뉴 안에 있다
+// DCR-2: 공유 전·후의 행동이 모두 세션 카드의 ⋯ 메뉴 안에 있다
+const MENU = '[id^="sessionMenu-"]';
 async function openShareMenu(scope) {
-  await scope.locator('[data-share-action="menu"]').click();
+  await scope.locator(MENU).click();
+}
+async function openShareDialog(scope) {
+  await openShareMenu(scope);
+  await scope.locator('[data-menu-item="open"]').click();
 }
 
 test('CUI-01 독립 라우트 /community.html 진입, 내비게이션 aria-current, #community 해시 리다이렉트', async ({ page }) => {
@@ -246,12 +251,9 @@ test('CUI-05 PracticeSessionCard 공용 카드: 실제 loops 표시, 파트 토�
   expect(cardText).toContain('88');
 
   // 파트 토글 버튼 클릭 시 파트 목록 펼침
-  const partsToggle = sessionCard.locator('button[aria-expanded]');
-  if ((await partsToggle.count()) > 0) {
-    await partsToggle.click();
-    await expect(sessionCard.locator('div[id^="sessionParts-"]')).toBeVisible();
-    await expect(sessionCard.locator('div[id^="sessionParts-"]')).toContainText('Intro Riff');
-  }
+  await sessionCard.locator('.btnAccordion').click();
+  await expect(sessionCard.locator('div[id^="sessionParts-"]')).toBeVisible();
+  await expect(sessionCard.locator('div[id^="sessionParts-"]')).toContainText('Intro Riff');
 
   // 메모 편집기 존재
   const memoTextarea = sessionCard.locator('textarea');
@@ -317,10 +319,8 @@ test('CUI-07 EpisodeShareDialog: 동의 체크 필수, 80/500 code points 검증
   const sessionCard = page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`);
   await sessionCard.waitFor();
 
-  // 세션 카드의 공유 버튼 클릭
-  const shareBtn = sessionCard.locator('[data-share-action="open"]');
-  await shareBtn.waitFor();
-  await shareBtn.click();
+  // 세션 카드의 ⋯ → LOGS 공유
+  await openShareDialog(sessionCard);
 
   const modal = page.locator('#episodeShareDialog');
   await expect(modal).toBeVisible();
@@ -346,7 +346,7 @@ test('CUI-07 EpisodeShareDialog: 동의 체크 필수, 80/500 code points 검증
   expect('attachment' in postBody).toBe(false);
 });
 
-test('CUI-08 티어별 권한: 무료 회원은 공유 버튼 제한(disabled 및 툴팁), Pro는 공유 가능', async ({ page }) => {
+test('CUI-08 티어별 권한: 무료 회원은 공유 항목 제한(disabled 및 이유 문구), Pro는 공유 가능', async ({ page }) => {
   // 1. Free 회원
   await mockApp(page, {
     ...STATES.userData,
@@ -368,11 +368,11 @@ test('CUI-08 티어별 권한: 무료 회원은 공유 버튼 제한(disabled �
 
   const freeSessionCard = page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`);
   await freeSessionCard.waitFor();
-  const freeShareBtn = freeSessionCard.locator('[data-share-action="open"]');
-  await freeShareBtn.waitFor();
+  await openShareMenu(freeSessionCard);
+  const freeShareBtn = freeSessionCard.locator('[data-menu-item="open"]');
   await expect(freeShareBtn).toBeDisabled();
-  const titleAttr = await freeShareBtn.getAttribute('title');
-  expect(titleAttr).toBeTruthy();
+  // 막힌 이유는 툴팁이 아니라 항목 아래에 보인다
+  await expect(freeShareBtn).toContainText('유료 플랜');
 
   // 2. Pro 회원
   await mockApp(page, {
@@ -386,8 +386,8 @@ test('CUI-08 티어별 권한: 무료 회원은 공유 버튼 제한(disabled �
   await page.goto('/log.html', { waitUntil: 'load' });
   const proSessionCard = page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`);
   await proSessionCard.waitFor();
-  const proShareBtn = proSessionCard.locator('[data-share-action="open"]');
-  await proShareBtn.waitFor();
+  await openShareMenu(proSessionCard);
+  const proShareBtn = proSessionCard.locator('[data-menu-item="open"]');
   await expect(proShareBtn).toBeEnabled();
 });
 
@@ -420,7 +420,7 @@ test('CUI-09 공유 철회(DELETE): 로컬 즉시 반영 및 피드 제거 확�
 
   // 이미 공유된 세션 카드: 공유 아이콘 메뉴 → 공유 중지
   await openShareMenu(sessionCard);
-  const withdrawBtn = sessionCard.locator('[data-share-action="withdraw"]');
+  const withdrawBtn = sessionCard.locator('[data-menu-item="withdraw"]');
   await withdrawBtn.waitFor();
   await withdrawBtn.click();
   expect(withdrawCalled).toBe(true);
@@ -570,7 +570,10 @@ test('SR-01 repeated cursor is a retryable error, never an unshared result', asy
   await page.goto('/log.html');
   const card = page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`);
   await expect(card.getByText('공유 상태를 불러오지 못했습니다.')).toBeVisible();
-  await expect(card.locator('[data-share-action="open"]')).toHaveCount(0);
+  await openShareMenu(card);
+  await expect(card.locator('[data-menu-item="open"]')).toHaveCount(0);
+  await expect(card.locator('[data-menu-item="delete-session"]')).toBeEnabled();
+  await page.keyboard.press('Escape');
   expect(calls).toBe(2);
   await expect(card.getByRole('button', { name: '다시 시도' })).toBeVisible();
 });
@@ -580,7 +583,7 @@ test('SR-02 private song title is absent from the public preview', async ({ page
     routes: communityRoutes({ onMyEpisodeLogs: (route, json) => json(route, { posts: [], next: null }) }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await expect(dialog).not.toContainText(SAMPLE_PRACTICE_SESSION.songTitle);
   // S3b-3 D13: 빈 제목 표시는 세션 날짜
@@ -619,8 +622,8 @@ test('SR-04 hidden and withdrawn states cannot expose republish', async ({ page 
   const card = page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`);
   await expect(card).toContainText('owner-only-reason');
   await openShareMenu(card);
-  await expect(card.locator('[data-share-action="edit"]')).toBeDisabled();
-  await expect(card.locator('[data-share-action="withdraw"]')).toHaveCount(0);
+  await expect(card.locator('[data-menu-item="edit"]')).toBeDisabled();
+  await expect(card.locator('[data-menu-item="withdraw"]')).toHaveCount(0);
   await expect(card).toContainText('공유가 중지되었습니다.');
 });
 
@@ -633,7 +636,8 @@ test('SR-05 unreadable part JSON blocks sharing and displays the parse failure',
   await page.goto('/log.html');
   const card = page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`);
   await expect(card).toContainText('파트 정보를 읽을 수 없어요');
-  await expect(card.locator('[data-share-action="open"]')).toBeDisabled();
+  await openShareMenu(card);
+  await expect(card.locator('[data-menu-item="open"]')).toBeDisabled();
 });
 
 test('SR-06 withdraw reloads server republish eligibility and clears old text', async ({ page }) => {
@@ -654,10 +658,10 @@ test('SR-06 withdraw reloads server republish eligibility and clears old text', 
   page.on('dialog', (d) => d.accept());
   await page.goto('/log.html');
   await openShareMenu(page);
-  await page.locator('[data-share-action="withdraw"]').click();
+  await page.locator('[data-menu-item="withdraw"]').click();
   await expect(page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`)).toContainText('공유가 중지되었습니다.');
   await openShareMenu(page);
-  const republish = page.locator('[data-share-action="edit"]');
+  const republish = page.locator('[data-menu-item="edit"]');
   await expect(republish).toBeEnabled();
   expect(reads).toBe(2);
   await republish.click();
@@ -685,7 +689,7 @@ test('SR-07 a stale second page cannot undo a committed withdrawal', async ({ pa
   await page.goto('/log.html');
   await started;
   await openShareMenu(page);
-  await page.locator('[data-share-action="withdraw"]').click();
+  await page.locator('[data-menu-item="withdraw"]').click();
   await expect(page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`)).toContainText('공유가 중지되었습니다.');
   const response = page.waitForResponse((r) => r.url().includes('cursor=old-page2'));
   release();
@@ -693,8 +697,8 @@ test('SR-07 a stale second page cannot undo a committed withdrawal', async ({ pa
   // Flush the browser fetch continuation before checking the final state.
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await openShareMenu(page);
-  await expect(page.locator('[data-share-action="withdraw"]')).toHaveCount(0);
-  await expect(page.locator('[data-share-action="edit"]')).toBeEnabled();
+  await expect(page.locator('[data-menu-item="withdraw"]')).toHaveCount(0);
+  await expect(page.locator('[data-menu-item="edit"]')).toBeEnabled();
 });
 
 test('SR-08 scope switch clears the obsolete more lock and discards its response', async ({ page }) => {
@@ -731,7 +735,7 @@ test('SR-09 real BANNED_WORD envelope gives the original-part repair instruction
     }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   await page.locator('#shareCommentInput').fill('keep me');
   await page.locator('#episodeShareDialog button[type="submit"]').click();
   await expect(page.locator('#episodeShareDialog [role="alert"]')).toContainText('원본 연습 파트를 수정해 주세요.');
@@ -750,7 +754,8 @@ for (const endpoint of ['feed', 'mine']) {
     await page.goto(endpoint === 'mine' ? '/log.html' : '/community.html#log');
     if (endpoint === 'mine') {
       await expect(page.locator('[data-session-id]').getByText('공유 상태를 불러오지 못했습니다.')).toBeVisible();
-      await expect(page.locator('[data-share-action="open"]')).toHaveCount(0);
+      await openShareMenu(page);
+      await expect(page.locator('[data-menu-item="open"]')).toHaveCount(0);
     } else {
       await expect(page.locator('#episodeError')).toBeVisible();
       await expect(page.locator('#episodeEmpty')).toHaveCount(0);
@@ -814,7 +819,7 @@ test('SR-12 Profile discards A’s delayed page when B signs in', async ({ page 
 });
 
 for (const action of ['complete', 'delete']) {
-test(`SR-13 timeline take ${action} updates the whole-song list`, async ({ page }) => {
+test(`SR-13 timeline take ${action} updates the song detail`, async ({ page }) => {
   const { FIXTURES } = require('./support/mock-app');
   const song = { ...FIXTURES.longSongs(1)[0], id: SAMPLE_PRACTICE_SESSION.songId };
   const take = { id: '00000000-0000-4000-8000-000000000901', sessionId: SAMPLE_PRACTICE_SESSION.id,
@@ -828,10 +833,13 @@ test(`SR-13 timeline take ${action} updates the whole-song list`, async ({ page 
   page.on('dialog', (d) => d.accept());
   await page.goto(`/log.html?song=${song.id}`);
   const timeline = page.locator('#detailTimeline');
-  await expect(page.locator('#pane-song-detail .take-row')).toHaveCount(2);
+  // 같은 녹음은 세션 카드에 한 번만 보인다
+  await expect(page.locator('#pane-song-detail .take-row')).toHaveCount(1);
+  await timeline.locator('.take-head').click();
   if (action === 'complete') {
     await timeline.locator('.btnComplete').click();
-    await expect(page.locator('#pane-song-detail .btnComplete')).toHaveText(['✓ 구간 완료', '✓ 구간 완료']);
+    await expect(page.locator('#pane-song-detail .btnComplete')).toHaveText('✓ 구간 완료');
+    await expect(timeline.locator('.take-head')).toContainText('구간 완료');
   } else {
     await timeline.locator('.btnDelete').click();
     await expect(page.locator('#pane-song-detail .take-row')).toHaveCount(0);
@@ -894,7 +902,7 @@ test('SR-16 a late share response cannot restore A drafts or shares in B', async
       id: accountB ? bSessionId : SAMPLE_PRACTICE_SESSION.id, memo: accountB ? 'B memo' : 'A-private-draft' }],
   } }));
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   await fillShareTitle(page, 'A-private-share-draft');
   await page.locator('#episodeShareDialog button[type="submit"]').click();
   await started;
@@ -916,8 +924,9 @@ test('SR-16 a late share response cannot restore A drafts or shares in B', async
   release();
   await shareEnded;
   await page.evaluate(() => new Promise(requestAnimationFrame));
-  await expect(page.locator('[data-share-action="open"]')).toBeEnabled();
-  await expect(page.locator('[data-share-action="menu"]')).toHaveCount(0);
+  await openShareMenu(page);
+  await expect(page.locator('[data-menu-item="open"]')).toBeEnabled();
+  await expect(page.locator('[data-menu-item="edit"]')).toHaveCount(0);
 });
 
 test('SR-17 empty scopes provide TRAILS and return-to-all actions', async ({ page }) => {
@@ -1144,7 +1153,7 @@ test('S3b3-U4 칩을 고르면 원곡 확인 전 게시 불가, 확인 뒤 repla
     }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   const submit = dialog.locator('button[type="submit"]');
   await expect(dialog.locator('[data-take-chip-group]')).toHaveCount(2);
@@ -1191,9 +1200,9 @@ test('S3b3-U15 다시 게시: 현재 첨부 칩의 미리 듣기 ▶/■는 선�
   });
   await page.goto('/log.html');
   await openShareMenu(page);
-  await expect(page.locator('[data-share-action="menu"]')).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('[data-share-action="remove-recording"]')).toBeVisible();
-  await page.locator('[data-share-action="edit"]').click();
+  await expect(page.locator(MENU)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('[data-menu-item="remove-recording"]')).toBeVisible();
+  await page.locator('[data-menu-item="edit"]').click();
 
   const dialog = page.locator('#episodeShareDialog');
   const chip = dialog.locator(`[data-take-chip="${TAKE_1.id}"]`);
@@ -1240,7 +1249,7 @@ test('S3b3-U1 첫 동의: 동의 전에는 동의 단계 표시, POST 1회 뒤 �
     }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await expect(dialog.locator('#shareConsentAgree')).toBeVisible();
   await expect(dialog.locator('#shareCommentInput')).toHaveCount(0);
@@ -1353,7 +1362,7 @@ test('S3b3-U5 상한 칩: durationSec 301 초과 녹음은 disabled 및 사유 �
     }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   const chip = dialog.locator(`[data-take-chip="${overTake.id}"]`);
   await expect(chip).toBeDisabled();
@@ -1402,7 +1411,7 @@ test('S3b3-U6 Drive 업로드: fetchMediaBlob → uploads(multipart) → share(u
     ],
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await dialog.locator(`[data-take-chip="${driveTake.id}"]`).click();
   await dialog.locator('#shareOriginalConfirm').check();
@@ -1466,7 +1475,7 @@ test('S3b3-U6b Drive 업로드 뒤 게시 거절: 재시도는 다시 업로드�
     ],
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await dialog.locator(`[data-take-chip="${driveTake.id}"]`).click();
   await dialog.locator('#shareOriginalConfirm').check();
@@ -1517,7 +1526,7 @@ test('S3b3-U7 닫기 중 업로드: 업로드 진행 중 창을 닫으면 share 
     ],
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await dialog.locator(`[data-take-chip="${driveTake.id}"]`).click();
   await dialog.locator('#shareOriginalConfirm').check();
@@ -1539,7 +1548,9 @@ test('S3b3-U7 닫기 중 업로드: 업로드 진행 중 창을 닫으면 share 
 
   expect(shareCount).toBe(0);
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"] [data-share-action="open"]`)).toBeVisible();
+  await openShareMenu(page.locator(`[data-session-id="${SAMPLE_PRACTICE_SESSION.id}"]`));
+  await expect(page.locator('[data-menu-item=\"open\"]')).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('S3b3-U8 계정 전환: 게시 요청 지연 중 B 로그인 시 A의 늦은 응답 미반영', async ({ page }) => {
@@ -1578,7 +1589,7 @@ test('S3b3-U8 계정 전환: 게시 요청 지연 중 B 로그인 시 A의 늦�
     ],
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await dialog.locator('#shareCommentInput').fill('A-COMMENT');
 
@@ -1603,7 +1614,9 @@ test('S3b3-U8 계정 전환: 게시 요청 지연 중 B 로그인 시 A의 늦�
 
   await expect(page.locator('#episodeShareDialog')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('A-LATE-SHARE');
-  await expect(page.locator(`[data-session-id="${bSessionId}"] [data-share-action="open"]`)).toBeVisible();
+  await openShareMenu(page.locator(`[data-session-id="${bSessionId}"]`));
+  await expect(page.locator('[data-menu-item=\"open\"]')).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('S3b3-U9 다시 게시: 유지 시 keep, 칩 해제 시 none + ⓘ 안내', async ({ page }) => {
@@ -1630,7 +1643,7 @@ test('S3b3-U9 다시 게시: 유지 시 keep, 칩 해제 시 none + ⓘ 안내',
 
   // 1) 그대로 게시 -> keep
   await openShareMenu(page);
-  await page.locator('[data-share-action="edit"]').click();
+  await page.locator('[data-menu-item="edit"]').click();
   const dialog = page.locator('#episodeShareDialog');
   await expect(dialog.locator(`[data-take-chip="${TAKE_1.id}"]`)).toHaveAttribute('aria-pressed', 'true');
   await dialog.locator('button[type="submit"]').click();
@@ -1638,7 +1651,7 @@ test('S3b3-U9 다시 게시: 유지 시 keep, 칩 해제 시 none + ⓘ 안내',
 
   // 2) 선택된 칩 해제 -> none + ⓘ 안내
   await openShareMenu(page);
-  await page.locator('[data-share-action="edit"]').click();
+  await page.locator('[data-menu-item="edit"]').click();
   await dialog.locator(`[data-take-chip="${TAKE_1.id}"]`).click();
   await expect(dialog.locator(`[data-take-chip="${TAKE_1.id}"]`)).toHaveAttribute('aria-pressed', 'false');
   await expect(dialog.locator('[data-share-none-info]')).toBeVisible();
@@ -1675,7 +1688,7 @@ test('S3b3-U10 녹음만 내리기: confirm 후 DELETE .../share/attachment 호�
   });
   await page.goto('/log.html');
   await openShareMenu(page);
-  const removeBtn = page.locator('[data-share-action="remove-recording"]');
+  const removeBtn = page.locator('[data-menu-item="remove-recording"]');
   await expect(removeBtn).toBeVisible();
   const delResp = page.waitForResponse((r) => r.url().includes('/share/attachment') && r.request().method() === 'DELETE');
   await removeBtn.click();
@@ -1684,8 +1697,8 @@ test('S3b3-U10 녹음만 내리기: confirm 후 DELETE .../share/attachment 호�
 
   await openShareMenu(page);
   await expect(page.locator('[role="menu"]')).toBeVisible();
-  await expect(page.locator('[data-share-action="remove-recording"]')).toHaveCount(0);
-  await expect(page.locator('[data-share-action="withdraw"]')).toBeVisible();
+  await expect(page.locator('[data-menu-item="remove-recording"]')).toHaveCount(0);
+  await expect(page.locator('[data-menu-item="withdraw"]')).toBeVisible();
 });
 
 test('S3b3-U11 메뉴 접근성: 키보드 열기, 화살표 이동, ESC 닫기 및 포커스 복귀', async ({ page }) => {
@@ -1699,7 +1712,7 @@ test('S3b3-U11 메뉴 접근성: 키보드 열기, 화살표 이동, ESC 닫기 
     }),
   });
   await page.goto('/log.html');
-  const trigger = page.locator('[data-share-action="menu"]');
+  const trigger = page.locator(MENU);
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
@@ -1710,7 +1723,7 @@ test('S3b3-U11 메뉴 접근성: 키보드 열기, 화살표 이동, ESC 닫기 
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('[data-share-action="withdraw"]')).toBeFocused();
+  await expect(page.locator('[data-menu-item="withdraw"]')).toBeFocused();
 
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -1741,7 +1754,7 @@ test('S3b3-U12 오류 표시: §4.3 서버 코드별 문구 매핑 및 입력 �
     }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await dialog.locator('#shareCommentInput').fill('입력 유지 확인');
 
@@ -1781,7 +1794,7 @@ test('S3b3-U13 빈 제목 날짜: 미리보기·피드에서 세션 날짜 표�
     }),
   });
   await page.goto('/log.html');
-  await page.locator('[data-share-action="open"]').click();
+  await openShareDialog(page);
   const dialog = page.locator('#episodeShareDialog');
   await expect(dialog.locator('#shareTitleHead')).toContainText('2026년 11월 12일');
   await dialog.locator('#shareTitleHead').click();

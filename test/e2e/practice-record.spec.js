@@ -3,7 +3,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES, FIXTURES } = require('./support/mock-app');
-const { pickOptionAt, expectValueAt } = require('./support/app-select');
+const { AUDIO, audioRoute } = require('./support/take-audio');
 
 const SONGS = FIXTURES.longSongs(2);
 const SONG_1 = { ...SONGS[0], id: '00000000-0000-4000-8000-000000000101', videoId: 'jNQXAC9IVRw', title: '첫 번째 연습 곡' };
@@ -114,18 +114,18 @@ test('SR1-1·SR1-2: userData + 곡 상세(녹음 2·세션 6) 위치·내용·�
   const positions = { footTop: (await page.locator('footer').boundingBox()).y, srBottom: record.y + record.height };
   expect(positions.footTop).toBeGreaterThanOrEqual(positions.srBottom - 1);
 
-  // SR1-2: 기록에서 자세히 → 링크
-  const detailLink = songRecord.locator('a', { hasText: '기록에서 자세히 →' });
-  await expect(detailLink).toHaveAttribute('href', `log.html?song=${SONG_1.id}`);
+  // SR1-2: 테이크 제목이 곡 기록으로 가는 링크
+  await expect(page.locator('#srTitle')).toHaveAttribute('href', `log.html?song=${SONG_1.id}`);
 
-  // SR1-1: 녹음 2개, 세션 5개 + 더 보기 누르면 6개
+  // SR1-1: 녹음 2줄 + 녹음 없는 세션 4줄. 처음 5줄, 더 보기를 누르면 6줄
+  const lines = page.locator('#srTimeline .take-row, #srTimeline .session-row');
   await expect(page.locator('#songRecord .take-row')).toHaveCount(2);
-  await expect(page.locator('#srTimeline .tl-row')).toHaveCount(5);
+  await expect(lines).toHaveCount(5);
 
   const moreBtn = songRecord.locator('button', { hasText: '더 보기' });
   await expect(moreBtn).toBeVisible();
   await moreBtn.click();
-  await expect(page.locator('#srTimeline .tl-row')).toHaveCount(6);
+  await expect(lines).toHaveCount(6);
   await expect(moreBtn).toBeHidden();
 });
 
@@ -182,10 +182,9 @@ test('SR1-4: 곡 전환 비동기 레이스 — 첫 곡 응답이 늦게 도착�
   await song2Btn.click();
   await song2DetailResp;
 
-  // 둘째 곡 녹음(42초)과 세션 구간이 보임
+  // 둘째 곡 녹음(0:42)이 보임
   await expect(page.locator('#songRecord .take-row')).toHaveCount(1);
-  await expect(page.locator('#songRecord')).toContainText('42초');
-  await expect(page.locator('#srTimeline')).toContainText('0:00–0:30');
+  await expect(page.locator('#songRecord')).toContainText('0:42');
 
   // 이제 첫 곡의 지연된 응답을 풀어줌
   const song1DetailResp = page.waitForResponse((res) => res.url().includes(`/api/v1/songs/${SONG_1.id}`));
@@ -194,9 +193,8 @@ test('SR1-4: 곡 전환 비동기 레이스 — 첫 곡 응답이 늦게 도착�
 
   // 여전히 둘째 곡 기록만 보여야 함
   await expect(page.locator('#songRecord .take-row')).toHaveCount(1);
-  await expect(page.locator('#songRecord')).toContainText('42초');
-  await expect(page.locator('#srTimeline')).toContainText('0:00–0:30');
-  await expect(page.locator('#srTimeline')).not.toContainText('0:12–0:48');
+  await expect(page.locator('#songRecord')).toContainText('0:42');
+  await expect(page.locator('#songRecord')).not.toContainText('0:25');
 });
 
 test('SR1-5: 무료 녹음 한도 초과(403 FREE_TAKE_SONG_LIMIT_EXCEEDED) 모달·Drive 버튼 숨김·확인창 후 replaceOldSongTakes 재업로드', async ({ page }) => {
@@ -415,15 +413,15 @@ test('SR1-7 (회귀): 곡 상세 응답 대기 중에는 "불러오는 중…" �
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  // 응답 도착 전: #songRecord는 표시되고, #srTimeline에는 "불러오는 중…"이 표시되며 빈 상태 문구·A/B 안내·미연결 목록은 없어야 함
+  // 응답 도착 전: #songRecord는 표시되고, #srTimeline에는 "불러오는 중…"이 표시되며 빈 상태 문구·개수·비교 단추는 없어야 함
   const songRecord = page.locator('#songRecord');
   await expect(songRecord).toBeVisible();
 
   const srTimeline = page.locator('#srTimeline');
   await expect(srTimeline).toContainText('불러오는 중…');
   await expect(srTimeline).not.toContainText('아직 연습 세션 기록이 없어요.');
-  await expect(page.locator('#srAbHint')).toHaveCount(0);
-  await expect(page.locator('#srUnlinked')).toHaveCount(0);
+  await expect(page.locator('#srTitle')).not.toContainText('0');
+  await expect(page.locator('#srCompareBtn')).toHaveCount(0);
 
   // 응답 지연 해제
   resolveDetail();
@@ -432,7 +430,7 @@ test('SR1-7 (회귀): 곡 상세 응답 대기 중에는 "불러오는 중…" �
   await expect(srTimeline).toContainText('아직 연습 세션 기록이 없어요.');
   await expect(srTimeline).not.toContainText('불러오는 중…');
   await expect(page.locator('#songRecord .take-row')).toHaveCount(0);
-  await expect(page.locator('#srUnlinked')).toHaveCount(0);
+  await expect(page.locator('#srCompareBtn')).toHaveCount(0);
 });
 
 // ───────────────────────── UXR-1: 연습 기록 단일화 · A/B 교차 비교 ─────────────────────────
@@ -460,167 +458,166 @@ const UX_DETAIL = {
   sessions: DETAIL_1.sessions,
 };
 
+const takeUrls = (gate) => [
+  [(url) => /\/api\/v1\/takes\/[^/]+\/url$/.test(url.pathname), async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/')[4];
+    if (gate && id === UX_IDS.t1) await gate;
+    return json(route, { url: AUDIO + id, expiresIn: 3600 });
+  }],
+  audioRoute,
+];
+
 async function openUx(page, extra = {}) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, { ...STATES.userData, songs: [SONG_1], songDetail: UX_DETAIL, ...extra });
+  await mockApp(page, { ...STATES.userData, songs: [SONG_1], songDetail: UX_DETAIL, routes: takeUrls(), ...extra });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  await expect(page.locator('#srTimeline .tl-row')).toHaveCount(5);
+  await expect(page.locator('#songRecord .take-row')).toHaveCount(4);
 }
-const sel = (page, id) => page.locator(`#songRecord .ab-select[data-take-id="${id}"]`);
-const rowOf = (page, id) => sel(page, id).locator('xpath=ancestor::div[contains(@class,"take-row")]');
+const rowOf = (page, id) => page.locator(`.take-row[data-take-id="${id}"]`);
+const headOf = (page, id) => rowOf(page, id).locator('.take-head');
+const slotOf = (page, slot) => page.locator(`[data-slot="${slot}"]`);
+/** 비교를 켜고 순서대로 고른다 */
+async function compare(page, ...ids) {
+  await page.locator('#srCompareBtn, #detailCompareBtn').click();
+  for (const id of ids) await headOf(page, id).click();
+}
 
-test('UXR1-1: 테이크는 한 번만 — 미연결 판정은 숨은 세션 포함 응답 전체 기준', async ({ page }) => {
+test('UXR1-1: 테이크는 세션에 연결됐든 아니든 한 번만 보인다', async ({ page }) => {
   await openUx(page);
-  // 더 보기 전: 6번째 세션(숨김)의 테이크 t4는 미연결 목록에 없어야 한다
-  await expect(page.locator('#srUnlinked .take-row')).toHaveCount(1);
-  await expect(page.locator(`#srUnlinked .ab-select[data-take-id="${UX_IDS.t3}"]`)).toHaveCount(1);
-  await expect(sel(page, UX_IDS.t4)).toHaveCount(0);
+  const lines = page.locator('#srTimeline .take-row, #srTimeline .session-row');
+  await expect(lines).toHaveCount(5);
   await page.locator('#songRecord').getByRole('button', { name: '더 보기' }).click();
-  await expect(page.locator('#srTimeline .tl-row')).toHaveCount(6);
-  for (const id of Object.values(UX_IDS)) await expect(sel(page, id)).toHaveCount(1);
-  await expect(page.locator('#srUnlinked .take-row')).toHaveCount(1);
-  await expect(page.locator('#srTakes')).toHaveCount(0);
+  // 녹음 4줄 + 녹음 없는 세션 3줄
+  await expect(lines).toHaveCount(7);
+  await expect(page.locator('#srTimeline .session-row')).toHaveCount(3);
+  for (const id of Object.values(UX_IDS)) await expect(rowOf(page, id)).toHaveCount(1);
 });
 
-test('UXR1-2·4: 세션 테이크↔미연결 테이크 교차 A/B, 순서 유지, 같은 테이크 슬롯 이동', async ({ page }) => {
+test('UXR1-2·4: 세션 테이크↔미연결 테이크 교차 비교, 고른 순서 유지, 다시 고르면 자리가 바뀐다', async ({ page }) => {
   await openUx(page);
-  await pickOptionAt(page, sel(page, UX_IDS.t1), 'a');
-  await expect(page.locator('#srAbHint')).toBeVisible();
-  await expect(page.locator('#srAbPanel')).toBeHidden();
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'b');
-  await expect(page.locator('#srAbPanel')).toBeVisible();
-  await expect(page.locator('#srAbHint')).toHaveCount(0);
-  await expect(page.locator('#srAbLabelA')).toContainText('2026-11-05 10:00');
-  await expect(page.locator('#srAbLabelB')).toContainText('2026-11-07 09:00');
-  // 사용자가 고른 순서 그대로(시각순 재정렬 없음): 늦은 녹음 t3를 A로, t1을 B로
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'a');
-  await expectValueAt(sel(page, UX_IDS.t1), '');
-  await expect(page.locator('#srAbHint')).toBeVisible();
-  await pickOptionAt(page, sel(page, UX_IDS.t1), 'b');
-  await expect(page.locator('#srAbLabelA')).toContainText('2026-11-07 09:00');
-  await expect(page.locator('#srAbLabelB')).toContainText('2026-11-05 10:00');
-  // 같은 테이크를 다른 슬롯으로 옮기면 원래 슬롯은 빈칸
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'b');
-  await expectValueAt(sel(page, UX_IDS.t3), 'b');
-  await expectValueAt(sel(page, UX_IDS.t1), '');
+  // 늦은 녹음 t3를 먼저 골라도 시각순으로 다시 세우지 않는다
+  await compare(page, UX_IDS.t3);
+  await expect(page.locator('.compare-hint')).toBeVisible();
+  await expect(page.locator('[data-slot]')).toHaveCount(0);
+  await headOf(page, UX_IDS.t1).click();
+  await expect(page.locator('.compare-hint')).toHaveCount(0);
+  await expect(slotOf(page, 'a')).toContainText('0:41');
+  await expect(slotOf(page, 'b')).toContainText('0:25');
+  // A를 빼면 B는 제자리에 남고, 다음에 고른 것이 빈 A로 들어간다
+  await headOf(page, UX_IDS.t3).click();
+  await expect(page.locator('.compare-hint')).toBeVisible();
+  await expect(headOf(page, UX_IDS.t1).locator('i')).toHaveText('B');
+  await headOf(page, UX_IDS.t2).click();
+  await expect(slotOf(page, 'a')).toContainText('0:36');
+  await expect(slotOf(page, 'b')).toContainText('0:25');
 });
 
-test('UXR1-3: A 삭제 시 B는 B 자리에 남고 비교 영역이 닫힌다', async ({ page }) => {
-  await openUx(page);
-  await pickOptionAt(page, sel(page, UX_IDS.t1), 'a');
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'b');
-  await expect(page.locator('#srAbPanel')).toBeVisible();
+test('UXR1-3: 비교 중 A가 속한 세션을 지우면 B는 B 자리에 남고 비교가 닫힌다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const detail = { ...UX_DETAIL };
+  await mockApp(page, { ...STATES.userData, songs: [SONG_1], routes: [
+    ...takeUrls(),
+    [(url) => url.pathname === `/api/v1/songs/${SONG_1.id}`, (route) => json(route, detail)],
+    [(url) => url.pathname === `/api/v1/sessions/${UX_DETAIL.sessions[0].id}`, (route) => {
+      detail.sessions = UX_DETAIL.sessions.slice(1);
+      detail.takes = UX_DETAIL.takes.slice(1);
+      return json(route, { ok: true });
+    }],
+  ] });
+  await page.goto(`/log.html?song=${SONG_1.id}`, { waitUntil: 'load' });
+  await compare(page, UX_IDS.t1, UX_IDS.t3);
+  await expect(page.locator('[data-slot]')).toHaveCount(2);
   page.once('dialog', (d) => d.accept());
-  await rowOf(page, UX_IDS.t1).locator('.btnDelete').click();
-  await expect(sel(page, UX_IDS.t1)).toHaveCount(0);
-  await expectValueAt(sel(page, UX_IDS.t3), 'b');
-  await expect(page.locator('#srAbHint')).toBeVisible();
-  await expect(page.locator('#srAbPanel')).toBeHidden();
+  await page.locator(`#sessionMenu-detail-${UX_DETAIL.sessions[0].id}`).click();
+  await page.locator('[data-menu-item="delete-session"]').click();
+  await expect(rowOf(page, UX_IDS.t1)).toHaveCount(0);
+  await expect(headOf(page, UX_IDS.t3).locator('i')).toHaveText('B');
+  await expect(page.locator('.compare-hint')).toBeVisible();
+  await expect(page.locator('[data-slot]')).toHaveCount(0);
 });
 
-test('UXR1-5: 삭제·완료 실패(500) 시 행과 슬롯을 유지한다', async ({ page }) => {
+test('UXR1-5: 삭제·완료 실패(500) 시 행과 완료 상태를 유지한다', async ({ page }) => {
   await openUx(page, {
     routes: [[
       (url) => url.pathname.startsWith('/api/v1/takes/'),
       (route) => json(route, { error: 'INTERNAL_ERROR', message: '서버 오류' }, 500),
     ]],
   });
-  await pickOptionAt(page, sel(page, UX_IDS.t1), 'a');
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'b');
+  await headOf(page, UX_IDS.t3).click();
   const dialogs = [];
   page.on('dialog', (d) => { dialogs.push(d.type()); void d.accept(); });
   await rowOf(page, UX_IDS.t3).locator('.btnDelete').click();
   await expect.poll(() => dialogs.filter((x) => x === 'alert').length).toBe(1);
   await rowOf(page, UX_IDS.t3).locator('.btnComplete').click();
   await expect.poll(() => dialogs.filter((x) => x === 'alert').length).toBe(2);
-  await expectValueAt(sel(page, UX_IDS.t3), 'b');
-  await expectValueAt(sel(page, UX_IDS.t1), 'a');
-  await expect(page.locator('#srAbPanel')).toBeVisible();
+  await expect(headOf(page, UX_IDS.t3)).toHaveAttribute('aria-expanded', 'true');
+  await expect(rowOf(page, UX_IDS.t3).locator('.btnComplete')).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('UXR1-6: 세션 0·미연결만 있어도 목록과 재생이 동작, 빈 세션 문구와 공존', async ({ page }) => {
+test('UXR1-6: 세션 0·미연결만 있어도 목록과 재생이 동작한다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, {
     ...STATES.userData,
     songs: [SONG_1],
     songDetail: { song: SONG_1, sessions: [], takes: [UX_DETAIL.takes[2]] },
-    takeUrl: { url: 'https://example.com/take.webm', expiresIn: 3600 },
+    routes: takeUrls(),
   });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  await expect(page.locator('#srTimeline')).toContainText('아직 연습 세션 기록이 없어요.');
-  await expect(page.locator('#srUnlinked .take-row')).toHaveCount(1);
-  await page.locator('#srUnlinked .take-row button', { hasText: '듣기' }).click();
-  await expect(page.locator('#srUnlinked audio')).toHaveAttribute('src', 'https://example.com/take.webm');
+  await expect(page.locator('#songRecord .take-row')).toHaveCount(1);
+  await expect(page.locator('#songRecord .btnMore')).toHaveCount(0);
+  await headOf(page, UX_IDS.t3).click();
+  await rowOf(page, UX_IDS.t3).locator('.btnPlay').click();
+  await expect.poll(() => rowOf(page, UX_IDS.t3).locator('audio').evaluate((el) => !el.paused && el.src.startsWith('blob:'))).toBe(true);
 });
 
-test('UXR1-7: 늦게 도착한 A 재생 URL은 슬롯이 바뀐 뒤 audio에 할당되지 않는다', async ({ page }) => {
+test('UXR1-7: 늦게 도착한 A 재생 URL은 고른 테이크가 바뀐 뒤 audio에 할당되지 않는다', async ({ page }) => {
   let release;
   const gate = new Promise((r) => { release = r; });
-  await openUx(page, {
-    routes: [[
-      (url) => /\/api\/v1\/takes\/[^/]+\/url$/.test(url.pathname),
-      async (route) => {
-        if (route.request().url().includes(UX_IDS.t1)) await gate;
-        return json(route, { url: 'https://example.com/take.webm', expiresIn: 3600 });
-      },
-    ]],
-  });
-  await pickOptionAt(page, sel(page, UX_IDS.t1), 'a');
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'b');
+  await openUx(page, { routes: takeUrls(gate) });
+  await compare(page, UX_IDS.t1, UX_IDS.t3);
+  const audio = page.locator('#songRecord audio');
   // 기준선: B는 즉시 응답 → src 할당됨(URL이 유효함을 증명)
-  await page.locator('#srAbPlayB').click();
-  await expect(page.locator('#srAbAudioB')).toHaveAttribute('src', 'https://example.com/take.webm');
-  // A 요청을 붙잡고 슬롯 A를 t2로 교체
-  const pending = page.waitForRequest((r) => r.url().includes(`${UX_IDS.t1}/url`));
-  await page.locator('#srAbPlayA').click();
-  await pending;
-  await pickOptionAt(page, sel(page, UX_IDS.t2), 'a');
+  await slotOf(page, 'b').click();
+  await expect(audio).toHaveAttribute('data-take-id', UX_IDS.t3);
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  await slotOf(page, 'a').click();
+  // A를 붙잡은 채 셋째를 골라 A를 뺀다
+  await headOf(page, UX_IDS.t2).click();
+  await expect(slotOf(page, 'a')).toContainText('0:41');
   const answered = page.waitForResponse((r) => r.url().includes(`${UX_IDS.t1}/url`));
   release();
   await answered;
   // 응답 처리 후 렌더가 끝나도록 두 프레임 대기(이벤트 기반)
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await expect(page.locator('#srAbAudioA')).not.toHaveAttribute('src', /./);
+  await expect(audio).not.toHaveAttribute('src', /./);
 });
 
-// RECFIX-1(F1): 슬롯이 그대로면 연습 화면이 다시 그려져도(영상 재생 중 250ms 갱신 등) 진행 중 A 재생 요청이 버려지면 안 된다
+// RECFIX-1(F1): 고른 테이크가 그대로면 연습 화면이 다시 그려져도(영상 재생 중 250ms 갱신 등) 진행 중 A 재생 요청이 버려지면 안 된다
 test('RECFIX1-1: A 재생 URL 대기 중 부모 재렌더가 일어나도 응답 후 A audio에 src가 할당된다', async ({ page }) => {
   let release;
   const gate = new Promise((r) => { release = r; });
-  await openUx(page, {
-    routes: [[
-      (url) => /\/api\/v1\/takes\/[^/]+\/url$/.test(url.pathname),
-      async (route) => {
-        if (route.request().url().includes(UX_IDS.t1)) await gate;
-        return json(route, { url: 'https://example.com/take.webm', expiresIn: 3600 });
-      },
-    ]],
-  });
-  await pickOptionAt(page, sel(page, UX_IDS.t1), 'a');
-  await pickOptionAt(page, sel(page, UX_IDS.t3), 'b');
-  await expect(page.locator('#srAbPanel')).toBeVisible();
-  const pending = page.waitForRequest((r) => r.url().includes(`${UX_IDS.t1}/url`));
-  await page.locator('#srAbPlayA').click();
-  await pending;
-  // 슬롯은 그대로 두고 연습 화면(부모) 상태만 바꿔 다시 그린다
+  await openUx(page, { routes: takeUrls(gate) });
+  await compare(page, UX_IDS.t1, UX_IDS.t3);
+  await slotOf(page, 'a').click();
+  // 고른 테이크는 그대로 두고 연습 화면(부모) 상태만 바꿔 다시 그린다
   const rateBtn = page.locator('#rates');
   const previous = await rateBtn.getAttribute('data-value');
   await rateBtn.click();
   await expect(rateBtn).not.toHaveAttribute('data-value', previous);
-  const answered = page.waitForResponse((r) => r.url().includes(`${UX_IDS.t1}/url`));
   release();
-  await answered;
-  await expect(page.locator('#srAbAudioA')).toHaveAttribute('src', 'https://example.com/take.webm');
+  const audio = page.locator('#songRecord audio');
+  await expect(audio).toHaveAttribute('data-take-id', UX_IDS.t1);
+  await expect(audio).toHaveAttribute('src', /^blob:/);
 });
 
-test('UXR1-8: TRAILS(log.html) 상세 타임라인 카드에는 A/B 선택이 새어 나가지 않는다', async ({ page }) => {
+test('UXR1-8: TRAILS 곡 상세는 비교를 켜기 전에 고르기 표시가 없고, 켜면 세션 카드의 녹음도 고를 수 있다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, { ...STATES.userData, songs: [SONG_1], songDetail: UX_DETAIL });
+  await mockApp(page, { ...STATES.userData, songs: [SONG_1], songDetail: UX_DETAIL, routes: takeUrls() });
   await page.goto(`/log.html?song=${SONG_1.id}`, { waitUntil: 'load' });
-  await expect(page.locator('#detailTakes .ab-select').first()).toBeVisible();
-  await expect(page.locator('#detailTimeline .tl-row').first()).toBeVisible();
-  await expect(page.locator('#detailTimeline .ab-select')).toHaveCount(0);
   await expect(page.locator('#detailTimeline .take-row').first()).toBeVisible();
+  await expect(page.locator('.take-head[aria-pressed]')).toHaveCount(0);
+  await compare(page, UX_IDS.t1);
+  await expect(page.locator('#detailTimeline .take-head[aria-pressed="true"]')).toHaveCount(1);
 });

@@ -43,8 +43,10 @@ const SESSIONS = {
 const base = { ...STATES.userData, me: COMMUNITY_PRO_ME, sessions: SESSIONS };
 const unshared = (extra = {}) => communityRoutes({ onMyEpisodeLogs: (r, json) => json(r, { posts: [], next: null }), ...extra });
 
+const TRIGGER = `[data-session-id="${SESSION_ID}"] [id^="sessionMenu-"]`;
 const openDialog = async (page) => {
-  await page.locator(`[data-session-id="${SESSION_ID}"] [data-share-action="open"]`).click();
+  await page.locator(TRIGGER).click();
+  await page.locator('[data-menu-item="open"]').click();
   await page.locator('#episodeShareDialog').waitFor();
 };
 
@@ -81,8 +83,8 @@ layoutSuite({
       attachment: { attachmentId: '00000000-0000-4000-8000-00000000e001', sourceTakeId: take(1).id, mime: 'audio/mp4', durationSec: 48, readyAt: '2026-11-12T11:00:00Z' } }], next: null }),
   }) } }],
   ready: async (page) => {
-    await page.locator(`[data-session-id="${SESSION_ID}"] [data-share-action="menu"]`).click();
-    await page.locator('[role="menu"] [data-share-action="remove-recording"]').waitFor();
+    await page.locator(TRIGGER).click();
+    await page.locator('[role="menu"] [data-menu-item="remove-recording"]').waitFor();
   },
   dark: 'menu',
 });
@@ -95,7 +97,7 @@ test('S3b3-LAY 메뉴는 390폭에서도 화면 안에 있고 아이콘 아래�
     onMyEpisodeLogs: (r, json) => json(r, { posts: [{ ...MY_EPISODE_LOG_1, sessionId: SESSION_ID }], next: null }),
   }) });
   await page.goto('/log.html');
-  const icon = page.locator(`[data-session-id="${SESSION_ID}"] [data-share-action="menu"]`);
+  const icon = page.locator(TRIGGER);
   await icon.click();
   const menu = page.locator('[role="menu"]');
   const [iconBox, menuBox] = [await icon.boundingBox(), await menu.boundingBox()];
@@ -112,7 +114,7 @@ test('UX2-1 share close controls restore focus and title Escape stays in the dia
   const { mockApp } = require('../support/mock-app');
   await mockApp(page, { ...base, routes: unshared() });
   await page.goto('/log.html');
-  const trigger = page.locator(`[data-session-id="${SESSION_ID}"] [data-share-action="open"]`);
+  const trigger = page.locator(TRIGGER);
   const dialog = page.locator('#episodeShareDialog');
   await openDialog(page);
   const close = dialog.getByRole('button', { name: '취소', exact: true });

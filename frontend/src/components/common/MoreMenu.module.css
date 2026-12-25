@@ -48,3 +48,12 @@
 .item > svg {
   margin-left: auto;
 }
+
+.danger {
+  color: var(--bad);
+}
+
+.hint {
+  display: block;
+  font-size: 12px;
+}

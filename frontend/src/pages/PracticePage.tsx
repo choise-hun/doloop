@@ -3305,6 +3305,7 @@ export function PracticePage(): React.ReactElement {
                   songId={song?.id ?? null}
                   loggedIn={Boolean(activeUid) && apiClient.isLoggedIn()}
                   reloadKey={srReloadKey}
+                  visible={effectiveView !== 'score'}
                   onSessionDeleted={() => void loadSongList({ silent: true })}
                 /> : takeStatus}
               </section>

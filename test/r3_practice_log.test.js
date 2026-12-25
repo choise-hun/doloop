@@ -1,12 +1,11 @@
 // test/r3_practice_log.test.js
-// R3-1 연습 플레이어(PracticePage) & 연습 기록(LogPage) React 전환 · Google Drive 기본 연결 유도 · 미연결 1곡 제한 교체 모달 검증 (R3-P1 ~ R3-P11)
+// R3-1 연습 플레이어(PracticePage) & 연습 기록(LogPage) React 전환 · Google Drive 기본 연결 유도 · 미연결 1곡 제한 교체 모달 검증 (R3-P1 ~ R3-P11. R3-P8은 DCR-2에서 dcr-takes.spec.js T03으로 옮김)
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ALLOWED_RADIUS } = require('./support/design_allow');
-const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -39,7 +38,7 @@ test('R3-P1: App.tsx, PracticePage.tsx, LogPage.tsx 라우트 및 필수 ID 전�
 
   // LogPage 필수 ID 목록 검증
   const logRequiredIds = [
-    'logGuest', 'pane-log', 'pane-songs', 'pane-song-detail', 'abPanel', 'abAudioA', 'abAudioB',
+    'logGuest', 'pane-log', 'pane-songs', 'pane-song-detail', 'detailUnlinked', 'detailCompareBtn',
   ];
   for (const id of logRequiredIds) {
     assert.ok(logTsx.includes(`id="${id}"`), `LogPage.tsx에 id="${id}" 필수`);
@@ -56,35 +55,6 @@ test('R3-P2 ~ R3-P6: PracticePage.tsx URL 파라미터, SVG 진행 바, Drive �
   assert.ok(practiceTsx.includes('replaceOldSongTakes: opts?.replaceOldSongTakes === true ? true : undefined'), '교체 업로드 replaceOldSongTakes 전달 필수');
   assert.ok(practiceTsx.includes('e && e.status === 404'), '404 초기화 처리 필수');
   assert.ok(practiceTsx.includes('drive.enableDriveStorage()'), 'Drive 저장소 활성화 연동 필수');
-});
-
-// -------------------------------------------------------------
-// R3-P8: 곡 상세 타임라인(<progress>) 및 A/B 비교 듣기 검증
-// -------------------------------------------------------------
-test('R3-P8: LogPage.tsx 곡 상세 타임라인 및 A/B 비교 듣기 오름차순/교체/상호배타 검증', () => {
-  // 1. LogPage.tsx의 sortAbTakes 함수 정적 검증
-  const logPageSrc = readText('frontend/src/pages/LogPage.tsx');
-  const sortMatch = logPageSrc.match(/export function sortAbTakes[\s\S]*?\n\}/);
-  assert.ok(sortMatch, 'sortAbTakes 함수 정의 존재');
-
-  const jsSort = sortMatch[0]
-    .replace(/export function sortAbTakes\([^)]*\):[^{]+/, 'function sortAbTakes(t1, t2)')
-    .concat('\nmodule.exports = sortAbTakes;');
-  const mod = { exports: {} };
-  vm.runInNewContext(jsSort, { module: mod });
-  const sortAbTakes = mod.exports;
-
-  const tEarly = { id: 't1', recordedAt: '2026-11-03T09:00:00Z' };
-  const tLate = { id: 't2', recordedAt: '2026-11-03T11:00:00Z' };
-  const pair1 = sortAbTakes(tEarly, tLate);
-  assert.equal(pair1[0].id, 't1');
-  assert.equal(pair1[1].id, 't2');
-  const pair2 = sortAbTakes(tLate, tEarly);
-  assert.equal(pair2[0].id, 't1', '오름차순 정렬 필수');
-  assert.equal(pair2[1].id, 't2');
-
-  // 2. LogPage.tsx의 <progress> 사용 여부 확인
-  assert.ok(logPageSrc.includes('<progress className={`tl-bar'), 'LogPage.tsx 타임라인에 <progress> 사용 필수');
 });
 
 // -------------------------------------------------------------
@@ -120,12 +90,13 @@ test('R3-P10: PracticePage.module.css, LogPage.module.css 순백 0건, 중간 �
 });
 
 // -------------------------------------------------------------
-// R3-P11: A/B 비교 듣기 비동기 URL 조회 중 페어 변경/로그아웃 레이스 방어 검증 (PR #43 리뷰 1번)
+// R3-P11: 테이크 비교의 비동기 재생 주소 레이스 방어 (PR #43 리뷰 1번).
+// 고른 테이크가 바뀌는 동작은 practice-record.spec.js UXR1-7·RECFIX1-1이 실제로 확인한다
 // -------------------------------------------------------------
-test('R3-P11: LogPage.tsx A/B 비교 슬롯 재생 비동기 레이스 방어 토큰 검증', () => {
-  const reactSrc = readText('frontend/src/pages/LogPage.tsx');
-  assert.ok(reactSrc.includes('abReqSeqRef = useRef(0);'), 'LogPage.tsx에 abReqSeqRef 선언 필수');
-  assert.ok(reactSrc.includes('abPairRef = useRef'), 'LogPage.tsx에 abPairRef 선언 필수');
-  assert.ok(reactSrc.includes('const isSlotValid = () => {'), 'handlePlayAbSlot 내 isSlotValid 가드 필수');
-  assert.ok(reactSrc.includes('if (!isSlotValid()) return;'), 'await 복귀 후 및 src 할당 직전 isSlotValid 가드 필수');
+test('R3-P11: 테이크 비교와 재생은 늦은 응답을 버리는 순번·취소를 쓴다', () => {
+  const compare = readText('frontend/src/components/songRecord/TakeCompare.tsx');
+  assert.ok(compare.includes('const playSeq = useRef(0);'), 'TakeCompare에 재생 순번 필수');
+  assert.ok(compare.includes('if (mine !== playSeq.current) return;'), 'await 복귀 후 src 할당 직전 순번 확인 필수');
+  const parts = readText('frontend/src/components/songRecord/SongRecordParts.tsx');
+  assert.ok(parts.includes('if (signal.aborted || !audio) {'), 'TakePlayer src 할당 직전 취소 확인 필수');
 });
