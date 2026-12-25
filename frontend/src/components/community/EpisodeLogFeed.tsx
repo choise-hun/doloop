@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './EpisodeLogFeed.module.css';
 import { apiClient, type PublicEpisodeLogDto } from '../../lib/apiClient';
 import { auth, useAuth } from '../../lib/auth';
+import controls from '../common/controls.module.css';
 import { RailScroller } from './CommunityParts';
 import { EpisodeLogCard } from './EpisodeLogCard';
 import { cardAudio } from '../../lib/cardAudio';
@@ -212,7 +213,7 @@ export function EpisodeLogFeed({
           <p>{errorMsg}</p>
           <button
             type="button"
-            className="ghost mini"
+            className={controls.ghost}
             onClick={() => fetchFirstPage(scope)}
           >
             {t('episode.retry')}
@@ -224,7 +225,7 @@ export function EpisodeLogFeed({
         <div id="episodeEmpty" className={styles.emptyBox}>
           <p>{scope === 'following' ? t('episode.emptyFollowing') : t('episode.emptyAll')}</p>
           {scope === 'following' ? (
-            <button type="button" className="ghost mini" onClick={() => setScope('all')}>
+            <button type="button" className={controls.ghost} onClick={() => setScope('all')}>
               {t('episode.scopeAllFeed')}
             </button>
           ) : (
@@ -267,7 +268,7 @@ export function EpisodeLogFeed({
               <button
                 type="button"
                 id="episodeMore"
-                className={`ghost ${styles.moreBtn}`}
+                className={controls.ghost}
                 disabled={moreLoading}
                 onClick={fetchMore}
               >

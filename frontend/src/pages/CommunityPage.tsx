@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './CommunityPage.module.css';
+import controls from '../components/common/controls.module.css';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth, auth } from '../lib/auth';
 import { apiClient, type PublicFolderSearchResponse } from '../lib/apiClient';
@@ -177,7 +178,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
             <h2 className={styles.guestTitle}>{t('nav.community')}</h2>
             <p className={styles.guestDesc}>{t('community.guestDesc')}</p>
             <div className={styles.guestActions}>
-              <a href="settings.html#account" className={`cta ${styles.guestLoginBtn}`}>
+              <a href="settings.html#account" className="pillBtn">
                 {t('nav.login')}
               </a>
             </div>
@@ -185,7 +186,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
         ) : !readyMe ? (
           <div id={profilePending ? 'communityLoading' : 'communityError'} role={profilePending ? 'status' : 'alert'}>
             <p>{t(profilePending ? 'episode.loading' : 'episode.err.generic')}</p>
-            {!profilePending && <button type="button" className="ghost mini" onClick={() => setProfileAttempt((n) => n + 1)}>{t('episode.retry')}</button>}
+            {!profilePending && <button type="button" className={controls.ghost} onClick={() => setProfileAttempt((n) => n + 1)}>{t('episode.retry')}</button>}
           </div>
         ) : (
           <CommunitySearch me={readyMe} slot={searchSlot} tabs={

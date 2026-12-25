@@ -118,12 +118,6 @@
   margin-top: 8px;
 }
 
-.guestLoginBtn {
-  text-decoration: none;
-  min-height: 42px;
-  padding: 10px 24px;
-}
-
 .tabContent {
   display: flex;
   flex-direction: column;

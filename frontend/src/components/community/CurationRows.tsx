@@ -14,6 +14,7 @@ import { t } from '../../lib/i18n.mts';
 import { FolderRow, type QuickAddTarget } from './CommunityParts';
 import { FolderSheet } from './FolderSheet';
 import { QuickAddSheet } from './QuickAddSheet';
+import controls from '../common/controls.module.css';
 import styles from './Community.module.css';
 
 // CMR-3 D21: 공유 딥링크 community.html#folder=<id>
@@ -210,7 +211,7 @@ export function CurationRows({
       {error ? (
         <p role="alert" className="msg err">
           {t('community.err.generic')}
-          <button type="button" className="ghost mini" onClick={() => setRetry((n) => n + 1)}>{t('episode.retry')}</button>
+          <button type="button" className={controls.ghost} onClick={() => setRetry((n) => n + 1)}>{t('episode.retry')}</button>
         </p>
       ) : null}
 
