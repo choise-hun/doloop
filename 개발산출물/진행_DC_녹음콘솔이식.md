@@ -22,7 +22,7 @@
 | 단계 | 범위 | 입력 | 끝난 것으로 보는 기준 | effort | 상태 |
 | --- | --- | --- | --- | --- | --- |
 | **DC-1** 토대 | 토큰, 공통 요소, 전역 틀 | 명세 §3·§4·§6.1 | 전 화면이 라이트·다크에서 깨지지 않고 구간 막대·건반·빗금이 보인다 | high | **완료, [PR #169](https://github.com/choise-hun/doloop/pull/169) 머지됨** — [결과](결과/DC-1.md) |
-| **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | 4단계, PR 검증 진행 |
+| **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | 4단계 완료, [PR #170](https://github.com/choise-hun/doloop/pull/170) 머지 대기 · [결과](결과/DC-2a.md) |
 | **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | 2a 머지 뒤 |
 | **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | 명세 없음 |
 | **DC-3** SCORES | 명세 §6.3, K8·K9 | 명세 §6.3, DC-S 결과 | 두 방식 모두 한 마디씩 따라간다 | high | 대기 |
@@ -146,10 +146,12 @@ npx playwright test test/e2e/layout test/e2e/global-nav.spec.js test/e2e/instrum
 - 기준 `35711739` 및 PR #169의 머지를 확인했다. 시작 시 staged 변경은 없었고 `test-results/dc2/DC-2a.diff`의 사후 Git 객체 해시와 현재 27개 파일이 모두 일치했다.
 - 화면 계약 §10.3의 분류 창 바깥 클릭에서 초점 복귀 누락을 재현했다. `PracticePage.tsx`에서 클릭 기본 초점 처리 뒤 분류 창을 닫고 메뉴 버튼에 초점을 돌려준다. Esc 경로도 같은 함수를 사용한다. `test/e2e/player-category.spec.js`의 `P4b-5`에 바깥 클릭과 초점 복귀 단언을 추가했다.
 - 수정 후 `npm run build`와 `dist/index.html`의 JS·CSS 참조 실물 검사 성공. `PLAYWRIGHT_BROWSERS_PATH=/tmp/dc2a.Qjxj6p/browser npx playwright test test/e2e/player-category.spec.js --workers=4 --output=/tmp/doloop-dc2a-category` 7/7 통과. 모바일·데스크톱 비교 이미지와 시니어 검증 기록도 확인했다.
+- 별도 모의 YouTube 스펙 2/2로 구간 막대 클릭·방향키·모바일 터치 에뮬레이션 탐색을 확인했다.
+- [PR #170](https://github.com/choise-hun/doloop/pull/170)은 제품 커밋 `ce9a31c5`의 CI 통과와 Codex 리뷰 지적 0건을 확인했다. [결과](결과/DC-2a.md)에 근거를 기록했다.
 - 전체 회귀 미실행 — DC-2b 마지막 4단계에서 일괄.
 
 ## 다음 세션 시작 지시
 
-1. DC-2a PR 실제 머지 후 main을 안전하게 동기화하고 DC-2b를 시작한다.
+1. DC-2a PR #170이 실제 머지됐는지 확인한다. 작업 트리의 사용자 변경을 보존하고 `main`을 `git pull --ff-only`로 안전하게 동기화한 뒤 DC-2b를 시작한다.
 2. K7은 곡 목록 패널에 폴더 선택을 먼저 제공한 다음 폴더 진입 때만 카드를 표시할지 사용자 결정을 받는다. 2a의 기존 진입점은 그 전까지 보존한다. Q4 저장 칸과 SCORES는 별도 범위다.
 3. DC-2 전체 회귀는 DC-2b 마지막 4단계에서 한 번 실행한다.
