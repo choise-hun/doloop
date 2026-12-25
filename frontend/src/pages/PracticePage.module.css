@@ -1311,6 +1311,7 @@
 }
 
 .songRecord {
+  border-top: 2px solid var(--ink);
   width: 100%;
   min-width: 0;
 }
@@ -2047,3 +2048,46 @@
 /* SC-6: SCORES 탭 속도(BPM)는 칸 하나를 가로 전체로 */
 .ppPtWide { grid-column: 1 / -1; }
 .ppScoreLoopInfo { display: inline-flex; align-items: center; gap: 4px; }
+
+.presetTrigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-block: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.presetTrigger strong { font-size: 15px; overflow-wrap: anywhere; }
+.presetTrigger small { color: var(--muted); flex: none; font-size: 12px; }
+.markError { margin: 4px 0 0; color: var(--bad); }
+.markError:empty { display: none; }
+
+.takeStatus {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+
+.takeStatus[hidden] { display: none; }
+.takeStatus > button { min-height: 44px; }
+
+/* 넓은 창에서 WF-2 영상 크기와 한 줄 제목의 첫 화면 조작줄을 함께 유지한다. */
+@media (min-width: 1600px) {
+  .ppMain[data-view='video'][data-wide='false'] > .ppStage { gap: 0; }
+  .ppMain[data-view='video'][data-wide='false'] > .ppActions { padding-top: 0; }
+  .ppMain[data-view='video'][data-wide='false'] :global(#playerTransport) { padding-block: 6px 10px; }
+}
+
+.ppRecPop[data-drive-info] {
+  position: fixed;
+  inset: auto max(16px, var(--page-side)) 72px auto;
+  width: min(320px, calc(100vw - 32px));
+  z-index: 40;
+}

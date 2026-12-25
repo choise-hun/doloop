@@ -16,6 +16,7 @@ export interface SongRecordPanelProps {
   songId: string | null;
   loggedIn: boolean;
   reloadKey: number;
+  headerActions?: React.ReactNode;
   /** SL-2 ⑩: 세션을 지운 뒤 부모(곡 목록 메타 다시 읽기)에 알린다 */
   onSessionDeleted?: () => void;
 }
@@ -29,6 +30,7 @@ function OwnedSongRecordPanel({
   songId,
   loggedIn,
   reloadKey,
+  headerActions,
   onSessionDeleted,
 }: SongRecordPanelProps): React.ReactElement {
   const authState = useAuth();
@@ -90,6 +92,7 @@ function OwnedSongRecordPanel({
   if (!loggedIn || !songId) {
     return (
       <div className={`panel ${styles.panel}`} data-align-group="sr-left:left">
+        {headerActions}
         <p className={`empty ${styles.empty}`}>
           {t('record.loginPrompt')}
         </p>
@@ -179,6 +182,8 @@ function OwnedSongRecordPanel({
       <div className={`head-row ${styles.srHeadRow}`} data-align-group="sr-left:left">
         <div className={styles.srHeadLeft}>
           <h2 className={`h3 ${styles.h3}`}>{t('record.panelTitle')}</h2>
+          {!notLoaded && <small className={styles.meta}>{t('practice.takeCount', { total: takes.length })}</small>}
+          {headerActions}
           {summaryMeta && <span className={`meta ${styles.meta}`}>{summaryMeta}</span>}
         </div>
         <SafeLink

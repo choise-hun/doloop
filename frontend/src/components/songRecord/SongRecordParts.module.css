@@ -317,3 +317,27 @@
   color: var(--bad);
   border-radius: var(--radius-block);
 }
+
+.playerTakeSummary { display: none; }
+
+:global(#songRecord) .takeMeta { display: none; }
+
+:global(#songRecord) .playerTakeSummary {
+  display: grid;
+  order: -1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.playerTakeSummary time,
+.playerTakeSummary > span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.playerTakeSummary strong { overflow-wrap: anywhere; }

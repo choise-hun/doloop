@@ -38,9 +38,11 @@ test('NAVG-2: 녹음 중 및 정지 후 미완료 take가 있는 동안 잠금�
     };
   });
   await app(page);
+  await page.clock.install();
   await page.locator('#recBtn').click();
   await expect(page.locator('#recBtn')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => page.evaluate(() => window.__redoSwipeState?.blocked)).toBe(true);
+  await page.clock.fastForward(1000);
   await page.locator('#recBtn').click();
   await expect(page.locator('#recBtn')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => page.evaluate(() => window.__redoSwipeState?.blocked)).toBe(true);
