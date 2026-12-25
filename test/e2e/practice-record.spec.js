@@ -106,14 +106,12 @@ test('SR1-1·SR1-2: userData + 곡 상세(녹음 2·세션 6) 위치·내용·�
   const songRecord = page.locator('#songRecord');
   await expect(songRecord).toBeVisible();
 
-  // #songRecord가 .pp-main 아래, footer보다 위
-  const positions = await page.evaluate(() => {
-    const main = document.querySelector('.pp-main').getBoundingClientRect();
-    const sr = document.getElementById('songRecord').getBoundingClientRect();
-    const foot = document.querySelector('footer').getBoundingClientRect();
-    return { mainBottom: main.bottom, srTop: sr.top, srBottom: sr.bottom, footTop: foot.top };
-  });
-  expect(positions.srTop).toBeGreaterThanOrEqual(positions.mainBottom - 1);
+  // 계기판 아래, 폴더 위
+  const record = await songRecord.boundingBox();
+  const cells = await page.locator('#playerCells').boundingBox();
+  expect(record.y).toBeGreaterThanOrEqual(cells.y + cells.height - 1);
+  expect((await page.locator('#ppFolderPanel').boundingBox()).y).toBeGreaterThanOrEqual(record.y + record.height - 1);
+  const positions = { footTop: (await page.locator('footer').boundingBox()).y, srBottom: record.y + record.height };
   expect(positions.footTop).toBeGreaterThanOrEqual(positions.srBottom - 1);
 
   // SR1-2: 기록에서 자세히 → 링크
@@ -604,10 +602,10 @@ test('RECFIX1-1: A 재생 URL 대기 중 부모 재렌더가 일어나도 응답
   await page.locator('#srAbPlayA').click();
   await pending;
   // 슬롯은 그대로 두고 연습 화면(부모) 상태만 바꿔 다시 그린다
-  const label = (await page.locator('#rates button:not([disabled])[aria-pressed="false"]').first().textContent()).trim();
-  const rateBtn = page.locator('#rates').getByRole('button', { name: label, exact: true });
+  const rateBtn = page.locator('#rates');
+  const previous = await rateBtn.getAttribute('data-value');
   await rateBtn.click();
-  await expect(rateBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(rateBtn).not.toHaveAttribute('data-value', previous);
   const answered = page.waitForResponse((r) => r.url().includes(`${UX_IDS.t1}/url`));
   release();
   await answered;

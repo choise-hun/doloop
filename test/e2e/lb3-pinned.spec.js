@@ -303,6 +303,7 @@ test.describe('LB-3 T3-4·T3-5 플레이어 참조 폴더', () => {
 
     await page.locator('#refSongList li[data-ref-video="refOnly0001"] button').click();
     await expect.poll(() => new URL(page.url()).searchParams.get('v')).toBe('refOnly0001');
+    await page.locator('#playerMoreBtn').click();
     await expect(page.locator('#saveBtn')).toHaveText('곡 추가');
     await expect(page.locator('#refSongList li[data-ref-video="refOnly0001"] button')).toHaveAttribute('aria-current', 'true');
     expect(calls.postSongs).toBe(0);
@@ -351,11 +352,11 @@ test.describe('LB-3 T3-4·T3-5 플레이어 참조 폴더', () => {
     await page.goto('/practice.html', { waitUntil: 'load' });
     await choosePinned(page, PIN_ID);
     const track = page.locator(`#refSongList [data-ref-video="${original.videoId}"] button`);
-    const pressedRate = page.locator('#rates button[aria-pressed="true"]');
+    const pressedRate = page.locator('#rates');
     await track.click();
     await expect(page.locator('#aTime')).toHaveText('0:38.0');
     await expect(page.locator('#bTime')).toHaveText('0:55.0');
-    await expect(pressedRate).toHaveText('0.75');
+    await expect(pressedRate).toHaveAttribute('data-value', '0.75');
 
     for (const { label, folder, aTime, bTime, speed } of variants) {
       await test.step(label, async () => {
@@ -363,10 +364,11 @@ test.describe('LB-3 T3-4·T3-5 플레이어 참조 폴더', () => {
         await track.click();
         await expect(page.locator('#aTime')).toHaveText(aTime);
         await expect(page.locator('#bTime')).toHaveText(bTime);
-        await expect(pressedRate).toHaveText(speed);
+        await expect(pressedRate).toHaveAttribute('data-value', speed);
         await expect(track).toHaveAttribute('aria-current', 'true');
       });
     }
+    await page.locator('#playerMoreBtn').click();
     await expect(page.locator('#saveBtn')).toHaveText('곡 추가');
     expect(calls.postSongs).toBe(0);
   });

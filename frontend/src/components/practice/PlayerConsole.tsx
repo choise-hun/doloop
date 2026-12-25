@@ -1,0 +1,250 @@
+// DC-2a PLAYER · YOUTUBE 계기판·구간 막대·조작줄 — 개발산출물/명세/DC_구현명세.md §6.2·§6.7, 화면계약_내비_PLAYER.md §10.3
+// 그리기와 입력만 맡는다. 재생·구간·프리셋 상태는 PracticePage가 가진다.
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { t } from '../../lib/i18n.mts';
+import controls from '../common/controls.module.css';
+import styles from './PlayerConsole.module.css';
+
+/** 누를 때 도는 순서. 눈금 4칸도 같은 순서다 */
+const RATE_CYCLE: ReadonlyArray<number> = [1, 0.75, 0.5, 0.25];
+/** A와 B 사이의 최소 간격(초) */
+export const MIN_LOOP_SEC = 1;
+
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      const list = window.matchMedia(query);
+      list.addEventListener('change', notify);
+      return () => list.removeEventListener('change', notify);
+    },
+    () => window.matchMedia(query).matches,
+  );
+}
+
+/** 지원하지 않는 속도는 건너뛴 다음 속도 */
+export function nextRate(rate: number, available: ReadonlyArray<number>): number {
+  const at = RATE_CYCLE.indexOf(rate);
+  for (let i = 1; i <= RATE_CYCLE.length; i++) {
+    const next = RATE_CYCLE[(at + i) % RATE_CYCLE.length];
+    if (available.some((r) => Math.abs(r - next) < 0.001)) return next;
+  }
+  return rate;
+}
+
+export interface PlayerCellsProps {
+  loopText: string;
+  playing: boolean;
+  disabled: boolean;
+  /** 3구역의 오른쪽 칸: 세로로 쌓는다 */
+  stacked: boolean;
+  rate: number;
+  availRates: ReadonlyArray<number>;
+  loops: number;
+  countdownSec: number | null;
+  onLoop: () => void;
+  onRate: (rate: number) => void;
+}
+
+export function PlayerCells({ loopText, playing, disabled, stacked, rate, availRates, loops, countdownSec, onLoop, onRate }: PlayerCellsProps): React.ReactElement {
+  const rateText = rate === 1 ? '1.0' : String(rate);
+  return (
+    <div className={styles.cells} id="playerCells" data-stack={stacked || undefined} data-align-group="player-top:top@1000">
+      <button type="button" className={styles.cell} id="loopCell" disabled={disabled}
+        aria-label={t('practice.cellLoopAria', { time: loopText })} onClick={onLoop}>
+        <small>{t('practice.cellLoop')}</small>
+        <b data-live={playing || undefined} data-long={loopText.length > 4 || undefined}>{loopText}</b>
+      </button>
+      <button type="button" className={styles.cell} id="rates" data-value={rate} disabled={disabled}
+        aria-label={t('practice.cellRateAria', { rate: rateText })} onClick={() => onRate(nextRate(rate, availRates))}>
+        <small>{t('practice.labSpeed')}</small>
+        <b data-live={rate !== 1 || undefined}>{rateText}<span>×</span></b>
+        <span className={styles.ticks} aria-hidden="true">
+          {RATE_CYCLE.map((r) => <i key={r} data-on={r === rate || undefined} />)}
+        </span>
+      </button>
+      <div className={styles.cell} id="loopCount">
+        <small>{countdownSec != null ? t('practice.waitKey', { sec: countdownSec }) : t('practice.btnLoop')}</small>
+        <b data-live={playing || countdownSec != null || undefined} data-long={loops > 99 || undefined}>×{loops}</b>
+      </div>
+    </div>
+  );
+}
+
+export interface LoopBarProps {
+  duration: number;
+  currentTime: number;
+  a: number | null;
+  b: number | null;
+  formatTime: (sec: number | null, tenths?: boolean) => string;
+  /** 끄는 중. 영상은 아직 움직이지 않는다 */
+  onScrub: (sec: number) => void;
+  onSeek: (sec: number) => void;
+  onMovePoint: (which: 'a' | 'b', sec: number) => void;
+  /** 손잡이를 놓았을 때(저장 예약) */
+  onMoveEnd: () => void;
+}
+
+export function LoopBar({ duration, currentTime, a, b, formatTime, onScrub, onSeek, onMovePoint, onMoveEnd }: LoopBarProps): React.ReactElement {
+  const bar = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
+  const handleA = useRef<HTMLDivElement>(null);
+  const handleB = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  const permille = (sec: number) => (duration > 0 ? Math.max(0, Math.min(1000, (sec / duration) * 1000)) : 0);
+  const hasRange = duration > 0 && a != null && b != null && b > a;
+  const left = hasRange ? permille(a) : 0;
+
+  // CSP 때문에 style 속성을 쓰지 않고 요소에 직접 넣는다
+  useLayoutEffect(() => {
+    if (head.current) head.current.style.left = permille(currentTime) / 10 + '%';
+    if (handleA.current && a != null) handleA.current.style.left = permille(a) / 10 + '%';
+    if (handleB.current && b != null) handleB.current.style.left = permille(b) / 10 + '%';
+  });
+
+  const handle = (which: 'a' | 'b', value: number, ref: React.RefObject<HTMLDivElement>) => (
+    <div
+      ref={ref}
+      id={which === 'a' ? 'barHandleA' : 'barHandleB'}
+      data-handle={which}
+      data-label={which.toUpperCase()}
+      className={styles.handle}
+      role="slider"
+      tabIndex={0}
+      aria-label={t(which === 'a' ? 'practice.handleA' : 'practice.handleB')}
+      aria-valuemin={0}
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(value)}
+      aria-valuetext={formatTime(value, true)}
+      onPointerDown={(event) => {
+        if (duration <= 0 || event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.focus();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        moved.current = false;
+      }}
+      onPointerMove={(event) => {
+        const box = bar.current?.getBoundingClientRect();
+        if (!box?.width || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        moved.current = true;
+        onMovePoint(which, ((event.clientX - box.left) / box.width) * duration);
+      }}
+      onLostPointerCapture={() => { if (moved.current) onMoveEnd(); }}
+      onKeyDown={(event) => {
+        const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+        if (!step || duration <= 0) return;
+        // 같은 키의 전역 단축키(5초 이동)까지 가지 않게 한다
+        event.preventDefault();
+        event.stopPropagation();
+        onMovePoint(which, value + step);
+        onMoveEnd();
+      }}
+    />
+  );
+
+  const commit = (event: React.SyntheticEvent<HTMLInputElement>) => onSeek((Number(event.currentTarget.value) / 1000) * duration);
+  return (
+    <div className={styles.seek} id="seekRow">
+      <div className={styles.barTimes}>
+        <span>A {formatTime(a, true)}</span>
+        <span className={styles.total}>{formatTime(duration)}</span>
+        <span>B {formatTime(b, true)}</span>
+      </div>
+      <div className={styles.bar} id="bar" ref={bar}>
+        <svg className={styles.barSvg} viewBox="0 0 1000 44" preserveAspectRatio="none" aria-hidden="true">
+          <rect className={styles.barTrack} x={0} y={21} width={1000} height={2} />
+          {hasRange && <rect className={styles.barLoop} id="barLoop" x={left} y={20} width={permille(b) - left} height={5} />}
+        </svg>
+        <input
+          type="range"
+          id="seek"
+          className={styles.barRange}
+          min={0}
+          max={1000}
+          step={1}
+          value={Math.round(permille(currentTime))}
+          disabled={duration <= 0}
+          aria-label={t('practice.ariaSeekPosition')}
+          aria-valuetext={formatTime(currentTime)}
+          onChange={(event) => onScrub((Number(event.target.value) / 1000) * duration)}
+          onMouseUp={commit}
+          onTouchEnd={commit}
+          onKeyUp={(event) => { if (/^(Arrow|Home|End|Page)/.test(event.key)) commit(event); }}
+        />
+        {a != null && handle('a', a, handleA)}
+        {b != null && handle('b', b, handleB)}
+        <i className={styles.head} id="barHead" ref={head} aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+const Glyph = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d={d} /></svg>
+);
+
+export interface PlayerTransportProps {
+  nowText: string;
+  durationText: string;
+  /** `프리셋 1/8`. 데스크톱에서만 보인다 */
+  presetText: string;
+  /** 녹음 중일 때 경과 시간(2b에서 녹음 시트로 옮긴다) */
+  recText: string;
+  disabled: boolean;
+  playing: boolean;
+  recording: boolean;
+  recDisabled: boolean;
+  waitSec: number;
+  canChangePreset: boolean;
+  onWait: () => void;
+  onStart: () => void;
+  onSkip: (sec: number) => void;
+  onPlay: () => void;
+  onNextPreset: () => void;
+  onRec: () => void;
+}
+
+export function PlayerTransport(p: PlayerTransportProps): React.ReactElement {
+  const align = 'transport:center-y';
+  return (
+    <div className={styles.transport} id="playerTransport">
+      <div className={styles.readRow}>
+        <span className={styles.read}>
+          <b id="tNow">{p.nowText}</b>
+          <span> / <span id="tDur">{p.durationText}</span></span>
+          {p.recText ? <small className={styles.recText} id="recElapsed">{p.recText}</small>
+            : p.presetText && <small className={styles.presetText} id="presetPos">{p.presetText}</small>}
+        </span>
+        <button type="button" className={controls.key} id="btnWaitTimer" data-state={p.waitSec > 0 ? 'on' : undefined}
+          aria-pressed={p.waitSec > 0} disabled={p.disabled} onClick={p.onWait}>
+          {p.waitSec > 0 ? t('practice.waitKey', { sec: p.waitSec }) : t('practice.waitLeadNone')}
+        </button>
+      </div>
+      <div className={styles.keys}>
+        <div className={styles.mid}>
+          <button type="button" className={styles.move} id="startBtn" data-align-group={align} disabled={p.disabled}
+            aria-label={t(p.canChangePreset ? 'practice.startOrPrev' : 'practice.ariaRestartSegment')} onClick={p.onStart}>
+            <Glyph d="M5 5h2.4v14H5zM19 5v14L8.5 12z" />
+          </button>
+          <button type="button" className={styles.move} id="backBtn" data-align-group={align} disabled={p.disabled}
+            aria-label={t('practice.ariaRewind')} onClick={() => p.onSkip(-5)}>−5</button>
+          <button type="button" className={styles.play} id="playBtn" data-align-group={align} disabled={p.disabled}
+            data-playing={p.playing || undefined}
+            aria-label={t(p.playing ? 'practice.ariaPause' : 'practice.ariaPlay')} onClick={p.onPlay}>
+            <Glyph d={p.playing ? 'M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z' : 'M8 5.5v13l11-6.5z'} />
+          </button>
+          <button type="button" className={styles.move} id="fwdBtn" data-align-group={align} disabled={p.disabled}
+            aria-label={t('practice.ariaForward')} onClick={() => p.onSkip(5)}>+5</button>
+          <button type="button" className={styles.move} id="nextPresetBtn" data-align-group={align}
+            disabled={p.disabled || !p.canChangePreset} aria-label={t('practice.nextPreset')} onClick={p.onNextPreset}>
+            <Glyph d="M16.6 5H19v14h-2.4zM5 5v14l10.5-7z" />
+          </button>
+        </div>
+        <button type="button" className={styles.rec} id="recBtn" data-align-group={align + '@340'} aria-pressed={p.recording}
+          aria-label={t(p.recording ? 'practice.ariaStopRecUpload' : 'practice.ariaStartRec')}
+          title={t('practice.secRecToday')} disabled={p.recDisabled} onClick={p.onRec}>
+          <i aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}

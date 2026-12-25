@@ -73,8 +73,8 @@ test.describe('LB-2 T2-5 Smart Paste', () => {
     await page.goto('/practice.html', { waitUntil: 'load' });
     await expect(page.locator('#folderList li')).toHaveCount(1);
     // type="url"이면 여러 URL 제출이 네이티브 검증에 막힌다
+    await page.locator('#libBtn').click();
     await expect(page.locator('#urlInput')).toHaveAttribute('type', 'text');
-    await expect(page.locator('#urlInput2')).toHaveAttribute('type', 'text');
 
     await pasteInto(
       page,
@@ -117,6 +117,7 @@ test.describe('LB-2 T2-5 Smart Paste', () => {
     });
     await mockApp(page, opts);
     await page.goto('/practice.html', { waitUntil: 'load' });
+    await page.locator('#libBtn').click();
     await page.locator('#urlInput').fill('https://youtu.be/newVideo001 https://youtu.be/newVideo002');
     await page.locator('#urlInput').press('Enter');
     const modal = page.locator('#smartPasteModal');
@@ -150,6 +151,7 @@ test.describe('LB-2 T2-5 Smart Paste', () => {
     await mockApp(page, opts);
     await page.goto('/practice.html', { waitUntil: 'load' });
     await expect(page.locator('#folderList li')).toHaveCount(9);
+    await page.locator('#libBtn').click();
     await pasteInto(page, '#urlInput', 'https://youtu.be/newVideo001\nhttps://youtu.be/newVideo002\nhttps://youtu.be/newVideo003');
     const modal = page.locator('#smartPasteModal');
     await expect(modal.locator('[data-chip="new"]')).toHaveText('신규 등록 1곡');
@@ -168,6 +170,7 @@ test.describe('LB-2 T2-5 Smart Paste', () => {
     });
     await mockApp(page, STATES.guest);
     await page.goto('/practice.html', { waitUntil: 'load' });
+    await page.locator('#libBtn').click();
     await pasteInto(page, '#urlInput', 'https://youtu.be/newVideo001\nhttps://youtu.be/newVideo002');
     const modal = page.locator('#smartPasteModal');
     await expect(modal.locator('#smartPasteLoginReq')).toHaveText('여러 곡을 일괄 추가하려면 로그인해 주세요.');
@@ -182,6 +185,7 @@ test.describe('LB-2 T2-5 Smart Paste', () => {
     const { opts } = lb2Mock({ songs: [], categories: [], onBatch: () => ({}) });
     await mockApp(page, opts);
     await page.goto('/practice.html', { waitUntil: 'load' });
+    await page.locator('#libBtn').click();
     await page.locator('#urlInput').focus();
     await pasteInto(page, '#urlInput', 'https://youtu.be/newVideo001');
     await expect(page.locator('#smartPasteModal')).toHaveCount(0);
@@ -303,6 +307,7 @@ test('LB-2 3-P: Smart Paste 미리보기에서 역방향 Tab이 모달 안에서
   const { opts } = lb2Mock({ songs: [], categories: [], onBatch: () => ({}) });
   await mockApp(page, opts);
   await page.goto('/practice.html', { waitUntil: 'load' });
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').focus();
   await pasteInto(page, '#urlInput', 'https://youtu.be/newVideo001\nhttps://youtu.be/newVideo002');
 
@@ -342,15 +347,16 @@ test('LB-2 3-P: Smart Paste 직후 현재 곡 분류를 바꿔도 일괄 추가 
       : route.fallback()
   );
   await page.goto(`/practice.html?v=${current.videoId}`, { waitUntil: 'load' });
-  await expect(page.locator('#songCatBtn')).toBeVisible();
+  await expect(page.locator('#songTitleBtn')).toBeVisible();
   await expect(page.locator('#folderList li')).toHaveCount(1);
   await page.locator('#libBtn').click();
-  await expect(page.locator('#urlInput2')).toBeVisible();
-  await pasteInto(page, '#urlInput2', `https://youtu.be/${current.videoId}\nhttps://youtu.be/abcdefghij2`);
+  await expect(page.locator('#urlInput')).toBeVisible();
+  await pasteInto(page, '#urlInput', `https://youtu.be/${current.videoId}\nhttps://youtu.be/abcdefghij2`);
   await page.locator('#smartPasteSubmit').click();
   await expect(page.locator('#smartPasteModal')).toHaveCount(0);
 
   await expect(page.locator('#songTitle')).toHaveText(current.title);
+  await page.locator('#playerMoreBtn').click();
   await page.locator('#songCatBtn').click();
   const popup = page.locator('#songCatPop');
   await expect(popup.getByRole('checkbox', { name: 'Jazz' })).toBeChecked();

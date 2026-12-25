@@ -75,18 +75,13 @@ for (const width of [1280, 1150]) {
   });
 }
 
-test('UP-5: 곡이 없을 때 "연습 플레이어" 제목이 머리 막대의 세로 가운데', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, { ...STATES.guest, community: false });
-  await page.goto('/practice.html', { waitUntil: 'load' });
-  const title = page.locator('#songTitle');
-  await expect(title).toHaveText('연습 플레이어');
-  const r = await page.evaluate(() => {
-    const head = document.getElementById('songTitle').closest('header').getBoundingClientRect();
-    const t = document.getElementById('songTitle').getBoundingClientRect();
-    return { head: head.top + head.height / 2, title: t.top + t.height / 2 };
-  });
-  expect(Math.abs(r.head - r.title)).toBeLessThanOrEqual(1);
+test('UP-5: 곡이 없으면 탭 아래에 영상 선택 안내', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.goto('/practice.html');
+  const title = page.locator('#playerHeader h1#songTitle');
+  await expect(title).toHaveText('연습할 영상을 고르세요');
+  const tabs = await page.locator('#playerViewTabs').boundingBox();
+  expect((await title.boundingBox()).y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
 });
 
 // ── DS2-4(2026-11-19 승인): 공용 .ghostBtn·.inpField 본체 3px · Notes·NoteDetail·Progressions·Settings·Privacy·Profile 4:6 전환

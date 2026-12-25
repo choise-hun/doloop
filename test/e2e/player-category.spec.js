@@ -191,10 +191,11 @@ test('P4b-4 지워진 분류로 넘어오면 전체 곡 선택 + 안내', async 
   await expect(page.locator('#folderList button')).toHaveCount(3);
 });
 
-test('P4b-5 현재 곡 분류 붙이기·떼기 → 서랍 폴더에 반영, Esc로 닫힘', async ({ page }) => {
+test('P4b-5 현재 곡 분류 붙이기·떼기 → 서랍 폴더에 반영, Esc·바깥 클릭 후 초점 복귀', async ({ page }) => {
   const store = await setupLoggedIn(page);
   await page.goto('/practice.html?v=aaaaaaaaaa3', { waitUntil: 'load' });
   test.skip(!(await isReact(page)), 'legacy 모드: React 화면 아님');
+  await page.locator('#playerMoreBtn').click();
   const btn = page.locator('#songCatBtn');
   await expect(btn).toHaveText('분류');
   await btn.click();
@@ -204,15 +205,23 @@ test('P4b-5 현재 곡 분류 붙이기·떼기 → 서랍 폴더에 반영, Esc
   expect(await pop.locator('input').first().evaluate((el) => getComputedStyle(el).accentColor)).not.toMatch(/rgb\(31, 63, 195\)|auto/);
 
   await pop.locator(`li[data-category="${CAT.pop}"] input`).check();
-  await expect(btn).toHaveText('분류·1');
+  await expect(pop.getByRole('checkbox', { checked: true })).toHaveCount(1);
   await pop.locator(`li[data-category="${CAT.jazz}"] input`).check();
-  await expect(btn).toHaveText('분류·2');
+  await expect(pop.getByRole('checkbox', { checked: true })).toHaveCount(2);
   await pop.locator(`li[data-category="${CAT.pop}"] input`).uncheck();
-  await expect(btn).toHaveText('분류·1');
+  await expect(pop.getByRole('checkbox', { checked: true })).toHaveCount(1);
   expect(store.patches.map((b) => b.categoryIds)).toEqual([[CAT.pop], [CAT.pop, CAT.jazz], [CAT.jazz]]);
 
   await page.keyboard.press('Escape');
   await expect(pop).toHaveCount(0);
+  await expect(page.locator('#playerMoreBtn')).toBeFocused();
+  await page.locator('#playerMoreBtn').click();
+  await expect(btn).toHaveText('분류·1');
+  await btn.click();
+  await expect(pop).toBeFocused();
+  await page.locator('#playerHeader').click({ position: { x: 2, y: 2 } });
+  await expect(pop).toHaveCount(0);
+  await expect(page.locator('#playerMoreBtn')).toBeFocused();
 
   await page.locator('#libBtn').click();
   await expect(page.locator(`#songs > li[data-folder="${CAT.jazz}"]`)).toContainText('Song 3');

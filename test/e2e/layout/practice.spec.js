@@ -362,8 +362,8 @@ test('T4: 테이크 .ab-select 매핑 및 구간 완료 토글', async ({ page }
   await expect(btnComp).toContainText('✓');
 });
 
-// UI-3 검증 테스트 (시작/끝 라벨, ✕ 가드, 프리셋 2행 카드, 재생 중심 필, 1120px 정렬)
-test('T5 (UI-3): 시작/끝 라벨, 0/3초 버튼, 1120px 정렬 및 재생 버튼 중심 필 검증', async ({ page }) => {
+// DC-2a에서도 기존 A·B 상자는 유지한다.
+test('T5: 시작/끝 라벨, 대기 기본값과 본문 폭', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
@@ -373,20 +373,9 @@ test('T5 (UI-3): 시작/끝 라벨, 0/3초 버튼, 1120px 정렬 및 재생 버�
   await expect(page.locator('#setA small')).toHaveText('시작');
   await expect(page.locator('#setB small')).toHaveText('끝');
 
-  // UXN correction: the timer button is the only wait control.
   await expect(page.locator('#waitSelect')).toHaveCount(0);
-  await expect(page.locator('#btnWaitTimer')).toHaveText('0s');
-
-  // 3. WF-2: 창이 낮으면(1280×800) 플레이어 틀은 기존 1120px을 유지한다(넓은 창은 WF2-W)
-  const main = page.locator('[data-shell-variant="player"] > main');
-  const box = await main.boundingBox();
-  expect(box.width).toBe(1120);
-
-  // 4. 재생 버튼(#playBtn)도 보조 버튼(#backBtn)과 같은 3px 블록(UXR-1 D8 같은 모양 유지 + DS2-3 블록 3px)
-  const playRadius = await page.locator('#playBtn').evaluate((el) => window.getComputedStyle(el).borderRadius);
-  expect(playRadius).toBe('3px'); // UXR-1 D8: 단독 pill 제거, 5버튼 동일 모양
-  const backRadius = await page.locator('#backBtn').evaluate((el) => window.getComputedStyle(el).borderRadius);
-  expect(backRadius).toBe('3px');
+  await expect(page.locator('#btnWaitTimer')).toHaveText('대기 없음');
+  expect((await page.locator('#playerHeader').boundingBox()).width).toBe(1200);
 });
 
 // DS2-3: 토큰을 실제 계산값으로 해석한다(라이트·다크 공통 비교).
@@ -420,14 +409,14 @@ const ds23Box = (el) => {
   };
 };
 
-test('DS23-P1 카드: 재생·구간·폴더·곡 기록 네 변 1px(SB-1) (1280)', async ({ page }) => {
+test('DC-2a 영상 곡률과 기존 구간·폴더·곡 기록 카드 (1280)', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
   await page.locator('#songRecord .panel:visible').first().waitFor();
   const tk = await ds23Tokens(page);
-  for (const sel of ['#ppPlayCard', '#ppCtl', '#ppFolderPanel', '#songRecord .panel:visible']) {
+  for (const sel of ['#ppCtl', '#ppFolderPanel', '#songRecord .panel:visible']) {
     const b = await page.locator(sel).first().evaluate(ds23Box);
     expect(b.widths, sel).toBe('1px');
     expect(b.colors, sel).toBe(tk.seamHairline);
@@ -435,37 +424,21 @@ test('DS23-P1 카드: 재생·구간·폴더·곡 기록 네 변 1px(SB-1) (1280
     expect(b.shadow, sel).toContain(tk.shadowAmbient);
     expect(b.shadow, sel).not.toContain(tk.reliefBottomMid);
   }
-  // SC-4: 곡 제목 줄은 TRAILS·FEED·NOTES 머리처럼 박스 없는 평면 줄이다
-  const head = await page.locator('header.pp-head').evaluate(ds23Box);
-  expect(head.widths).toBe('0px');
-  expect(head.bgImage).toBe('none');
-  const video = await page.locator('#videoBox').evaluate(ds23Box);
-  expect(video.radius).toBe('0px');
-  expect(video.left).toBe('1px');
+  await expect(page.locator('#videoBox')).toHaveCSS('border-top-left-radius', '3px');
+  await expect(page.locator('#ppPlayCard')).toHaveCSS('border-top-width', '0px');
 });
 
-test('DS23-P2 영상 있음: 필 0개, 트랜스포트·보조 버튼 3px, 속도 세그먼트 (1280)', async ({ page }) => {
+test('DC-2a 계기판 속도와 프리셋 저장 버튼 (1280)', async ({ page }) => {
   await mockApp(page, USER_DATA_SR);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#seekRow').waitFor();
   await page.locator('#songRecord .panel:visible').first().waitFor();
   const tk = await ds23Tokens(page);
-  expect(await page.locator('header.pp-head').evaluate((el) => {
-    const wrap = el.parentElement;
-    return [...wrap.querySelectorAll('a, button')].filter((b) => {
-      const r = b.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && window.getComputedStyle(b).borderTopLeftRadius === '9999px';
-    }).map((b) => b.id || b.textContent.trim().slice(0, 20));
-  })).toEqual([]);
-  for (const sel of ['#playBtn', '#backBtn', '#recBtn', '#loopBtn', '#songCatBtn', '#libBtn', '#folderSelect', '#presetSelect', '#clearBtn', '#btnWaitTimer']) {
-    expect(await page.locator(sel).evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius), sel).toBe('3px');
-  }
-  // 공용 .ghostBtn을 덮은 보조 버튼: 줄눈 테두리 + cream 배경(필·먹색 테두리 잔존 금지)
-  // SC-4: 분류는 상자 없는 글자 버튼(`분류·2`) — 테두리·배경 없음
-  const cat = await page.locator('#songCatBtn').evaluate(ds23Box);
-  expect(cat.top).toBe('0px');
-  expect(cat.border).toBe('none');
+  await expect(page.locator('#playerCells > *')).toHaveCount(3);
+  await expect(page.locator('button#rates')).toHaveAttribute('data-value', '0.75');
+  await expect(page.locator('#rates i')).toHaveCount(4);
+  await expect(page.locator('#rates i[data-on]')).toHaveCount(1);
   // C3: 구간을 지정하면 높이 44px의 테두리 아이콘을 표시한다.
   await expect(page.locator('#saveBtn')).toHaveCount(0);
   await page.locator('#setA').click();
@@ -481,44 +454,24 @@ test('DS23-P2 영상 있음: 필 0개, 트랜스포트·보조 버튼 3px, 속�
   await expect(save).toHaveAttribute('aria-label', '구간 프리셋 저장');
   await expect(save).toHaveAttribute('title', '구간 프리셋 저장');
   await expect(save).toHaveText('');
-  const rates = page.locator('#rates');
-  expect(await rates.evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  for (const b of await rates.locator('button').all()) {
-    expect(await b.evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('0px');
-  }
-  expect(await rates.locator('button[aria-pressed="true"]').first().evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe(tk.accent);
 });
 
-test('DS23-P3 영상 없음: #urlForm 열기만 필, 서랍 열기는 3px, 입력 16px, 시간 T4 (1280)', async ({ page }) => {
+test('DC-2a 영상 없음: 곡 목록에서 URL 열기, 조작줄 비활성', async ({ page }) => {
   await mockApp(page, STATES.guest);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html', { waitUntil: 'load' });
-  await page.locator('#urlForm').waitFor();
-  // SC-4: 탭 줄 오른쪽 끝의 주소 필은 FEED 검색 필과 같은 모양(열기 버튼 없음)
-  await expect(page.locator('#urlForm button')).toHaveCount(0);
-  expect(await page.locator('header.pp-head').evaluate((el) => [...el.parentElement.querySelectorAll('a, button')].filter((b) => {
-    const r = b.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && window.getComputedStyle(b).borderTopLeftRadius === '9999px';
-  }).length)).toBe(0);
+  await expect(page.locator('#playerTransport button')).toHaveCount(7);
+  await expect(page.locator('#playerTransport button:enabled')).toHaveCount(0);
+  await page.locator('#libBtn').click();
   const input = await page.locator('#urlInput').evaluate((el) => ({ r: window.getComputedStyle(el).borderTopLeftRadius, f: window.getComputedStyle(el).fontSize }));
   expect(input).toEqual({ r: '3px', f: '16px' });
-  await page.locator('#libBtn').click();
-  await expect(page.locator('#lib')).toBeVisible();
-  expect(await page.locator('#urlForm2 button[type="submit"]').evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  const input2 = await page.locator('#urlInput2').evaluate((el) => ({ r: window.getComputedStyle(el).borderTopLeftRadius, f: window.getComputedStyle(el).fontSize }));
-  expect(input2).toEqual({ r: '3px', f: '16px' });
+  await expect(page.locator('#lib #urlForm button[type="submit"]')).toHaveCSS('border-top-left-radius', '3px');
   expect(await page.locator('#lib').evaluate((el) => [...el.querySelectorAll('a, button')].filter((b) => {
     const r = b.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && window.getComputedStyle(b).borderTopLeftRadius === '9999px';
   }).length)).toBe(0);
-  const tNow = await page.locator('#tNow').evaluate((el) => {
-    const s = window.getComputedStyle(el);
-    return { family: s.fontFamily, spacing: s.letterSpacing, weight: s.fontWeight, transform: s.textTransform };
-  });
-  expect(tNow.family.toLowerCase()).toMatch(/mono/);
-  expect(tNow.spacing).toBe('0.96px');
-  expect(tNow.weight).toBe('500');
-  expect(tNow.transform).toBe('uppercase');
+  await expect(page.locator('#tNow')).toHaveCSS('font-size', '24px');
+  await expect(page.locator('#tNow')).toHaveCSS('font-weight', '500');
 });
 
 test('DS23-P4 다크: 네 변 1px 줄눈(SB-1)·평면 배경 (1280)', async ({ page }) => {
@@ -630,58 +583,65 @@ test('T6 (UI-3): ✕ 구간 해제 확인 가드 및 프리셋 덮어쓰기 검�
 
 
 
-// WF-2: 창이 크면 영상도 커진다(폭 상한 1760px, 높이는 창 안). UR2-2: PLAYER 머리(제목·설명·탭)가 세로 예산 511px에 들어와 하한을 낮췄다(1920×1080 영상 폭 1100→1000, 1440×900 780→720)
-for (const [w, h, minVideo, fits] of [[1920, 1080, 1000, true], [1440, 900, 720, false], [2560, 1440, 1380, true]]) {
-  test(`WF2-W: ${w}×${h} 창에서 영상 폭 ≥ ${minVideo}px, 재생 줄까지 한 화면, 머리 메뉴·본문 좌우선 일치`, async ({ page }) => {
+// DC-2a: 한 줄 제목 기준 세로 예산 515px, 두 줄은 Q2 적용
+for (const [w, h] of [[1920, 1080], [1440, 900], [2560, 1440]]) {
+  test(`WF2-W: ${w}×${h} 영상 폭과 본문 좌우선`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await mockApp(page, USER_DATA_SR);
     await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
     await page.locator('#seekRow').waitFor();
     const r = await page.evaluate(() => {
       const b = (sel) => document.querySelector(sel).getBoundingClientRect();
-      return { shell: b('[data-shell-variant="player"]'), page: document.documentElement.clientWidth, nav: b('nav.site-nav'), foot: b('footer'), video: b('#videoBox'), play: b('#ppPlayCard'), ctl: b('#ppCtl') };
+      return { shell: b('[data-shell-variant="player"]'), page: document.documentElement.clientWidth, nav: b('nav.site-nav'), foot: b('footer'), video: b('#videoBox'), play: b('#playerTransport'), ctl: b('#playerCells') };
     });
-    expect(r.video.width).toBeGreaterThanOrEqual(minVideo);
+    const bodyWidth = Math.max(1200, Math.min(1760, ((h - 515) * 16 / 9 + 36) * 2.55 / 1.55));
+    expect(Math.abs(r.video.width - (bodyWidth * 1.55 / 2.55 - 38))).toBeLessThan(1);
     expect(r.foot.width).toBeLessThanOrEqual(1760);
-    // 1440×900은 UR2-2 머리 +75px로 틀 폭이 바닥(--container-max 1120)에 닿아 재생 줄이 첫 화면 아래(≈928px)로 내려간다 — 결과/UR2-2.md
-    if (fits) expect(r.play.bottom).toBeLessThanOrEqual(h);
-    else expect(r.play.bottom).toBeLessThanOrEqual(h + 40);
+    // Q2: 두 줄 제목은 한 줄 높이만큼 더 스크롤한다.
+    if (h >= 1080) {
+      const line = await page.locator('#songTitleBtn').evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+      expect(r.play.bottom).toBeLessThanOrEqual(h + line);
+    }
     // DC-1: 상단 바는 화면 폭 전체, 본문은 가운데 틀
     expect(Math.abs(r.nav.left)).toBeLessThanOrEqual(1);
     expect(Math.abs(r.nav.right - r.page)).toBeLessThanOrEqual(1);
-    expect(Math.round(r.ctl.width)).toBe(360); // 오른쪽 열은 그대로
+    expect(Math.abs(r.ctl.width - (bodyWidth / 2.55 - 32))).toBeLessThan(1);
     // 꼬리(라이트|다크 줄)도 넓어진 본문 틀 폭을 따른다
     expect(Math.abs(r.foot.left - r.video.left)).toBeLessThanOrEqual(1);
     expect(Math.abs(r.foot.right - r.ctl.right)).toBeLessThanOrEqual(1);
   });
 }
 
-// WF-2(C안): 녹음은 재생 줄 안(+5와 저장 사이). 전화 폭에서는 둘째 줄 전체
-for (const width of [1280, 1150, 768, 390]) {
-  test(`WF2-C: 녹음 버튼 위치 — 재생 줄 안 +5 · 녹음 · 저장 (${width}px)`, async ({ page }) => {
+for (const width of [1280, 1150, 1000, 999, 900, 768, 390, 375, 360, 340, 320]) {
+  test(`DC-2a 조작줄 순서·최소 크기·겹침·녹음 위치 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, USER_DATA_SR);
     await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
     await page.locator('#seekRow').waitFor();
     await expect(page.locator('#ppRecCard')).toHaveCount(0);
-    const r = await page.evaluate(() => {
-      const b = (id) => { const x = document.getElementById(id).getBoundingClientRect(); return { top: x.top, bottom: x.bottom, left: x.left, right: x.right, width: x.width, height: x.height }; };
-      // UXP D2: 재생 줄 맨 오른쪽은 반복(#loopBtn)
-      return { card: b('ppPlayCard'), start: b('startBtn'), fwd: b('fwdBtn'), rec: b('recBtn'), endBtn: b('loopBtn'), inCard: document.getElementById('ppPlayCard').contains(document.getElementById('recBtn')) };
-    });
-    expect(r.inCard).toBe(true);
-    if (width > 600) {
-      expect(Math.abs(r.rec.top - r.fwd.top)).toBeLessThanOrEqual(1);
-      expect(Math.abs(r.rec.bottom - r.fwd.bottom)).toBeLessThanOrEqual(1);
-      expect(r.rec.left).toBeGreaterThanOrEqual(r.fwd.right);
-      expect(r.endBtn.left).toBeGreaterThanOrEqual(r.rec.right); // 반복이 맨 오른쪽
-      expect(r.rec.width).toBeLessThan(150); // 예전 녹음 상자보다 좁다
-    } else {
-      expect(r.rec.top).toBeGreaterThanOrEqual(r.endBtn.bottom); // 둘째 줄
-      expect(Math.abs(r.rec.left - r.start.left)).toBeLessThanOrEqual(1); // PR-1: 첫 칸은 ⏮
-      expect(Math.abs(r.rec.right - r.endBtn.right)).toBeLessThanOrEqual(1);
-      expect(r.rec.height).toBeGreaterThanOrEqual(44);
+    const boxes = await page.locator('#playerTransport button').evaluateAll(nodes =>
+      nodes.map(el => ({ id: el.id, ...el.getBoundingClientRect().toJSON() })));
+    expect(boxes.map(b => b.id)).toEqual(['btnWaitTimer', 'startBtn', 'backBtn', 'playBtn', 'fwdBtn', 'nextPresetBtn', 'recBtn']);
+    for (const [i, b] of boxes.entries()) {
+      if (b.id === 'btnWaitTimer') {
+        expect(b.height).toBe(32);
+        const hit = await page.locator('#btnWaitTimer').evaluate(el => getComputedStyle(el, '::after').top);
+        expect(hit).toBe('-6px');
+      } else expect(Math.min(b.width, b.height), b.id).toBeGreaterThanOrEqual(44);
+      expect(b.left).toBeGreaterThanOrEqual(0);
+      expect(b.right).toBeLessThanOrEqual(width);
+      for (const a of boxes.slice(0, i)) {
+        expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, a.id + '/' + b.id).toBe(true);
+      }
     }
+    const play = boxes[3];
+    expect(play.width).toBe(width < 375 ? 60 : width <= 820 ? 64 : 76);
+    expect(boxes[6].width).toBe(width <= 820 ? 44 : 56);
+    for (const [i, b] of boxes.slice(1).entries()) {
+      if (i === 5 && width < 340) expect(b.bottom).toBeLessThanOrEqual(play.top);
+      else expect(Math.abs(b.y + b.height / 2 - play.y - play.height / 2)).toBeLessThanOrEqual(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
 
@@ -730,40 +690,16 @@ test('WF2-P2: Drive 미연결은 주황 점 + 짧은 글자, 누르면 팝오버
   await expect(page.locator('#recPop')).toBeHidden();
 });
 
-// UXR-1 D8: 트랜스포트 5버튼은 같은 모양(단독 pill·반전 채움 없음) — 4개 폭
-for (const width of [1280, 1150, 768, 390]) {
-  test(`UXR1-L: 트랜스포트 5버튼 top/bottom/height 일치·재생 버튼 동일 스타일 (${width}px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await mockApp(page, USER_DATA_SR);
-    await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
-    await page.locator('#seekRow').waitFor();
-    const info = await page.evaluate(() => {
-      const ids = ['backBtn', 'startBtn', 'playBtn', 'fwdBtn', 'loopBtn'];
-      const els = ids.map((i) => document.getElementById(i));
-      const cs = (el) => getComputedStyle(el);
-      const rects = els.map((el) => el.getBoundingClientRect());
-      return {
-        tops: rects.map((r) => Math.round(r.top * 10) / 10),
-        bottoms: rects.map((r) => Math.round(r.bottom * 10) / 10),
-        heights: rects.map((r) => Math.round(r.height * 10) / 10),
-        play: { radius: cs(els[2]).borderRadius, bg: cs(els[2]).backgroundColor, color: cs(els[2]).color, border: cs(els[2]).borderTopColor },
-        back: { radius: cs(els[0]).borderRadius, bg: cs(els[0]).backgroundColor, color: cs(els[0]).color, border: cs(els[0]).borderTopColor },
-      };
-    });
-    for (const k of ['tops', 'bottoms', 'heights']) expect(new Set(info[k]).size, k + ' ' + info[k]).toBe(1);
-    expect(info.play).toEqual(info.back);
-    // 재생 중으로 바뀌어도 모양 유지
-    await page.locator('#playBtn').click();
-    const after = await page.evaluate(() => {
-      const el = document.getElementById('playBtn');
-      const c = getComputedStyle(el);
-      return { radius: c.borderRadius, bg: c.backgroundColor, h: el.getBoundingClientRect().height };
-    });
-    expect(after.radius).toBe(info.back.radius);
-    expect(after.bg).toBe(info.back.bg);
-    expect(after.h).toBe(info.heights[0]);
-  });
-}
+test('DC-2a 재생 상태 전환 중 원형 버튼 크기 유지', async ({ page }) => {
+  await setupConsole(page);
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  const play = page.locator('#playBtn');
+  await expect(play).toHaveCSS('border-radius', '50%');
+  const before = await play.boundingBox();
+  await play.click();
+  await expect(play).toHaveAttribute('data-playing', 'true');
+  expect((await play.boundingBox()).height).toBe(before.height);
+});
 
 // PR-1: 재생 줄 순서 ⏮ 맨 왼쪽 + −5 · ▶ · +5, 대기 시간 묶음 상한·반복 버튼 확대 (결과/M0-0 §4 4~6)
 for (const width of [1280, 1150, 768, 390]) {
@@ -860,39 +796,29 @@ function ux3Mock({ categories = () => ({ categories: UX3_CATEGORIES }), songs, c
 }
 
 for (const width of [1280, 1150]) {
-  test(`UXR3-PL01: 데스크톱 2열 배치 — 영상/설정 윗선, 재생 줄은 타임라인 아래, 기록은 아래 (${width}px)`, async ({ page }) => {
+  test(`UXR3-PL01: 데스크톱 2열 배치 — 영상/계기판 윗선, 재생 줄은 타임라인 아래, 기록은 아래 (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, ux3Mock());
     await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
     await page.locator('#songRecord').waitFor();
-    const r = await page.evaluate(() => {
-      const b = (sel) => document.querySelector(sel).getBoundingClientRect();
-      const ctl = document.getElementById('ppCtl');
-      return {
-        video: b('#videoBox'), seek: b('#seekRow'), play: b('#ppPlayCard'),
-        ctl: ctl.getBoundingClientRect(), folder: b('#ppFolderPanel'), record: b('#songRecord'),
-        back: b('#backBtn'), recBtn: b('#recBtn'),
-      };
-    });
-    expect(Math.abs(r.video.top - r.ctl.top)).toBeLessThanOrEqual(1);
-    expect(Math.abs(r.play.right - r.video.right)).toBeLessThanOrEqual(1); // WF-2: 재생 상자 하나가 영상 폭 전체
-    expect(r.play.top).toBeGreaterThanOrEqual(r.seek.bottom - 1); // 타임라인 아래
-    expect(r.ctl.left).toBeGreaterThan(r.play.right - 1); // 설정은 오른쪽 열
-    expect(Math.abs(r.ctl.left - r.folder.left)).toBeLessThanOrEqual(1);
-    expect(Math.abs(r.ctl.right - r.folder.right)).toBeLessThanOrEqual(1);
-    expect(r.folder.top).toBeGreaterThanOrEqual(r.ctl.bottom - 1);
-    expect(r.record.top).toBeGreaterThanOrEqual(Math.max(r.play.bottom, r.folder.bottom) - 1);
-    expect(r.recBtn.top).toBeGreaterThanOrEqual(r.play.top);
+    const r = await wideRects(page);
+    expect(Math.abs(r.video.top - r.cells.top)).toBeLessThanOrEqual(1);
+    expect(r.video.right).toBeLessThan(r.cells.left);
+    expect(r.record.top).toBeGreaterThanOrEqual(r.cells.bottom);
+    expect(r.folder.top).toBeGreaterThanOrEqual(r.record.bottom);
+    expect(r.seek.top).toBeGreaterThanOrEqual(r.video.bottom);
+    expect(r.transport.top).toBeGreaterThanOrEqual(r.seek.bottom);
+    expect(r.ctl.top).toBeGreaterThanOrEqual(r.transport.bottom);
   });
 }
 
-test('UXR3-PL02: 모바일 단일 열·DOM 순서·목록 바로 표시(SL-1 D9), 960↔961에서 플레이어 노드·선택 폴더 유지', async ({ page }) => {
+test('UXR3-PL02: 모바일 단일 열·DOM 순서·목록 바로 표시(SL-1 D9), 999↔1000에서 플레이어 노드·선택 폴더 유지', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await mockApp(page, ux3Mock());
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#ppFolderPanel').waitFor();
   const order = await page.evaluate(() => {
-    const ids = ['videoBox', 'seekRow', 'ppPlayCard', 'ppCtl', 'ppFolderPanel', 'songRecord'];
+    const ids = ['videoBox', 'playerCells', 'seekRow', 'playerTransport', 'ppCtl', 'songRecord', 'ppFolderPanel'];
     const tops = ids.map((i) => document.getElementById(i).getBoundingClientRect().top);
     return { tops, hScroll: document.documentElement.scrollWidth > window.innerWidth };
   });
@@ -904,9 +830,9 @@ test('UXR3-PL02: 모바일 단일 열·DOM 순서·목록 바로 표시(SL-1 D9)
   await pickOption(page, 'folderSelect', CAT_POP);
 
   await page.evaluate(() => { window.__playerEl = document.getElementById('player'); });
-  await page.setViewportSize({ width: 961, height: 900 });
-  await page.setViewportSize({ width: 960, height: 900 });
-  await page.setViewportSize({ width: 961, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.setViewportSize({ width: 999, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
   expect(await page.evaluate(() => window.__playerEl === document.getElementById('player'))).toBe(true);
   await expect(page.locator('#folderSelect')).toHaveAttribute('data-value', CAT_POP);
   await expect(page.locator('#folderList')).toBeVisible();
@@ -1114,7 +1040,7 @@ test('UXR3-PL09: 현재 곡 재클릭 no-op, 다른 곡 전환 중 잠금(aria-d
   expect(saveReqCount).toBe(0);
 
   // 배속 버튼을 클릭하여 변경 사항(dirty)을 생성
-  await page.locator('#rates button', { hasText: '0.75' }).click();
+  await page.locator('#rates').click();
 
   // 다른 곡 클릭: 진행 저장 완료까지 곡 버튼들에 aria-disabled="true"
   await song2Btn.click();
@@ -1150,6 +1076,7 @@ test('UXR3-PL08: 현재 곡을 빈 분류에 넣으면 그 폴더 목록·곡 �
   await pickOption(page, 'folderSelect', CAT_EMPTY);
   await expect(items).toHaveCount(0);
 
+  await page.locator('#playerMoreBtn').click();
   await page.locator('#songCatBtn').click();
   await page.locator(`#songCatPop [data-category="${CAT_EMPTY}"] input`).check();
   await expect(items).toHaveText([/Song 1/]);
@@ -1200,42 +1127,24 @@ test('UXR3-PL10: guest / Drive 미연결 / 녹음 상태 가드', async ({ page 
 
 // UXN-Z: URL focus must not trigger iOS's small-input auto zoom.
 for (const width of [390, 768, 1150, 1280]) {
-  test(`UXN-Z ${width}: both video URL inputs use 16px without crowding the open button (SC-4: 탭 줄 필은 열기 버튼 없음)`, async ({ page }) => {
+  test(`UXN-Z ${width}: 곡 목록 URL 입력 글자 16px 및 열기 버튼 간격`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, STATES.guest);
     await page.goto('/practice.html', { waitUntil: 'load' });
-    const input = page.locator('#urlInput');
-    await expect(input).toBeVisible();
-    await expect(input).toHaveCSS('font-size', '16px');
-    for (const id of ['urlInput', 'urlInput2']) {
-      const size = await page.locator('#' + id).evaluate(element => ({
-        font: getComputedStyle(element).fontSize,
-        minHeight: parseFloat(getComputedStyle(element).minHeight),
-      }));
-      expect(size.font).toBe('16px');
-      // UR2-2: 머리 사각 칸(#urlInput)은 40px, 서랍 입력은 44px 터치 높이
-      expect(size.minHeight).toBeGreaterThanOrEqual(id === 'urlInput' ? 40 : 44);
-    }
-    const box = await input.boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(width);
-    if (process.env.LAYOUT_SHOTS) {
-      await input.scrollIntoViewIfNeeded();
-      await page.locator('#urlForm').screenshot({ path: `test-results/uxn-input/form-${width}.png` });
-    }
+    await expect(page.locator('#playerHeader input')).toHaveCount(0);
     await page.locator('#libBtn').click();
-    const drawerInput = page.locator('#urlInput2');
+    const drawerInput = page.locator('#urlInput');
     await expect(drawerInput).toBeVisible();
     await expect(drawerInput).toHaveCSS('font-size', '16px');
     const drawer = await drawerInput.boundingBox();
-    const drawerOpen = await page.locator('#urlForm2 button[type="submit"]').boundingBox();
+    const drawerOpen = await page.locator('#urlForm button[type="submit"]').boundingBox();
     expect(drawer.x + drawer.width).toBeLessThanOrEqual(drawerOpen.x);
     expect(drawerOpen.x + drawerOpen.width).toBeLessThanOrEqual(width);
     if (process.env.LAYOUT_SHOTS) {
-      await page.locator('#urlForm2').screenshot({ path: `test-results/uxn-input/drawer-${width}.png` });
+      await page.locator('#urlForm').screenshot({ path: `test-results/uxn-input/drawer-${width}.png` });
       if (width === 1280) {
         await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
-        await page.locator('#urlForm2').screenshot({ path: 'test-results/uxn-input/drawer-dark.png' });
+        await page.locator('#urlForm').screenshot({ path: 'test-results/uxn-input/drawer-dark.png' });
       }
     }
   });
@@ -1246,14 +1155,14 @@ test('PX1-N1 PLAYER 헤더에는 연습실 링크가 없고 PRACTICE 탭으로 �
   await page.setViewportSize({ width: 390, height: 900 });
   await mockApp(page, USER_DATA_SR);
   await page.goto('/practice.html?v=jNQXAC9IVRw');
-  await expect(page.locator('.pp-head a')).toHaveCount(0);
+  await expect(page.locator('#playerHeader a')).toHaveCount(0);
   const link = page.locator('[data-tabbar] a[href="chords.html"]');
   await link.click();
   await expect(page).toHaveURL(/\/chords\.html$/);
   await expect(page.locator('[data-tabbar] [aria-current="page"]')).toHaveText('PRACTICE');
 });
 
-test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 완료 후 선택 박스로 초점을 옮긴다', async ({ page }) => {
+test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 메뉴 버튼에 초점을 돌려준다', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   let postCount = 0;
   let release;
@@ -1269,21 +1178,24 @@ test('UX11 곡 추가는 명시적 요청 한 번으로 실행하고 완료 후 
     }]],
   });
   await page.goto('/practice.html?v=jNQXAC9IVRw&a=12&b=22');
-  const add = page.getByRole('button', { name: '곡 추가' });
+  await page.locator('#playerMoreBtn').click();
+  const add = page.locator('#saveBtn');
   await expect(add).toBeVisible();
   await expect(page.locator('#btnSavePreset')).toHaveCount(0);
   expect(postCount).toBe(0);
   await add.focus();
   await page.keyboard.press('Enter');
   try {
-    await expect(page.locator('#saveBtn')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#playerMoreBtn')).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(add).toBeDisabled();
+    await page.keyboard.press('Escape');
   } finally {
     release();
   }
-  await expect(page.locator('#saveBtn')).toHaveCount(0);
+  await expect(add).toHaveCount(0);
   await expect(page.locator('#syncState')).toHaveText('보관함에 추가했어요');
-  await expect(page.locator('#presetSelect')).toBeFocused();
+  await expect(page.locator('#playerMoreBtn')).toBeFocused();
   await expect(page.locator('#btnSavePreset')).toBeVisible();
   expect(postCount).toBe(1);
 });
@@ -1352,8 +1264,8 @@ for (const width of [320, 360, 390, 768, 880, 1150, 1280]) {
     await checkAlignment();
     const wait=page.locator('#btnWaitTimer');
     for(let i=0;i<3;i++) {
-      await expect(wait).toHaveText('0s');await wait.click();await expect(wait).toHaveText('3s');
-      await expect(wait).toHaveAttribute('aria-pressed','true');await wait.click();await expect(wait).toHaveText('0s');
+      await expect(wait).toHaveText('대기 없음');await wait.click();await expect(wait).toHaveText('대기 3s');
+      await expect(wait).toHaveAttribute('aria-pressed','true');await wait.click();await expect(wait).toHaveText('대기 없음');
     }
     if (process.env.LAYOUT_SHOTS && [390, 1280].includes(width)) {
       await page.locator('#setA').click();
@@ -1386,17 +1298,17 @@ test('UXN-AC timer: three seconds only, cancellation never resumes playback', as
   await page.locator('#playBtn').click();
   await expect.poll(()=>page.evaluate(()=>window.__ytPlays)).toBe(1);
   const wait=page.locator('#btnWaitTimer');
-  await wait.click();await expect(wait).toHaveText('3s');
-  await page.locator('#startBtn').click();await expect(wait).toHaveText('-3s');
-  await page.clock.runFor(1000);await expect(wait).toHaveText('-2s');
-  await wait.click();await expect(wait).toHaveText('0s');
+  await wait.click();await expect(wait).toHaveText('대기 3s');
+  await page.locator('#startBtn').click();await expect(page.locator('#loopCount small')).toHaveText('대기 3s');
+  await page.clock.runFor(1000);await expect(page.locator('#loopCount small')).toHaveText('대기 2s');
+  await wait.click();await expect(wait).toHaveText('대기 없음');
   await page.clock.runFor(4000);expect(await page.evaluate(()=>window.__ytPlays)).toBe(1);
   await page.locator('#playBtn').click();
   await expect.poll(()=>page.evaluate(()=>window.__ytPlays)).toBe(2);
-  await wait.click();await page.locator('#startBtn').click();await expect(wait).toHaveText('-3s');
+  await wait.click();await page.locator('#startBtn').click();await expect(page.locator('#loopCount small')).toHaveText('대기 3s');
   await page.clock.runFor(2999);expect(await page.evaluate(()=>window.__ytPlays)).toBe(2);
   await page.clock.runFor(1);await expect.poll(()=>page.evaluate(()=>window.__ytPlays)).toBe(3);
-  await expect(wait).toHaveText('3s');
+  await expect(wait).toHaveText('대기 3s');
 });
 
 // ---------- SL-1 플레이어 곡 목록·분류 화면 (진행_SL_곡목록분류.md §2, 시안 명세/SL_시안.html) ----------
@@ -1410,10 +1322,9 @@ test('SL1-01 1280: ①곡 목록 아이콘 ②라벨 13px ④⑦폴더 박스·�
   // ① 곡 목록은 3줄 아이콘만 표시하고 분류 버튼과 세로 중심을 맞춘다.
   const library = page.getByRole('button', { name: '곡 목록', exact: true });
   await expect(library).toHaveText('');
-  await expect(library.locator('svg path')).toHaveCount(3);
+  await expect(library.locator('svg')).toHaveCount(1);
   await expect(library).toHaveCSS('border-top-width', '0px');
-  // UR2-2: 곡 목록은 #playerHeader 제목 줄로 옮겨 URL 칸과 세로 가운데를 맞춘다(분류 버튼과는 다른 줄)
-  const [listButton, urlBox] = await Promise.all([library.boundingBox(), page.locator('#urlInput').boundingBox()]);
+  const [listButton, urlBox] = await Promise.all([library.boundingBox(), page.locator('#playerViewTabs').boundingBox()]);
   expect(Math.abs(listButton.y + listButton.height / 2 - urlBox.y - urlBox.height / 2)).toBeLessThanOrEqual(1);
 
   // ② 패널 라벨 13px
@@ -1480,7 +1391,7 @@ test('SL1-01 1280: ①곡 목록 아이콘 ②라벨 13px ④⑦폴더 박스·�
 
   // ⑨ 저장 시각은 표시하지 않는다. 제목 수정은 제목 자체를 누른다(PX-1)
   await expect(page.locator('#titleEditBtn')).toHaveCount(0);
-  await expect(page.locator('#songTitleBtn')).toHaveAttribute('title', '제목 수정');
+  await expect(page.locator('#songTitleBtn')).toHaveAttribute('title', / — 제목 수정$/);
   await expect(page.locator('#syncState')).not.toContainText('저장됨');
   await expect(page.locator('#syncState')).not.toContainText('계정 연결됨');
 });
@@ -1582,7 +1493,8 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   const titleBtn = page.locator('#songTitleBtn');
   const titleInput = page.locator('#songTitleInput');
   const origTitle = await titleBtn.textContent();
-  await titleBtn.click();
+  await page.locator('#playerMoreBtn').click();
+  await page.getByRole('menuitem', { name: '제목 수정' }).click();
   await expect(titleInput).toBeFocused();
   await titleInput.fill('   ');
   await titleInput.press('Enter');
@@ -1633,6 +1545,7 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   await expectSongCards(songCards, tk, { editing: false });
 
   // ③ 분류 EDIT: 체크박스 대신 이름 버튼 + 새 분류 입력 줄
+  await page.locator('#playerMoreBtn').click();
   await page.locator('#songCatBtn').click();
   const pop = page.locator('#songCatPop');
   await pop.locator('#songCatEdit').click();
@@ -1668,6 +1581,8 @@ test('SL1-02: ⑨제목 수정·⑧목록 EDIT 곡 수정 창·③분류 EDIT �
   await expect(pop.locator(`[data-category="${CAT_POP}"]`)).toHaveCount(0);
   await expect(page.locator('#folderSelect')).toHaveAttribute('data-value', '__all');
   await expect(page.locator('#folderList li button')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await page.locator('#playerMoreBtn').click();
   await expect(page.locator('#songCatBtn')).toHaveText('분류·1');
 });
 
@@ -1978,7 +1893,7 @@ test('SL2-05: 저장 응답을 붙잡은 채 다른 계정으로 바뀌면 늦�
 });
 
 for (const width of [1150, 1280]) {
-  test(`SL2-06: ${width} 곡 목록 패널 아래 끝 = 플레이어 버튼 섹션 아래 끝(±1), 목록은 안에서 스크롤`, async ({ page }) => {
+  test(`SL2-06: ${width} 곡 목록은 기록 아래, 목록은 안에서 스크롤`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const many = FIXTURES.longSongs(30).map((s, i) => ({ ...s, title: `Song ${i + 1}`, categoryIds: [] }));
     for (const songs of [UX3_SONGS, many]) {
@@ -1987,17 +1902,16 @@ for (const width of [1150, 1280]) {
       await page.goto(`/practice.html?v=${songs[0].videoId}`, { waitUntil: 'load' });
       await expect(page.locator('#folderList li[data-song-id]')).toHaveCount(songs.length);
       const r = await page.evaluate(() => {
-        let actions = document.getElementById('ppPlayCard');
-        while (actions.parentElement && !actions.parentElement.classList.contains('pp-main')) actions = actions.parentElement;
+        const record = document.getElementById('songRecord');
         const list = document.getElementById('folderList');
         return {
-          panel: document.getElementById('ppFolderPanel').getBoundingClientRect().bottom,
-          actions: actions.getBoundingClientRect().bottom,
+          panel: document.getElementById('ppFolderPanel').getBoundingClientRect().top,
+          record: record.getBoundingClientRect().bottom,
           listH: list.clientHeight,
           scroll: list.scrollHeight > list.clientHeight,
         };
       });
-      expect(Math.abs(r.panel - r.actions), JSON.stringify(r)).toBeLessThanOrEqual(1);
+      expect(r.panel).toBeGreaterThanOrEqual(r.record);
       expect(r.listH).toBeGreaterThanOrEqual(160);
       if (songs === many) expect(r.scroll).toBe(true);
     }
@@ -2210,10 +2124,8 @@ test('UXP-E1: --:-- +/- 시간 지정, 정렬 전환, EDIT 카드 ✕ 모달 삭
 async function wideRects(page) {
   return page.evaluate(() => {
     const b = (sel) => document.querySelector(sel).getBoundingClientRect();
-    let actions = document.getElementById('ppPlayCard');
-    while (actions.parentElement && !actions.parentElement.classList.contains('pp-main')) actions = actions.parentElement;
     return {
-      main: b('.pp-main'), video: b('#videoBox'), actions: actions.getBoundingClientRect(),
+      main: b('.pp-main'), video: b('#videoBox'), cells: b('#playerCells'), record: b('#songRecord'), seek: b('#seekRow'), transport: b('#playerTransport'),
       ctl: b('#ppCtl'), folder: b('#ppFolderPanel'),
     };
   });
@@ -2221,45 +2133,29 @@ async function wideRects(page) {
 
 async function expectLayoutOk(page, width) {
   const { fails } = await checkLayout(page, { width });
-  expect(fails.filter((f) => !/^G3 #songTitle /.test(f))).toEqual([]);
+  expect(fails).toEqual([]);
 }
 
-test('WP1-L1: 1280 크게 보기 — 영상 폭 = 본문 폭, 구간 설정·곡 목록은 영상 아래 좌우 2열 윗선 일치, G0~G8', async ({ page }) => {
+test('WP1-L1: 1280 크게 보기 — 영상 폭 = 본문 폭, 테이크·곡 목록은 영상 아래 좌우 2열 윗선 일치, G0~G8', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, ux3Mock());
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#songRecord').waitFor();
   const btn = page.locator('#playerWideBtn');
-  // UX0-2 P7: 크게 보기는 헤더가 아니라 아래 꼬리의 라이트|다크 바로 오른쪽, 같은 줄·같은 높이
-  const pos = await page.evaluate(() => {
-    const b = (el) => el.getBoundingClientRect();
-    const wideBtn = document.getElementById('playerWideBtn');
-    const group = document.getElementById('theme-dark').parentElement;
-    return { inFoot: wideBtn.closest('footer') !== null, inHead: wideBtn.closest('header') !== null, wide: b(wideBtn), group: b(group) };
-  });
-  expect(pos.inFoot).toBe(true);
-  expect(pos.inHead).toBe(false);
-  expect(pos.wide.left).toBeGreaterThanOrEqual(pos.group.right);
-  expect(pos.wide.left - pos.group.right).toBeLessThanOrEqual(12);
-  expect(Math.abs(pos.wide.top - pos.group.top)).toBeLessThanOrEqual(1);
-  expect(Math.abs(pos.wide.bottom - pos.group.bottom)).toBeLessThanOrEqual(1);
-  await expect(btn).toHaveAttribute('aria-pressed', 'false');
-  await expect(btn).toHaveText('⤢ 크게 보기');
+  await page.locator('#playerMoreBtn').click();
+  await expect(btn).toHaveAttribute('aria-checked', 'false');
+  await expect(btn).toHaveText('크게 보기');
 
   await btn.click();
   await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
-  await expect(btn).toHaveAttribute('aria-pressed', 'true');
-  await expect(btn).toHaveText('⤡ 기본 보기');
-  await expect(page.locator('#ppCtl')).toHaveAttribute('data-align-group', 'practice-wide:top,bottom@961');
-  await expect(page.locator('#ppFolderPanel')).toHaveAttribute('data-align-group', 'practice-wide:top,bottom@961');
+  await expect(page.locator('#playerMoreBtn')).toBeFocused();
   const r = await wideRects(page);
   expect(Math.abs(r.video.width - r.main.width), JSON.stringify(r)).toBeLessThanOrEqual(1);
   expect(Math.abs(r.video.width / r.video.height - 16 / 9)).toBeLessThan(0.02);
-  expect(Math.abs(r.ctl.top - r.folder.top)).toBeLessThanOrEqual(1);
-  expect(Math.abs(r.ctl.bottom - r.folder.bottom), 'PX-1 두 카드 아래 끝').toBeLessThanOrEqual(1);
-  expect(r.ctl.top).toBeGreaterThanOrEqual(r.actions.bottom - 1);
-  expect(r.ctl.right).toBeLessThanOrEqual(r.folder.left);
-  expect(Math.abs(r.ctl.left - r.main.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.record.top - r.folder.top)).toBeLessThanOrEqual(1);
+  expect(r.record.top).toBeGreaterThanOrEqual(r.ctl.bottom - 1);
+  expect(r.record.right).toBeLessThanOrEqual(r.folder.left);
+  expect(Math.abs(r.record.left - r.main.left)).toBeLessThanOrEqual(1);
   expect(Math.abs(r.folder.right - r.main.right)).toBeLessThanOrEqual(1);
   await expectLayoutOk(page, 1280);
 });
@@ -2269,56 +2165,60 @@ test('WP1-L2: 새로고침 뒤 크게 보기 유지(ulp:playerWide), 다시 누�
   await mockApp(page, ux3Mock());
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#songRecord').waitFor();
+  await page.locator('#playerMoreBtn').click();
   await page.locator('#playerWideBtn').click();
   expect(await page.evaluate(() => localStorage.getItem('ulp:playerWide'))).toBe('1');
 
   await page.reload({ waitUntil: 'load' });
   await page.locator('#songRecord').waitFor();
   await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
-  await expect(page.locator('#playerWideBtn')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#playerMoreBtn').click();
+  await expect(page.locator('#playerWideBtn')).toHaveAttribute('aria-checked', 'true');
 
   await page.locator('#playerWideBtn').click();
   await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'false');
   expect(await page.evaluate(() => localStorage.getItem('ulp:playerWide'))).toBeNull();
-  await expect(page.locator('#ppCtl')).toHaveAttribute('data-align-group', 'practice-top:top@961; practice-side:left,right@961');
-  await expect(page.locator('#ppFolderPanel')).toHaveAttribute('data-align-group', 'practice-side:left,right@961');
   const r = await wideRects(page);
-  expect(Math.abs(r.video.top - r.ctl.top)).toBeLessThanOrEqual(1);
-  expect(r.ctl.left).toBeGreaterThan(r.video.right - 1);
-  expect(Math.abs(r.ctl.left - r.folder.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(r.video.top - r.cells.top)).toBeLessThanOrEqual(1);
+  expect(r.cells.left).toBeGreaterThan(r.video.right);
+  expect(Math.abs(r.cells.left - r.folder.left)).toBeLessThanOrEqual(1);
   await expectLayoutOk(page, 1280);
 });
 
-test('WP1-L3: 960에서 버튼 숨김·켜진 상태여도 1열, 960↔961 전환 시 플레이어 노드 유지', async ({ page }) => {
+test('WP1-L3: 999에서 버튼 숨김·켜진 상태여도 1열, 999↔1000 전환 시 플레이어 노드 유지', async ({ page }) => {
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('wp1-seeded')) {
       localStorage.setItem('ulp:playerWide', '1');
       sessionStorage.setItem('wp1-seeded', '1');
     }
   });
-  await page.setViewportSize({ width: 960, height: 900 });
+  await page.setViewportSize({ width: 999, height: 900 });
   await mockApp(page, ux3Mock());
   await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
   await page.locator('#songRecord').waitFor();
+  await page.locator('#playerMoreBtn').click();
   await expect(page.locator('#playerWideBtn')).toBeHidden();
-  await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.pp-main')).toHaveAttribute('data-wide', 'false');
   const narrow = await page.evaluate(() => {
-    const ids = ['videoBox', 'seekRow', 'ppPlayCard', 'ppCtl', 'ppFolderPanel', 'songRecord'];
+    const ids = ['videoBox', 'playerCells', 'seekRow', 'playerTransport', 'ppCtl', 'songRecord', 'ppFolderPanel'];
     const rs = ids.map((i) => document.getElementById(i).getBoundingClientRect());
     return { tops: rs.map((r) => r.top), ctl: rs[3], folder: rs[4] };
   });
   expect([...narrow.tops].sort((a, b) => a - b)).toEqual(narrow.tops);
   expect(Math.abs(narrow.ctl.left - narrow.folder.left)).toBeLessThanOrEqual(1);
   expect(narrow.folder.top).toBeGreaterThanOrEqual(narrow.ctl.bottom - 1);
-  await expectLayoutOk(page, 960);
+  await expectLayoutOk(page, 999);
 
   await page.evaluate(() => { window.__playerEl = document.getElementById('player'); });
-  await page.setViewportSize({ width: 961, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.locator('#playerMoreBtn').click();
   await expect(page.locator('#playerWideBtn')).toBeVisible();
+  await page.keyboard.press('Escape');
   const r = await wideRects(page);
-  expect(Math.abs(r.ctl.top - r.folder.top)).toBeLessThanOrEqual(1);
-  await page.setViewportSize({ width: 960, height: 900 });
-  await page.setViewportSize({ width: 961, height: 900 });
+  expect(Math.abs(r.record.top - r.folder.top)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 999, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
   expect(await page.evaluate(() => window.__playerEl === document.getElementById('player'))).toBe(true);
 });
 
@@ -2359,63 +2259,43 @@ layoutSuite({
   },
 });
 
-// UR2-2: PLAYER 머리 TRAILS 기조 (명세 §4, UR2P-01·02·04·05·06)
-test('UR2P-01 영상 없음 1280: 제목 PLAYER·설명, URL 칸·곡 목록이 제목 줄 가운데, 탭 줄 아래 1px 선, 회색 띠 없음', async ({ page }) => {
-  await mockApp(page, STATES.guest);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/practice.html', { waitUntil: 'load' });
-  const head = page.locator('#playerHeader');
-  await expect(head.locator('h1')).toHaveText('PLAYER');
-  await expect(head.locator('.page-sub')).toHaveText('구간 반복·속도 조절·악보 연습 플레이어');
-  const m = await page.evaluate(() => {
-    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, h: b.height, mid: b.top + b.height / 2, left: b.left, right: b.right }; };
-    const tabs = document.getElementById('playerViewTabs');
-    const cs = getComputedStyle(tabs);
-    return { title: r('#playerHeader h1'), url: r('#urlInput'), lib: r('#libBtn'), tabsBorder: cs.borderBottomWidth, tabsBg: cs.backgroundColor, bar: document.getElementById('playerViewBar') };
-  });
-  expect(Math.abs(m.url.mid - m.title.mid)).toBeLessThanOrEqual(1);
-  expect(Math.abs(m.lib.mid - m.title.mid)).toBeLessThanOrEqual(1);
-  expect(m.url.right).toBeLessThanOrEqual(m.lib.left);
-  expect(m.tabsBorder).toBe('1px');
-  expect(m.tabsBg).toBe('rgba(0, 0, 0, 0)');
-  expect(m.bar).toBeNull();
-  await expect(page.locator('header.pp-head')).toBeHidden();
-});
-
-for (const width of [390, 360]) {
-  test(`UR2P-02 ${width}: 1행 제목+곡 목록, URL 칸 100% 폭, 가로 넘침 0`, async ({ page }) => {
+// DC-2a PLAYER 머리와 뷰 전환
+for (const width of [1280, 390, 360]) {
+  test(`DC-2a 영상 없음 ${width}: 탭·곡 목록·메뉴와 안내 제목`, async ({ page }) => {
     await mockApp(page, STATES.guest);
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/practice.html', { waitUntil: 'load' });
-    const m = await page.evaluate(() => {
-      const r = (s) => document.querySelector(s).getBoundingClientRect();
-      return { title: r('#playerHeader h1'), lib: r('#libBtn'), url: r('#urlInput'), head: r('#playerHeader'), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
-    });
-    expect(Math.abs((m.lib.top + m.lib.height / 2) - (m.title.top + m.title.height / 2))).toBeLessThanOrEqual(2);
-    expect(m.url.top).toBeGreaterThan(m.title.bottom);
-    expect(Math.abs(m.url.width - m.head.width)).toBeLessThanOrEqual(1);
-    expect(m.sw).toBeLessThanOrEqual(m.cw);
+    await page.goto('/practice.html');
+    await expect(page.locator('#playerHeader h1')).toHaveText('연습할 영상을 고르세요');
+    const [tabs, lib, menu, title] = await Promise.all(['playerViewTabs', 'libBtn', 'playerMoreBtn', 'songTitle'].map(id => page.locator('#' + id).boundingBox()));
+    await expect(page.locator('[data-shell-variant=player]')).toHaveCSS('padding-top', width <= 820 ? '8px' : '28px');
+    expect(tabs.x + tabs.width).toBeLessThanOrEqual(lib.x);
+    expect(lib.x + lib.width).toBeLessThanOrEqual(menu.x);
+    expect(title.y).toBeGreaterThanOrEqual(menu.y + menu.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
 
-test('UR2P-04 영상 없음 + 잘못된 URL Enter: 곡 제목 행이 그때만 나타나 오류를 보인다', async ({ page }) => {
+test('UR2P-04 잘못된 URL Enter: 오류 표시', async ({ page }) => {
   await mockApp(page, STATES.guest);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html', { waitUntil: 'load' });
-  await expect(page.locator('header.pp-head')).toBeHidden();
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').fill('not a youtube link');
   await page.locator('#urlInput').press('Enter');
-  await expect(page.locator('#syncState')).toContainText('유튜브 링크를 읽지 못했어요');
-  await expect(page.locator('header.pp-head')).toBeVisible();
+  await expect(page.locator('#lib #urlError')).toHaveText('유튜브 링크를 읽지 못했어요');
+  await expect(page.locator('#urlError')).toBeInViewport();
+  await expect(page.locator('#urlInput')).toHaveValue('not a youtube link');
+  await page.locator('#urlInput').fill('https://youtu.be/jNQXAC9IVRw');
+  await expect(page.locator('#urlError')).toHaveCount(0);
 });
 
-test('UR2P-05 SCORES 탭: 클릭·방향키 전환, view=score URL, 밑줄 2px', async ({ page }) => {
+test('UR2P-05 SCORES 탭: 클릭·방향키 전환, view=score URL, 밑줄 3px', async ({ page }) => {
   await mockApp(page, STATES.userData);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/practice.html', { waitUntil: 'load' });
   const video = page.locator('#playerTab-video');
   await expect(video).toHaveAttribute('aria-selected', 'true');
-  expect(await video.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('2px');
+  await expect(video).toHaveCSS('box-shadow', /0px -3px 0px 0px inset/);
   await video.focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#playerTab-score')).toHaveAttribute('aria-selected', 'true');
@@ -2424,15 +2304,152 @@ test('UR2P-05 SCORES 탭: 클릭·방향키 전환, view=score URL, 밑줄 2px',
   await expect(video).toHaveAttribute('aria-selected', 'true');
 });
 
-// 세로 예산(§4.6): 창이 넓고 높으면 영상이 (창 높이 − 511)에 맞춰 커지므로 재생 줄(#ppPlayCard)이 첫 화면에 든다.
-// 1280×800·720은 틀 폭이 --container-max(1120)로 바닥이라 예산과 무관하게 세로 스크롤(기존 설계) — 실측은 결과/UR2-2.md
+// 한 줄 제목에서 재생 줄까지 들어오는 큰 창
+// 1280×800·720은 본문 폭 1200px을 유지한다(Q2).
 for (const [w, h] of [[1920, 1080], [1920, 1000], [2200, 1200]]) {
-  test(`UR2P-06 ${w}×${h} 보관함 곡: 재생 줄 아랫선이 첫 화면(뷰포트 높이) 안에 든다`, async ({ page }) => {
-    await mockApp(page, USER_DATA_SR);
+  test(`UR2P-06 ${w}×${h} 한 줄 제목 보관함 곡: 재생 줄 아랫선이 첫 화면(뷰포트 높이) 안에 든다`, async ({ page }) => {
+    const song = { ...SONG_0, title: '밤편지' };
+    await mockApp(page, { ...USER_DATA_SR, songs: [song], songDetail: { ...SR_SONG_DETAIL, song } });
     await page.setViewportSize({ width: w, height: h });
     await page.goto('/practice.html?v=jNQXAC9IVRw', { waitUntil: 'load' });
     await page.locator('#seekRow').waitFor();
-    const bottom = await page.evaluate(() => document.getElementById('ppPlayCard').getBoundingClientRect().bottom);
+    const bottom = await page.evaluate(() => document.getElementById('playerTransport').getBoundingClientRect().bottom);
     expect(bottom).toBeLessThanOrEqual(h);
   });
 }
+
+// 기본 mock의 playVideo는 상태를 보내지 않으므로 재생과 탐색을 관측할 수 있게 한다.
+async function setupConsole(page, count = 2) {
+  const presets = ['인트로', '후렴'].slice(0, count).map((name, i) => ({
+    id: 'p' + i, name, songId: SONG_0.id, a: 10 + 30 * i, b: 20 + 30 * i, rate: 1, completed: false,
+  }));
+  await mockApp(page, { ...USER_DATA_SR, routes: [
+    EMPTY_CATEGORIES_ROUTE,
+    [url => url.pathname.endsWith('/presets'), route => route.fulfill({ json: { presets } })],
+  ] });
+  await page.route(/https:\/\/(www\.)?youtube\.com\/.*/, route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.YT = { PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 }, Player: function(el, opts) {
+      window.position = 0;
+      queueMicrotask(() => opts.events.onReady());
+      return {
+        getCurrentTime: () => window.position, getDuration: () => 100,
+        getAvailablePlaybackRates: () => [1, 0.75, 0.5, 0.25], setPlaybackRate() {},
+        seekTo(t) { window.position = t; }, destroy() {},
+        playVideo() { opts.events.onStateChange({ data: 1 }); },
+        pauseVideo() { opts.events.onStateChange({ data: 2 }); }
+      };
+    }}; window.onYouTubeIframeAPIReady?.();`,
+  }));
+}
+
+test('DC-2a 다음 프리셋 순환, 1초 경계와 이전 프리셋, 구간 밖 재생', async ({ page }) => {
+  await setupConsole(page);
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  const next = page.locator('#nextPresetBtn');
+  const start = page.locator('#startBtn');
+  await expect(next).toBeEnabled();
+  await page.clock.install();
+  for (const id of ['p0', 'p1', 'p0']) {
+    await next.click();
+    await expect(page.locator('#presetSelect')).toHaveAttribute('data-value', id);
+    expect(await page.evaluate(() => window.position)).toBe(id === 'p0' ? 10 : 40);
+  }
+  await start.click();
+  await page.clock.fastForward(1100);
+  await start.click();
+  await expect(page.locator('#presetSelect')).toHaveAttribute('data-value', 'p0');
+  await start.click();
+  await expect(page.locator('#presetSelect')).toHaveAttribute('data-value', 'p1');
+  await page.evaluate(() => { window.position = 60; });
+  await page.locator('#playBtn').click();
+  expect(await page.evaluate(() => window.position)).toBe(40);
+  await next.click();
+  await expect(page.locator('#playBtn')).toHaveAttribute('data-playing', 'true');
+  await page.locator('#playerMoreBtn').click();
+  await expect(page.locator('#loopBtn')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('#loopBtn').click();
+  await expect(page.locator('#playerMoreBtn')).toBeFocused();
+  await page.locator('#playerMoreBtn').click();
+  await expect(page.locator('#loopBtn')).toHaveAttribute('aria-checked', 'false');
+});
+
+for (const count of [0, 1]) {
+  test(`DC-2a 프리셋 ${count}개 다음 비활성, 구간 손잡이 방향키·끌기 1초 간격`, async ({ page }) => {
+    await setupConsole(page, count);
+    const loaded = page.waitForResponse(r => r.url().endsWith('/presets'));
+    await page.goto('/practice.html?v=jNQXAC9IVRw&a=10&b=20');
+    await loaded;
+    await expect(page.locator('#nextPresetBtn')).toBeDisabled();
+    await page.locator('#loopCell').click();
+    await expect(page.locator('#setA')).toBeFocused();
+    const a = page.locator('#barHandleA');
+    const b = page.locator('#barHandleB');
+    await a.press('ArrowRight');
+    await b.press('ArrowLeft');
+    await expect(a).toHaveAttribute('aria-valuenow', '11');
+    await expect(b).toHaveAttribute('aria-valuenow', '19');
+    await a.scrollIntoViewIfNeeded();
+    const box = await a.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 250, box.y + 5, { steps: 4 });
+    await page.mouse.up();
+    await expect(a).toHaveAttribute('aria-valuenow', '18');
+    await b.press('ArrowLeft');
+    await expect(b).toHaveAttribute('aria-valuenow', '19');
+  });
+}
+
+test('DC-2a 320px 녹음 경과 표시와 재생 멈춤 시 테이크 업로드', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await setupConsole(page);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      mimeType = 'audio/webm';
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob(['test']) });
+        this.onstop();
+      }
+    };
+  });
+  await page.route('**/api/v1/takes', route => route.fulfill({ status: 201, json: { take: SR_SONG_DETAIL.takes[0] } }));
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  const play = page.locator('#playBtn');
+  await play.click();
+  await expect(play).toHaveAttribute('data-playing', 'true');
+  await page.locator('#recBtn').click();
+  await expect(page.locator('#recElapsed')).toBeVisible();
+  await page.clock.install();
+  await page.clock.fastForward(1600);
+  const wait = await page.locator('#btnWaitTimer').boundingBox();
+  const rec = await page.locator('#recBtn').boundingBox();
+  expect(wait.x + wait.width).toBeLessThanOrEqual(rec.x);
+  const upload = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/v1/takes'));
+  await play.click();
+  await upload;
+  await expect(page.locator('#recBtn')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#recElapsed')).toHaveCount(0);
+});
+
+test('DC-2a 멈춘 뒤 마이크 승인이 도착하면 트랙을 닫고 녹음을 시작하지 않는다', async ({ page }) => {
+  await setupConsole(page);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+      window.allowMic = () => resolve({ getTracks: () => [{ stop() { window.trackClosed = true; } }] });
+    });
+  });
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  await page.locator('#playBtn').click();
+  await expect(page.locator('#playBtn')).toHaveAttribute('data-playing', 'true');
+  await page.locator('#recBtn').click();
+  await page.waitForFunction(() => !!window.allowMic);
+  await page.locator('#playBtn').click();
+  await page.evaluate(() => window.allowMic());
+  await expect.poll(() => page.evaluate(() => window.trackClosed)).toBe(true);
+  await expect(page.locator('#recBtn')).toHaveAttribute('aria-pressed', 'false');
+});
