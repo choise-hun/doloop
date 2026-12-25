@@ -49,4 +49,8 @@
 
 ## CI와 리뷰
 
-PR 생성 뒤 기록한다.
+[PR #174](https://github.com/choise-hun/doloop/pull/174), 제품 커밋 `189db2b`.
+
+- [CI run 51741116218](https://github.com/choise-hun/doloop/actions/runs/51741116218): Test(Node 22), Playwright 스모크, Docker 빌드·스모크, `CI ok` 통과. Kotlin 테스트는 백엔드 변경이 없어 스킵.
+- [Codex 코드 리뷰](https://github.com/choise-hun/doloop/pull/174#issuecomment-8058656180): 지적 0건, 미해결 스레드 없음. 보안 리뷰는 실행되지 않았다.
+- 머지는 사용자가 한다.
