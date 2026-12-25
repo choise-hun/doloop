@@ -29,7 +29,7 @@
 | **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #174](https://github.com/choise-hun/doloop/pull/174) 머지·운영 배포 완료** · [결과](결과/DC-3b.md) |
 | **DP-1a** PRACTICE 허브·CORE·PRO | 허브, 계기판, 5도권 칸, 지판, 범례, 조작줄, 설정 창 | 명세 §6.4, [화면 계약 §6](명세/화면계약_악기연습실.md) | CORE·PRO의 모든 선택지를 쓸 수 있다 | high | **완료, [PR #175](https://github.com/choise-hun/doloop/pull/175) 머지·운영 배포 완료** — [결과](결과/DP-1a.md) |
 | **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, [화면 계약 §7](명세/화면계약_악기연습실.md), 이 파일 "DP-1b 시니어 구현" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #176](https://github.com/choise-hun/doloop/pull/176) 머지·운영 배포 완료** · [결과](결과/DP-1b.md) |
-| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **시니어 구현·타깃 테스트 완료, 주니어 4단계 대기**(미커밋, `step/DP-2`) |
+| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) CI 통과·리뷰 지적 0건, 머지 대기** · [결과](결과/DP-2.md) |
 | **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5 | 담기·재생·공유·신고 | medium | 대기 |
 | **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드 | high | 대기 |
 
@@ -427,3 +427,7 @@ PR #176 머지(`6dd2fd5b`) 뒤 main을 동기화하고 `step/DP-2`를 만들었�
 - E2E 97 통과·실패 0: trails-songs, trails-record, xss, practice-record, theme-footer, i18n-lang, layout/log, layout/share-dialog.
 - 로컬 앱(`node server.js`, 가짜 API)에서 날짜 선택·다음 달·펼치기·재생·필터·상세 왕복을 조작했다. 390·1280 라이트를 시안과 나란히 보고 다크, 영어·일본어 320·390도 확인했다. 캡처는 Git 제외 경로 `test-results/dp2/`에 있다.
 - 미실행: 전체 회귀(DP-4 끝에서 1회), 실제 서버 연결, 실제 Supabase·Drive 녹음의 파형과 소리, 실기기(iOS에서 webm 녹음은 파형이 평평할 수 있다), 커밋·push·PR·CI.
+
+### 4단계 (2026-12-25 Mac · Claude)
+[PR #177](https://github.com/choise-hun/doloop/pull/177)를 열었다. 메모 저장 실패 때 초안이 사라지는 결함 1건을 고쳤다(`DP2-S8`). 검증·CI·리뷰는 [결과/DP-2](결과/DP-2.md). `~/config` `9f27240` push.
+- 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-3(FEED) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K13~K15).
