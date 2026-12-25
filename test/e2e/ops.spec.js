@@ -368,8 +368,8 @@ test('CV2-E2 owner reranks locally, expands manual playlists and saves only sele
     ],
   });
   await page.goto('/community.html', { waitUntil: 'domcontentloaded' });
-  // UR2-1 Q2: FEED 헤더 톱니 대신 계정 메뉴 → 운영자 관리
-  await expect(page.locator('#communityOwnerEntry')).toHaveCount(0);
+  // DP-3 K15: 톱니와 계정 메뉴 둘 다 진입점이다. 여기서는 계정 메뉴로 들어간다
+  await expect(page.locator('#communityOwnerEntry')).toBeVisible();
   await page.locator('#navAuth').click();
   const entry = page.locator('#navMenuOps');
   await expect(entry).toHaveText('운영자 관리');

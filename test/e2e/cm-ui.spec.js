@@ -1051,13 +1051,13 @@ for (const hash of ['#log', '#logs']) {
 test('CMR1-9 LOGS masonry uses 1/2/3 columns with round-robin distribution', async ({ page }) => {
   const posts = cmrPosts(7);
   await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ onEpisodeLogs: (r, json) => json(r, { posts, next: null }) }) });
-  for (const [w, cols] of [[390, 1], [768, 2], [1150, 3]]) {
+  for (const [w, cols] of [[340, 1], [768, 2], [1150, 3]]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto('/community.html#logs');
-    await page.locator('.masonryCol, [data-align-group="logsColumns:top@768"]').first().waitFor();
-    await expect(page.locator('[data-align-group="logsColumns:top@768"]')).toHaveCount(cols);
+    await page.locator('.masonryCol, [data-align-group="logsColumns:top@360"]').first().waitFor();
+    await expect(page.locator('[data-align-group="logsColumns:top@360"]')).toHaveCount(cols);
     if (cols === 3) {
-      const ids = await page.locator('[data-align-group="logsColumns:top@768"]').first().locator('[data-post-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
+      const ids = await page.locator('[data-align-group="logsColumns:top@360"]').first().locator('[data-post-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
       expect(ids).toEqual([0, 3, 6].map((i) => posts[i].postId));
     }
   }
@@ -1074,7 +1074,7 @@ test(`CMR1-10 load more ${fail ? 'failure keeps existing cards' : 'keeps column 
       } }) });
     await page.setViewportSize({ width: 1150, height: 900 });
     await page.goto('/community.html#logs');
-    const col0 = page.locator('[data-align-group="logsColumns:top@768"]').first();
+    const col0 = page.locator('[data-align-group="logsColumns:top@360"]').first();
     await expect(col0.locator('[data-post-id]')).toHaveCount(1);
     await page.locator('#episodeMore').click();
     if (fail) {

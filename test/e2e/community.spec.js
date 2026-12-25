@@ -665,24 +665,22 @@ test('CM-14 개인정보: /privacy.html에 #privH5(5. 커뮤니티 공개 범위
 // CMR-2: 이름 모달·공유 가드 (명세 개발산출물/명세/CMR-2_구현명세.md §8)
 const NO_NAME_ME = { ...COMMUNITY_PRO_ME, publicName: null, publicNameNextChangeAt: null };
 
-test('CMR2-1 FEED shares through a posts-head plus and a LOGS UPLOAD pill (UR2-3)', async ({ page }) => {
+test('CMR2-1 공유 진입: 머리 공유 아이콘과 LOGS 글자 링크 (DP-3 §8.1)', async ({ page }) => {
   await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
   await page.goto('/community.html');
-  await expect(page.locator('#communityHeader').locator('#communityShareCta, #communityPostsShareBtn, #communityLogsUpload')).toHaveCount(0);
-  const plus = page.locator('#communityPostsShareBtn');
-  await expect(plus).toHaveAccessibleName('내 연습 공유하기');
-  await expect(plus).toHaveAttribute('title', '내 연습 공유하기');
-  await expect(plus).toHaveAttribute('href', 'log.html');
-  await expect(page.locator('#communityIntro, #communityNameModal')).toHaveCount(0);
+  const share = page.locator('#communityHeader #communityPostsShareBtn');
+  await expect(share).toHaveAccessibleName('내 연습 공유하기');
+  await expect(share).toHaveAttribute('title', '내 연습 공유하기');
+  await expect(share).toHaveAttribute('href', 'log.html');
+  await expect(page.locator('#communityIntro, #communityNameModal, #communityOwnerEntry')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(plus).toBeVisible();
+  await expect(share).toBeVisible();
   await page.locator('#chipLog').click();
-  const upload = page.locator('#communityLogsUpload');
-  await expect(upload).toHaveText('UPLOAD');
-  await expect(upload).toHaveAttribute('href', 'log.html');
-  await expect(upload).toHaveClass(/pillBtn/);
+  const link = page.locator('#communityLogsUpload');
+  await expect(link).toHaveAccessibleName('내 연습 공유하기');
+  await expect(link).toHaveAttribute('href', 'log.html');
   await page.locator('#chipAll').click();
-  await plus.click();
+  await share.click();
   await expect(page).toHaveURL(/log\.html$/);
 });
 
@@ -1188,9 +1186,16 @@ test('CMR3-1 curated folders use a single pattern even with thumbnails', async (
   await expect(card.locator('img')).toHaveCount(0);
   const cover = card.locator('[data-cover-pattern]');
   await expect(cover).toHaveAttribute('data-cover-pattern', /^p[0-3]$/);
-  await expect(cover).toHaveCSS('background-image', /repeating-radial-gradient/);
-  await expect(cover).toContainText('RE:DO');
+  // DP-3: 무채색 동심원 그림. 표지 위 글자는 없다
+  await expect(cover.locator('circle')).toHaveCount(10);
+  await expect(cover).toHaveText('');
   await expect(cover).toHaveAttribute('aria-hidden', 'true');
+  // 끝자리만 다른 ID도 다른 그림이다
+  const centers = await page.locator('[data-row="curated"] [data-cover-pattern]').evaluateAll((els) => els.map((el) => {
+    const ring = el.querySelector('circle');
+    return `${ring.getAttribute('cx')},${ring.getAttribute('cy')}`;
+  }));
+  expect(new Set(centers).size).toBe(centers.length);
 });
 
 test('CMR3-2 showcase prefers a thumbnail and falls back to a pattern', async ({ page }) => {
@@ -1974,7 +1979,7 @@ test('CMR4-E4b 늦은 응답: 피드는 유지하고 폭 변경으로 카드를 
   await mockApp(page, {
     ...COMMUNITY_LIKE_STATE,
     routes: communityRoutes({
-      // 두 번째 카드는 3열의 두 번째 열에서 1열의 첫 번째 열로 이동한다.
+      // 두 번째 카드는 3열의 두 번째 열에서 1열(359px 이하)의 첫 번째 열로 이동한다.
       onEpisodeLogs: (route, json) => json(route, { posts: [
         { ...EPISODE_POST_1, postId: '00000000-0000-4000-8000-000000009999' },
         EPISODE_POST_1,
@@ -1991,7 +1996,7 @@ test('CMR4-E4b 늦은 응답: 피드는 유지하고 폭 변경으로 카드를 
   await btn.click();
   await startedP;
   const oldButton = await btn.elementHandle();
-  await page.setViewportSize({ width: 390, height: 900 });
+  await page.setViewportSize({ width: 340, height: 900 });
   await expect.poll(() => oldButton.evaluate((el) => el.isConnected)).toBe(false);
   await expect(btn).toBeEnabled();
   const lateResponse = page.waitForResponse((r) => r.url().endsWith('/like'));
@@ -2173,13 +2178,14 @@ test('S3b4-P7t 오류 재시도: 재생 오류 이벤트 → ⟲ 상태·카드 
   await expect(likeCard(page).locator('[data-episode-play-error]')).toHaveCount(0);
 });
 
-test('S3b4-P8t·P13t 첨부 없음·개인 필드: 버튼 0·미니 썸네일만, 큰 썸네일 열 없음, sourceTakeId·크기 미표시', async ({ page }) => {
+test('S3b4-P8t·P13t 첨부 없음·개인 필드: 재생·파형 0·좋아요만, 영상 썸네일 없음, sourceTakeId·크기 미표시', async ({ page }) => {
   const noAtt = { ...EP_POST_2, attachments: [] };
   await openFeed(page, {}, [noAtt, { ...EPISODE_POST_1, sourceTakeId: 'take-secret-1', sizeBytes: 123456 }]);
   const card = page.locator(`[data-post-id="${noAtt.postId}"]`);
   await expect(card.locator('[data-episode-play]')).toHaveCount(0);
-  await expect(card.locator('img, :text("NO VIDEO")').first()).toBeVisible();
-  await expect(page.locator('[class*="thumbWrap"]')).toHaveCount(0);
+  await expect(card.locator('[data-wave]')).toHaveCount(0);
+  await expect(card.locator('[data-episode-like]')).toBeVisible();
+  await expect(page.locator('#episodeFeed img')).toHaveCount(0);
   const html = await page.locator('#episodeFeed').innerHTML();
   expect(html).not.toContain('take-secret-1');
   expect(html).not.toContain('123456');
@@ -2212,7 +2218,9 @@ for (const [label, impact, expectExtra] of [
     await page.goto('/log.html#songs', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
     const song = STATES.userData.songs[0];
-    await page.getByRole('button', { name: '더 보기' }).first().click();
+    // DP-2: 곡 메뉴는 펼친 영역 안에 있다
+    await page.locator('.song-card-toggle').first().click();
+    await page.locator('.song-card').first().getByRole('button', { name: '더 보기' }).click();
     await page.getByRole('menuitem', { name: '곡 삭제' }).click();
     await expect.poll(() => deletes).toBe(1);
     expect(impactQueries).toEqual([`songId=${song.id}`]);
@@ -2274,7 +2282,8 @@ test('S3b4-P10t 곡 카드 삭제: 영향 조회 대기 중 기록 탭으로 바
   await page.setViewportSize({ width: 1280, height: 900 });
   const ctx = await openWithGatedImpact(page, '/log.html#songs');
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  await page.getByRole('button', { name: '더 보기' }).first().click();
+  await page.locator('.song-card-toggle').first().click();
+  await page.locator('.song-card').first().getByRole('button', { name: '더 보기' }).click();
   await page.getByRole('menuitem', { name: '곡 삭제' }).click();
   await expect.poll(() => ctx.counts.impact).toBe(1);
   await page.locator('#tab-log').click();
@@ -2479,7 +2488,7 @@ test('CV3-E2 retries a failed search page without losing the previous cards', as
 const { TOP_PICKS_FIXTURE, CURATION_HOME_TOP_PICKS } = require('./support/community-fixtures');
 const CV4_ROW = '[data-row="monthly"]';
 
-test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·N명 담음·부제 교체, 레일 초기화·전체 보기 제거', async ({ page }) => {
+test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·N명 담음·집계 기준 title, 레일 초기화·전체 보기 제거', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
   const row = page.locator(CV4_ROW);
@@ -2499,7 +2508,7 @@ test('CV4-E1 두 탭: 기본 monthly, Top 5 탭 → 카드 5개·data-rank 1~5·
   await topTab.click();
   await expect(topTab).toHaveAttribute('aria-selected', 'true');
   await expect(monthlyTab).toHaveAttribute('aria-selected', 'false');
-  await expect(row.locator('p').first()).toHaveText('최근 30일 동안 가장 많이 담긴 곡');
+  await expect(topTab).toHaveAttribute('title', '최근 30일 동안 가장 많이 담긴 곡');
   const cards = row.locator('a[data-rank]');
   await expect(cards).toHaveCount(5);
   expect(await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-rank')))).toEqual(['1', '2', '3', '4', '5']);
@@ -2587,39 +2596,126 @@ test('CV4-E6 홈 보존: #discover 이달의 곡 줄에는 탭·순위 카드 �
   await expect(page.locator('#discover [data-rank]')).toHaveCount(0);
 });
 
-// UR2-3 UR2F-02·03: 공유 진입점 이전(`모두` + / LOGS UPLOAD)
-test('UR2F-02 모두 최근 공유 머리 + 오른쪽 끝(이름 없음 가드는 CMR2-6)', async ({ page }) => {
-  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/community.html');
-  const plus = page.locator('#communityPostsShareBtn');
-  await expect(plus).toBeVisible();
-  const head = await plus.locator('xpath=..').boundingBox();
-  const b = await plus.boundingBox();
-  const title = await page.locator('#communityPostsRow [data-align-group="postsHead:center-y"]').first().boundingBox();
-  expect(Math.abs((b.y + b.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(1);
-  expect(Math.abs((head.x + head.width) - (b.x + b.width))).toBeLessThanOrEqual(1);
-  await expect(plus).toHaveAttribute('href', 'log.html');
+// DP-3: 화면계약_FEED.md §8
+const DP3_AUDIO = 'https://vefrfhafmiiivpgjhqiu.supabase.co/storage/v1/object/sign/attachments/';
+
+/** 1초 8kHz 모노 WAV. 뒤로 갈수록 커진다 */
+function risingWav() {
+  const count = 8000;
+  const out = Buffer.alloc(44 + count * 2);
+  out.write('RIFF', 0); out.writeUInt32LE(36 + count * 2, 4); out.write('WAVEfmt ', 8);
+  out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(1, 22);
+  out.writeUInt32LE(8000, 24); out.writeUInt32LE(16000, 28); out.writeUInt16LE(2, 32); out.writeUInt16LE(16, 34);
+  out.write('data', 36); out.writeUInt32LE(count * 2, 40);
+  for (let i = 0; i < count; i++) out.writeInt16LE(Math.round(Math.sin(i / 3) * 20000 * (i / count)), 44 + i * 2);
+  return out;
+}
+
+test('DP3-S1 파형: 재생을 누른 카드만 녹음을 읽어 그리고, 멈춰도 남는다', async ({ page }) => {
+  const read = [];
+  await page.route((url) => url.href.startsWith(DP3_AUDIO), (route) => {
+    read.push(route.request().url().slice(DP3_AUDIO.length));
+    return route.fulfill({ contentType: 'audio/wav', headers: { 'access-control-allow-origin': '*' }, body: risingWav() });
+  });
+  await openFeed(page, { onAttachmentUrl: (route, json, postId, attId) => json(route, { url: DP3_AUDIO + attId, expiresIn: 300 }) });
+  await expect(page.locator('[data-wave="flat"]')).toHaveCount(2);
+  expect(read).toEqual([]);
+  const card = likeCard(page);
+  await card.locator('[data-episode-play]').click();
+  await expect(card.locator('[data-wave="ready"]')).toHaveCount(1);
+  await expect(page.locator('[data-wave="flat"]')).toHaveCount(1);
+  expect(read).toEqual([EP_ATT.attachmentId]);
+  const heights = await card.locator('[data-wave] rect').evaluateAll((els) => els.map((el) => Number(el.getAttribute('height'))));
+  expect(heights).toHaveLength(30);
+  expect(heights[28]).toBeGreaterThan(heights[8] * 2);
+  await card.locator('[data-episode-play]').click();
+  await expect(card.locator('[data-episode-play]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(card.locator('[data-wave="ready"]')).toHaveCount(1);
 });
 
-test('UR2F-03 LOGS UPLOAD는 NOTES UPLOAD와 같은 필 디자인', async ({ page }) => {
-  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/community.html#logs');
-  const upload = page.locator('#communityLogsUpload');
-  await expect(upload).toBeVisible();
-  await expect(upload).toHaveAttribute('href', 'log.html');
-  const pick = (el) => {
-    const c = getComputedStyle(el);
-    return { r: c.borderTopLeftRadius, h: el.getBoundingClientRect().height, fs: c.fontSize, fw: c.fontWeight,
-      bg: c.backgroundColor, color: c.color, pad: c.paddingLeft };
-  };
-  const mine = await upload.evaluate(pick);
-  await page.goto('/notes.html');
-  await page.locator('#noteUploadBtn').waitFor();
-  const notes = await page.locator('#noteUploadBtn').evaluate(pick);
-  expect(mine).toEqual(notes);
-  expect(mine.r).toBe('9999px');
-  expect(mine.h).toBe(48);
-  expect(mine.fs).toBe('17px');
+test('DP3-S2 파형을 읽지 못해도 평평한 선으로 두고 재생은 계속한다', async ({ page }) => {
+  await page.route((url) => url.href.startsWith(DP3_AUDIO), (route) => route.abort());
+  await openFeed(page, { onAttachmentUrl: (route, json, postId, attId) => json(route, { url: DP3_AUDIO + attId, expiresIn: 300 }) });
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().startsWith(DP3_AUDIO));
+  const card = likeCard(page);
+  await card.locator('[data-episode-play]').click();
+  await failed;
+  await expect(card.locator('[data-episode-play]')).toHaveAttribute('data-play-state', 'playing');
+  await expect(card.locator('[data-wave="flat"]')).toHaveCount(1);
+  await expect(card.getByRole('alert')).toHaveCount(0);
+});
+
+test('DP3-S3 기록 카드: 곡 제목·구간, 글은 LOGS에서만, 진행률은 ⋯ 안에', async ({ page }) => {
+  await openFeed(page);
+  const card = likeCard(page);
+  await expect(card.getByRole('heading')).toHaveText(EPISODE_POST_1.youtubeTitle);
+  await expect(card).toContainText('0:12–0:34 · 1×');
+  await expect(card).toContainText(EPISODE_POST_1.comment);
+  await expect(card).not.toContainText('85%');
+  await card.locator('[data-episode-more]').click();
+  await expect(page.getByRole('menu')).toContainText('커버리지 85%');
+  await expect(page.getByRole('menu')).toContainText(EPISODE_POST_1.title);
+  await page.keyboard.press('Escape');
+  await expect(card.locator('[data-episode-more]')).toBeFocused();
+  await page.locator('#chipAll').click();
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText(EPISODE_POST_1.comment);
+});
+
+test('DP3-S4 신고 창은 카드 안에 갇히지 않고 화면 전체를 덮는다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFeed(page);
+  await likeCard(page).locator('[data-episode-more]').click();
+  const menu = await page.getByRole('menu').boundingBox();
+  expect(menu.x).toBeGreaterThanOrEqual(8); // 왼쪽 열 카드의 메뉴도 화면 안
+  await page.getByRole('menuitem', { name: '신고' }).click();
+  const dialog = page.getByRole('dialog', { name: '게시물 신고' });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((el) => Boolean(el.closest('[data-post-id]')))).toBe(false);
+  expect((await dialog.boundingBox()).width).toBeGreaterThan(250);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(likeCard(page).locator('[data-episode-more]')).toBeFocused();
+});
+
+test('DP3-S5 톱니는 owner만 보고, 운영 화면에서 돌아오면 톱니로 포커스', async ({ page }) => {
+  await mockApp(page, { ...STATES.userData, me: { ...COMMUNITY_PRO_ME, role: 'owner' }, routes: communityRoutes() });
+  await page.goto('/community.html');
+  const gear = page.locator('#communityHeader #communityOwnerEntry');
+  await expect(gear).toHaveAccessibleName('운영자 관리');
+  await gear.click();
+  await expect(page).toHaveURL(/#ops$/);
+  await expect(page.locator('#communityOpsPane')).toBeVisible();
+  await page.locator('#communityOpsBack').click();
+  await expect(page).toHaveURL(/#all$/);
+  await expect(gear).toBeFocused();
+  // 톱니로 들어갔다가 브라우저 뒤로가기로 나온 뒤, 계정 메뉴로 들어가면 계정 메뉴로 돌아온다
+  await gear.click();
+  await expect(page.locator('#communityOpsPane')).toBeVisible();
+  await page.goBack();
+  await expect(gear).toBeVisible();
+  await page.locator('#navAuth').click();
+  await page.locator('#navMenuOps').click();
+  await page.locator('#communityOpsBack').click();
+  await expect(gear).toBeVisible();
+  await expect(page.locator('#navAuth')).toBeFocused();
+});
+
+test.describe('DP-3 터치', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('DP3-S6 곡 카드 담기 버튼은 터치에서도 보이고 눌린다. 좌우 버튼은 숨는다', async ({ page }) => {
+    await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
+    const row = page.locator(CV4_ROW);
+    const add = row.locator('[data-quick-add]').first();
+    await expect(add).toBeVisible();
+    const box = await add.boundingBox();
+    expect([box.width, box.height]).toEqual([44, 44]);
+    await add.tap();
+    await expect(page.locator('#quickAddSheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await row.locator('#topPicksTab').tap();
+    await expect(row.locator('a[data-rank]')).toHaveCount(5);
+    await expect(row.locator('[data-rail-next]')).toBeHidden();
+  });
 });

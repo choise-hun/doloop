@@ -2,37 +2,53 @@
 .container {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--container-max);
   margin: 0 auto;
 }
 
 .header {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 12px;
 }
 
-/* UR-1: TRAILS 머리 기조(layout/PageHeader와 같은 값). 설명은 제목 줄 아래 한 줄 */
+/* DP-3: 시안 .ttl (화면계약_FEED.md §8.1) */
 .title {
-  flex: 1 1 auto;
-  font-family: var(--font-display);
-  font-size: clamp(24px, 5vw, 38px);
-  line-height: 1.1;
-  font-weight: 900;
-  letter-spacing: -0.02em;
   margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(36px, 7vw, 56px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+/* 아이콘 그림이 본문 오른쪽 끝에 맞도록 버튼 여백만큼 내민다 */
+.headActions {
+  display: flex;
+  margin-right: -12px;
+}
+
+.shareBtn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   color: var(--ink);
 }
 
-.sub {
-  order: 2;
-  flex: 1 0 100%;
-  margin: -4px 0 0;
-  color: var(--muted);
-  font-size: 14px;
+.shareBtn:hover {
+  background: var(--select-bg);
+}
+
+.shareBtn:focus-visible,
+.logsUpload:focus-visible {
+  outline: 2px solid var(--fill1);
+  outline-offset: 2px;
 }
 
 .opsPane {
@@ -53,31 +69,39 @@
   gap: 12px;
 }
 
-/* UR2-3: TRAILS 개요 줄·PLAYER 탭과 같은 밑줄 탭(ScoreViewTabs.module.css와 같은 값) */
+/* DP-3: 시안 .chips.pill .chip */
 .feedTabs {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  border-bottom: 1px solid var(--seam-hairline);
+  gap: 4px;
 }
 
 .feedTab {
-  font: inherit;
-  font-weight: 700;
-  font-size: 14px;
-  min-height: 40px;
-  padding: 8px 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
+  position: relative;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
+/* 보이는 높이 36px, 누르는 높이 44px */
+.feedTab::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+
 .feedTab[aria-selected='true'] {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
 }
 
 .feedTab:focus-visible {
@@ -121,22 +145,19 @@
 .tabContent {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
 }
 
+/* DP-3: 시안 .shelf */
 .postsRow,
 .searchResults {
-  background: var(--surface);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  box-shadow: var(--relief-bottom-mid), var(--shadow-ambient);
-  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  padding-top: 12px;
+  border-top: 2px solid var(--ink);
 }
 
 .postsRow[hidden] {
@@ -149,9 +170,11 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
+  min-height: 32px;
 }
 
 .postsTitle {
+  letter-spacing: -0.02em;
   margin: 0;
   font-size: 18px;
   font-weight: 800;
@@ -205,48 +228,28 @@
   .emptyShareCta { width: auto; }
 }
 
-/* UR2-3: 최근 공유 머리 오른쪽 끝 `+`(상자 없는 40px 아이콘 링크) */
-.postsShareBtn {
+/* DP-3: 시안 .lnk */
+.logsUpload {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-block);
+  align-self: flex-start;
+  gap: 4px;
+  min-height: 44px;
+  box-shadow: inset 0 -1px 0 var(--ink);
   color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
 }
 
-.postsShareBtn:hover {
-  background: var(--surface2);
-}
-
-/* UR2-3: LOGS UPLOAD = NOTES #noteUploadBtn과 같은 값(.pillBtn + 48px·17px·좌우 clamp) */
-.logsUpload {
-  min-height: 48px;
-  font-size: 17px;
-  padding-inline: clamp(14px, 4vw, 24px);
-}
-
+/* DP-3: 시안 .pill */
 .searchBand {
   position: relative;
-  width: 100%;
-  max-width: 460px;
-}
-
-/* SC-4: 머리 줄 아이콘 왼쪽의 검색 필. 600px 이하는 돋보기(.searchToggle)로 펼치고, 펼치면 머리 아래 한 줄을 다 쓴다 */
-.headerSearch { flex: 0 1 360px; min-width: 0; }
-.searchToggle { display: none; }
-@media (max-width: 600px) {
-  .searchToggle { display: inline-flex; }
-  .headerSearch { display: none; }
-  .headerSearch[data-open] { display: block; order: 3; flex: 1 0 100%; }
-  .headerSearch .searchBand { max-width: none; }
 }
 
 .searchIcon {
   position: absolute;
-  inset-inline-start: 14px;
+  inset-inline-start: 18px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--muted);
@@ -255,9 +258,12 @@
 
 .searchBand .searchInput {
   width: 100%;
-  min-height: 44px;
-  padding-inline-start: 44px;
+  height: 48px;
+  padding-inline: 48px 18px;
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 16px;
 }
 
 .searchError {
@@ -272,9 +278,4 @@
   margin: 0;
   font-size: 13px;
   color: var(--muted);
-}
-
-@media (max-width: 767px) {
-  .postsRow,
-  .searchResults { padding: 14px; }
 }

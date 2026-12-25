@@ -32,6 +32,19 @@ async function decodePeaks(blob: Blob, count: number): Promise<number[] | null> 
   }
 }
 
+/** DP-3: 재생과 따로 파형만 읽는다. 읽지 못하면 null(평평한 선) */
+export async function loadPeaks(rawUrl: string, count: number, signal: AbortSignal): Promise<number[] | null> {
+  const url = safeAudioUrl(rawUrl);
+  if (!url) return null;
+  try {
+    const response = await fetch(url, { signal });
+    if (!response.ok) return null;
+    return await decodePeaks(await response.blob(), count);
+  } catch {
+    return null;
+  }
+}
+
 export interface TakeAudio {
   src: string;
   /** 읽지 못했으면 null(평평한 선) */

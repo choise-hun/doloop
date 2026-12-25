@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useSyncExternalSto
 import { createPortal } from 'react-dom';
 import styles from './EpisodeLogCard.module.css';
 import type { PublicEpisodeLogDto } from '../../lib/apiClient';
-import { thumb, videoIdFrom } from '../../lib/security';
+import { videoIdFrom } from '../../lib/security';
 import { auth, useAuth } from '../../lib/auth';
 import { apiClient } from '../../lib/apiClient';
 import { buildEpisodePracticeUrl, classifyEpisodeError } from '../../lib/episode.mts';
@@ -12,13 +12,18 @@ import { songAddErrorKey, songPickFields } from './QuickAddSheet';
 import { EpisodeReportDialog } from './EpisodeReportDialog';
 import { IconButton, NavIcon } from '../common/IconButton';
 import { t } from '../../lib/i18n.mts';
-import { cardAudio } from '../../lib/cardAudio';
+import { CARD_WAVE_BARS, cardAudio } from '../../lib/cardAudio';
 
 export interface EpisodeLogCardProps {
   post: PublicEpisodeLogDto;
+  /** 가로 선반의 카드. 글은 LOGS에서만 보인다 */
+  inRail?: boolean;
   onPostGone?: (postId: string) => void;
   onLikeChange?: (postId: string, liked: boolean, likeCount: number) => void;
 }
+
+/** .moreMenu의 폭(px) */
+const MENU_WIDTH = 216;
 
 /** YYYY-MM-DD -> YY.MM.DD */
 function formatShortDate(isoOrDate: string | null | undefined): string {
@@ -43,7 +48,18 @@ function formatRangeOnly(a: number | null | undefined, b: number | null | undefi
   return '';
 }
 
-export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCardProps): React.ReactElement {
+function Wave({ peaks }: { peaks: number[] | null }): React.ReactElement {
+  return (
+    <svg className={styles.wave} viewBox={`0 0 ${CARD_WAVE_BARS * 10} 100`} preserveAspectRatio="none" aria-hidden="true" data-wave={peaks ? 'ready' : 'flat'}>
+      {Array.from({ length: CARD_WAVE_BARS }, (_, i) => {
+        const height = Math.max(6, (peaks?.[i] ?? 0) * 100);
+        return <rect key={i} x={i * 10} y={(100 - height) / 2} width="7" height={height} />;
+      })}
+    </svg>
+  );
+}
+
+export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange }: EpisodeLogCardProps): React.ReactElement {
   const authState = useAuth();
   const currentUid = authState.user?.id || null;
   const isMine = Boolean(currentUid && post.owner?.id === currentUid);
@@ -90,7 +106,7 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
     }
     const place = () => {
       const r = moreBtnRef.current?.getBoundingClientRect();
-      if (r) setMenuPos({ top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+      if (r) setMenuPos({ top: r.bottom + 4, right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - MENU_WIDTH - 8)) }); // 왼쪽 열 카드에서도 화면 안에 둔다
     };
     place();
     const onPointerDown = (e: MouseEvent) => {
@@ -149,9 +165,7 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
   const playHref = buildEpisodePracticeUrl(post.videoId, post.a, post.b, post.rate);
   const saveHref = playHref;
 
-  const [thumbFailed, setThumbFailed] = useState(false);
   const validVideo = videoIdFrom(post.videoId);
-  const thumbUrl = validVideo && !thumbFailed ? thumb(validVideo) : '';
   const [pick, setPick] = useState<{ uid: string; state: 'busy' | 'saved' | 'error'; error?: string } | null>(null);
   const pickRequest = useRef<object | null>(null);
   useEffect(() => () => {
@@ -210,31 +224,119 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
   const shortPublishDate = formatShortDate(post.publishedAt || post.date);
   const practiceMinText = formatPracticeMinutes(post.seconds);
   const rangeText = formatRangeOnly(post.a, post.b);
-  const rateText = typeof post.rate === 'number' && post.rate > 0 ? `${post.rate}x` : '';
+  const rateText = typeof post.rate === 'number' && post.rate > 0 ? `${post.rate}×` : '';
+  const songTitle = post.youtubeTitle || post.title || t('episode.defaultTitle');
+  const sectionText = [rangeText, rateText].filter(Boolean).join(' · ');
 
   return (
     <article
-      className={`card ${styles.card}`}
+      className={styles.card}
       data-post-id={post.postId}
       aria-labelledby={`epTitle-${post.postId}`}
     >
-      <div className={styles.body}>
-        <div
-          className={styles.thumb}
-          title={post.youtubeTitle || undefined}
+      <div className={styles.who}>
+        <span className={styles.avatar} aria-hidden="true">{avatarInitial}</span>
+        <span className={styles.name} title={authorName}
+          data-layout-ignore="G3: 이름 말줄임" // i18n-keep: G3 레이아웃 무시 속성
         >
-          {thumbUrl ? (
-            <img
-              src={thumbUrl}
-              alt=""
-              className={styles.thumbImg}
-              loading="lazy"
-              onError={() => setThumbFailed(true)}
-            />
-          ) : (
-            <div className={styles.thumbPlaceholder}>NO VIDEO</div>
+          {authorName}
+        </span>
+        <small className={styles.date}>{shortDate}</small>
+        <div className={styles.more} ref={menuWrapRef}>
+          <IconButton
+            ref={moreBtnRef}
+            icon="more"
+            size={44}
+            data-episode-more
+            label={t('episode.more')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          />
+          {menuOpen && menuPos && createPortal(
+            <div
+              ref={menuRef}
+              className={styles.moreMenu}
+              role="menu"
+            >
+              <div className={styles.menuInfo} aria-label={t('episode.aria.meta')}>
+                <div>
+                  {authorName} · {shortDate}
+                  {shortPublishDate && shortPublishDate !== shortDate ? ` → ${shortPublishDate}` : ''}
+                </div>
+                <div>
+                  {practiceMinText} · {t('episode.loopsCount', { count: post.loops })}
+                  {rateText ? ` · ${rateText}` : ''}
+                </div>
+                <div data-episode-coverage>{t('episode.aria.coverage', { pct: coverage })}</div>
+                {post.title && post.title !== songTitle && (
+                  <strong className={styles.menuSongTitle} title={post.title}>
+                    {post.title}
+                  </strong>
+                )}
+              </div>
+              <div className={styles.menuDivider} />
+              <a
+                role="menuitem"
+                aria-disabled={!validVideo}
+                href={validVideo ? playHref : undefined}
+                className={styles.menuItem}
+                onClick={() => setMenuOpen(false)}
+              >
+                {t('episode.play')}
+              </a>
+              {isMine ? (
+                <a
+                  role="menuitem"
+                  aria-disabled={!validVideo}
+                  href={validVideo ? saveHref : undefined}
+                  className={styles.menuItem}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {t('episode.saveViaPlayer')}
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.menuItem}
+                  data-episode-pick
+                  disabled={!currentUid || !validVideo || currentPick?.state === 'busy' || currentPick?.state === 'saved'}
+                  onClick={() => void handlePick()}
+                >
+                  {t(currentPick?.state === 'saved' ? 'episode.pickedSong' : 'episode.pickSong')}
+                </button>
+              )}
+              {!isMine && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`${styles.menuItem} ${styles.menuDanger}`}
+                  disabled={reported}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setReportOpen(true);
+                  }}
+                >
+                  {reported ? t('episode.reportedDone') : t('episode.report')}
+                </button>
+              )}
+            </div>,
+            document.body
           )}
-          {attachment && (
+        </div>
+      </div>
+      <h3 id={`epTitle-${post.postId}`} className={styles.songTitle} title={songTitle}
+        data-layout-ignore="G3: 곡 제목 두 줄 말줄임" // i18n-keep: G3 레이아웃 무시 속성
+      >
+        {songTitle}
+      </h3>
+      {sectionText && <p className={styles.section}>{sectionText}</p>}
+      {!inRail && post.comment && <p className={styles.comment}>{post.comment}</p>}
+
+      <div className={styles.play} data-on={playPressed || undefined} data-silent={!attachment || undefined}>
+        {attachment && (
+          <>
             <button
               type="button"
               className={styles.playBtn}
@@ -242,145 +344,29 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
               data-play-state={playState}
               aria-label={t('episode.playRecording', { duration: fmtSec(attachment.durationSec) })}
               aria-pressed={playPressed}
+              aria-busy={playState === 'loading' || undefined}
               title={playPressed ? t('episode.stopRecording') : undefined}
               onClick={handlePlay}
             >
-              <span className={styles.playBadge} aria-hidden="true">
-                {playState === 'playing' ? '■' : playState === 'loading' ? '…' : playState === 'error' ? '⟲' : '▶'}
-              </span>
+              {playState === 'loading' ? <span aria-hidden="true">…</span> : <NavIcon icon={playPressed ? 'pause' : 'play'} size={20} />}
             </button>
-          )}
-        </div>
-
-        <div className={styles.info}>
-          <div className={styles.topGroup}>
-            <div className={styles.head}>
-              <h3 id={`epTitle-${post.postId}`} className={styles.dateTitle}>
-                {shortDate}
-              </h3>
-              <div className={styles.headRight} ref={menuWrapRef} role="group" aria-label={t('episode.aria.actions')}>
-                <button
-                  type="button"
-                  className={styles.likeBtn}
-                  data-episode-like
-                  role="switch"
-                  aria-checked={likedByMe}
-                  aria-label={t('episode.like')}
-                  title={t('episode.like')}
-                  disabled={likeBusy}
-                  onClick={handleLike}
-                >
-                  <NavIcon icon="like" size={15} />
-                </button>
-                <span className={styles.avatar} title={authorName} aria-label={authorName}>
-                  {avatarInitial}
-                </span>
-                <IconButton
-                  ref={moreBtnRef}
-                  icon="more"
-                  size={32}
-                  className={styles.moreBtn}
-                  data-episode-more
-                  label={t('episode.more')}
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  onClick={() => setMenuOpen((prev) => !prev)}
-                />
-                {menuOpen && menuPos && createPortal(
-                  <div
-                    ref={menuRef}
-                    className={styles.moreMenu}
-                    role="menu"
-                  >
-                    <div className={styles.menuInfo} aria-label={t('episode.aria.meta')}>
-                      <div>
-                        {authorName} · {shortDate}
-                        {shortPublishDate && shortPublishDate !== shortDate ? ` → ${shortPublishDate}` : ''}
-                      </div>
-                      <div>
-                        {practiceMinText} · {t('episode.loopsCount', { count: post.loops })}
-                        {rateText ? ` · ${rateText}` : ''}
-                      </div>
-                      {post.youtubeTitle && (
-                        <strong className={styles.menuSongTitle} title={post.youtubeTitle}>
-                          {post.youtubeTitle}
-                        </strong>
-                      )}
-                    </div>
-                    <div className={styles.menuDivider} />
-                    <a
-                      role="menuitem"
-                      aria-disabled={!validVideo}
-                      href={validVideo ? playHref : undefined}
-                      className={styles.menuItem}
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      {t('episode.play')}
-                    </a>
-                    {isMine ? (
-                      <a
-                        role="menuitem"
-                        aria-disabled={!validVideo}
-                        href={validVideo ? saveHref : undefined}
-                        className={styles.menuItem}
-                        onClick={() => setMenuOpen(false)}
-                      >
-                        {t('episode.saveViaPlayer')}
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={styles.menuItem}
-                        data-episode-pick
-                        disabled={!currentUid || !validVideo || currentPick?.state === 'busy' || currentPick?.state === 'saved'}
-                        onClick={() => void handlePick()}
-                      >
-                        {t(currentPick?.state === 'saved' ? 'episode.pickedSong' : 'episode.pickSong')}
-                      </button>
-                    )}
-                    {!isMine && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={`${styles.menuItem} ${styles.menuDanger}`}
-                        disabled={reported}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setReportOpen(true);
-                        }}
-                      >
-                        {reported ? t('episode.reportedDone') : t('episode.report')}
-                      </button>
-                    )}
-                  </div>,
-                  document.body
-                )}
-              </div>
-            </div>
-            {post.comment && (
-              <p className={styles.memo} title={post.comment} data-layout-ignore="G3: episode memo ellipsis">
-                {post.comment}
-              </p>
-            )}
-          </div>
-
-          <div className={styles.progBlock}>
-            <div className={styles.progLabels}>
-              <span>{practiceMinText}</span>
-              {rangeText && <span>{rangeText}</span>}
-            </div>
-            <div className={styles.coverageBarWrap}>
-              <progress
-                className={`${styles.coverageBar} ${coverage >= 100 ? styles.coverageComplete : ''}`}
-                value={coverage}
-                max={100}
-                aria-label={t('episode.aria.coverage', { pct: coverage })}
-              />
-            </div>
-            <span className={styles.coveragePct}>{coverage}%</span>
-          </div>
-        </div>
+            <Wave peaks={cardAudio.getPeaks(attachment.attachmentId)} />
+            <small className={styles.duration}>{fmtSec(attachment.durationSec)}</small>
+          </>
+        )}
+        <button
+          type="button"
+          className={styles.likeBtn}
+          data-episode-like
+          role="switch"
+          aria-checked={likedByMe}
+          aria-label={t('episode.like')}
+          title={t('episode.like')}
+          disabled={likeBusy}
+          onClick={handleLike}
+        >
+          <NavIcon icon="like" size={20} />
+        </button>
       </div>
 
       {playError && (
@@ -393,14 +379,16 @@ export function EpisodeLogCard({ post, onPostGone, onLikeChange }: EpisodeLogCar
         <p className={styles.likeErr} role="alert" data-episode-like-error>{likeError}</p>
       )}
 
-      {reportOpen && (
+      {/* 카드가 container라 고정 위치 창이 카드 안에 갇히지 않게 body에 띄운다 */}
+      {reportOpen && createPortal(
         <EpisodeReportDialog
           postId={post.postId}
           triggerEl={moreBtnRef.current}
           onClose={() => setReportOpen(false)}
           onReported={() => setReported(true)}
           onPostGone={() => onPostGone?.(post.postId)}
-        />
+        />,
+        document.body
       )}
     </article>
   );

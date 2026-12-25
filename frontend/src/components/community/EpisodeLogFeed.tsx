@@ -15,22 +15,20 @@ export interface EpisodeLogFeedProps {
   /** list = 세로 목록(기본), row = 가로 한 줄(첫 페이지만), masonry = 열 배치 + 더보기 */
   layout?: 'list' | 'row' | 'masonry';
   onStatusChange?: (status: 'loading' | 'error' | 'empty' | 'ready') => void;
-  /** UR2-3: 범위 칩 줄 오른쪽 끝에 그릴 요소(예: UPLOAD). 칩 줄이 없는 변형에서는 무시 */
-  scopeEnd?: React.ReactNode;
 }
 
-/** matchMedia로 마소니 열 수 결정: ≥1150 → 3, ≥768 → 2, 그 외 1 */
+/** matchMedia로 마소니 열 수 결정(DP-3): ≥821 → 3, ≥360 → 2, 그 외 1 */
 function useColumnCount(enabled: boolean): number {
   const compute = () => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 1;
-    if (window.matchMedia('(min-width: 1150px)').matches) return 3;
-    if (window.matchMedia('(min-width: 768px)').matches) return 2;
+    if (window.matchMedia('(min-width: 821px)').matches) return 3;
+    if (window.matchMedia('(min-width: 360px)').matches) return 2;
     return 1;
   };
   const [cols, setCols] = useState<number>(compute);
   useEffect(() => {
     if (!enabled || typeof window.matchMedia !== 'function') return;
-    const mqls = [window.matchMedia('(min-width: 1150px)'), window.matchMedia('(min-width: 768px)')];
+    const mqls = [window.matchMedia('(min-width: 821px)'), window.matchMedia('(min-width: 360px)')];
     const update = () => setCols(compute());
     update();
     mqls.forEach((m) => m.addEventListener('change', update));
@@ -44,7 +42,6 @@ export function EpisodeLogFeed({
   showScopeChips = true,
   layout = 'list',
   onStatusChange,
-  scopeEnd,
 }: EpisodeLogFeedProps): React.ReactElement {
   const authState = useAuth();
   const currentUid = authState.user?.id || null;
@@ -175,31 +172,28 @@ export function EpisodeLogFeed({
   return (
     <div className={styles.feedContainer} id="episodeFeed">
       {showScopeChips && layout !== 'row' && (
-        <div className={styles.scopeRow}>
           <div className={styles.scopeGroup} role="group" aria-label={t('episode.feedScopeLabel')}>
             <button
               type="button"
               id="episodeScopeAll"
-              className={`${styles.scopeBtn} ${scope === 'all' ? styles.scopeBtnOn : ''}`}
+              className={styles.scopeBtn}
               aria-pressed={scope === 'all'}
               data-align-group="scope:center-y"
               onClick={() => setScope('all')}
             >
-              {t('episode.scopeAllFeed')}
+              {t('community.scopeAll')}
             </button>
             <button
               type="button"
               id="episodeScopeFollowing"
-              className={`${styles.scopeBtn} ${scope === 'following' ? styles.scopeBtnOn : ''}`}
+              className={styles.scopeBtn}
               aria-pressed={scope === 'following'}
               data-align-group="scope:center-y"
               onClick={() => setScope('following')}
             >
-              {t('episode.scopeFollowingFeed')}
+              {t('community.scopeFollowing')}
             </button>
           </div>
-          {scopeEnd}
-        </div>
       )}
 
       {loading && (
@@ -226,7 +220,7 @@ export function EpisodeLogFeed({
           <p>{scope === 'following' ? t('episode.emptyFollowing') : t('episode.emptyAll')}</p>
           {scope === 'following' ? (
             <button type="button" className={controls.ghost} onClick={() => setScope('all')}>
-              {t('episode.scopeAllFeed')}
+              {t('community.scopeAll')}
             </button>
           ) : (
             <a href="log.html">{t('nav.trails')}</a>
@@ -238,7 +232,7 @@ export function EpisodeLogFeed({
         <RailScroller title={t('community.recentLogsHeading')} alignCards>
           {posts.map((post) => (
             <div key={post.postId} className={styles.postsRowItem} data-posts-rail-item data-align-group="postsRow:top">
-              <EpisodeLogCard post={post} onPostGone={handlePostGone} onLikeChange={handleLikeChange} />
+              <EpisodeLogCard post={post} inRail onPostGone={handlePostGone} onLikeChange={handleLikeChange} />
             </div>
           ))}
         </RailScroller>
@@ -250,7 +244,7 @@ export function EpisodeLogFeed({
             ? (
               <div className={styles.postsMasonry}>
                 {columns.map((col, c) => (
-                  <div key={c} className={styles.masonryCol} data-align-group="logsColumns:top@768">
+                  <div key={c} className={styles.masonryCol} data-align-group="logsColumns:top@360">
                     {col.map((post) => (
                       <EpisodeLogCard key={post.postId} post={post} onPostGone={handlePostGone} onLikeChange={handleLikeChange} />
                     ))}
