@@ -56,11 +56,10 @@ test('SC5-A1 예전 악보를 열면 TAB 기준을 다시 재서 저장하고, �
     const dark = []; for (let y = 0; y < height; y++) { let n = 0; for (let x = 0; x < width; x++) if (data[(y * width + x) * 4] < 140) n++; if (n > width * 0.8) dark.push(y); }
     return { w: c.width, h: c.height, last: dark[dark.length - 1], lines: dark.length };
   }));
-  // 다시 그려져 맞춰질 때까지 기다린다(고정 시간 대기 금지)
-  await expect.poll(async () => { const r = await read(); return r.length === 4 && new Set(r.map((x) => x.h)).size === 1 && new Set(r.map((x) => x.last)).size === 1; }, { timeout: 15000 }).toBe(true);
+  // 두 마디씩 보이므로 단이 바뀌는 2·3마디를 나란히 놓고 본다. 다시 그려져 맞춰질 때까지 기다린다(고정 시간 대기 금지)
+  await page.locator('#scoreNext2').click();
+  await expect(page.locator('#scoreMeasureCell b')).toHaveText('2/4');
+  await expect.poll(async () => { const r = await read(); return r.length === 2 && r.every((x) => x.lines > 0) && new Set(r.map((x) => x.h)).size === 1 && new Set(r.map((x) => x.last)).size === 1; }, { timeout: 15000 }).toBe(true);
   const rows = await read();
-  expect(rows).toHaveLength(4);
-  expect(new Set(rows.map((r) => r.h)).size).toBe(1); // 높이 같음
-  expect(new Set(rows.map((r) => r.last)).size).toBe(1); // TAB 맨 아랫줄 높이 같음
-  expect(rows[0].w).not.toBe(rows[2].w); // 줄 간격을 맞추느라 단마다 가로 배율은 다르다
+  expect(rows[0].w).not.toBe(rows[1].w); // 줄 간격을 맞추느라 단마다 가로 배율은 다르다
 });

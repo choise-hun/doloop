@@ -55,7 +55,7 @@ layoutSuite({
   path: `/practice.html?view=score&score=${score.id}`,
   states: [{ name: 'ready', mock: mock(server) }],
   ready: async (page) => {
-    await expect(page.locator('#scorePanel')).toContainText('마디', { timeout: 20000 });
+    await expect(page.locator('#scoreNow canvas[data-state="ready"]')).toBeAttached({ timeout: 20000 });
   },
 });
 
@@ -72,7 +72,7 @@ layoutSuite({
   path: PRACTICE_PATH,
   states: [{ name: 'metronome', mock: practiceMock(server) }],
   dark: 'metronome',
-  ready: async (page) => { await cardReady(page); await page.locator('#fwdBtn').click(); },
+  ready: async (page) => { await cardReady(page); await page.locator('#scoreNext2').click(); },
 });
 
 layoutSuite({
@@ -84,7 +84,7 @@ layoutSuite({
     await page.locator('#scoreMode-sync').click();
     await page.evaluate(() => { window.__ytTime = 12.5; });
     await page.locator('#scoreMark').click();
-    await expect(page.locator('#scoreNudgeLater')).toBeVisible();
+    await expect(page.locator('#scoreStatus')).toContainText('맞춤점 1개');
   },
 });
 
@@ -95,7 +95,7 @@ layoutSuite({
   ready: async (page) => {
     await cardReady(page);
     await page.getByRole('button', { name: '더 보기' }).click();
-    await expect(page.getByRole('menuitem', { name: /NOTES에도 저장/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /NOTES에도 저장/ })).toBeVisible();
   },
 });
 
@@ -128,34 +128,74 @@ layoutSuite({
   ready: async (page) => { await expect(page.locator('#songTitleBtn')).toBeVisible({ timeout: 20000 }); },
 });
 
-// ---- SC-5: SCORES 탭 데스크탑 배치 — TAB 띠 맨 위 가로 전체, 아래 왼쪽 두 카드와 오른쪽 영상의 세로를 맞춘다 ----
-for (const wide of [false, true]) {
-  for (const width of [1280, 1600]) {
-    test(`SC5 SCORES 배치 ${width}px ${wide ? '크게 보기' : '기본 보기'}: 띠 위·왼쪽 카드 합과 영상 하단 일치`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 1000 });
-      await page.addInitScript((on) => { try { localStorage.setItem('ulp:playerWide', on ? '1' : '0'); } catch { /* 무시 */ } }, wide);
-      await mockApp(page, practiceMock(server));
-      await page.goto(PRACTICE_PATH);
-      await cardReady(page);
-      const g = await page.evaluate(() => {
-        const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
-        const main = document.querySelector('[data-view="score"]');
-        const kids = [...main.children].map((c) => ({ cls: c.className, ...box(c) }));
-        return { main: box(main), strip: box(document.getElementById('scoreStrip')), video: box(document.getElementById('videoBox')), kids };
-      });
-      const stage = g.kids.find((k) => /ppStage/.test(k.cls));
-      const actions = g.kids.find((k) => /ppActions/.test(k.cls));
-      const side = g.kids.find((k) => /ppSide/.test(k.cls));
-      // 띠는 맨 위, 가로 전체
-      expect(g.strip.t).toBeLessThan(actions.t);
-      expect(g.strip.w).toBeGreaterThan(g.main.w - 40);
-      // 왼쪽 두 카드는 세로로 쌓이고 오른쪽 영상 열과 나란하다
-      expect(actions.r).toBeLessThanOrEqual(stage.l + 1);
-      expect(side.t).toBeGreaterThanOrEqual(actions.b - 1);
-      expect(Math.abs(side.b - stage.b)).toBeLessThanOrEqual(2);
-      expect(Math.abs(actions.t - stage.t)).toBeLessThanOrEqual(2);
-      // 크게 보기는 영상 열이 더 넓다
-      expect(stage.w).toBeGreaterThan(wide ? 700 : 600);
-    });
+// ---- DC-3a: 배치 — 계약 화면계약_악보연습.md §7.2 ----
+const PARTS = { score: '#scorePanel', video: '#videoBox', transport: '#playerTransport', cells: '#scoreCells' };
+const partBoxes = (page) => page.evaluate((parts) => Object.fromEntries(Object.entries(parts).map(([name, sel]) => {
+  const r = document.querySelector(sel).getBoundingClientRect();
+  return [name, { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }];
+})), PARTS);
+
+for (const width of [360, 390, 768, 960]) {
+  test(`DC3 SCORES ${width}px: 영상 → 악보 → 계기판 → 조작줄, 조작 버튼은 겹치지 않고 44px 이상`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApp(page, practiceMock(server));
+    await page.goto(PRACTICE_PATH);
+    await cardReady(page);
+    const g = await partBoxes(page);
+    expect(g.video.b).toBeLessThanOrEqual(g.score.t + 1);
+    expect(g.score.b).toBeLessThanOrEqual(g.cells.t + 1);
+    expect(g.cells.b).toBeLessThanOrEqual(g.transport.t + 1);
+    await expectKeysApart(page);
+  });
+}
+
+for (const width of [1000, 1150, 1280, 1600]) {
+  test(`DC3 SCORES ${width}px: 왼쪽 악보, 오른쪽 영상 → 조작줄 → 계기판, 버튼 겹침 없음`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockApp(page, practiceMock(server));
+    await page.goto(PRACTICE_PATH);
+    await cardReady(page);
+    const g = await partBoxes(page);
+    expect(g.score.r).toBeLessThan(g.video.l);
+    expect(Math.abs(g.score.t - g.video.t)).toBeLessThanOrEqual(1);
+    expect(g.score.w / g.video.w).toBeGreaterThan(1.4);
+    expect(g.video.b).toBeLessThanOrEqual(g.transport.t + 1);
+    expect(g.transport.b).toBeLessThanOrEqual(g.cells.t + 1);
+    await expectKeysApart(page);
+  });
+}
+
+test('DC3 SCORES 크게 보기: 악보가 위 전체 폭, 아래 왼쪽 영상 · 오른쪽 조작줄과 계기판', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('ulp:playerWide', '1'));
+  await mockApp(page, practiceMock(server));
+  await page.goto(PRACTICE_PATH);
+  await cardReady(page);
+  const g = await partBoxes(page);
+  expect(g.score.b).toBeLessThanOrEqual(g.video.t + 1);
+  expect(g.score.w).toBeGreaterThan(g.video.w * 1.4);
+  expect(g.video.r).toBeLessThan(g.transport.l);
+  expect(g.transport.b).toBeLessThanOrEqual(g.cells.t + 1);
+});
+
+async function expectKeysApart(page) {
+  const keys = await page.evaluate(() => ['startBtn', 'scorePrev', 'playBtn', 'scoreNext2', 'nextSectionBtn', 'recBtn']
+    .map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { id, l: r.left, r: r.right, w: r.width, h: r.height }; }));
+  for (const [i, key] of keys.entries()) {
+    expect(Math.min(key.w, key.h), key.id).toBeGreaterThanOrEqual(44);
+    if (i > 0) expect(key.l, key.id).toBeGreaterThanOrEqual(keys[i - 1].r - 0.5);
   }
+}
+
+for (const lang of ['ko', 'en', 'ja']) {
+  test(`DC3 SCORES 360px ${lang}: 카드 머리가 화면 밖으로 나가지 않는다`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('ulp:lang', value), lang);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await mockApp(page, practiceMock(server));
+    await page.goto(PRACTICE_PATH);
+    await cardReady(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    const right = await page.locator('#scoreMoreBtn').evaluate((el) => el.getBoundingClientRect().right);
+    expect(right).toBeLessThanOrEqual(360);
+  });
 }

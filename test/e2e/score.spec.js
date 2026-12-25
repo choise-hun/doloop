@@ -34,8 +34,10 @@ test.describe('PLAYER SCORES 탭·악보 카드', () => {
     await expect(page).toHaveURL(/view=score/);
     await expect(page.locator('#scoreUploadBtn')).toBeVisible();
     await page.locator('#scoreFileInput').setInputFiles(pdfFile(scorePdf({ pages: 2, systems: 2 })));
-    const panel = page.locator('#scorePanel');
-    await expect(panel).toContainText('2쪽 · 16마디', { timeout: 20000 });
+    await expect(page.locator('#scoreMeasureCell b')).toHaveText('1/16', { timeout: 20000 });
+    await page.locator('#scoreMoreBtn').click();
+    await expect(page.locator('#scoreMeta')).toContainText('2쪽 · 16마디');
+    await page.keyboard.press('Escape');
     // 서버에는 한 번 올리고, 자른 결과가 status ready로 저장된다(F2 결과 표시)
     const put = server.state.calls.find((c) => c.path.endsWith('/layout'));
     expect(put.body.status).toBe('ready');
@@ -70,17 +72,17 @@ test.describe('PLAYER SCORES 탭·악보 카드', () => {
     await page.goto('/practice.html');
     await page.locator('#playerTab-score').click();
     await page.locator('#scoreFileInput').setInputFiles(pdfFile(scorePdf()));
-    await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디', { timeout: 20000 });
+    await expect(page.locator('#scoreMeasureCell b')).toHaveText('1/16', { timeout: 20000 });
     await expect(page).toHaveURL(/score=0000/);
     const uploadedId = new URL(page.url()).searchParams.get('score');
     await page.locator('#playerTab-video').click();
     await expect(page.locator('#scorePanel')).toHaveCount(0);
     await page.locator('#playerTab-score').click();
     await expect(page).toHaveURL((url) => url.searchParams.get('score') === uploadedId && url.searchParams.get('view') === 'score');
-    await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디');
+    await expect(page.locator('#scoreMeasureCell b')).toHaveText('1/16');
     await page.reload();
     await expect(page.locator('#playerTab-score')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디');
+    await expect(page.locator('#scoreMeasureCell b')).toHaveText('1/16');
   });
 
   test('SC3-E4 실패(F5): 형식·용량·권한 문구와 다시 선택, 0단은 직접 자르기', async ({ page }) => {
@@ -142,7 +144,7 @@ test.describe('NOTES 연습 모드(T5)', () => {
     const call = server.state.calls.find((c) => c.path.endsWith('/from-note-file'));
     expect(call.body.noteFileId).toMatch(/^0000/);
     // 복사된 악보는 아직 자르기 결과가 없어서 PLAYER가 내려받아 자른다
-    await expect(page.locator('#scorePanel')).toContainText('2쪽 · 16마디', { timeout: 20000 });
+    await expect(page.locator('#scoreMeasureCell b')).toHaveText('1/16', { timeout: 20000 });
     expect(server.state.calls.some((c) => c.path.endsWith('/layout'))).toBe(true);
   });
 

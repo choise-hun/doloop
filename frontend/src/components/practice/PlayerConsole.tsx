@@ -6,7 +6,7 @@ import controls from '../common/controls.module.css';
 import styles from './PlayerConsole.module.css';
 
 /** 누를 때 도는 순서. 눈금 4칸도 같은 순서다 */
-const RATE_CYCLE: ReadonlyArray<number> = [1, 0.75, 0.5, 0.25];
+export const RATE_CYCLE: ReadonlyArray<number> = [1, 0.75, 0.5, 0.25];
 /** A와 B 사이의 최소 간격(초) */
 export const MIN_LOOP_SEC = 1;
 
@@ -182,7 +182,64 @@ const Glyph = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d={d} /></svg>
 );
 
-export interface PlayerTransportProps {
+export const TRANSPORT_ALIGN = 'transport:center-y';
+
+type KeyProps = { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>;
+
+export function MoveKey({ label, children, ...rest }: KeyProps): React.ReactElement {
+  return <button type="button" className={styles.move} data-align-group={TRANSPORT_ALIGN} aria-label={label} {...rest}>{children}</button>;
+}
+
+export const StartGlyph = () => <Glyph d="M5 5h2.4v14H5zM19 5v14L8.5 12z" />;
+export const EndGlyph = () => <Glyph d="M16.6 5H19v14h-2.4zM5 5v14l10.5-7z" />;
+
+export function PlayKey({ playing, label, ...rest }: { playing: boolean } & KeyProps): React.ReactElement {
+  return (
+    <button type="button" className={styles.play} id="playBtn" data-align-group={TRANSPORT_ALIGN} data-playing={playing || undefined}
+      aria-label={label} {...rest}>
+      <Glyph d={playing ? 'M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z' : 'M8 5.5v13l11-6.5z'} />
+    </button>
+  );
+}
+
+export interface RecKeyProps {
+  recording: boolean;
+  recDisabled: boolean;
+  onRec: () => void;
+}
+
+/** 조작줄 틀: 윗줄은 위치와 키, 아랫줄은 이동·재생과 녹음. `side`는 SCORES의 좁은 오른쪽 칸(명세 §6.3 보정) */
+export function TransportFrame({ read, note, noteId, tags, side, children, recording, recDisabled, onRec }: RecKeyProps & {
+  read: React.ReactNode;
+  /** 데스크톱에서만 보이는 작은 글자 */
+  note?: string;
+  noteId?: string;
+  tags: React.ReactNode;
+  side?: boolean;
+  children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <div className={styles.transport} id="playerTransport" data-side={side || undefined}>
+      <div className={styles.readRow}>
+        <span className={styles.read}>
+          {read}
+          {note && <small className={styles.presetText} id={noteId}>{note}</small>}
+        </span>
+        {tags}
+      </div>
+      <div className={styles.keys}>
+        <div className={styles.mid}>{children}</div>
+        <button type="button" className={styles.rec} id="recBtn" data-align-group={TRANSPORT_ALIGN + '@340'} aria-pressed={recording}
+          aria-label={t(recording ? 'practice.ariaStopRecUpload' : 'practice.ariaStartRec')}
+          title={t('practice.secRecToday')} disabled={recDisabled} onClick={onRec}>
+          <i aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export interface PlayerTransportProps extends RecKeyProps {
   nowText: string;
   durationText: string;
   /** `프리셋 1/8`. 데스크톱에서만 보인다 */
@@ -191,8 +248,6 @@ export interface PlayerTransportProps {
   onMark: () => void;
   disabled: boolean;
   playing: boolean;
-  recording: boolean;
-  recDisabled: boolean;
   waitSec: number;
   canChangePreset: boolean;
   onWait: () => void;
@@ -200,54 +255,36 @@ export interface PlayerTransportProps {
   onSkip: (sec: number) => void;
   onPlay: () => void;
   onNextPreset: () => void;
-  onRec: () => void;
+  /** SCORES 영상 맞춤: 대기·A·B 자리에 놓는 키. A·B를 찍는 중에는 A·B 키가 먼저다 */
+  syncTag?: React.ReactNode;
+  side?: boolean;
 }
 
 export function PlayerTransport(p: PlayerTransportProps): React.ReactElement {
-  const align = 'transport:center-y';
+  const markKey = (
+    <button type="button" className={controls.key} id="markLoop" data-state={p.markPoint ? 'arm' : undefined}
+      aria-haspopup={p.markPoint ? undefined : 'dialog'} disabled={p.disabled} onClick={p.onMark}>
+      {t(p.markPoint === 'a' ? 'practice.markA' : p.markPoint === 'b' ? 'practice.markB' : 'practice.markBoth')}
+    </button>
+  );
   return (
-    <div className={styles.transport} id="playerTransport">
-      <div className={styles.readRow}>
-        <span className={styles.read}>
-          <b id="tNow">{p.nowText}</b>
-          <span> / <span id="tDur">{p.durationText}</span></span>
-          {p.presetText && <small className={styles.presetText} id="presetPos">{p.presetText}</small>}
-        </span>
+    <TransportFrame side={p.side} recording={p.recording} recDisabled={p.recDisabled} onRec={p.onRec}
+      read={<><b id="tNow">{p.nowText}</b><span> / <span id="tDur">{p.durationText}</span></span></>}
+      note={p.presetText} noteId="presetPos"
+      tags={p.syncTag ? (p.markPoint ? markKey : p.syncTag) : <>
         <button type="button" className={controls.key} id="btnWaitTimer" data-state={p.waitSec > 0 ? 'on' : undefined}
           aria-pressed={p.waitSec > 0} disabled={p.disabled} onClick={p.onWait}>
           {p.waitSec > 0 ? t('practice.waitKey', { sec: p.waitSec }) : t('practice.waitLeadNone')}
         </button>
-        <button type="button" className={controls.key} id="markLoop" data-state={p.markPoint ? 'arm' : undefined}
-          aria-haspopup={p.markPoint ? undefined : 'dialog'} disabled={p.disabled} onClick={p.onMark}>
-          {t(p.markPoint === 'a' ? 'practice.markA' : p.markPoint === 'b' ? 'practice.markB' : 'practice.markBoth')}
-        </button>
-      </div>
-      <div className={styles.keys}>
-        <div className={styles.mid}>
-          <button type="button" className={styles.move} id="startBtn" data-align-group={align} disabled={p.disabled}
-            aria-label={t(p.canChangePreset ? 'practice.startOrPrev' : 'practice.ariaRestartSegment')} onClick={p.onStart}>
-            <Glyph d="M5 5h2.4v14H5zM19 5v14L8.5 12z" />
-          </button>
-          <button type="button" className={styles.move} id="backBtn" data-align-group={align} disabled={p.disabled}
-            aria-label={t('practice.ariaRewind')} onClick={() => p.onSkip(-5)}>−5</button>
-          <button type="button" className={styles.play} id="playBtn" data-align-group={align} disabled={p.disabled}
-            data-playing={p.playing || undefined}
-            aria-label={t(p.playing ? 'practice.ariaPause' : 'practice.ariaPlay')} onClick={p.onPlay}>
-            <Glyph d={p.playing ? 'M7.5 5h3.2v14H7.5zM13.3 5h3.2v14h-3.2z' : 'M8 5.5v13l11-6.5z'} />
-          </button>
-          <button type="button" className={styles.move} id="fwdBtn" data-align-group={align} disabled={p.disabled}
-            aria-label={t('practice.ariaForward')} onClick={() => p.onSkip(5)}>+5</button>
-          <button type="button" className={styles.move} id="nextPresetBtn" data-align-group={align}
-            disabled={p.disabled || !p.canChangePreset} aria-label={t('practice.nextPreset')} onClick={p.onNextPreset}>
-            <Glyph d="M16.6 5H19v14h-2.4zM5 5v14l10.5-7z" />
-          </button>
-        </div>
-        <button type="button" className={styles.rec} id="recBtn" data-align-group={align + '@340'} aria-pressed={p.recording}
-          aria-label={t(p.recording ? 'practice.ariaStopRecUpload' : 'practice.ariaStartRec')}
-          title={t('practice.secRecToday')} disabled={p.recDisabled} onClick={p.onRec}>
-          <i aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+        {markKey}
+      </>}>
+      <MoveKey id="startBtn" disabled={p.disabled} label={t(p.canChangePreset ? 'practice.startOrPrev' : 'practice.ariaRestartSegment')}
+        onClick={p.onStart}><StartGlyph /></MoveKey>
+      <MoveKey id="backBtn" disabled={p.disabled} label={t('practice.ariaRewind')} onClick={() => p.onSkip(-5)}>−5</MoveKey>
+      <PlayKey playing={p.playing} disabled={p.disabled} label={t(p.playing ? 'practice.ariaPause' : 'practice.ariaPlay')} onClick={p.onPlay} />
+      <MoveKey id="fwdBtn" disabled={p.disabled} label={t('practice.ariaForward')} onClick={() => p.onSkip(5)}>+5</MoveKey>
+      <MoveKey id="nextPresetBtn" disabled={p.disabled || !p.canChangePreset} label={t('practice.nextPreset')}
+        onClick={p.onNextPreset}><EndGlyph /></MoveKey>
+    </TransportFrame>
   );
 }

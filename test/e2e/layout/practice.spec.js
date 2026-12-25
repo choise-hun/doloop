@@ -675,7 +675,6 @@ test('WF2-P2: Drive 미연결은 주황 점 + 짧은 글자, 누르면 팝오버
   const status = page.locator('#recDriveBanner');
   await expect(status).toBeVisible();
   await expect(status).toHaveText('Drive 미연결');
-  await expect(page.locator('#recDriveBadge')).toBeHidden();
   await expect(page.locator('#btnRecDriveConnect')).toBeHidden();
   await expect(status).toHaveAttribute('aria-expanded', 'false');
   await status.click();
@@ -1328,7 +1327,7 @@ test('SL1-01 1280: ①곡 목록 아이콘 ②라벨 13px ④⑦폴더 박스·�
   expect(Math.abs(g.padL - g.padR)).toBeLessThanOrEqual(3);
 
   // ⑤ D3: 목록은 박스 바로 아래, 같은 가로. 기본 <select> 없음
-  await expect(page.locator('#ppCtl select, #ppFolderPanel select')).toHaveCount(0);
+  await expect(page.locator('#ppFolderPanel select')).toHaveCount(0);
   await page.locator('#folderSelect').click();
   const list = page.locator('#folderSelect-list');
   await expect(list).toBeVisible();

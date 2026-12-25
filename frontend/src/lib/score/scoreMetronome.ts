@@ -53,6 +53,15 @@ export function clampPracticeBpm(bpm: number, baseBpm: number): number {
   return Math.min(hi, Math.max(lo, Math.round(bpm)));
 }
 
+/** 계기판 `BPM`을 누를 때 도는 값 */
+export const BPM_CYCLE: ReadonlyArray<number> = [60, 80, 100, 120];
+
+/** 다음으로 큰 값, 끝이면 처음 값. 허용 범위 밖의 값은 건너뛴다 */
+export function nextCycleBpm(bpm: number, baseBpm: number): number {
+  const allowed = BPM_CYCLE.filter((v) => clampPracticeBpm(v, baseBpm) === v);
+  return allowed.find((v) => v > bpm) ?? allowed[0] ?? bpm;
+}
+
 export const clampSpeed = (pct: number) => Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(pct / SPEED_STEP) * SPEED_STEP));
 
 /** 클릭 높이: 예비 박 낮게·작게, 1박 높게, 나머지 중간 */

@@ -30,7 +30,7 @@ test('R3-P1: App.tsx, PracticePage.tsx, LogPage.tsx 라우트 및 필수 ID 전�
   // PracticePage 필수 ID 목록 검증
   const practiceRequiredIds = [
     'songTitle', 'syncState', 'libBtn', 'player', 'emptyState', 'barLoop', 'barHead', 'seek',
-    'recDriveBanner', 'btnRecDriveConnect', 'recDriveBadge', 'takeLimitModal',
+    'recDriveBanner', 'btnRecDriveConnect', 'takeLimitModal',
     'btnTakeLimitConnectDrive', 'btnTakeLimitReplaceOld', 'btnTakeLimitClose',
   ];
   for (const id of practiceRequiredIds) {

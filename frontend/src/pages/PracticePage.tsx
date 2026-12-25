@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { ScoreCard, type ScoreTransport, type VideoBridge } from '../components/score/ScoreCard';
-import { BPM_STEP } from '../lib/score/scoreMetronome';
+import { ScoreCells, ScoreKeys, SectionSheet, sectionText } from '../components/score/ScoreConsole';
 import { ScoreViewTabs, type PlayerView } from '../components/score/ScoreViewTabs';
 import { SafeAudio } from '../components/common/SafeAudio';
 import { SafeLink } from '../components/common/SafeLink';
@@ -232,17 +232,14 @@ export function PracticePage(): React.ReactElement {
     const timer = window.setTimeout(() => setToast(''), 2200);
     return () => window.clearTimeout(timer);
   }, [toast]);
-  const barRef = useRef<HTMLDivElement | null>(null);
-  const handleARef = useRef<HTMLDivElement | null>(null);
-  const handleBRef = useRef<HTMLDivElement | null>(null);
   const lastStartRef = useRef(0);
-  const playerViewRef = useRef(effectiveView);
-  playerViewRef.current = effectiveView;
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
-  // SC-6: SCORES 탭(메트로놈 모드)에서는 재생 줄·속도·구간 반복이 악보 기준으로 동작한다. 카드가 상태·동작을 넘긴다
+  // SCORES 탭의 조작줄·계기판이 쓰는 악보 상태와 동작. 카드가 넘긴다. 연습할 마디가 없으면 null
   const [scoreTransport, setScoreTransport] = useState<ScoreTransport | null>(null);
   const scoreTpRef = useRef<ScoreTransport | null>(null);
+  /** 메트로놈으로 녹음할 때 시트에 적을 구간·빠르기. 시작할 때 정한다 */
+  const recScoreContextRef = useRef<string | null>(null);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [pointA, setPointA] = useState<number | null>(null);
@@ -332,7 +329,7 @@ export function PracticePage(): React.ReactElement {
   const [orderSaving, setOrderSaving] = useState(false);
   const [orderErr, setOrderErr] = useState('');
   const videoSheetRef = useRef<HTMLDialogElement>(null);
-  const [videoSheet, setVideoSheet] = useState<'loop' | 'preset' | null>(null);
+  const [videoSheet, setVideoSheet] = useState<'loop' | 'preset' | 'section' | null>(null);
   const [markPoint, setMarkPoint] = useState<'a' | 'b' | null>(null);
   const [markError, setMarkError] = useState('');
   const [presetHintOn, setPresetHintOn] = useState(false);
@@ -999,38 +996,7 @@ export function PracticePage(): React.ReactElement {
 
   const handleSetPoint = (which: 'a' | 'b', explicitTime?: number) => {
     if (!stRef.current.ready && explicitTime == null) return;
-    if (playerViewRef.current === 'video') {
-      setVideoLoopPoint(which, explicitTime);
-      return;
-    }
-    const d = stRef.current.duration || Infinity;
-    const rawT = explicitTime == null ? safePlayerTime() : explicitTime;
-    const t = Math.max(0, Math.min(round1(rawT), d));
-    let nextA = stRef.current.a;
-    let nextB = stRef.current.b;
-    let nextLoopOn = stRef.current.loopOn;
-
-    if (which === 'a') {
-      nextA = t;
-      if (nextB != null && nextB <= nextA) nextB = null;
-    } else {
-      nextB = t;
-      if (nextA != null && nextA >= nextB) nextA = null;
-      if (nextA != null && nextB != null && explicitTime == null) {
-        nextLoopOn = true;
-        setLoops(0);
-        stRef.current.loops = 0;
-      }
-    }
-    if (nextA == null || nextB == null) nextLoopOn = false;
-
-    stRef.current.a = nextA;
-    stRef.current.b = nextB;
-    stRef.current.loopOn = nextLoopOn;
-    setPointA(nextA);
-    setPointB(nextB);
-    setLoopOn(nextLoopOn);
-    markDirty({ a: nextA, b: nextB });
+    setVideoLoopPoint(which, explicitTime);
   };
 
   const setVideoLoopPoint = (which: 'a' | 'b', explicitTime?: number, fresh = false) => {
@@ -1256,11 +1222,6 @@ export function PracticePage(): React.ReactElement {
     if (p.rate) {
       handleSetRate(p.rate);
     }
-    if (playerViewRef.current === 'score') {
-      stRef.current.dirty = true;
-      setDirty(true);
-      return;
-    }
     // DC-2: 고른 구간을 처음부터 반복한다. 재생 중이면 계속 재생한다
     stRef.current.loopOn = true;
     stRef.current.loops = 0;
@@ -1300,56 +1261,6 @@ export function PracticePage(): React.ReactElement {
     }
   };
 
-  // SCORES는 DC-3까지 기존 시각과 손잡이 동작을 유지한다.
-  useEffect(() => {
-    if (duration <= 0) return;
-    if (handleARef.current && pointA != null) {
-      const pctA = Math.max(0, Math.min(100, (pointA / duration) * 100));
-      handleARef.current.style.left = `calc(${pctA}% - 6px)`;
-    }
-    if (handleBRef.current && pointB != null) {
-      const pctB = Math.max(0, Math.min(100, (pointB / duration) * 100));
-      handleBRef.current.style.left = `calc(${pctB}% - 6px)`;
-    }
-  }, [pointA, pointB, duration, effectiveView]);
-
-  const handleDragStart = (handle: 'a' | 'b', e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const barEl = barRef.current;
-    if (!barEl || duration <= 0) return;
-
-    const onMouseMove = (moveEv: MouseEvent) => {
-      const rect = barEl.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const ratio = Math.max(0, Math.min(1, (moveEv.clientX - rect.left) / rect.width));
-      const nextTime = Math.round(ratio * duration * 10) / 10;
-      if (handle === 'a') {
-        const curB = stRef.current.b;
-        const validA = curB != null ? Math.min(nextTime, curB - 0.1) : nextTime;
-        const clampedA = Math.max(0, Math.round(validA * 10) / 10);
-        setPointA(clampedA);
-        stRef.current.a = clampedA;
-      } else {
-        const curA = stRef.current.a;
-        const validB = curA != null ? Math.max(nextTime, curA + 0.1) : nextTime;
-        const clampedB = Math.min(duration, Math.round(validB * 10) / 10);
-        setPointB(clampedB);
-        stRef.current.b = clampedB;
-      }
-    };
-
-    const onMouseUp = () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-      stRef.current.dirty = true;
-      setDirty(true);
-    };
-
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-  };
-
   // 막대 손잡이. 두 점은 1초 이상 떨어진다. 저장 예약은 손을 뗐을 때 한 번만 한다
   const movePoint = (which: 'a' | 'b', sec: number) => {
     const { a, b, duration: total } = stRef.current;
@@ -1385,8 +1296,7 @@ export function PracticePage(): React.ReactElement {
     jumpToLoopStart();
   };
 
-  const finishVideoRecording = () => {
-    if (playerViewRef.current !== 'video') return;
+  const finishRecording = () => {
     // 재생을 멈춘 뒤 도착한 마이크 권한 응답으로 녹음을 시작하지 않는다.
     recRequestRef.current++;
     stopRecordingNow();
@@ -1395,23 +1305,31 @@ export function PracticePage(): React.ReactElement {
   const handleTogglePlay = () => {
     if (countdownTimerRef.current) {
       clearLoopCountdown();
-      finishVideoRecording();
+      finishRecording();
       return;
     }
     if (!playerRef.current || !stRef.current.ready) return;
     if (stRef.current.playing) {
       playerRef.current.pause();
-      finishVideoRecording(); // DC-2: 멈추면 녹음도 저장하고 끝낸다
+      finishRecording(); // DC-2: 멈추면 녹음도 저장하고 끝낸다
     } else {
       const { a, b, loopOn: looping } = stRef.current;
       const at = safePlayerTime();
-      if (playerViewRef.current === 'video' && looping && a != null && b != null && (at < a || at >= b)) {
+      if (looping && a != null && b != null && (at < a || at >= b)) {
         seekGuardUntilRef.current = Date.now() + 400;
         playerRef.current.seekTo(a, true);
         setCurrentTime(a);
       }
       playerRef.current.play();
     }
+  };
+
+  // 메트로놈의 ▶도 YOUTUBE처럼 멈추면 녹음을 저장하고 끝낸다
+  const toggleScorePlay = () => {
+    const score = scoreTpRef.current;
+    if (!score) return;
+    score.act.togglePlay();
+    if (score.running) finishRecording();
   };
 
   const handleSkip = (deltaSec: number) => {
@@ -1633,7 +1551,8 @@ export function PracticePage(): React.ReactElement {
 
     chunksRef.current = [];
     recStopRef.current = null;
-    const videoRecording = playerViewRef.current === 'video';
+    const score = scoreTpRef.current;
+    recScoreContextRef.current = score ? `${sectionText(score).range} · ♩ ${score.bpm}` : null;
     streamRef.current = stream;
     recMetaRef.current = {
       videoId: stRef.current.videoId,
@@ -1681,7 +1600,7 @@ export function PracticePage(): React.ReactElement {
         return;
       }
 
-      if (stop?.discard || (videoRecording && elapsedMs < 1000)) {
+      if (stop?.discard || elapsedMs < 1000) {
         if (!stop?.discard) setRecMsg({ text: t('practice.recordingTooShort'), err: true });
         markRecordingFinished();
         return;
@@ -2154,15 +2073,14 @@ export function PracticePage(): React.ReactElement {
       };
       // SC-6: SCORES 탭 메트로놈 모드에서는 같은 키가 악보 기준으로 동작한다(속도 1~4는 영상 전용이라 쓰지 않는다)
       const sc = scoreTpRef.current;
-      if (sc && e.defaultPrevented) return; // 악보 카드가 이미 처리한 키(카드 위 Space)는 두 번 토글하지 않는다
       const scoreMap: Record<string, () => void> | null = sc ? {
-        Space: sc.act.togglePlay,
+        Space: toggleScorePlay,
         BracketLeft: () => sc.act.setPoint('a'),
         BracketRight: () => sc.act.setPoint('b'),
         KeyL: sc.act.toggleLoop,
         KeyR: sc.act.toLoopStart,
-        ArrowLeft: sc.act.prevPage,
-        ArrowRight: sc.act.nextPage,
+        ArrowLeft: sc.act.prev,
+        ArrowRight: sc.act.next,
         KeyS: keyMap.KeyS,
         KeyM: keyMap.KeyM,
       } : null;
@@ -2330,13 +2248,6 @@ export function PracticePage(): React.ReactElement {
     };
   }, [catPopOpen]);
 
-  const fillPermille = duration > 0 ? Math.max(0, Math.min(1000, Math.round((currentTime / duration) * 1000))) : 0;
-  const hasLoopRange = ready && pointA != null && pointB != null && pointA >= 0 && pointB > pointA && pointB <= duration;
-  const loopXPermille = hasLoopRange ? Math.max(0, Math.min(1000, Math.round((pointA! / duration) * 1000))) : 0;
-  const loopWPermille = hasLoopRange
-    ? Math.max(0, Math.min(1000 - loopXPermille, Math.round(((pointB! - pointA!) / duration) * 1000)))
-    : 0;
-
   const displayTitle = song
     ? song.title
     : videoId
@@ -2344,13 +2255,10 @@ export function PracticePage(): React.ReactElement {
       : t('practice.pickVideoPrompt');
   const displaySync = syncMsg.text;
   const hasBothPoints = pointA != null && pointB != null;
-  const tp = effectiveView === 'score' && scoreTransport?.mode === 'metro' ? scoreTransport : null;
+  const score = effectiveView === 'score' ? scoreTransport : null;
+  // 메트로놈이면 재생·이동·반복이 악보 기준이다. 영상 맞춤이면 YOUTUBE와 같다
+  const tp = score?.mode === 'metro' ? score : null;
   scoreTpRef.current = tp;
-  const loopDurationText = hasBothPoints
-    ? (loopOn && loops
-        ? t('practice.loopSecWithLoops', { sec: (pointB! - pointA!).toFixed(1), loops })
-        : t('practice.loopSec', { sec: (pointB! - pointA!).toFixed(1) }))
-    : '';
   const presetIndex = presets.findIndex((p) => p.id === selectedPresetId);
   presetNameRef.current = presets[presetIndex]?.name ?? null;
   const showAddSong = Boolean(activeUid && apiClient.isLoggedIn() && videoId && !song);
@@ -2488,13 +2396,6 @@ export function PracticePage(): React.ReactElement {
       tone: 'ref' as const,
     })),
     ...artistGroups.map((g) => ({ value: g.key, label: g.name, meta: countMeta(g.key), group: groupArtist })),
-  ];
-  const presetOptions = [
-    { value: '', label: t('practice.presetSelect') },
-    ...presets.map((p) => ({
-      value: p.id,
-      label: `${p.name} (${formatPlayerTime(p.a)}–${formatPlayerTime(p.b)})${p.completed ? ' ✓' : ''}`,
-    })),
   ];
   // 목록이 없거나(게스트·로딩·오류) 곡이 0개면 수정 중을 풀어 보인다(렌더 시점 정규화)
   const editingList = listEditing && listState === 'success' && allSongs.length > 0 && !pinnedFolder;
@@ -3000,7 +2901,7 @@ export function PracticePage(): React.ReactElement {
       loopText={formatPlayerTime(hasBothPoints ? pointB! - pointA! : duration)}
       playing={playing}
       disabled={!videoId}
-      stacked={sideCells}
+      stacked={effectiveView === 'score' ? threeZone : sideCells}
       rate={rate}
       availRates={availRates}
       loops={loops}
@@ -3010,246 +2911,22 @@ export function PracticePage(): React.ReactElement {
     />
   );
 
-  /** SCORES 구간 상자. DC-3까지 기존 모양을 유지한다 */
-  const controlBox = (
-      <section
-        id="ppCtl"
-        className={`pp-ctl ${styles.ppCtl}`}
-        aria-label={t('practice.ariaPracticeControls')}
-                    >
-      {tp ? (
-        <>
-          <div className={`pp-group ${styles.ppGroup}`} id="scoreSpeedGroup">
-            <div className={`pp-lab ${styles.ppLab}`}>
-              <span>{t('score.tp.bpmLab')}</span>
-              <span className={`pp-loopinfo ${styles.ppLoopInfo}`}>{t('score.tp.bpmBase', { bpm: tp.baseBpm })}</span>
-            </div>
-            <div className={`pp-ab ${styles.ppAb}`}>
-              <div className={`pp-pt ${styles.ppPt} ${styles.ppPtWide}`}>
-                <button type="button" className={`pp-nudge ${styles.ppNudge}`} id="scoreBpmDown" aria-label={t('score.tp.bpmDown')}
-                  disabled={!tp.canBpmDown} onClick={() => tp.act.changeBpm(-BPM_STEP)}>−</button>
-                <button type="button" className={`pp-setpt ${styles.ppSetPt} ${tp.bpm !== tp.baseBpm ? styles.ppSetPtActive : ''}`} id="scoreBpm"
-                  aria-label={`${t('score.tp.bpmValue', { bpm: tp.bpm })} · ${t('score.tp.bpmReset')}`} onClick={tp.act.resetBpm}>
-                  <small>{tp.bpm !== tp.baseBpm ? t('score.tp.bpmReset') : t('score.tp.bpmNow')}</small>
-                  <span>{t('score.tp.bpmValue', { bpm: tp.bpm })}</span>
-                </button>
-                <button type="button" className={`pp-nudge ${styles.ppNudge}`} id="scoreBpmUp" aria-label={t('score.tp.bpmUp')}
-                  disabled={!tp.canBpmUp} onClick={() => tp.act.changeBpm(BPM_STEP)}>+</button>
-              </div>
-            </div>
-          </div>
-          <div className={`pp-group ${styles.ppGroup}`} id="scoreLoopGroup">
-            <div className={`pp-lab ${styles.ppLab}`}>
-              <span>{t('score.tp.loopLead')}</span>
-              <span className={styles.ppScoreLoopInfo}>
-                <span className={`pp-loopinfo ${styles.ppLoopInfo}`} id="scoreLoopInfo">
-                  {tp.loop.a != null && tp.loop.b != null ? t('score.tp.loopInfo', { n: Math.abs(tp.loop.b - tp.loop.a) + 1 }) : ''}
-                </span>
-                <IconButton icon="close" size={32} id="scoreLoopClear" label={t('practice.ariaClearLoop')}
-                  disabled={tp.loop.a == null && tp.loop.b == null} onClick={tp.act.clearLoop} />
-              </span>
-            </div>
-            <div className={`pp-ab ${styles.ppAb}`}>
-              {(['a', 'b'] as const).map((w) => {
-                const n = w === 'a' ? tp.loop.a : tp.loop.b;
-                return (
-                  <div key={w} className={`pp-pt ${styles.ppPt}`}>
-                    <button type="button" className={`pp-nudge ${styles.ppNudge} ${n == null ? styles.ppNudgeDim : ''}`}
-                      aria-label={t(w === 'a' ? 'score.tp.aEarlier' : 'score.tp.bEarlier')} onClick={() => tp.act.nudgePoint(w, -1)}>−</button>
-                    <button type="button" className={`pp-setpt ${styles.ppSetPt} ${n != null ? styles.ppSetPtActive : ''}`}
-                      id={w === 'a' ? 'scoreSetA' : 'scoreSetB'} aria-label={t(w === 'a' ? 'score.tp.setA' : 'score.tp.setB')} onClick={() => tp.act.setPoint(w)}>
-                      <small>{t(w === 'a' ? 'practice.pointStart' : 'practice.pointEnd')}</small>
-                      <span>{n == null ? '—' : t('score.tp.measure', { n })}</span>
-                    </button>
-                    <button type="button" className={`pp-nudge ${styles.ppNudge} ${n == null ? styles.ppNudgeDim : ''}`}
-                      aria-label={t(w === 'a' ? 'score.tp.aLater' : 'score.tp.bLater')} onClick={() => tp.act.nudgePoint(w, 1)}>+</button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </>
-      ) : (
-        <>
-      {effectiveView === 'score' && (
-      <div className={`pp-group ${styles.ppGroup}`}>
-        <div className={`pp-lab ${styles.ppLab}`}>{t('practice.labSpeed')}</div>
-        <div className={`pp-seg ${styles.ppSeg}`} id="rates" role="group" aria-label={t('practice.ariaPlaySpeed')}>
-          {RATES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              className={styles.ppSegBtn}
-              aria-pressed={Math.abs(r - rate) < 0.001}
-              disabled={!availRates.some((ar) => Math.abs(ar - r) < 0.001)}
-              onClick={() => handleSetRate(r)}
-            >
-              {r === 1 ? '1.0' : String(r)}
-            </button>
-          ))}
-        </div>
-      </div>
-      )}
-
-      <div className={`pp-group ${styles.ppGroup}`}>
-        <div className={`pp-lab ${styles.ppLab}`}>
-          <span>{t('practice.secLoopLead')}</span>
-          <span>
-            <span id="loopInfo" className={`pp-loopinfo ${styles.ppLoopInfo}`}>
-              {presetHint ? '' : loopDurationText}
-            </span>
-            <span id="presetHint" className={styles.presetHint} role="status">
-              {presetHint}
-            </span>
-          </span>
-        </div>
-        <div className={`pp-ab ${styles.ppAb}`}>
-          <div className={`pp-pt ${styles.ppPt}`} data-align-group="presetStart:left,right">
-            <button
-              type="button"
-              className={`pp-nudge ${styles.ppNudge} ${pointA == null ? styles.ppNudgeDim : ''}`}
-              data-pt="a"
-              data-d="-0.2"
-              aria-label={t('practice.ariaStepForwardA')}
-              onClick={() => handleNudge('a', -0.2)}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className={`pp-setpt ${styles.ppSetPt} ${pointA != null ? `set ${styles.ppSetPtActive}` : ''}`}
-              id="setA"
-              onClick={() => handleSetPoint('a')}
-            >
-              <small>{t('practice.pointStart')}</small>
-              <span id="aTime">{formatPlayerTime(pointA, true)}</span>
-            </button>
-            <button
-              type="button"
-              className={`pp-nudge ${styles.ppNudge} ${pointA == null ? styles.ppNudgeDim : ''}`}
-              data-pt="a"
-              data-d="0.2"
-              aria-label={t('practice.ariaStepBackA')}
-              onClick={() => handleNudge('a', 0.2)}
-            >
-              +
-            </button>
-          </div>
-          <div className={`pp-pt ${styles.ppPt}`}>
-            <button
-              type="button"
-              className={`pp-nudge ${styles.ppNudge} ${pointB == null ? styles.ppNudgeDim : ''}`}
-              data-pt="b"
-              data-d="-0.2"
-              aria-label={t('practice.ariaStepForwardB')}
-              onClick={() => handleNudge('b', -0.2)}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className={`pp-setpt ${styles.ppSetPt} ${pointB != null ? `set ${styles.ppSetPtActive}` : ''}`}
-              id="setB"
-              onClick={() => handleSetPoint('b')}
-            >
-              <small>{t('practice.pointEnd')}</small>
-              <span id="bTime">{formatPlayerTime(pointB, true)}</span>
-            </button>
-            <button
-              type="button"
-              className={`pp-nudge ${styles.ppNudge} ${pointB == null ? styles.ppNudgeDim : ''}`}
-              data-pt="b"
-              data-d="0.2"
-              aria-label={t('practice.ariaStepBackB')}
-              onClick={() => handleNudge('b', 0.2)}
-            >
-              +
-            </button>
-          </div>
-        </div>
-        <div className={`pp-looprow ${styles.ppLoopRow}`}>
-          <AppSelect
-            id="presetSelect"
-            className={styles.presetSelect}
-            data-align-group="looprow:top,bottom,height; presetStart:left,right"
-            value={selectedPresetId}
-            onChange={handleSelectPreset}
-            ariaLabel={t('practice.presetSelect')}
-            placeholder={t('practice.presetSelect')}
-            options={presetOptions}
-          />
-
-          <div className={styles.loopTools} data-no-wait={effectiveView === 'video' || undefined} data-selected-preset={Boolean(selectedPresetId) || undefined}>
-            {/* 보관함에 없는 영상은 같은 줄의 '곡 추가'가 먼저다 */}
-            {!showAddSong && (
-              <div className={styles.presetTools} id="presetSection">
-                <IconButton
-                  icon="save"
-                  size={40}
-                  className={styles.framedPresetSave}
-                  id={selectedPresetId ? 'btnUpdatePreset' : 'btnSavePreset'}
-                  label={t(selectedPresetId ? 'practice.presetUpdate' : 'practice.presetSave')}
-                  data-align-group="looprow:top,bottom,height"
-                  aria-disabled={!canSavePreset || undefined}
-                  onClick={() => {
-                    if (!canSavePreset) setPresetHintOn(true);
-                    else if (selectedPresetId) void handleUpdatePreset();
-                    else handleSavePreset();
-                  }}
-                />
-                {selectedPresetId && (
-                  <IconButton
-                    icon="delete"
-                    size={40}
-                    className={styles.deletePreset}
-                    id="btnDeletePreset"
-                    label={t('practice.presetDeleteLabel')}
-                    data-align-group="looprow:top,bottom,height"
-                    onClick={handleDeletePreset}
-                  />
-                )}
-              </div>
-            )}
-            {effectiveView === 'score' && (
-            <button
-              type="button"
-              className={`pp-toggle ${styles.ppToggle} ${styles.btnWaitTimer}`}
-              id="btnWaitTimer"
-              data-align-group="looprow:top,bottom,height"
-              aria-pressed={waitLeadSec > 0 || waitTimerOn}
-              aria-label={
-                countdownSec != null
-                  ? `-${countdownSec}s`
-                  : waitLeadSec > 0
-                    ? t('practice.waitLeadSec', { sec: waitLeadSec })
-                    : t('practice.waitLeadNone')
-              }
-              onClick={toggleWait}
-            >
-              {countdownSec != null
-                ? `-${countdownSec}s`
-                : waitLeadSec > 0
-                  ? `${waitLeadSec}s`
-                  : t('practice.waitTimer')}
-            </button>
-            )}
-            <button
-              type="button"
-              className={`pp-icon ${styles.ppIcon}`}
-              id="clearBtn"
-              data-align-group="looprow:top,bottom,height"
-              aria-label={t('practice.ariaClearLoop')}
-              onClick={handleClearLoop}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      </div>
-        </>
-      )}
-      </section>
+  const sectionName = tp ? sectionText(tp) : null;
+  const scoreCells = (
+    <>
+      {score ? (
+        <ScoreCells score={score} stacked={threeZone} onMeasure={tp ? () => setVideoSheet('section') : openLoopSheet}
+          video={{ playing, rate, availRates, loops, countdownSec, onRate: handleSetRate }} />
+      ) : cells}
+      <button type="button" id="scoreSection" className={styles.presetTrigger} disabled={!tp && !videoId} aria-haspopup="dialog"
+        aria-expanded={videoSheet === (tp ? 'section' : 'preset')} onClick={() => setVideoSheet(tp ? 'section' : 'preset')}>
+        <strong>{sectionName?.name ?? presets[presetIndex]?.name ?? t('practice.fullSong')}</strong>
+        <span aria-hidden="true">⌄</span>
+        <small>{sectionName?.range ?? t('practice.presetCount', { total: presets.length })}</small>
+      </button>
+    </>
   );
+  const recKey = { recording, recDisabled: !recording && ((!videoId && !ready) || uploadingTake), onRec: handleToggleRec };
 
   return (
     <AppShell
@@ -3291,8 +2968,11 @@ export function PracticePage(): React.ReactElement {
                       label: songCategoryIds.length > 0 ? t('practice.categoryCount', { count: songCategoryIds.length }) : t('practice.categoryLabel'),
                     },
                     threeZone && { key: 'wide', id: 'playerWideBtn', label: t('practice.wideMenu'), checked: wide, onSelect: toggleWide },
-                    effectiveView === 'video' && {
-                      key: 'loop', id: 'loopBtn', label: t('practice.loopMenu'), checked: loopOn, disabled: !hasBothPoints, onSelect: handleToggleLoop,
+                    {
+                      key: 'loop', id: 'loopBtn', label: t('practice.loopMenu'),
+                      checked: tp ? tp.loop.on : loopOn,
+                      disabled: tp ? tp.loop.a == null || tp.loop.b == null : !hasBothPoints,
+                      onSelect: tp ? tp.act.toggleLoop : handleToggleLoop,
                     },
                     { key: 'keys', label: t('practice.shortcutsMenu'), onSelect: () => setShortcutsOpen(true) },
                   ]}
@@ -3403,6 +3083,7 @@ export function PracticePage(): React.ReactElement {
             <div className={styles.ppScore}>
               <ScoreCard uid={activeUid} me={authState.me} songId={song?.id ?? null} scoreParam={scoreParam} video={videoBridge}
                 ensureSong={videoId ? async () => (await ensureAccountSong()).id : null} onTransport={setScoreTransport} />
+              {!threeZone && scoreCells}
             </div>
           ) : null}
           <section className={`pp-stage ${styles.ppStage}`} data-align-group="sr-left:left">
@@ -3416,7 +3097,7 @@ export function PracticePage(): React.ReactElement {
             </div>
 
             {effectiveView === 'video' && !sideCells && cells}
-            {effectiveView === 'video' ? (
+            {effectiveView === 'video' && (
               <>
               <LoopBar
                 duration={ready ? duration : 0}
@@ -3446,116 +3127,20 @@ export function PracticePage(): React.ReactElement {
                 <small>{t('practice.presetCount', { total: presets.length })}</small>
               </button>
               </>
-            ) : (
-              <div className={`pp-seek ${styles.ppSeek}`} id="seekRow">
-                <span className={`pp-time ${styles.ppTime}`} id="tNow">
-                  {formatPlayerTime(currentTime)}
-                </span>
-                <div className={`pp-bar ${styles.ppBar}`} id="bar" ref={barRef}>
-                  <svg
-                    className={`pp-bar-svg ${styles.ppBarSvg}`}
-                    viewBox="0 0 1000 44"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <rect className={`pp-bar-track ${styles.ppBarTrack}`} x={0} y={19} width={1000} height={6} rx={0} />
-                    <rect
-                      className={`pp-bar-loop ${styles.ppBarLoop}`}
-                      id="barLoop"
-                      x={loopXPermille}
-                      y={14}
-                      width={loopWPermille}
-                      height={16}
-                      rx={0}
-                      {...(!hasLoopRange ? ({ hidden: true } as any) : {})}
-                    />
-                    <rect
-                      className={`pp-bar-fill ${styles.ppBarFill}`}
-                      id="barFill"
-                      x={0}
-                      y={19}
-                      width={fillPermille}
-                      height={6}
-                      rx={0}
-                    />
-                  </svg>
-                  {pointA != null && (
-                    <div
-                      id="barHandleA"
-                      data-handle="a"
-                      className={styles.barHandle}
-                      ref={handleARef}
-                      onMouseDown={(e) => handleDragStart('a', e)}
-                      role="slider"
-                      aria-label="A Handle"
-                      aria-valuenow={pointA}
-                    />
-                  )}
-                  {pointB != null && (
-                    <div
-                      id="barHandleB"
-                      data-handle="b"
-                      className={styles.barHandle}
-                      ref={handleBRef}
-                      onMouseDown={(e) => handleDragStart('b', e)}
-                      role="slider"
-                      aria-label="B Handle"
-                      aria-valuenow={pointB}
-                    />
-                  )}
-                  <input
-                    type="range"
-                    id="seek"
-                    className={styles.ppBarRange}
-                    min={0}
-                    max={1000}
-                    step={1}
-                    value={fillPermille}
-                    aria-label={t('practice.ariaSeekPosition')}
-                    onChange={(e) => {
-                      seekingRef.current = true;
-                      const perm = Number(e.target.value);
-                      const nextT = (perm / 1000) * (stRef.current.duration || 0);
-                      setCurrentTime(nextT);
-                    }}
-                    onMouseUp={(e) => {
-                      const perm = Number((e.target as HTMLInputElement).value);
-                      const nextT = (perm / 1000) * (stRef.current.duration || 0);
-                      if (playerRef.current && stRef.current.ready) {
-                        seekGuardUntilRef.current = Date.now() + 400;
-                        playerRef.current.seekTo?.(nextT, true);
-                      }
-                      seekingRef.current = false;
-                    }}
-                    onTouchEnd={(e) => {
-                      const perm = Number((e.target as HTMLInputElement).value);
-                      const nextT = (perm / 1000) * (stRef.current.duration || 0);
-                      if (playerRef.current && stRef.current.ready) {
-                        seekGuardUntilRef.current = Date.now() + 400;
-                        playerRef.current.seekTo?.(nextT, true);
-                      }
-                      seekingRef.current = false;
-                    }}
-                  />
-                </div>
-                <span className={`pp-time ${styles.ppTime}`} id="tDur">
-                  {formatPlayerTime(duration)}
-                </span>
-              </div>
             )}
           </section>
 
           <div className={styles.ppActions}>
             <section
               id="ppPlayCard"
-              className={`${styles.ppPlayCard} ${effectiveView === 'score' ? styles.ppCard : ''}`}
+              className={styles.ppPlayCard}
               aria-label={t('practice.ariaPlayControls')}
             >
             {/* WF-2: 녹음 안내·오류·방금 녹음·Drive 설명은 상자 밖(위)에 뜨는 팝오버. 상자 높이는 바뀌지 않는다 */}
             <div
               id="recPop"
               className={`${styles.ppRecPop} ${recMsg.err ? styles.ppRecPopErr : ''}`}
-              data-drive-info={effectiveView === 'video' && recInfoOpen || undefined}
+              data-drive-info={recInfoOpen || undefined}
               role="group"
               aria-label={t('practice.secRecToday')}
               hidden={!recPopVisible}
@@ -3623,17 +3208,18 @@ export function PracticePage(): React.ReactElement {
                 </button>
               </div>
             </div>
-            {effectiveView === 'video' ? (
+            {tp ? <ScoreKeys score={tp} onPlay={toggleScorePlay} {...recKey} /> : (
               <PlayerTransport
                 nowText={formatPlayerTime(currentTime, true)}
                 durationText={formatPlayerTime(duration)}
-                presetText={presetIndex >= 0 ? t('practice.presetPos', { n: presetIndex + 1, total: presets.length }) : ''}
+                presetText={score
+                  ? (score.mark.anchorSec == null ? '' : t('score.key.anchor', { time: formatPlayerTime(score.mark.anchorSec, true) }))
+                  : presetIndex >= 0 ? t('practice.presetPos', { n: presetIndex + 1, total: presets.length }) : ''}
                 markPoint={markPoint}
                 onMark={handleMark}
                 disabled={!videoId}
                 playing={playing}
-                recording={recording}
-                recDisabled={!recording && ((!videoId && !ready) || uploadingTake)}
+                {...recKey}
                 waitSec={waitLeadSec}
                 canChangePreset={presets.length > 1}
                 onWait={toggleWait}
@@ -3641,159 +3227,22 @@ export function PracticePage(): React.ReactElement {
                 onSkip={handleSkip}
                 onPlay={handleTogglePlay}
                 onNextPreset={() => goPreset(1)}
-                onRec={handleToggleRec}
+                side={effectiveView === 'score'}
+                syncTag={score && (
+                  <button type="button" className={controls.key} id="scoreMark" disabled={score.mark.disabled}
+                    aria-label={t('score.key.markAria', { n: score.mark.measure })} onClick={score.act.mark}>{t('score.key.mark')}</button>
+                )}
               />
-            ) : (
-            <div className={`pp-transport ${styles.ppTransport}`}>
-              {/* PR-1: ⏮ 맨 왼쪽, −5 · ▶ · +5 가운데. 글자 U+23EE는 모바일에서 컬러 이모지로 그려져 SVG로 그린다 */}
-              <button
-                type="button"
-                className={`pp-tbtn ${styles.ppTbtn} ${styles.ppStartBtn}`}
-                id="startBtn"
-                data-align-group="transport:top,bottom,height"
-                aria-label={tp ? t('score.tp.toLoopStart') : t('practice.ariaRestartSegment')}
-                onClick={tp ? tp.act.toLoopStart : jumpToLoopStart}
-              >
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-                  <rect x="5" y="5" width="2.5" height="14" />
-                  <path d="M19 5v14L8.5 12z" />
-                </svg>
-              </button>
-              {tp ? (
-                <button
-                  type="button"
-                  className={`pp-tbtn ${styles.ppTbtn}`}
-                  id="backBtn"
-                  data-align-group="transport:top,bottom,height"
-                  aria-label={t('score.tp.prevPage')}
-                  disabled={!tp.canPrevPage}
-                  onClick={tp.act.prevPage}
-                >
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" focusable="false">
-                    <path d="M15 5l-7 7 7 7" />
-                  </svg>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={`pp-tbtn ${styles.ppTbtn}`}
-                  id="backBtn"
-                  data-align-group="transport:top,bottom,height"
-                  aria-label={t('practice.ariaRewind')}
-                  onClick={() => handleSkip(-5)}
-                >
-                  −5
-                </button>
-              )}
-              <button
-                type="button"
-                className={`pp-tbtn pp-play ${styles.ppTbtn} ${styles.ppPlayBtn}`}
-                id="playBtn"
-                data-align-group="transport:top,bottom,height"
-                aria-label={tp ? (tp.running ? t('score.practice.stop') : t('score.practice.go')) : playing ? t('practice.ariaPause') : t('practice.ariaPlay')}
-                aria-pressed={tp ? tp.running : undefined}
-                onClick={tp ? tp.act.togglePlay : handleTogglePlay}
-              >
-                {(tp ? tp.running : playing) ? '❚❚' : '▶'}
-              </button>
-              {tp ? (
-                <button
-                  type="button"
-                  className={`pp-tbtn ${styles.ppTbtn}`}
-                  id="fwdBtn"
-                  data-align-group="transport:top,bottom,height"
-                  aria-label={t('score.tp.nextPage')}
-                  disabled={!tp.canNextPage}
-                  onClick={tp.act.nextPage}
-                >
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" focusable="false">
-                    <path d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={`pp-tbtn ${styles.ppTbtn}`}
-                  id="fwdBtn"
-                  data-align-group="transport:top,bottom,height"
-                  aria-label={t('practice.ariaForward')}
-                  onClick={() => handleSkip(5)}
-                >
-                  +5
-                </button>
-              )}
-              {/* WF-2(C안): 녹음은 재생 줄 안, 저장 앞. 전화 폭(≤600px)에서는 둘째 줄 전체 */}
-              <button
-                type="button"
-                className={`pp-tbtn pp-rec ${styles.ppTbtn} ${styles.ppRecBtn}`}
-                id="recBtn"
-                data-align-group="transport:top,bottom,height@601"
-                aria-pressed={recording}
-                aria-label={recording ? t('practice.ariaStopRecUpload') : t('practice.ariaStartRec')}
-                title={t('practice.secRecToday')}
-                disabled={!recording && ((!videoId && !ready) || uploadingTake)}
-                onClick={handleToggleRec}
-              >
-                {recording ? `■ ${formatPlayerTime(recElapsedSec)}` : t('practice.btnStartRec')}
-              </button>
-              <button
-                type="button"
-                className={`pp-tbtn pp-toggle ${styles.ppTbtn} ${styles.ppLoopTransportBtn}`}
-                id="loopBtn"
-                data-align-group="transport:top,bottom,height"
-                disabled={tp ? !tp.loop.ready : !hasBothPoints}
-                aria-pressed={tp ? tp.loop.on : loopOn}
-                onClick={tp ? tp.act.toggleLoop : handleToggleLoop}
-              >
-                {(tp ? tp.loop.on : loopOn) ? t('practice.btnLooping') : t('practice.btnLoop')}
-              </button>
-            </div>
             )}
-            {effectiveView === 'video' && videoSheet !== 'loop' && (
+            {!tp && videoSheet !== 'loop' && (
               <p className={styles.markError} id="markError" role="status">{markError}</p>
             )}
-            {effectiveView === 'score' && <div className={styles.ppFoot}>
-              <span className={styles.ppFootStatus}>
-                <button
-                  type="button"
-                  className={styles.ppRecStatus}
-                  id="recTakeBtn"
-                  hidden={!take || recording}
-                  aria-expanded={recPopVisible}
-                  aria-controls="recPop"
-                  onClick={() => toggleRecPop(false)}
-                >
-                  {t('practice.recTakeReady')}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.ppRecStatus} ${styles.ppDriveOn}`}
-                  id="recDriveBadge"
-                  hidden={!activeUid || !isDrive}
-                  aria-expanded={recPopVisible && recInfoOpen}
-                  aria-controls="recPop"
-                  onClick={() => toggleRecPop(true)}
-                >
-                  {t('practice.driveStatusOn')}
-                </button>
-                <button
-                  type="button"
-                  className={`pp-drive-banner ${styles.ppRecStatus} ${styles.ppDriveOff}`}
-                  id="recDriveBanner"
-                  hidden={!activeUid || isDrive}
-                  aria-expanded={recPopVisible && recInfoOpen}
-                  aria-controls="recPop"
-                  onClick={() => toggleRecPop(true)}
-                >
-                  {t('practice.driveStatusOff')}
-                </button>
-              </span>
-            </div>}
+            {effectiveView === 'score' && takeStatus}
             </section>
           </div>
 
           <div className={styles.ppSide}>
-            {effectiveView === 'video' ? sideCells && cells : controlBox}
+            {effectiveView === 'video' ? sideCells && cells : threeZone && scoreCells}
             {(videoId || (effectiveView === 'video' && driveActionNeeded)) && (
               <section id="songRecord" className={styles.songRecord} aria-label={t('practice.ariaSongRecord')} hidden={effectiveView === 'score'}>
                 {videoId ? <SongRecordPanel
@@ -4200,12 +3649,13 @@ export function PracticePage(): React.ReactElement {
         </div>
       </div>
 
-      {effectiveView === 'video' && videoSheet === 'loop' && (
+      {videoSheet === 'section' && tp && <SectionSheet score={tp} onClose={closeVideoSheet} />}
+      {!tp && videoSheet === 'loop' && (
         <LoopSheet dialogRef={videoSheetRef} a={pointA} b={pointB} format={formatPlayerTime} error={markError}
           onClose={closeVideoSheet} onSet={handleSetPoint} onNudge={handleNudge}
           onClear={() => void handleClearLoop()} onArm={armLoop} />
       )}
-      {effectiveView === 'video' && videoSheet === 'preset' && (
+      {!tp && videoSheet === 'preset' && (
         <PresetSheet dialogRef={videoSheetRef} presets={presets} selected={selectedPresetId} format={formatPlayerTime}
           canSave={canSavePreset} hint={presetHint} onClose={closeVideoSheet}
           onSelect={(id) => { handleSelectPreset(id); closeVideoSheet(); }}
@@ -4213,9 +3663,9 @@ export function PracticePage(): React.ReactElement {
           onUpdate={() => canSavePreset ? void handleUpdatePreset() : setPresetHintOn(true)}
           onDelete={() => void handleDeletePreset()} />
       )}
-      {effectiveView === 'video' && recording && recordingMeta && (
+      {recording && recordingMeta && (
         <RecordingSheet stream={streamRef.current} time={formatPlayerTime(recElapsedSec)}
-          context={`${recordingMeta.presetName}${recordingMeta.a != null && recordingMeta.b != null
+          context={recScoreContextRef.current ?? `${recordingMeta.presetName}${recordingMeta.a != null && recordingMeta.b != null
             ? ` · ${formatPlayerTime(recordingMeta.a)}–${formatPlayerTime(recordingMeta.b)}` : ''} · ${recordingMeta.rate}×`}
           driveNotice={driveActionNeeded ? t('practice.driveNotConnectedNotice') : undefined}
           onDiscard={() => stopRecordingNow(true)} onStop={() => stopRecordingNow()} />

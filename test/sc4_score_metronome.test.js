@@ -102,3 +102,14 @@ test('SC6 루프를 마지막 박 예약 뒤에 켜도 멈추지 않고 구간 �
   assert.equal(metronome.isRunning, true);
   assert.deepEqual(beats.slice(-1)[0], [0, 0]);
 });
+
+test('DC3-M1 BPM 칸: 다음으로 큰 값, 끝에서는 처음, 악보 BPM의 25~300%를 벗어나면 건너뛴다', async () => {
+  const { nextCycleBpm, clampPracticeBpm } = await import('../frontend/src/lib/score/scoreMetronome.ts');
+  assert.deepEqual([60, 80, 100, 120].map((b) => nextCycleBpm(b, 120)), [80, 100, 120, 60]);
+  assert.equal(nextCycleBpm(95, 120), 100);
+  assert.equal(nextCycleBpm(400, 400), 100); // 400의 25% = 100 → 60·80은 건너뛴다
+  for (const base of [20, 25, 40, 400]) for (const now of [20, 60, 120, 400]) {
+    const next = nextCycleBpm(clampPracticeBpm(now, base), base);
+    assert.equal(clampPracticeBpm(next, base), next);
+  }
+});

@@ -1,61 +1,67 @@
-.strip {
+/* DC-3a 지금·다음 두 마디 — 시안 .staff. 악보 종이는 어두운 화면에서도 흰 바탕 그대로 둔다(그림 자체가 흰 종이) */
+.pair {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: flex-start;
   width: 100%;
   min-width: 0;
-}
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-}
-.label { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
-.grow { flex: 1 1 auto; }
-.range { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
-
-/* 마디를 이어 붙인 한 줄. 악보 종이는 어두운 화면에서도 흰 바탕 그대로 둔다(그림 자체가 흰 종이) */
-.row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: 0; /* = STRIP_GAP(scoreStrip.mts) */
-  width: 100%;
   min-height: 120px;
-  padding: 0;
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  overflow: hidden;
 }
 .cell {
   position: relative;
   display: block;
   flex: 0 0 auto;
   margin: 0;
-  padding: 0;
+  padding: 0 0 20px;
   border: 0;
-  background: var(--paper);
-  cursor: pointer;
+  background: transparent;
+  color: var(--ink);
   font: inherit;
   text-align: left;
+  cursor: pointer;
 }
-.cell[data-current='true'] { background: color-mix(in srgb, var(--moved) 5%, var(--paper)); }
-.canvas { display: block; width: 100%; height: auto; mix-blend-mode: multiply; } /* 흰 그림 위로 지금 마디 바탕색이 비친다 */
-.canvas[data-state='idle'] { visibility: hidden; }
-.num {
-  position: absolute;
-  top: 2px;
-  left: 4px;
-  font-family: var(--font-mono);
+.label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 4px;
   font-size: 12px;
-  color: var(--muted);
+}
+.label b { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.label small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.cell:not([data-current]) .label b { color: var(--muted); }
+.canvas { display: block; width: 100%; height: auto; }
+.canvas[data-state='idle'] { visibility: hidden; }
+.cell:not([data-current]) .canvas { opacity: 0.45; }
+.fail { position: absolute; inset: 32px 8px auto; font-size: 13px; color: var(--bad); }
+
+/* 마디 폭을 박 수로 나눈 칸마다 점 하나. 지금 박에는 악보를 지나는 진행선도 그린다 */
+.beats {
+  position: absolute;
+  inset: 24px 0 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   pointer-events: none;
 }
-.fail { position: absolute; inset: 8px; font-size: 13px; color: var(--bad); }
-
-.beats { display: inline-flex; align-items: center; gap: 8px; min-height: 20px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); transition: transform 80ms linear; }
-.dot[data-now='true'] { background: var(--moved); transform: scale(1.25); }
-.beatLabel { margin-left: 4px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.beats i { position: relative; }
+.beats i::before {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.beats i[data-now='true']::before { background: var(--now-ring); }
+.beats i[data-now='true']::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 20px 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--now-ring);
+}
