@@ -74,4 +74,6 @@
 
 ## CI와 리뷰
 
-PR 생성 뒤 기록한다.
+[PR #178](https://github.com/choise-hun/doloop/pull/178). 제품 코드 head `b9cdf481`: [CI run 51771483007](https://github.com/choise-hun/doloop/actions/runs/51771483007) Test(Node 22)·Playwright 스모크·Docker 빌드·`CI ok` 통과, Kotlin 스킵. Codex 코드 리뷰 지적 0건, 미해결 스레드 없음. 보안 리뷰는 실행되지 않았다. 그 뒤 커밋은 문서만 바꿔 E2E가 생략된다. 머지는 사용자가 한다.
+
+`~/config` 아이콘 대응표는 `4c97aad`로 push했다.
