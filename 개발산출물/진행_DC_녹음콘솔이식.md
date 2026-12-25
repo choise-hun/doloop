@@ -31,7 +31,7 @@
 | **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, [화면 계약 §7](명세/화면계약_악기연습실.md), 이 파일 "DP-1b 시니어 구현" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #176](https://github.com/choise-hun/doloop/pull/176) 머지·운영 배포 완료** · [결과](결과/DP-1b.md) |
 | **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) 머지 완료. #178과 함께 배포 완료**(DP-3에서 테스트 수정) · [결과](결과/DP-2.md) |
 | **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5, [화면 계약 §8](명세/화면계약_FEED.md), 이 파일 "DP-3 시니어 구현" | 담기·재생·공유·신고 | medium | **완료, [PR #178](https://github.com/choise-hun/doloop/pull/178) 머지·main CI·운영 배포(DP-2 포함) 성공** · [결과](결과/DP-3.md) |
-| **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드·연습실 이동 | high | 주니어 4단계 진행 중(전체 회귀 완료, PR·CI 대기) |
+| **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드·연습실 이동 | high | **[PR #179](https://github.com/choise-hun/doloop/pull/179) 검증 완료, 머지 대기**(중간 step 끝) · [결과](결과/DP-4.md) |
 
 ## DC-1 구현 결과 (2026-12-25, Claude 시니어)
 
@@ -539,4 +539,4 @@ PR #177 머지(`c0953e5f`) 뒤 main을 동기화하고 `step/DP-3`을 만들었�
 - `step/DP-4`(기준 `0bfa477b`)의 승인 변경 28개(수정 27개 + 신규 `frontend/src/components/notes/notePractice.ts`)가 계약·진행 기록과 일치함을 확인했다. 미추적 `개발산출물/명세/YT_구현명세.md`는 제외한다.
 - 시니어 로그(`/tmp/dp4build`, `/tmp/dp4node`, `/tmp/dp4core`, `/tmp/dp4e2e`, `/tmp/dp4quick`)에서 최종 빌드·Node 86건·타깃 E2E 302건·추가 7건(기존 뷰어 `SC3-E7`·`SC3-E8` 2건 포함) 통과를 확인했다.
 - 중간 step 끝 전체 회귀 1회 실행: `npm test` 675 통과·5 건너뜀·0 실패, `npm run test:e2e -- --workers=10 --reporter=dot` 1,619 통과·1 실패(`layout/notes.spec.js:203` `UX11`). `UX11` 단건 3/3 및 `layout/notes.spec.js` 58/58 재실행 통과(부하성 일시 지연 판정). 상세는 [결과/DP-4](결과/DP-4.md).
-- 제품·테스트 코드 수정 없음. 커밋·push·PR 생성 후 `pr-wait.sh`로 CI·리뷰를 확인한다.
+- 제품·테스트 코드 수정 없음. [PR #179](https://github.com/choise-hun/doloop/pull/179)(제품 head `8fe0dd01`) [CI run 51779171564](https://github.com/choise-hun/doloop/actions/runs/51779171564) 5 성공·1 스킵·0 실패, Codex 코드 리뷰 지적 0건·미해결 스레드 없음. 사용자 머지 대기.

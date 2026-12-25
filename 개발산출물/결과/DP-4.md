@@ -49,4 +49,4 @@
 
 ## CI와 리뷰
 
-PR 생성 후 `bash ~/config/bin/pr-wait.sh <PR 번호>` 결과를 아래에 기록한다.
+[PR #179](https://github.com/choise-hun/doloop/pull/179). 제품 코드 head `8fe0dd01`: [CI run 51779171564](https://github.com/choise-hun/doloop/actions/runs/51779171564) Test(Node 22)·E2E XSS & CSP(Playwright)·Docker build & smoke·Detect code changes·`CI ok` 통과(5 성공·1 스킵·0 실패, Kotlin test 스킵). Codex 코드 리뷰(`chatgpt-codex-connector[bot]`, [comment](https://github.com/choise-hun/doloop/pull/179#issuecomment-8064909250)) 지적 0건(`has_any_findings: false`, `status: completed`), 미해결 리뷰 스레드 없음. 보안 리뷰는 실행되지 않았다. 머지는 사용자가 한다.
