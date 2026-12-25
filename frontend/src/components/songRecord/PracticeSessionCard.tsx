@@ -314,7 +314,7 @@ function OwnedPracticeSessionCard({
 
   return (
     <div
-      className={`card tl-row ${styles.card} ${styles.tlRow || ''}`}
+      className={`card tl-row ${styles.card}`}
       data-session-id={session.sessionId}
       data-surface={surface}
       aria-label={`${session.date} ${t('episode.defaultTitle')}`}
@@ -328,7 +328,7 @@ function OwnedPracticeSessionCard({
           {titleText}
         </div>
         <div className={styles.headActs}>
-          <SafeLink className={`ghost mini ${styles.ghostMini}`} href={playHref}>
+          <SafeLink className={styles.actBtn} href={playHref}>
             {t('log.btnPractice')}
           </SafeLink>
           {communityEnabled() ? shareIcon : null}
@@ -368,7 +368,7 @@ function OwnedPracticeSessionCard({
         <div className={styles.partsSection} aria-label={t('episode.aria.details')}>
           <button
             type="button"
-            className={`ghost mini btnAccordion ${styles.partsToggleBtn}`}
+            className={`btnAccordion ${styles.partsToggleBtn}`}
             aria-expanded={partsOpen}
             aria-controls={`sessionParts-${surface}-${session.sessionId}`}
             onClick={() => setPartsOpen((prev) => !prev)}
@@ -435,7 +435,7 @@ function OwnedPracticeSessionCard({
         <div className={styles.sessionMemoAct}>
           <button
             type="button"
-            className={`ghost mini ${styles.ghostMini}`}
+            className={styles.actBtn}
             disabled={savingMemo}
             onClick={handleSaveMemo}
           >
@@ -453,7 +453,7 @@ function OwnedPracticeSessionCard({
           ) : sharesError && !sharePost ? (
             <div className={styles.shareErrorRow}>
               <span className={styles.shareErrorText}>{t('episode.share.stateError')}</span>
-              <button type="button" className="ghost mini" onClick={invalidate}>
+              <button type="button" className={styles.actBtn} onClick={invalidate}>
                 {t('episode.retry')}
               </button>
             </div>

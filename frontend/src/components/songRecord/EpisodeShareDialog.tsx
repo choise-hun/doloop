@@ -2,6 +2,7 @@
 // S3b-3: 카드 미리보기 + 말풍선 코멘트 + 녹음 칩(D4~D11), 계정 단위 동의(D6), 경합 방어(D15).
 import { DialogCloseButton } from '../common/IconButton';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import controls from '../common/controls.module.css';
 import styles from './EpisodeShareDialog.module.css';
 import { auth, useAuth } from '../../lib/auth';
 import {
@@ -586,7 +587,7 @@ export function EpisodeShareDialog({
                   <button
                     id="shareRecordingReagree"
                     type="button"
-                    className={`ghost mini ${styles.reagreeBtn}`}
+                    className={controls.ghost}
                     disabled={consentBusy || submitting}
                     onClick={() => void handleAgree()}
                   >
@@ -643,7 +644,7 @@ export function EpisodeShareDialog({
         )}
 
         {phase === 'error' && (
-          <button type="button" className={`ghost mini ${styles.retryBtn}`} onClick={() => void loadConsent()}>
+          <button type="button" className={`${controls.ghost} ${styles.retryBtn}`} onClick={() => void loadConsent()}>
             {t('episode.retry')}
           </button>
         )}

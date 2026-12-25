@@ -317,3 +317,45 @@ test('DR-11: 왼쪽 전용 2px 이상 세로 띠와 옛 띠 토큰을 쓰지 않
   const bad = [...cssFiles, overlay].flatMap(({ rel, src }) => leftBars(src).map((b) => rel + ' → ' + b));
   assert.deepEqual(bad, [], '왼쪽 색 띠. 카드는 네 변 1px --seam-hairline, 선택은 --select-bg 면을 쓴다');
 });
+
+// 정의되지 않은 클래스만 붙은 버튼·입력은 브라우저 기본 모양으로 나온다(ghost·mini 사고, 2026-12-25).
+test('DR-12: 화면 코드가 쓰는 CSS 모듈 클래스와 컨트롤 클래스는 실제로 정의돼 있다', () => {
+  const ts = require('typescript');
+  const classesOf = (src) => new Set(
+    [...src.replace(/\{[^{}]*\}/g, '{}').matchAll(/\.([A-Za-z_][\w-]*)/g)].map((m) => m[1]),
+  );
+  const byPath = new Map(cssFiles.map((f) => [f.rel, classesOf(f.src)]));
+  const globals = new Set(cssFiles.filter((f) => !f.rel.endsWith('.module.css')).flatMap((f) => [...byPath.get(f.rel)]));
+  const walkTsx = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? walkTsx(p) : p.endsWith('.tsx') ? [p] : [];
+  });
+  const files = walkTsx(CSS_ROOT);
+  assert.ok(files.length >= 20, 'tsx 파일 수가 예상보다 적음: ' + files.length);
+  const bad = [];
+  for (const abs of files) {
+    const rel = path.relative(ROOT, abs).split(path.sep).join('/');
+    const sf = ts.createSourceFile(abs, fs.readFileSync(abs, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const at = (n) => `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+    const modules = new Map();
+    for (const s of sf.statements) {
+      if (!ts.isImportDeclaration(s) || !s.moduleSpecifier.text.endsWith('.module.css') || !s.importClause?.name) continue;
+      const target = path.relative(ROOT, path.resolve(path.dirname(abs), s.moduleSpecifier.text)).split(path.sep).join('/');
+      modules.set(s.importClause.name.text, byPath.get(target));
+    }
+    const visit = (n) => {
+      if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && ts.findAncestor(n, ts.isJsxAttribute)?.name.getText() === 'className') {
+        const known = modules.get(n.expression.text);
+        if (known && !known.has(n.name.text)) bad.push(`${at(n)} ${n.getText()}`);
+      }
+      if (ts.isJsxAttribute(n) && n.name.getText() === 'className' && n.initializer && ts.isStringLiteral(n.initializer)
+        && ['button', 'input', 'select', 'textarea'].includes(n.parent.parent.tagName.getText())) {
+        const names = n.initializer.text.split(/\s+/).filter(Boolean);
+        if (!names.some((c) => globals.has(c))) bad.push(`${at(n)} "${n.initializer.text}"`);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  assert.deepEqual(bad, [], '정의되지 않은 클래스');
+});

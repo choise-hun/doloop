@@ -215,7 +215,7 @@ export function TakeItemRow({
       </div>
       <button
         type="button"
-        className={`ghost mini ${styles.ghostMini}`}
+        className={styles.ghostMini}
         disabled={loadingPlay}
         onClick={() => void handlePlay()}
       >
@@ -223,14 +223,14 @@ export function TakeItemRow({
       </button>
       <button
         type="button"
-        className={`ghost mini btnComplete ${styles.ghostMini} ${styles.btnComplete} ${completed ? styles.btnCompleted : ''}`}
+        className={`btnComplete ${styles.ghostMini} ${styles.btnComplete} ${completed ? styles.btnCompleted : ''}`}
         onClick={() => void handleCompleteToggle()}
       >
         {completed ? t('record.btnCompleted') : t('record.btnComplete')}
       </button>
       <button
         type="button"
-        className={`ghost mini btnDelete ${styles.ghostMini} ${styles.btnDelete}`}
+        className={`btnDelete ${styles.ghostMini} ${styles.btnDelete}`}
         disabled={deleting}
         onClick={() => void handleDelete()}
       >
@@ -382,7 +382,7 @@ export function AbCompare({ abPair, activeUid, idPrefix = '' }: AbCompareProps):
           </span>
           <button
             type="button"
-            className={`ghost mini ${styles.ghostMini}`}
+            className={styles.ghostMini}
             id={prefId(idPrefix, 'abPlayA')}
             disabled={abBusySlot === 'A'}
             onClick={() => abPair && void handlePlayAbSlot('A', abPair[0])}
@@ -409,7 +409,7 @@ export function AbCompare({ abPair, activeUid, idPrefix = '' }: AbCompareProps):
           </span>
           <button
             type="button"
-            className={`ghost mini ${styles.ghostMini}`}
+            className={styles.ghostMini}
             id={prefId(idPrefix, 'abPlayB')}
             disabled={abBusySlot === 'B'}
             onClick={() => abPair && void handlePlayAbSlot('B', abPair[1])}
@@ -473,7 +473,7 @@ export function SessionTimeline({
   const tlId = idPrefix ? `${idPrefix}Timeline` : 'detailTimeline';
 
   return (
-    <div id={tlId} className={styles.timelineWrap}>
+    <div id={tlId}>
       {loading ? (
         <p className={`empty ${styles.empty}`}>{t('record.loading')}</p>
       ) : sessions.length === 0 ? (
@@ -499,7 +499,7 @@ export function SessionTimeline({
             <div className={styles.tlMoreRow}>
               <button
                 type="button"
-                className={`ghost mini ${styles.ghostMini}`}
+                className={styles.ghostMini}
                 onClick={() => setExpanded(true)}
               >
                 {t('record.btnMore')}

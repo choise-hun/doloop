@@ -12,6 +12,8 @@
   align-items: center;
 }
 .setPoint {
+  font-family: inherit;
+  font-size: 14px;
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -50,6 +52,8 @@
   border-bottom: 1px solid var(--line);
 }
 .pick {
+  font-family: inherit;
+  font-size: 14px;
   flex: 1;
   border: none;
   background: transparent;

@@ -1026,7 +1026,7 @@ function ToggleBody({ block, textProps, setText, autoFocus }: BlockItemProps & {
   setText(field: 'text' | 'detail'): (text: string) => void;
 }) {
   const [open, setOpen] = useState(true); // 보기 상태 — 본문·rev와 무관
-  return <div className={styles.toggle}>
+  return <div>
     <div className={styles.toggleHead}>
       <button type="button" className={styles.iconBtn} aria-expanded={open}
         aria-label={t(open ? 'notes.block.toggleClose' : 'notes.block.toggleOpen')} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>

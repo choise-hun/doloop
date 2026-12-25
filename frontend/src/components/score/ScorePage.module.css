@@ -149,6 +149,8 @@
 }
 .railScroll::-webkit-scrollbar { display: none; }
 .railItem {
+  font-family: inherit;
+  font-size: 14px;
   display: flex;
   flex: none;
   flex-direction: column;

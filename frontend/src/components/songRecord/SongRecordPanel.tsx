@@ -187,7 +187,7 @@ function OwnedSongRecordPanel({
           {summaryMeta && <span className={`meta ${styles.meta}`}>{summaryMeta}</span>}
         </div>
         <SafeLink
-          className={`ghost mini ${styles.ghostMini}`}
+          className={styles.ghostMini}
           href={`log.html?song=${encodeURIComponent(songId)}`}
         >
           {t('record.linkLog')}
@@ -199,7 +199,7 @@ function OwnedSongRecordPanel({
           <span className={`meta ${styles.meta}`}>{t('record.loadErr')}</span>
           <button
             type="button"
-            className={`ghost mini ${styles.ghostMini}`}
+            className={styles.ghostMini}
             onClick={() => void loadSongRecord(songId, activeUid)}
           >
             {t('record.retry')}
