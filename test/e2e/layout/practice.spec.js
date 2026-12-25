@@ -529,7 +529,7 @@ test('DS23-P4 다크: 네 변 1px 줄눈(SB-1)·평면 배경 (1280)', async ({ 
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const ctl = await page.locator('#ppCtl').evaluate(ds23Box);
   expect(ctl.widths).toBe('1px');
-  expect(ctl.colors).toBe('rgb(48, 48, 46)');
+  expect(ctl.colors).toBe('rgb(38, 40, 45)');
   const play = await page.locator('#ppPlayCard').evaluate(ds23Box);
   expect(play.bgImage).toBe('none'); // UF-1 D1: 그라데이션 두께감 제거
 });

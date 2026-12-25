@@ -27,7 +27,7 @@ const REQUIRED_TOKENS = [
   '--accent', '--accent-ink', '--blue-vivid', '--blue-deep', '--accent-text', '--link',
   '--root', '--root-ink', '--guide', '--guide-ink', '--other', '--other-line',
   '--orange-vivid', '--orange-terra', '--now', '--now-ink', '--now-ring', '--moved',
-  '--wood', '--wood-line', '--string', '--good', '--bad',
+  '--wood', '--wood-line', '--string', '--good', '--bad', '--media-bg', '--media-ink',
   '--font-body', '--font-mono', '--font-display',
   '--radius-pill', '--radius-block', '--radius-card',
   '--paper', '--cream', '--surface3', '--ink-strong', '--fill1', '--fill2', '--fill3',

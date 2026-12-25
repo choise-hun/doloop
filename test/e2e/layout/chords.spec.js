@@ -297,7 +297,7 @@ test('DS23-C4 다크: 네 변 1px 줄눈, 지판 나무 토큰 그대로 (1280)'
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const card = await chCardOf(page, '#sc-board');
   expect(card.widths).toBe('1px');
-  expect(card.colors).toBe('rgb(48, 48, 46)');
+  expect(card.colors).toBe('rgb(38, 40, 45)');
   const tk = await chTokens(page);
   const wood = await page.locator('#sc-board svg.fb .wood').first().evaluate((el) => getComputedStyle(el).fill);
   expect(wood).toBe(tk.wood);

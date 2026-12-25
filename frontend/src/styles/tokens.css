@@ -3,7 +3,7 @@
  * 1. 순백(#FFFFFF)은 쓰지 않는다. 라이트는 쿨 미네랄 뉴트럴(바탕 #ECEEF0, 표면 #F1F4F7)이 기본이다.
  * 2. 메뉴·탭 바·프레임은 무채색(--bg·--surface·--cream·--seam-hairline). 유채색 --fill1~3은 표지·지판·색 견본·목록 선택의 옅은 면·작은 상태 점·메뉴 밑줄·대표 주 행동 1개에만 쓴다.
  *    왼쪽에만 있는 2px 이상 세로 띠는 두지 않는다(SB-1, design_rules DR-11).
- * 3. 주황(#E64D01, 다크 #FF6B2B)은 표시·테두리·대표 버튼 채움에만 쓰고 글자색으로 쓰지 않는다. 파랑은 기존 링크·지판 근음 전용이다.
+ * 3. 주황(#E64D01, 다크 #FF6B2B)은 표시·테두리·대표 버튼 채움에만 쓰고 글자색으로 쓰지 않는다. 예외로 지판의 지금 칠 음(--now)은 주황으로 채운다. 파랑은 기존 링크 전용이다(DC-1: 지판 근음은 먹색).
  * 4. 곡률은 필(9999px)·블록(3px)·직각(0px) 세 형태 토큰과 원형 점 50%만 쓴다. 그 밖의 직접 수치는 금지한다.
  * 5. 색 토큰을 추가하면 라이트 :root와 다크 두 블록에 모두 넣는다(design_rules DR-8). 파생 색은 미리 계산한 hex로 둔다.
  */
@@ -21,23 +21,25 @@
   --accent: #1d1d1f;
   --accent-ink: #F1F4F7;
 
-  /* 3. 파랑 (기존 링크·지판 전용, 새 화면에는 쓰지 않는다) */
+  /* 3. 파랑 (기존 링크 전용, 새 화면에는 쓰지 않는다) */
   --blue-vivid: #1f3fc3;
   --blue-deep: #0b369a;
   --accent-text: #1f3fc3;
   --link: #1f3fc3;
-  --root: #1f3fc3;
-  --root-ink: #F1F4F7;
-  --guide: #c9cfee;
-  --guide-ink: #191265;
-  --other: #e1e0d6;
-  --other-line: #a3a196;
 
-  /* 4. 포인트 주황 (표시·테두리 전용, 글자색 금지) */
+  /* 지판 음 (DC-1: 근음 = 먹 채움, 가이드톤 = 먹 테두리, 그 밖 = 회색 테두리, 지금 칠 음 = 주황 채움) */
+  --root: var(--ink);
+  --root-ink: var(--surface);
+  --guide: var(--surface);
+  --guide-ink: var(--ink);
+  --other: var(--surface);
+  --other-line: var(--muted);
+
+  /* 4. 포인트 주황 (표시·테두리·지금 칠 음의 채움, 글자색 금지) */
   --orange-vivid: #e64d01;
   --orange-terra: #e64d01;
-  --now: #f3d3bf;
-  --now-ink: #1d1d1f;
+  --now: var(--orange-vivid);
+  --now-ink: #111214;
   --now-ring: #e64d01;
   --moved: #e64d01;
 
@@ -49,6 +51,7 @@
   --bad: #b3261e;
   --scrim: rgb(0 0 0 / 0.45);
   --media-bg: #000000;
+  --media-ink: #F1F4F7;
 
   /* 6. 타이포그래피 */
   --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -99,29 +102,29 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #171716;
-    --surface: #20201e;
-    --surface2: #2b2a27;
-    --ink: #ecece4;
+    --bg: #0D0E10;
+    --surface: #16171A;
+    --surface2: #202226;
+    --ink: #ECEEF0;
     --ink-navy: #e2e5fb;
-    --muted: #9c9a92;
-    --line: #3a3935;
-    --accent: #ecece4;
-    --accent-ink: #171716;
+    --muted: #8E9298;
+    --line: #2E3035;
+    --accent: #ECEEF0;
+    --accent-ink: #16171A;
     --blue-vivid: #5c74f0;
     --blue-deep: #3b52c4;
     --accent-text: #9aa8f5;
     --link: #9aa8f5;
-    --root: #5c74f0;
-    --root-ink: #141413;
-    --guide: #2f3770;
-    --guide-ink: #e2e5fb;
-    --other: #2e2d2a;
-    --other-line: #8c8a80;
+    --root: var(--ink);
+    --root-ink: var(--surface);
+    --guide: var(--surface);
+    --guide-ink: var(--ink);
+    --other: var(--surface);
+    --other-line: var(--muted);
     --orange-vivid: #ff6b2b;
     --orange-terra: #ff6b2b;
-    --now: #f3d3bf;
-    --now-ink: #1d1d1f;
+    --now: var(--orange-vivid);
+    --now-ink: #0D0E10;
     --now-ring: #ff6b2b;
     --moved: #ff6b2b;
     --wood: #1e1e1c;
@@ -131,57 +134,58 @@
     --bad: #f2867c;
     --scrim: rgb(0 0 0 / 0.6);
     --media-bg: #000000;
-    --paper: #242422;
-    --cream: #20201E;
-    --surface3: #3A3935;
-    --ink-strong: #ECECE4;
+    --media-ink: #F1F4F7;
+    --paper: #1A1B1F;
+    --cream: #16171A;
+    --surface3: #3A3D42;
+    --ink-strong: #ECEEF0;
     --fill1: #FF6B2B;
     --point-text: #FF6B2B;
-    --fill2: #ECECE4;
+    --fill2: #ECEEF0;
     --fill3: #6C7D72;
     --select-bg: color-mix(in srgb, var(--fill2) 7%, transparent);
     --select-line: color-mix(in srgb, var(--muted) 50%, transparent);
-    --panel-frosted: #1E1E1D;
+    --panel-frosted: #131417;
     --anno-ink: #1D1D1F;
     --anno-red: #C62828;
     --anno-blue: #1F4FC3;
     --anno-green: #2E7D32;
     --anno-hl: #F5D90A;
     --page-paper: #FBFBF8;
-    --seam-hairline: #30302E;
-    --seam-highlight: #242422BF;
-    --relief-bottom-mid: #444340;
+    --seam-hairline: #26282D;
+    --seam-highlight: #1A1B1FBF;
+    --relief-bottom-mid: #44474D;
     --shadow-ambient: rgba(0, 0, 0, 0.35);
-    --streak-done: #3B403B;
+    --streak-done: #3A4047;
     --ref-ink: #8CB4C9;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #171716;
-  --surface: #20201e;
-  --surface2: #2b2a27;
-  --ink: #ecece4;
+  --bg: #0D0E10;
+  --surface: #16171A;
+  --surface2: #202226;
+  --ink: #ECEEF0;
   --ink-navy: #e2e5fb;
-  --muted: #9c9a92;
-  --line: #3a3935;
-  --accent: #ecece4;
-  --accent-ink: #171716;
+  --muted: #8E9298;
+  --line: #2E3035;
+  --accent: #ECEEF0;
+  --accent-ink: #16171A;
   --blue-vivid: #5c74f0;
   --blue-deep: #3b52c4;
   --accent-text: #9aa8f5;
   --link: #9aa8f5;
-  --root: #5c74f0;
-  --root-ink: #141413;
-  --guide: #2f3770;
-  --guide-ink: #e2e5fb;
-  --other: #2e2d2a;
-  --other-line: #8c8a80;
+  --root: var(--ink);
+  --root-ink: var(--surface);
+  --guide: var(--surface);
+  --guide-ink: var(--ink);
+  --other: var(--surface);
+  --other-line: var(--muted);
   --orange-vivid: #ff6b2b;
   --orange-terra: #ff6b2b;
-  --now: #f3d3bf;
-  --now-ink: #1d1d1f;
+  --now: var(--orange-vivid);
+  --now-ink: #0D0E10;
   --now-ring: #ff6b2b;
   --moved: #ff6b2b;
   --wood: #1e1e1c;
@@ -191,28 +195,29 @@
   --bad: #f2867c;
   --scrim: rgb(0 0 0 / 0.6);
   --media-bg: #000000;
-  --paper: #242422;
-  --cream: #20201E;
-  --surface3: #3A3935;
-  --ink-strong: #ECECE4;
+  --media-ink: #F1F4F7;
+  --paper: #1A1B1F;
+  --cream: #16171A;
+  --surface3: #3A3D42;
+  --ink-strong: #ECEEF0;
   --fill1: #FF6B2B;
   --point-text: #FF6B2B;
-  --fill2: #ECECE4;
+  --fill2: #ECEEF0;
   --fill3: #6C7D72;
   --select-bg: color-mix(in srgb, var(--fill2) 7%, transparent);
   --select-line: color-mix(in srgb, var(--muted) 50%, transparent);
-  --panel-frosted: #1E1E1D;
+  --panel-frosted: #131417;
   --anno-ink: #1D1D1F;
   --anno-red: #C62828;
   --anno-blue: #1F4FC3;
   --anno-green: #2E7D32;
   --anno-hl: #F5D90A;
   --page-paper: #FBFBF8;
-  --seam-hairline: #30302E;
-  --seam-highlight: #242422BF;
-  --relief-bottom-mid: #444340;
+  --seam-hairline: #26282D;
+  --seam-highlight: #1A1B1FBF;
+  --relief-bottom-mid: #44474D;
   --shadow-ambient: rgba(0, 0, 0, 0.35);
-  --streak-done: #3B403B;
+  --streak-done: #3A4047;
   --ref-ink: #8CB4C9;
   color-scheme: dark;
 }

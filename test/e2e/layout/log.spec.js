@@ -220,9 +220,9 @@ test('TR-L3 다크: 패널 표면·선택 날짜 fill1 다크 값·선택 행 �
   await page.goto('/log.html', { waitUntil: 'load' });
   await page.locator('#calGrid').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(36, 36, 34)');
+  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(26, 27, 31)');
   expect(await page.locator('#calGrid button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 107, 43)');
-  expect(await page.locator('#agendaPanel button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(236, 236, 228)');
+  expect(await page.locator('#agendaPanel button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(236, 238, 240)');
 });
 
 test('AS-3 기록 화면 곡 카드·상세 상태 변경은 ⋯ 메뉴 안 (1280)', async ({ page }) => {

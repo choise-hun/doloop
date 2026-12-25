@@ -297,7 +297,7 @@ test('DS21-N4 1280px 다크에서 바탕·PLAYER 색', async ({ page }) => {
   await open(page, '/privacy.html', 1280);
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bodyBg).toBe('rgb(23, 23, 22)');
+  expect(bodyBg).toBe('rgb(13, 14, 16)');
   const st = await playerStyle(page.locator('nav.site-nav a[href="practice.html"]'));
   // UR2-1: 다크에서도 다른 메뉴와 같은 글자색
   expect(st.color).toBe((await playerStyle(page.locator('nav.site-nav a[href="log.html"]'))).color);

@@ -569,10 +569,10 @@ test('DS22-8 다크 (1280)', async ({ page }) => {
 
   // SB-1: 다크도 띠 없이 네 변 --seam-hairline
   for (const sel of ['#weeklyStreakCard', '#vaultFrame', '#betterFrame']) {
-    await expect(page.locator(sel)).toHaveCSS('border-color', 'rgb(48, 48, 46)');
+    await expect(page.locator(sel)).toHaveCSS('border-color', 'rgb(38, 40, 45)');
     await expect(page.locator(sel)).toHaveCSS('border-width', '1px');
   }
-  expect(await page.locator('#progScope [data-scope="all"]').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(36, 36, 34)');
+  expect(await page.locator('#progScope [data-scope="all"]').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(26, 27, 31)');
 });
 
 // UF-1(2026-11-20 승인): 홈 최대 폭 1760(D2)·취향 칸 순서(취향 → 진행)
