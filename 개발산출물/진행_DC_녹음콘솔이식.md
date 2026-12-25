@@ -26,8 +26,9 @@
 | **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | **[PR #171](https://github.com/choise-hun/doloop/pull/171) 머지 완료** · [결과](결과/DC-2b.md) |
 | **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | [세부 명세](명세/DC-S_구현명세.md) 승인 · 서버 구현·중간 step 마감 검증 완료, **[PR #172](https://github.com/choise-hun/doloop/pull/172) 머지·운영 배포(V25) 완료** · [결과](결과/DC-S.md) |
 | **DC-3a** SCORES 본문 | 배치, 악보 카드, 계기판, 조작줄, `⋯` 시트·맞춤점 목록, 녹음 시트, 마디 구간 시트의 `곡 전체`·`지금 구간` (K8·K9) | 명세 §6.3, [화면 계약 §7](명세/화면계약_악보연습.md) | 두 방식 모두 한 마디씩 따라간다 | high | **완료, [PR #173](https://github.com/choise-hun/doloop/pull/173) 머지·운영 배포 완료** · [결과](결과/DC-3a.md) |
-| **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, PR 머지 대기**(`step/DC-3b`). [결과](결과/DC-3b.md) |
-| **DP-1** PRACTICE | 명세 §6.4 | 명세 §6.4 | 8탭과 CORE·PRO의 모든 선택지를 쓸 수 있다 | high | 대기 |
+| **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #174](https://github.com/choise-hun/doloop/pull/174) 머지·운영 배포 완료** · [결과](결과/DC-3b.md) |
+| **DP-1a** PRACTICE 허브·CORE·PRO | 허브, 계기판, 5도권 칸, 지판, 범례, 조작줄, 설정 창 | 명세 §6.4, [화면 계약 §6](명세/화면계약_악기연습실.md) | CORE·PRO의 모든 선택지를 쓸 수 있다 | high | **완료, [PR #175](https://github.com/choise-hun/doloop/pull/175) 검증 끝·머지 대기** — [결과](결과/DP-1a.md) |
+| **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, 화면 계약 §6(§7은 1b에서 추가), 이 파일 "DP-1a" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | 대기 |
 | **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5 | 날짜 선택과 처음·최근 비교 | medium | 대기 |
 | **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5 | 담기·재생·공유·신고 | medium | 대기 |
 | **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드 | high | 대기 |
@@ -298,3 +299,43 @@ PR #173 머지(`08010183`) 뒤 main을 동기화하고 `step/DC-3b`를 만들었
 
 - 변경 목록 20개가 `git status`와 일치했다. 빌드·`npm test`(662 통과·5 스킵), 전체 E2E 1,560 통과·1 실패(`E3-①` Mac 기존, 기준 커밋에서도 재현). 제품·테스트 코드는 고치지 않았다. [결과](결과/DC-3b.md)
 - 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-1(PRACTICE) 시니어 구현([구현 명세 §6.4](명세/DC_구현명세.md)).
+
+## DP-1a 시니어 구현 (2026-12-25 Mac · Claude)
+
+사용자가 DP-1을 **2개로 분할**(1a 허브·CORE·PRO·공통 부품 / 1b ALL 8탭)하고 BPM을 **모든 연습 30~220**으로 통일하기로 정했다. PR #174 머지(`42cbb0e4`) 뒤 main을 동기화하고 `step/DP-1`을 만들었다. main CI run 51743792134와 배포 run 51744661344 성공을 확인했다. 마감 종류는 **최소 step**이다. 서버 API·DB와 DP-2 이후 화면은 건드리지 않았다. 계약은 [화면 계약 §6](명세/화면계약_악기연습실.md)이다.
+
+### 변경 파일 (미커밋)
+- 제품: `components/chords/PracticeConsole.tsx`·`PracticeConsole.module.css`(새 파일: 계기판·5도권 칸·지판 틀·범례·조작줄), `GuidedPractice.tsx`·`GuidedPractice.module.css`, `GuidedSettingsDialog.tsx`, `guidedMusic.ts`, `usePracticeSettings.ts`, `ChordDiagrams.tsx`, `pages/ChordsPage.module.css`, `lib/i18n/{ko,en,ja}.mts`
+- 테스트: `test/dp1_guided_music.test.js`(새 파일), `test/e2e/instrument-practice.spec.js`, `test/e2e/layout/instrument-practice.spec.js`, `layout/chords.spec.js`
+- 문서: `명세/화면계약_악기연습실.md` §6, `명세/DC_구현명세.md` §6.4(BPM 범위), 이 파일, 인수인계 메모
+
+### 동작에서 알아 둘 것
+- 멈춘 뒤 ▶는 화면에 보이는 근음에서 이어진다. 전에는 처음 고른 루트로 돌아갔다. 근음·항목·값을 바꾸면 멈추고 바퀴가 0이 된다.
+- `−`/`+`는 재생을 멈추지 않고 다음 음부터 적용한다. 숫자 직접 입력은 멈춘다.
+- 진행 칸으로 바꾼 메이저/마이너는 화면에서만 유지하고, 설정 창에서 `적용`해야 계정에 저장한다. `usePracticeSettings`에 `onSaved`를 더했다.
+- 음 색을 근음·가이드톤(3·7도)·그 밖으로 나눴다. 전에는 근음이 아닌 음이 모두 가이드톤 색이었다. ALL 탭의 음 분류는 1b에서 맞춘다.
+- `NeckSvg`·`FretboardSvg`에서 나무 면과 점 장식을 뺐다. ALL의 가로 지판도 함께 바뀌었고, NOTES가 쓰는 `ChordBoxSvg`는 그대로다. `--wood`·`--wood-line`·`--string` 토큰은 명세대로 남겼지만 지금 쓰는 곳이 없다.
+- 시안에 없는 범례 `시작 근음`은 이미 있던 점선 고리를 설명하려고 더했다.
+- 보정: 세 자리 BPM은 820px 이하에서 32px, 379px 이하에서는 시작 스케일 칸이 한 줄을 따로 쓴다.
+
+### 흐름 점검 (결과 파일로 옮길 것)
+- F1 다음 행동: 허브는 세 칸, 안쪽은 ▶ 하나가 대표 행동이다.
+- F2 결과 표시: 재생하면 음 번호·지금 칠 음·5도권 칸이 움직이고 한 패턴이 끝나면 바퀴가 오른다.
+- F3 되돌리기: 설정은 닫으면 취소. 값 칸은 끝에서 처음으로 돌고, 설정의 `지금 항목`에서 바로 고른다.
+- F4 누름 수: 허브 → 재생 2번, 근음 5도 위 1번, 항목 바꾸기 1번.
+- F5 이상 상태: 잘못된 BPM은 이유를 적고 ▶를 막는다. 보이싱 없는 근음, 소리 실패, 설정 충돌·오프라인·401은 기존 안내를 유지한다.
+
+### 검증 (2026-12-25 Mac, 최종 코드)
+- `npm run build`(tsc 포함) 성공. `npm test` 670건 중 통과 665·건너뜀 5·실패 0. `git diff --check` 통과.
+- E2E 390 통과·실패 0: instrument-practice·chords_caged·chords_nps·chords_scroll·chords_instruments 36, layout/chords·theme-footer 91, layout/chords_instruments·progression-play·layout/progressions·layout/side-bar·i18n-lang·layout 132, layout/instrument-practice·layout/shell·layout/ui-polish 131.
+- 로컬 앱(node server.js, 가짜 API)을 1280, 900 다크, 390, 390 다크 영어, 320 일본어로 조작해 허브·재생·설정·건반·왼손 베이스·더블 스탑·ALL 지판을 화면으로 확인했다. 이때 찾아 고친 것: 데스크톱 스케일 이름 겹침, 1280px 지판 넘침, 악기를 바꾼 뒤 지판 위치.
+- 미실행: 전체 회귀(DP-1b 끝에서 1회), 실제 서버와 연결한 설정 동기화, 실제 소리 청취, 실기기, 커밋·push·PR·CI.
+
+### DP-1b 시작 때 물을 것
+- 보이싱 매트릭스: 지금은 코드 성질별 그림이 나오고 눌러 성질을 고른다. 시안은 전위 4장이다. 성질 선택을 둘 자리를 정해야 한다.
+- 드롭은 시안 3종, 실제 6종이다. 선택지는 줄이지 않는다.
+
+## DP-1a 주니어 4단계 (2026-12-25 Mac · Claude)
+
+- 변경 목록 20개가 `git status`와 일치했다. 빌드·`npm test`(665 통과·5 스킵), PRACTICE·chords·layout 관련 E2E 1,040 통과. 제품·테스트 코드는 고치지 않았다. [PR #175](https://github.com/choise-hun/doloop/pull/175) CI run 51746416211 통과, Codex 코드 리뷰 지적 0건. [결과](결과/DP-1a.md)
+- 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-1b(ALL 8탭) 시니어 구현. 시작 때 위 "DP-1b 시작 때 물을 것"부터 묻는다.

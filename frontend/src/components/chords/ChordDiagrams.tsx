@@ -105,7 +105,6 @@ export interface BlockSeqMilestoneSummary {
   summaryText: string;
 }
 
-const INLAY_FRETS = [3, 5, 7, 9, 15, 17, 19, 21];
 const MARK_FRETS = [3, 5, 7, 9, 12, 15, 17, 19, 21];
 
 export function dotClassOf(n: DiagramNote): string {
@@ -356,23 +355,6 @@ export function FretboardSvg({
       role="img"
       aria-label={label}
     >
-      <rect
-        className="wood"
-        x={Math.min(fx(xL), fx(xL + (to - first + 1) * W))}
-        y={T - 6}
-        width={(to - first + 1) * W}
-        height={GAP * 5 + 12}
-        rx={0}
-      />
-      {INLAY_FRETS.filter((f) => f >= first && f <= to).map((f) => (
-        <circle key={`inlay-${f}`} className="inlay" cx={xOf(f)} cy={T + GAP * 2.5} r={4} />
-      ))}
-      {12 >= first && 12 <= to && (
-        <>
-          <circle className="inlay" cx={xOf(12)} cy={T + GAP * 1.5} r={4} />
-          <circle className="inlay" cx={xOf(12)} cy={T + GAP * 3.5} r={4} />
-        </>
-      )}
       {fretLines.map((f) => {
         const x = fx(xL + (f - first + 1) * W);
         return (
@@ -483,7 +465,8 @@ export function NeckSvg({
   onNoteClick,
 }: NeckSvgProps): React.ReactElement {
   const n = open.length;
-  const VW = 1000;
+  // 화면에서 음 원이 시안의 반지름 12.5px에 가깝게 보이는 그림 폭(DP-1a)
+  const VW = 760;
   const L = showStringLabels ? 38 : 16;
   const R = 14;
   const T = 20;
@@ -499,7 +482,6 @@ export function NeckSvg({
   const xOf = (f: number) => fx(f === 0 ? L + OW / 2 : xL + (f - first + 0.5) * W);
   const lineX = (f: number) => (f < first ? L : xL + (f - first + 1) * W);
   const yOf = (s: number) => T + (n - 1 - s) * GAP;
-  const mid = T + (GAP * (n - 1)) / 2;
 
   const renderRect = (x1: number, x2: number, y: number, h: number, cls: string) => (
     <rect
@@ -529,16 +511,6 @@ export function NeckSvg({
 
   return (
     <svg className="fb sb" data-strings={n} viewBox={`0 0 ${VW} ${H}`} role="img" aria-label={label}>
-      {renderRect(xL, VW - R, T - 8, GAP * (n - 1) + 16, 'wood')}
-      {INLAY_FRETS.filter((f) => f >= first && f <= hi).map((f) => (
-        <circle key={`inlay-${f}`} className="inlay" cx={xOf(f)} cy={mid} r={5} />
-      ))}
-      {12 >= first && 12 <= hi && (
-        <>
-          <circle className="inlay" cx={xOf(12)} cy={mid - GAP} r={5} />
-          <circle className="inlay" cx={xOf(12)} cy={mid + GAP} r={5} />
-        </>
-      )}
       {fretLines.map((f) => {
         const x = fx(xL + (f - first + 1) * W);
         return (
@@ -592,7 +564,7 @@ export function NeckSvg({
           const text = resolveDiagramNoteText(m, labelMode, open);
           const pitch = m.pitch != null ? m.pitch : open[m.s] + m.f;
           const isLowest = Boolean(m.lowestRoot || m.isLowestRoot);
-          const r = m.ctx ? 10 : m.press ? 13 : 12;
+          const r = m.ctx ? 10 : 12.5;
           return (
             <g
               key={`nd-${m.s}-${m.f}-${m.ctx ? 'c' : 'p'}-${idx}`}

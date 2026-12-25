@@ -16,10 +16,12 @@ type SaveIssue =
   | { type: 'error'; message: string };
 
 export function usePracticeSettings({
-  uid, generation, restored, accessToken, onApply,
+  uid, generation, restored, accessToken, onApply, onSaved,
 }: {
   uid: string | null; generation: number; restored: boolean; accessToken?: string;
   onApply: (preferences: PracticePreferences) => void;
+  /** `적용`이 끝났을 때. 서버 값이 그대로여도 부른다 */
+  onSaved?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -187,6 +189,7 @@ export function usePracticeSettings({
     if (!current || busy.current || !restored || blockedToken.current !== null || !isSessionCurrent()) return;
     if (!uid) {
       apply({ revision: 0, preferences: current.preferences });
+      onSaved?.();
       close();
       return;
     }
@@ -220,6 +223,7 @@ export function usePracticeSettings({
       result ??= await run(controller, submitted);
       if (!active()) return;
       apply(result);
+      onSaved?.();
       busy.current = false;
       close();
     } catch (error) {
