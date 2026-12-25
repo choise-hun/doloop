@@ -444,3 +444,23 @@ test('DC1-03 데스크톱 검색은 글자가 있는 40px 필, 좁은 폭은 아
   await expect(btn.locator('span')).toBeHidden();
   await expect(btn).toHaveAccessibleName('곡·노트 검색');
 });
+
+// PR #169 리뷰: 업로드 두 줄이 늘어난 계정 메뉴는 낮은 화면에서 안쪽 스크롤한다
+for (const [width, height] of [[844, 390], [390, 480]]) {
+  test(`DC1-04 ${width}×${height} 계정 메뉴가 화면 안에 들고 로그아웃까지 닿는다`, async ({ page }) => {
+    await openNav(page, 'user', width);
+    await page.setViewportSize({ width, height });
+    await page.locator('#navAuth').click();
+    const panel = await page.locator('#navProfileMenu').boundingBox();
+    // 탭 바가 있는 폭은 그 위까지
+    const floor = width <= 820 ? (await page.locator('[data-tabbar]').boundingBox()).y : height;
+    expect(panel.y + panel.height).toBeLessThanOrEqual(floor);
+    await page.locator('#navMenuLogout').scrollIntoViewIfNeeded();
+    const hit = await page.locator('#navMenuLogout').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    expect(hit).toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+}

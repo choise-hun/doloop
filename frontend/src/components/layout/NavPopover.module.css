@@ -97,6 +97,9 @@
 .profilePanel {
   width: 296px;
   max-width: calc(100vw - 16px);
+  /* 낮은 화면(가로 폰)에서는 안쪽 스크롤. 고정된 상단 바에 붙어 있어 페이지 스크롤로는 닿지 않는다 */
+  max-height: calc(100dvh - var(--topbar-real-height) - 16px);
+  overflow-y: auto;
   padding: 6px 0;
 }
 
@@ -340,6 +343,10 @@
 
   .panel {
     top: calc(100% + 8px);
+  }
+
+  .profilePanel {
+    max-height: calc(100dvh - var(--topbar-real-height) - var(--tabbar-real-height, 62px) - env(safe-area-inset-bottom, 0px) - 16px);
   }
 
   .searchLabel,
