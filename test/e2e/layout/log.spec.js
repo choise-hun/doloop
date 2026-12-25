@@ -25,6 +25,8 @@ layoutSuite({
   ready: async (page) => {
     await page.locator('#pane-songs').waitFor();
     await page.locator('#songFilters').waitFor();
+    await page.locator('.song-card-toggle').first().click();
+    await page.locator('.song-detail-link').waitFor();
   },
   dark: 'userData',
 });
@@ -48,7 +50,7 @@ test('UI-1 T5 레이아웃 검증: LogPage 본문 폭 1200px(여백 40px씩 더�
   expect(Math.abs(box.width - 1200)).toBeLessThanOrEqual(1);
 });
 
-// DS2-3: TRAILS 4:6 전환 — 네 변 1px 패널(SB-1)·세그먼트 3px 틀·종이+밑줄 선택·필은 상태마다 1개 이하
+// DS2-3: TRAILS 4:6 전환 — 네 변 1px 패널(SB-1)·밑줄 탭·필은 상태마다 1개 이하. DP-2에서 표면·선 색을 시안 값으로 바꿨다
 async function lgTokens(page) {
   return page.evaluate(() => {
     const read = (prop, val) => {
@@ -59,7 +61,7 @@ async function lgTokens(page) {
       el.remove();
       return out;
     };
-    return { fill1: read('color', 'var(--fill1)'), paper: read('backgroundColor', 'var(--paper)'), inkStrong: read('color', 'var(--ink-strong)') };
+    return { fill1: read('color', 'var(--fill1)'), surface: read('backgroundColor', 'var(--surface)'), inkStrong: read('color', 'var(--ink-strong)') };
   });
 }
 const lgBox = (el) => {
@@ -122,15 +124,16 @@ test('TR-L1 데스크톱(1280·1150·768): 2열 패널 상·하단 일치, 원�
         const s = getComputedStyle(el);
         return { bg: s.backgroundColor, radius: s.borderTopLeftRadius, leftWidth: s.borderLeftWidth };
       });
-      expect(st).toEqual({ bg: tk.paper, radius: '3px', leftWidth: '1px' });
+      expect(st).toEqual({ bg: tk.surface, radius: '3px', leftWidth: '1px' });
     }
 
     // 밑줄 탭 및 개요 합계
     const selTab = await page.locator('#logTabs [aria-selected="true"]').evaluate((el) => {
       const s = getComputedStyle(el);
-      return { borderBottomWidth: s.borderBottomWidth, borderBottomColor: s.borderBottomColor };
+      return { shadow: s.boxShadow, height: el.getBoundingClientRect().height };
     });
-    expect(selTab.borderBottomWidth).toBe('2px');
+    expect(selTab.shadow).toContain('0px -3px 0px 0px inset');
+    expect(selTab.height).toBe(44);
     await expect(page.locator('#sumWeek')).toHaveText('40분');
     await expect(page.locator('#sumMonth')).toHaveText('1시간 30분');
 
@@ -186,15 +189,9 @@ for (const width of [767, 390]) {
   });
 }
 
-test('DS23-L2 곡 필터 세그먼트·곡 상세 필 1개·공용 버튼/메모 3px (1280)', async ({ page }) => {
+test('DS23-L2 곡 상세 필 1개·공용 버튼/메모 3px (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.userData);
-  await page.goto('/log.html#songs', { waitUntil: 'load' });
-  await page.locator('#songFilters').waitFor();
-  expect(await page.locator('#songFilters').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  for (const b of await page.locator('#songFilters button').all()) {
-    expect(await b.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('0px');
-  }
   const song = FIXTURES.longSongs(5)[0];
   await page.goto(`/log.html?song=${encodeURIComponent(song.id)}`, { waitUntil: 'load' });
   await page.locator('#detailResume').waitFor();
@@ -220,7 +217,7 @@ test('TR-L3 다크: 패널 표면·선택 날짜 fill1 다크 값·선택 행 �
   await page.goto('/log.html', { waitUntil: 'load' });
   await page.locator('#calGrid').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(26, 27, 31)');
+  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(22, 23, 26)');
   expect(await page.locator('#calGrid button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 107, 43)');
   expect(await page.locator('#agendaPanel button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(236, 238, 240)');
 });
@@ -232,8 +229,9 @@ test('AS-3 기록 화면 곡 카드·상세 상태 변경은 ⋯ 메뉴 안 (128
   await page.goto('/log.html#songs', { waitUntil: 'load' });
   await page.locator('.song-card').first().waitFor();
   await expect(page.getByRole('combobox', { name: '곡 상태' })).toHaveCount(0);
+  await page.locator('.song-card-toggle').first().click();
   const cardPatch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/api/v1/songs/' + song.id));
-  await page.getByRole('button', { name: '더 보기' }).first().click();
+  await page.locator('#songList').getByRole('button', { name: '더 보기' }).click();
   await page.getByRole('menuitem', { name: /곡 상태: 완료/ }).click();
   expect((await cardPatch).postDataJSON()).toEqual({ status: 'done' });
 

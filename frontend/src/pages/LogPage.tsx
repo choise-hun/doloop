@@ -25,8 +25,11 @@ import {
 import { safeUrl } from '../lib/security';
 import { t, getLang, onLangChange, type LocaleCode } from '../lib/i18n.mts';
 import { PracticeSessionCard } from '../components/songRecord/PracticeSessionCard';
+import { fmtTrailDay, TakeCompare } from '../components/songRecord/TakeCompare';
+import { loadSongTakes } from '../lib/takeAudio';
 import { fromSessionWithSong, deleteConfirmText } from '../lib/episode.mts';
 // i18n-keep: 'community.tab' 'log.sessionMeta' 'log.sessionSegment' 'log.durZero' 'log.calLess' 'log.calMore' 'log.dateRecords' 'log.recordsHeader' 호환 키 보존
+import controls from '../components/common/controls.module.css';
 import styles from './LogPage.module.css';
 
 export { fmtDuration, fmtTakeMeta };
@@ -168,9 +171,23 @@ export function sortAbTakes(t1: TakeDto, t2: TakeDto): [TakeDto, TakeDto] {
   return t1.recordedAt > t2.recordedAt ? [t2, t1] : [t1, t2];
 }
 
-// 개별 곡 카드 컴포넌트 (미저장 메모 격리)
+type SongTakes = { status: 'loading' | 'ready' | 'error'; map: Map<string, TakeDto[]> };
+
+const SONG_FILTERS = [
+  ['', 'log.filterAll'],
+  ['practicing', 'log.filterPracticing'],
+  ['paused', 'log.filterPaused'],
+  ['done', 'log.filterDone'],
+] as const;
+
+// 곡 한 줄과 펼친 비교 영역 (미저장 메모 격리)
 interface SongCardItemProps {
   song: SongDto;
+  expanded: boolean;
+  onToggle: () => void;
+  takesStatus: SongTakes['status'];
+  takes: TakeDto[];
+  onRetryTakes: () => void;
   onOpenDetail: (songId: string) => void;
   onUpdated: (updated: SongDto) => void;
   onRemoved: (songId: string) => void;
@@ -178,11 +195,10 @@ interface SongCardItemProps {
   captureView: () => () => boolean;
 }
 
-function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }: SongCardItemProps): React.ReactElement {
+function SongCardItem({ song, expanded, onToggle, takesStatus, takes, onRetryTakes, onOpenDetail, onUpdated, onRemoved, captureView }: SongCardItemProps): React.ReactElement {
   const [statusVal, setStatusVal] = useState(song.statusCode || 'practicing');
   const [memoVal, setMemoVal] = useState(song.memo || '');
   const [editingMemo, setEditingMemo] = useState(false);
-  const [expanded, setExpanded] = useState(false);
   const [busyStatus, setBusyStatus] = useState(false);
   const [busyMemo, setBusyMemo] = useState(false);
   const [busyDel, setBusyDel] = useState(false);
@@ -280,67 +296,42 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
     onSelect: () => void changeStatus(code),
   }));
 
-  return (
-    <article
-      className={`card song-card ${styles.songCard}`}
-      data-expanded={expanded ? 'true' : 'false'}
-      onClick={(e) => {
-        // 제목 링크·⋯ 메뉴·입력·단추를 뺀 나머지 영역을 누르면 펼침/접힘
-        if ((e.target as HTMLElement).closest('a,button,input,[role="menu"]')) return;
-        setExpanded((v) => !v);
-      }}
-    >
-      <div className={`song-card-head ${styles.songCardHead}`}>
-        <a
-          className={`song-detail-link ${styles.songDetailLink}`}
-          href={`log.html?song=${encodeURIComponent(song.id)}`}
-          title={song.title}
-          data-layout-ignore="G3: song title ellipsis"
-          onClick={(e) => {
-            e.preventDefault();
-            onOpenDetail(song.id);
-          }}
-        >
-          {song.title}
-        </a>
-        <MoreMenu
-          size={32}
-          label={t('record.btnMore')}
-          items={[
-            {
-              key: 'memo',
-              label: t('log.phSongMemo'),
-              onSelect: () => {
-                setExpanded(true);
-                setEditingMemo(true);
-              },
-            },
-            ...statusItems,
-            { key: 'delete', label: t('log.btnDeleteSong'), disabled: busyDel, onSelect: () => void handleDelete() },
-          ]}
-        />
-      </div>
+  const lastText = song.lastDate ? t('log.songLast', { date: fmtTrailDay(song.lastDate) }) : t('log.summaryNoRecord');
+  const countText = takesStatus === 'ready' ? t('practice.takeCount', { total: takes.length }) : '';
 
+  return (
+    <article className={`song-card ${styles.songCard}`} data-expanded={expanded ? 'true' : 'false'}>
       <button
         type="button"
         className={`song-card-toggle ${styles.songCardToggle}`}
-        aria-label={t('log.ariaToggleSong', { title: song.title })}
+        aria-label={[song.title, lastText, countText].filter(Boolean).join(', ')}
         aria-expanded={expanded}
         aria-controls={panelId}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={onToggle}
       >
-        <span className={styles.songCardArtist} title={song.artist || ''} data-layout-ignore="G3: song artist ellipsis">
-          {song.artist || ''}
-        </span>
-        <span className={styles.songCardChevron} aria-hidden="true" />
+        <small>{lastText}</small>
+        <b>{song.title}</b>
+        <em>{takesStatus === 'ready' ? takes.length : ''}</em>
       </button>
 
       {expanded && (
         <div id={panelId} className={styles.songCardBody}>
+          {takesStatus === 'loading' ? (
+            <p className={styles.empty} role="status">{t('record.loading')}</p>
+          ) : takesStatus === 'error' ? (
+            <p className={styles.empty} role="alert">
+              {t('log.takesFailed')}{' '}
+              <button type="button" className={styles.textLink} onClick={onRetryTakes}>{t('log.retry')}</button>
+            </p>
+          ) : takes.length < 2 ? (
+            <p className={styles.empty}>{t(takes.length ? 'log.compareOne' : 'log.emptyTakes')}</p>
+          ) : (
+            <TakeCompare first={takes[0]} recent={takes[takes.length - 1]} />
+          )}
           <div className={`meta ${styles.songCardMeta}`}>
-            {song.lastDate
+            {[song.artist, song.lastDate
               ? t('log.summaryRecent', { duration: fmtDuration(song.totalSeconds), date: song.lastDate })
-              : t('log.summaryNoRecent', { duration: fmtDuration(song.totalSeconds) })}
+              : t('log.summaryNoRecent', { duration: fmtDuration(song.totalSeconds) })].filter(Boolean).join(' · ')}
           </div>
 
           <div className={`song-card-edit ${styles.songCardFoot}`}>
@@ -379,9 +370,31 @@ function SongCardItem({ song, onOpenDetail, onUpdated, onRemoved, captureView }:
                 {hasMemo ? song.memo : `${t('log.phSongMemo')}…`}
               </button>
             )}
-            <SafeLink className={`song-resume-link ${styles.resumeLink}`} href={safeResumeHref}>
+          </div>
+          <div className={styles.songCardActions}>
+            <SafeLink className={`song-resume-link ${styles.textLink}`} href={safeResumeHref}>
               {t('log.btnResumePractice')}
             </SafeLink>
+            <a
+              className={`song-detail-link ${styles.textLink}`}
+              href={`log.html?song=${encodeURIComponent(song.id)}`}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                e.preventDefault();
+                onOpenDetail(song.id);
+              }}
+            >
+              {t('log.songAll')}
+            </a>
+            <MoreMenu
+              size={44}
+              label={t('record.btnMore')}
+              items={[
+                { key: 'memo', label: t('log.phSongMemo'), onSelect: () => setEditingMemo(true) },
+                ...statusItems,
+                { key: 'delete', label: t('log.btnDeleteSong'), disabled: busyDel, onSelect: () => void handleDelete() },
+              ]}
+            />
           </div>
         </div>
       )}
@@ -443,6 +456,8 @@ function OwnedLogPage(): React.ReactElement {
   // 탭 2: 곡 보관함 상태
   const [songFilter, setSongFilter] = useState<string>('');
   const [songsList, setSongsList] = useState<SongDto[]>([]);
+  const [songTakes, setSongTakes] = useState<SongTakes>(() => ({ status: 'loading', map: new Map() }));
+  const [openSongId, setOpenSongId] = useState<string | null>(null);
 
   // 탭 3: 곡 상세 및 A/B 비교 상태
   const [detailData, setDetailData] = useState<SongDetailResponse | null>(null);
@@ -495,6 +510,8 @@ function OwnedLogPage(): React.ReactElement {
     setLogState({ status: 'loading', requestKey: `guest:${todayKeyRef.current}`, data: null, errorMessage: '' });
     setExplicitSelectedDate(null);
     setSongsList([]);
+    setSongTakes({ status: 'loading', map: new Map() });
+    setOpenSongId(null);
     setDetailData(null);
     setAbSelected([]);
     setMsg({ text: '', kind: '' });
@@ -536,6 +553,19 @@ function OwnedLogPage(): React.ReactElement {
     }
   };
 
+  // 테이크 수·처음·최근 비교. 곡 목록 응답에는 테이크가 없어 세션에서 모은다(화면계약_TRAILS기록.md §5.3)
+  const loadTakes = async (uid: string, list: SongDto[]) => {
+    const mySeq = songsReqSeqRef.current;
+    const isCurrent = () => mountedRef.current && mySeq === songsReqSeqRef.current && auth.getUser()?.id === uid;
+    setSongTakes({ status: 'loading', map: new Map() });
+    try {
+      const map = await loadSongTakes(list, getLogTodayStr());
+      if (isCurrent()) setSongTakes({ status: 'ready', map });
+    } catch {
+      if (isCurrent()) setSongTakes({ status: 'error', map: new Map() });
+    }
+  };
+
   const loadSongsView = async (uid: string | null, statusFilter: string) => {
     if (!uid || !apiClient.isLoggedIn()) return;
     const mySeq = ++songsReqSeqRef.current;
@@ -543,8 +573,10 @@ function OwnedLogPage(): React.ReactElement {
     try {
       const list = await apiClient.songs.list(statusFilter);
       if (mySeq !== songsReqSeqRef.current || auth.getUser()?.id !== uid) return;
-      setSongsList(Array.isArray(list) ? list : []);
+      const songs = Array.isArray(list) ? list : [];
+      setSongsList(songs);
       setMsg({ text: '', kind: '' });
+      void loadTakes(uid, songs);
     } catch (e: any) {
       if (mySeq !== songsReqSeqRef.current || auth.getUser()?.id !== uid) return;
       setMsg({ text: (e && e.message) || t('log.loadSongsFailed'), kind: 'err' });
@@ -684,6 +716,7 @@ function OwnedLogPage(): React.ReactElement {
     () => ({
       fullDate: new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }),
       monthYear: new Intl.DateTimeFormat(intlLocale, { year: 'numeric', month: 'long' }),
+      month: new Intl.DateTimeFormat(intlLocale, { month: 'long' }),
       weekday: new Intl.DateTimeFormat(intlLocale, { weekday: 'long' }),
     }),
     [intlLocale]
@@ -726,12 +759,13 @@ function OwnedLogPage(): React.ReactElement {
       ? fmtDuration(effectiveSessionsData.summary.thisMonthSeconds)
       : '—';
 
-  const baseMonthText = formatters.monthYear.format(getLocalNoonDate(calendarModel.year, calendarModel.month, 1));
+  const baseMonthText = formatters.month.format(getLocalNoonDate(calendarModel.year, calendarModel.month, 1));
   const selectedNoonDate = getLocalNoonDate(selectedCell.year, selectedCell.month, selectedCell.day);
   const selectedDayNumText = String(selectedCell.day).padStart(2, '0');
   const selectedMonthText = formatters.monthYear.format(selectedNoonDate);
   const selectedWeekdayText = formatters.weekday.format(selectedNoonDate);
 
+  const activeFilter = SONG_FILTERS.find(([code]) => code !== '' && code === songFilter);
   const detailSong = detailData?.song || null;
   const detailSessions = detailData?.sessions || [];
 
@@ -801,20 +835,21 @@ function OwnedLogPage(): React.ReactElement {
     <AppShell variant="default" activeNav="trails">
       <div className={`log-page ${styles.logContainer}`}>
         <header id="logHeader" className={styles.headerBlock} hidden={!isGuest && Boolean(detailSongId)}>
+          <small className={styles.pageLabel} aria-hidden="true">TRAILS</small>
           <h1 className={`page-title ${styles.pageTitle}`}>TRAILS</h1>
           <p className={`page-sub ${styles.pageSub}`}>
             {t('log.pageSub')}
           </p>
           <div className={styles.overview} hidden={isGuest || Boolean(detailSongId)}>
             <nav
-              className={`tabs ${styles.tabs}`}
+              className={`tabs ${controls.tabs} ${styles.tabs}`}
               id="logTabs"
               role="tablist"
               aria-label={t('log.ariaViewRecords')}
             >
               <button
                 type="button"
-                className={`tab ${styles.tab}`}
+                className="tab"
                 role="tab"
                 id="tab-log"
                 aria-selected={activeTab === 'log'}
@@ -828,7 +863,7 @@ function OwnedLogPage(): React.ReactElement {
               </button>
               <button
                 type="button"
-                className={`tab ${styles.tab}`}
+                className="tab"
                 role="tab"
                 id="tab-songs"
                 aria-selected={activeTab === 'songs'}
@@ -852,7 +887,25 @@ function OwnedLogPage(): React.ReactElement {
                   <dd id="sumMonth">{monthTotalText}</dd>
                 </div>
               </dl>
-            ) : null}
+            ) : (
+              <div className={styles.filterRow} id="songFilters" role="group" aria-label={t('log.ariaSongFilters')}>
+                {activeFilter && (
+                  <button type="button" className={controls.chip} id="songFilterClear"
+                    aria-label={t('log.clearFilter', { label: t(activeFilter[1]) })} onClick={() => setSongFilter('')}>
+                    {t(activeFilter[1])} ×
+                  </button>
+                )}
+                <MoreMenu
+                  id="songFilterBtn"
+                  icon="filter"
+                  size={44}
+                  label={t('log.ariaSongFilters')}
+                  items={SONG_FILTERS.map(([code, labelKey]) => ({
+                    key: code || 'all', label: t(labelKey), checked: songFilter === code, onSelect: () => setSongFilter(code),
+                  }))}
+                />
+              </div>
+            )}
           </div>
         </header>
 
@@ -883,24 +936,21 @@ function OwnedLogPage(): React.ReactElement {
           <div className={styles.recordGrid}>
             <section
               id="calPanel"
-              className={`${styles.recordPanel} ${styles.calendarPanel}`}
-              aria-labelledby="calendarTitle"
+              className={styles.recordPanel}
+              aria-label={t('log.titleCalendar')}
               data-align-group="recordPanels:top,bottom@768"
             >
-              <div className={styles.sectionHead}>
-                <h2 id="calendarTitle" className={styles.sectionTitle}>{t('log.titleCalendar')}</h2>
-                <span className={styles.quiet} id="calendarMonth" hidden={!selectedCell.isNextMonth}>
-                  {baseMonthText}
-                </span>
-              </div>
               <div className={styles.dateHero} aria-live="polite">
                 <div className={styles.dateHeroNumber} id="selectedDay">{selectedDayNumText}</div>
                 <div className={styles.dateHeroCaption}>
-                  <strong id="selectedMonth">{selectedMonthText}</strong>
-                  <span id="selectedWeekday" className={styles.dateHeroWeekday}>{selectedWeekdayText}</span>
+                  <small>
+                    <span id="selectedMonth">{selectedMonthText}</span>
+                    <span id="calendarMonth" hidden={!selectedCell.isNextMonth}> · {t('log.calendarBase', { month: baseMonthText })}</span>
+                  </small>
+                  <strong id="selectedWeekday">{selectedWeekdayText}</strong>
                 </div>
               </div>
-              <div className={styles.calendarBody}>
+              <div>
                 <div className={`${styles.calendarGrid} ${styles.weekdays}`} aria-hidden="true">
                   {WEEKDAY_KEYS.map((wk) => (
                     <span key={wk}>{t(wk)}</span>
@@ -961,11 +1011,12 @@ function OwnedLogPage(): React.ReactElement {
             <section
               id="agendaPanel"
               ref={agendaRef}
-              className={`${styles.recordPanel} ${styles.agendaPanel}`}
+              className={styles.recordPanel}
               aria-label={t('log.ariaAgenda')}
               data-align-group="recordPanels:top,bottom@768"
             >
               <h2 className={styles.agendaTitle}>{t('log.titleAgenda')}</h2>
+              <div className={styles.agendaRows}>
               {agendaDays.map((cell) => {
                 const isSelected = cell.key === effectiveSelectedDate;
                 const noonDate = getLocalNoonDate(cell.year, cell.month, cell.day);
@@ -1002,7 +1053,7 @@ function OwnedLogPage(): React.ReactElement {
                     >
                       <span className={styles.dateRowMain}>
                         <strong>{weekdayText}</strong>
-                        <span className={styles.quiet}>
+                        <span className={styles.rowStatus}>
                           {hasPractice ? <i className={styles.practiceDot} data-practice-dot="true" aria-hidden="true" /> : null}
                           {rowStatusText}
                         </span>
@@ -1029,6 +1080,7 @@ function OwnedLogPage(): React.ReactElement {
                   </React.Fragment>
                 );
               })}
+              </div>
             </section>
           </div>
         </section>
@@ -1041,35 +1093,20 @@ function OwnedLogPage(): React.ReactElement {
           className={styles.logContainer}
           hidden={isGuest || Boolean(detailSongId) || activeTab !== 'songs'}
         >
-          <div className={`seg-pill ${styles.segPill}`} id="songFilters" role="group" aria-label={t('log.ariaSongFilters')}>
-            {(
-              [
-                ['', 'log.filterAll'],
-                ['practicing', 'log.filterPracticing'],
-                ['paused', 'log.filterPaused'],
-                ['done', 'log.filterDone'],
-              ] as const
-            ).map(([stCode, labelKey]) => (
-              <button
-                key={stCode || 'all'}
-                type="button"
-                className={styles.segBtn}
-                data-status={stCode}
-                aria-pressed={songFilter === stCode}
-                onClick={() => setSongFilter(stCode)}
-              >
-                {t(labelKey)}
-              </button>
-            ))}
-          </div>
-          <div className={`log-sessions ${styles.songGrid}`} id="songList">
+          <div className={`log-sessions ${styles.songRows}`} id="songList">
             {songsList.length === 0 ? (
-              <p className={`empty ${styles.empty}`}>{t('log.emptySongs')}</p>
+              msg.text ? null : <p className={`empty ${styles.empty}`}>{t(songFilter ? 'log.emptyFilteredSongs' : 'log.emptySongs')}</p>
             ) : (
               songsList.map((s) => (
                 <SongCardItem
                   key={s.id}
                   song={s}
+                  // 다른 탭·상세에서는 접어 재생을 멈춘다. 카드는 남겨 저장 안 한 메모를 지킨다
+                  expanded={openSongId === s.id && activeTab === 'songs' && !detailSongId}
+                  onToggle={() => setOpenSongId((prev) => (prev === s.id ? null : s.id))}
+                  takesStatus={songTakes.status}
+                  takes={songTakes.map.get(s.id) ?? []}
+                  onRetryTakes={() => { if (activeUid) void loadTakes(activeUid, songsList); }}
                   onOpenDetail={(sId) => {
                     setDetailSongId(sId);
                     window.history.pushState(null, '', `log.html?song=${encodeURIComponent(sId)}`);

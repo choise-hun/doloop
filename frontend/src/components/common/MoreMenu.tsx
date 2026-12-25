@@ -1,7 +1,7 @@
 // UR-2: 머리·카드의 `⋯` 부가 기능 메뉴. 단추는 상자 없는 아이콘, 목록은 단추 아래 오른쪽 정렬.
 // WAI-ARIA APG Menu Button: 단추 aria-haspopup·aria-expanded, Esc·바깥 누르기로 닫고 단추로 포커스를 돌려준다.
 import React, { useEffect, useRef, useState } from 'react';
-import { IconButton, NavIcon } from './IconButton';
+import { IconButton, NavIcon, type IconName } from './IconButton';
 import { SafeLink } from './SafeLink';
 import styles from './MoreMenu.module.css';
 
@@ -25,10 +25,12 @@ export interface MoreMenuProps {
   id?: string;
   alignGroup?: string;
   size?: 32 | 40 | 44;
+  /** 기본 ⋯. 필터처럼 고르는 메뉴는 그 아이콘을 쓴다 */
+  icon?: IconName;
   onOpen?: () => void;
 }
 
-export function MoreMenu({ label, items, id, alignGroup, size = 40, onOpen }: MoreMenuProps): React.ReactElement {
+export function MoreMenu({ label, items, id, alignGroup, size = 40, icon = 'more', onOpen }: MoreMenuProps): React.ReactElement {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -65,7 +67,7 @@ export function MoreMenu({ label, items, id, alignGroup, size = 40, onOpen }: Mo
 
   return (
     <div className={styles.wrap} ref={wrap}>
-      <IconButton ref={button} id={id} icon="more" size={size} label={label} aria-haspopup="menu" aria-expanded={open}
+      <IconButton ref={button} id={id} icon={icon} size={size} label={label} aria-haspopup="menu" aria-expanded={open}
         data-align-group={alignGroup} onClick={() => { if (!open) onOpen?.(); setOpen(!open); }} />
       {open && (
         <div className={styles.menu} role="menu" aria-label={label} onKeyDown={moveFocus}>

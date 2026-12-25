@@ -28,8 +28,8 @@
 | **DC-3a** SCORES 본문 | 배치, 악보 카드, 계기판, 조작줄, `⋯` 시트·맞춤점 목록, 녹음 시트, 마디 구간 시트의 `곡 전체`·`지금 구간` (K8·K9) | 명세 §6.3, [화면 계약 §7](명세/화면계약_악보연습.md) | 두 방식 모두 한 마디씩 따라간다 | high | **완료, [PR #173](https://github.com/choise-hun/doloop/pull/173) 머지·운영 배포 완료** · [결과](결과/DC-3a.md) |
 | **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #174](https://github.com/choise-hun/doloop/pull/174) 머지·운영 배포 완료** · [결과](결과/DC-3b.md) |
 | **DP-1a** PRACTICE 허브·CORE·PRO | 허브, 계기판, 5도권 칸, 지판, 범례, 조작줄, 설정 창 | 명세 §6.4, [화면 계약 §6](명세/화면계약_악기연습실.md) | CORE·PRO의 모든 선택지를 쓸 수 있다 | high | **완료, [PR #175](https://github.com/choise-hun/doloop/pull/175) 머지·운영 배포 완료** — [결과](결과/DP-1a.md) |
-| **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, [화면 계약 §7](명세/화면계약_악기연습실.md), 이 파일 "DP-1b 시니어 구현" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | **4단계 검증 완료, PR 머지 대기** · [결과](결과/DP-1b.md) |
-| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5 | 날짜 선택과 처음·최근 비교 | medium | 대기 |
+| **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, [화면 계약 §7](명세/화면계약_악기연습실.md), 이 파일 "DP-1b 시니어 구현" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #176](https://github.com/choise-hun/doloop/pull/176) 머지·운영 배포 완료** · [결과](결과/DP-1b.md) |
+| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) CI 통과·리뷰 지적 0건, 머지 대기** · [결과](결과/DP-2.md) |
 | **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5 | 담기·재생·공유·신고 | medium | 대기 |
 | **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드 | high | 대기 |
 
@@ -387,3 +387,47 @@ PR #175 머지(`ad4d7f78`) 뒤 main을 동기화하고 `step/DP-1b`를 만들었
 
 - 변경 목록 31개가 `git status`와 일치했다. 빌드·`npm test`(670 통과·5 스킵), 전체 E2E 1,594 통과·1 실패(`E3-①` Mac 기존). [PR #176](https://github.com/choise-hun/doloop/pull/176) Codex P2 3건을 고치고 `DP1B-S6`~`S8`을 더했다. [결과](결과/DP-1b.md)
 - 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-2(TRAILS) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K11·K12).
+
+## DP-2 시니어 구현 (2026-12-25 Mac · Claude)
+
+PR #176 머지(`6dd2fd5b`) 뒤 main을 동기화하고 `step/DP-2`를 만들었다. main CI run 51756922546과 배포 run 51757805389 성공을 확인했다. 마감 종류는 **최소 step**(전체 회귀 없음)이다. 서버 API·DB와 DP-3 이후 화면은 건드리지 않았다. 계약은 [화면 계약 §5](명세/화면계약_TRAILS기록.md)다.
+
+### 변경 파일 (미커밋)
+- 제품 새 파일: `frontend/src/lib/takeAudio.ts`(녹음 읽기·파형 계산·곡별 테이크 모으기), `frontend/src/components/songRecord/TakeCompare.tsx`·`TakeCompare.module.css`(처음·최근 비교)
+- 제품 수정: `frontend/src/pages/LogPage.tsx`·`LogPage.module.css`, `frontend/src/components/common/IconButton.tsx`(`filter` 아이콘), `MoreMenu.tsx`(`icon` 선택 속성), `frontend/src/lib/i18n/{ko,en,ja}.mts`
+- 테스트: 새 `test/dp2_take_audio.test.js`·`test/e2e/trails-songs.spec.js`, 수정 `test/e2e/layout/log.spec.js`
+- 문서: `명세/화면계약_TRAILS기록.md` §5, 이 파일, 인수인계 메모
+- **다른 저장소(`~/config`):** `redo/docs/rules/frontend-design.md` 아이콘 대응표에 필터 한 줄. 미커밋이다
+- **제외:** `명세/YT_구현명세.md`는 다른 작업 것이다. `git add -A`를 쓰지 않는다
+
+### 동작에서 알아 둘 것
+- 명세가 말한 `SongRecordParts.*`는 바꾸지 않았다. PLAYER와 곡 상세가 함께 쓰고, 비교 줄은 새 부품으로 충분했다.
+- 테이크 수는 곡 목록 응답에 없어 `GET /sessions`를 366일씩 나눠 읽어 센다. 기록이 많은 계정에서는 곡 탭의 요청이 커진다. 느리면 서버 목록에 테이크 수를 넣는 변경을 따로 제안한다.
+- 곡을 펼치면 두 녹음 파일을 내려받는다. Drive 녹음은 연결된 동안에만 미리 읽는다. 20MB가 넘는 파일은 파형 없이 재생만 한다.
+- 곡 이름을 누르면 전에는 곡 상세로 갔고 이제 펼친다. 상세는 `곡 기록 모두 보기 →`로 한 번 더 누른다(K12).
+
+### 시안과 다른 곳
+| 곳 | 이유 |
+| --- | --- |
+| 이번 주·이번 달이 `2.2h`가 아니라 `1시간 30분` | 계약의 기존 시간 형식 유지 |
+| 세션 카드가 시안보다 길다 | 듣기·구간 완료·삭제·메모 등 기존 기능 유지 |
+| 날짜 줄과 곡 줄에 여백·구분선이 있다 | 시안 화면에서는 초기화 CSS가 지운 값이다(명세 §2.1, 적힌 값이 기준) |
+| 곡 목록 맨 위 2px 선이 없다 | 개요 줄의 2px 선과 겹쳐 두 줄로 보인다 |
+| 펼친 영역에 누적 시간·메모·링크·`⋯` | K11·K12와 기존 기능 |
+
+### 흐름 점검 (결과 파일로 옮길 것)
+- F1 다음 행동: 곡 줄 → 비교 줄이 대표 행동이고, 이어서 연습과 모두 보기가 그 아래 있다.
+- F2 결과 표시: 재생 중인 쪽이 먹색이 되고 `0:01 / 0:32`로 위치가 움직인다. 걸린 필터는 칩으로 보인다.
+- F3 되돌리기: 줄을 다시 누르면 접히고 재생도 멈춘다. 필터는 칩으로 푼다. 상세에서 뒤로 오면 펼친 곡이 남는다.
+- F4 누름 수: 비교 듣기 2번(전에는 상세에서 A·B를 고르고 듣기까지 6번 이상). 곡 상세 2번(전 1번), 상태 변경 3번(전 2번).
+- F5 이상 상태: 테이크 0개·1개, 조회 실패(숫자를 비우고 다시 시도), 재생 실패(다시 누르면 새로 받음), 빈 필터 결과.
+
+### 검증 (2026-12-25 Mac, 최종 코드)
+- `npm run build`(tsc 포함) 성공. `npm test` 통과 673·건너뜀 5·실패 0. `git diff --check` 통과.
+- E2E 97 통과·실패 0: trails-songs, trails-record, xss, practice-record, theme-footer, i18n-lang, layout/log, layout/share-dialog.
+- 로컬 앱(`node server.js`, 가짜 API)에서 날짜 선택·다음 달·펼치기·재생·필터·상세 왕복을 조작했다. 390·1280 라이트를 시안과 나란히 보고 다크, 영어·일본어 320·390도 확인했다. 캡처는 Git 제외 경로 `test-results/dp2/`에 있다.
+- 미실행: 전체 회귀(DP-4 끝에서 1회), 실제 서버 연결, 실제 Supabase·Drive 녹음의 파형과 소리, 실기기(iOS에서 webm 녹음은 파형이 평평할 수 있다), 커밋·push·PR·CI.
+
+### 4단계 (2026-12-25 Mac · Claude)
+[PR #177](https://github.com/choise-hun/doloop/pull/177)를 열었다. 메모 저장 실패 때 초안이 사라지는 결함 1건을 고쳤다(`DP2-S8`). 검증·CI·리뷰는 [결과/DP-2](결과/DP-2.md). `~/config` `9f27240` push.
+- 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-3(FEED) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K13~K15).

@@ -1,0 +1,62 @@
+/* DP-2: 시안 .cmp·.wf */
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.take {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.key {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wave {
+  display: block;
+  width: 100%;
+  height: 44px;
+  fill: var(--surface3);
+}
+
+.take small {
+  grid-column: 2;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.take[data-on="true"] .key {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.take[data-on="true"] .wave {
+  fill: var(--ink);
+}
+
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 13px;
+}

@@ -11,58 +11,51 @@
   gap: 8px;
 }
 
+.pageLabel {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+/* DP-2: 시안 .ttl·.sub·.ov (화면계약_TRAILS기록.md §5.1) */
 .pageTitle {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(24px, 5vw, 38px);
-  line-height: 1.1;
-  font-weight: 900;
-  letter-spacing: -0.02em;
+  font-size: clamp(36px, 7vw, 56px);
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
 
 .pageSub {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
+  font-weight: 600;
 }
 
-/* TRAILS 기록 화면 계약 §1: 개요 줄(밑줄 탭 + 이번 주·이번 달 합계) */
 .overview {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  gap: 8px 20px;
-  margin-top: 4px;
-  border-bottom: 1px solid var(--seam-hairline);
+  align-items: flex-end;
+  gap: 8px 16px;
+  border-bottom: 2px solid var(--ink);
 }
 
-.tabs {
+.overview .tabs {
+  border-bottom: 0;
+}
+
+.filterRow {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 4px;
+  margin-left: auto;
 }
 
-.tab {
-  font: inherit;
-  font-weight: 700;
-  font-size: 14px;
-  min-height: 40px;
-  padding: 8px 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.tab[aria-selected="true"] {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
-}
-
-.tab:focus-visible,
+.songCardToggle:focus-visible,
 .calDay:focus-visible,
 .dateRow:focus-visible {
   outline: 2px solid var(--fill1);
@@ -71,28 +64,30 @@
 
 .totals {
   display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin: 0 0 4px;
+  gap: 18px;
+  margin: 0;
+  padding-bottom: 8px;
 }
 
 .totals div {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
 .totals dt {
   font-size: 12px;
+  font-weight: 700;
   color: var(--muted);
 }
 
 .totals dd {
   margin: 0;
-  font-size: 15px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
 }
 
 /* TRAILS 기록 2열 패널(달력 + 날짜별 기록) */
@@ -104,68 +99,52 @@
 }
 
 .recordPanel {
-  min-width: 0;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--paper);
-}
-
-.calendarPanel {
   display: flex;
   flex-direction: column;
-  padding: clamp(12px, 3vw, 24px);
+  gap: 10px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--surface);
 }
 
-.sectionHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-.sectionTitle {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.quiet {
-  color: var(--muted);
-  font-size: 13px;
+.rowStatus {
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .dateHero {
-  padding: 8px 0 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
 }
 
 .dateHeroNumber {
+  font-family: var(--font-display);
   font-size: clamp(48px, 7vw, 82px);
-  line-height: 1;
-  font-weight: 900;
+  line-height: 0.86;
+  font-weight: 700;
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 
 .dateHeroCaption {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  align-items: baseline;
-  flex-wrap: wrap;
+  flex-direction: column;
+  min-width: 0;
+  padding-bottom: 4px;
+}
+
+.dateHeroCaption small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .dateHeroCaption strong {
-  font-size: 18px;
-}
-
-.dateHeroWeekday {
-  font-size: 15px;
-  color: var(--muted);
-}
-
-.calendarBody {
-  margin-top: auto;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .calendarGrid {
@@ -179,6 +158,7 @@
   color: var(--muted);
   text-align: center;
   font-size: 12px;
+  font-weight: 700;
 }
 
 .calBlank {
@@ -191,24 +171,26 @@
   justify-self: center;
   min-width: 0;
   padding: 0;
-  border: 1px solid var(--seam-hairline);
+  border: 1px solid var(--line);
   border-radius: 50%;
-  background: var(--paper);
+  background: transparent;
   color: var(--ink);
   font: inherit;
+  font-family: var(--font-display);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
 .calDay[data-next-month="true"] {
   border-style: dashed;
+  color: var(--muted);
 }
 
 .hasRecord {
   background: var(--ink);
-  color: var(--paper);
+  color: var(--surface);
   border-color: var(--ink);
 }
 
@@ -222,8 +204,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px 12px;
+  gap: 6px 14px;
   margin-top: 10px;
   font-size: 12px;
   color: var(--muted);
@@ -232,14 +213,14 @@
 .legend span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .legend i {
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  border: 1px solid var(--seam-hairline);
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--line);
   border-radius: 50%;
 }
 
@@ -253,16 +234,17 @@
   border-color: var(--fill1);
 }
 
-.agendaPanel {
-  display: flex;
-  flex-direction: column;
-}
-
 .agendaTitle {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  padding: 14px 16px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.agendaRows {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 
 .dateRow {
@@ -275,22 +257,27 @@
   min-height: 56px;
   gap: 12px;
   border: 0;
-  border-top: 1px solid var(--seam-hairline);
+  border-top: 1px solid var(--line);
   border-radius: 0;
-  padding: 7px 16px;
+  padding: 6px 10px;
   background: transparent;
   color: var(--ink);
   font: inherit;
   cursor: pointer;
 }
 
-.dateRow[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+.dateRow:first-child {
+  border-top: 0;
 }
 
-.dateRow[aria-pressed="true"] .quiet {
-  color: var(--paper);
+.dateRow[aria-pressed="true"] {
+  border-radius: var(--radius-block);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.dateRow[aria-pressed="true"] strong {
+  color: var(--surface);
 }
 
 .dateRowMain {
@@ -301,7 +288,9 @@
 
 .dateRowMain strong {
   display: block;
-  font-size: 15px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .practiceDot {
@@ -315,19 +304,24 @@
 }
 
 .dateNumber {
+  font-family: var(--font-display);
   font-size: 32px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 600;
+  letter-spacing: -0.04em;
 }
 
 .dayContent {
-  padding: 12px 16px 14px;
-  border-top: 1px solid var(--seam-hairline);
+  padding: 10px 0 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+}
+
+.dayContent [data-surface="day"] {
+  border-color: var(--line);
 }
 
 @media (max-width: 767px) {
@@ -340,7 +334,7 @@
     gap: 4px;
   }
 
-  .calendarPanel {
+  .recordPanel {
     padding: 12px;
   }
 
@@ -387,196 +381,129 @@
   flex-wrap: wrap;
 }
 
-/* 날짜별 세션 및 곡 카드 목록 */
-.logSessions {
+.songRows {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
-.songGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-@media (max-width: 767px) {
-  .songGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.card {
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
+/* DP-2: 시안 .tk 곡 줄과 .cmp 펼친 영역 */
 .songCard {
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   min-width: 0;
-  position: relative;
+  border-bottom: 1px solid var(--line);
 }
 
-.sessionHead,
-.songCardHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-}
-
-.sessionTitle {
-  font-weight: 700;
-  font-size: 15px;
-}
-
-.songDetailLink {
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 15px;
-  font-weight: 700;
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.songDetailLink:hover {
-  text-decoration: underline;
-}
-
-.resumeLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border-radius: var(--radius-block);
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.resumeLink:hover {
-  background: var(--surface2);
-}
-
-.songCardArtist {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--muted);
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 펼침 토글: 아티스트 줄 전체가 단추(접근성), 카드의 빈 영역을 눌러도 같은 동작 */
 .songCardToggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 2px 12px;
   width: 100%;
-  min-height: 28px;
-  padding: 0;
+  padding: 12px 0;
   border: 0;
   background: transparent;
+  color: var(--ink);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.songCardChevron {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  margin: 0 4px 3px 0;
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: rotate(45deg);
-  transition: transform 0.15s ease;
+.songCardToggle small {
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
-.songCardToggle[aria-expanded="true"] .songCardChevron {
-  margin-bottom: -2px;
-  transform: rotate(-135deg);
+.songCardToggle b {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.songCardToggle em {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  letter-spacing: -0.05em;
+}
+
+.songCardToggle[aria-expanded="true"] em {
+  color: var(--ink);
 }
 
 .songCardBody {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.songCard {
-  cursor: pointer;
+  gap: 10px;
+  padding: 2px 0 8px;
 }
 
 .songCardMeta {
-  font-family: var(--font-mono);
-  font-size: 12px;
   color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .songCardFoot {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--seam-hairline);
   min-width: 0;
+}
+
+.songCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+}
+
+.songCardActions > :last-child {
+  margin-left: auto;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.textLink:hover {
+  text-decoration: underline;
 }
 
 .memoPreviewBtn {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 44px;
+  padding: 0;
   border: 0;
   background: transparent;
-  padding: 4px 6px;
-  border-radius: var(--radius-block);
-  text-align: left;
+  color: var(--muted);
   font: inherit;
   font-size: 13px;
-  color: var(--muted);
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
 }
 
-.memoPreviewBtn:hover {
-  background: var(--surface2);
-}
-
 .memoPreviewFilled {
   color: var(--ink);
-}
-
-.sessionMemo {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sessionMemoAct {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .sessionTakes {
@@ -585,57 +512,6 @@
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--seam-hairline);
-}
-
-/* 곡 필터 및 곡 편집 행 */
-.segPill {
-  display: inline-flex;
-  gap: 0;
-  flex-wrap: wrap;
-  align-self: flex-start;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.segBtn {
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  min-height: 38px;
-  padding: 0 16px;
-  border: 0;
-  border-right: 1px solid var(--seam-hairline);
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.segBtn:last-child {
-  border-right: 0;
-}
-
-.segBtn[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--ink-strong);
-}
-
-.songCardEdit {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* AppSelect 기본 .trigger(width 100%·14px)를 번들 순서와 무관하게 덮는다(명시도 0,2,0) */
-.songCardFoot .selectPill,
-.songCardEdit .selectPill,
-.row .selectPill {
-  width: auto;
-  font-size: 12px;
 }
 
 .memoInlineInput {
@@ -647,31 +523,8 @@
   background: var(--bg);
   border: 1px solid var(--ink);
   border-radius: var(--radius-block);
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 10px;
-}
-
-.ghostMini {
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  min-height: 34px;
-  padding: 0 14px;
-  border-radius: var(--radius-block);
-  border: 1px solid var(--seam-hairline);
-  background: var(--bg);
-  color: var(--ink);
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-}
-
-.ghostMini:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .field {
