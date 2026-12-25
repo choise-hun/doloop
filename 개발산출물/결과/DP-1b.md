@@ -62,3 +62,5 @@
 | [스케일 `위치` 손잡이가 폼 자리로 되돌아감](https://github.com/choise-hun/doloop/pull/176#discussion_r5053765154) | 반영. 폼 계산을 지판 범위와 분리했다 | `DP1B-S8` |
 
 커밋 `9e2e614`에 같은 작업 폴더의 다른 세션이 만들던 `명세/YT_구현명세.md`가 섞여 `4b7c3f1`에서 추적을 해제했다. 파일은 디스크에 그대로 있고 PR의 최종 diff에는 없다(중간 커밋 이력에는 남는다).
+
+수정 head `3da87fb`: [CI run 51755465537](https://github.com/choise-hun/doloop/actions/runs/51755465537)에서 Test(Node 22), Playwright 스모크, Docker 빌드·스모크, `CI ok` 통과, Kotlin 테스트는 스킵. 새 head에 대한 자동 재리뷰는 없었고 새 지적도 없다. GitHub의 스레드 3개는 resolve하지 않아 열린 상태로 남는다(위 표대로 반영). 보안 리뷰는 실행되지 않았다. 머지는 사용자가 한다.
