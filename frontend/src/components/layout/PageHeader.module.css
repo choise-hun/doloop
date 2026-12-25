@@ -26,6 +26,18 @@
   overflow-wrap: anywhere;
 }
 
+/* DC-1: 최상위 화면의 큰 제목(시안 .ttl). ‹가 있는 하위 화면은 위 크기를 유지한다 */
+.head[data-page-header="top"] .title {
+  font-size: clamp(36px, 7vw, 56px);
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.head[data-page-header="top"] .sub {
+  font-weight: 600;
+}
+
 /* 'Setting'·'Profile' */
 .upper {
   text-transform: uppercase;

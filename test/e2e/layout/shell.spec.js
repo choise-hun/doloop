@@ -7,6 +7,9 @@ const { mockApp, STATES } = require('../support/mock-app');
 const TAB_LABELS = ['PLAYER', 'PRACTICE', 'TRAILS', 'FEED', 'NOTES'];
 const TAB_HREFS = ['practice.html', 'chords.html', 'log.html', 'community.html', 'notes.html'];
 
+/** DC-1 상단 바 높이: 탭 바가 있는 폭 56px, 그 밖 64px(아래 2px 선 포함). 두 줄이 되면 넘친다 */
+const barHeight = (width) => (width <= 820 ? 56 : 64);
+
 async function open(page, path, width) {
   await page.setViewportSize({ width, height: 800 });
   await mockApp(page, STATES.guest);
@@ -24,7 +27,7 @@ for (const width of [390, 768]) {
     await expect(bar.locator(':scope > a')).toHaveText(TAB_LABELS);
     const box = await bar.boundingBox();
     expect(Math.abs(box.y + box.height - 800)).toBeLessThanOrEqual(1);
-    expect(box.height).toBeGreaterThanOrEqual(56);
+    expect(box.height).toBeGreaterThanOrEqual(60);
   });
 
   test(`W1-2 ${width}px 위 메뉴 한 줄·기능 메뉴 숨김·계정 보임`, async ({ page }) => {
@@ -33,7 +36,7 @@ for (const width of [390, 768]) {
     for (const label of TAB_LABELS) await expect(top.getByText(label, { exact: true })).toBeHidden();
     await expect(page.locator('#navAuth')).toBeVisible();
     const h = (await top.boundingBox()).height;
-    expect(h).toBeLessThan(64);
+    expect(h).toBe(barHeight(width));
   });
 
   test(`W1-5 ${width}px 끝까지 내리면 푸터가 탭 바 위에 보임`, async ({ page }) => {
@@ -101,8 +104,8 @@ for (const width of [1280, 390]) {
     await expect(logo).toBeVisible();
     const box = await logo.boundingBox();
     expect(box).not.toBeNull();
-    expect(Math.abs(box.height - 16)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(box.width - 66.56)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.height - 20.67)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(box.width - 86)).toBeLessThanOrEqual(1);
   });
 }
 
@@ -133,19 +136,19 @@ for (const [stateName, width] of [
     await page.evaluate(() => document.fonts.ready);
 
     const home = await top.locator('a[href="./"]').boundingBox();
-    // 같은 줄: 오른쪽 컨트롤들의 윗선이 홈 링크 아랫선보다 위(UR2-1: 로그인은 업로드·검색·계정)
+    // 같은 줄: 오른쪽 컨트롤들의 윗선이 홈 링크 아랫선보다 위(UR2-1: 로그인은 검색·계정)
     for (const [name, box] of await rightBoxes(page, stateName)) {
       expect(box.y, `${name}이 다음 줄로 내려감`).toBeLessThan(home.y + home.height - 0.5);
     }
-    expect((await top.boundingBox()).height).toBeLessThan(64);
+    expect((await top.boundingBox()).height).toBe(barHeight(width));
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   });
 }
 
-/** UR2-1: 상단 우측 컨트롤 — 비로그인 설정 톱니·LOGIN, 로그인 업로드·검색·계정 메뉴 */
+/** UR2-1: 상단 우측 컨트롤 — 비로그인 설정 톱니·LOGIN, 로그인 검색·계정 메뉴(DC-1: 업로드는 계정 메뉴 안) */
 async function rightBoxes(page, stateName) {
   const sel = stateName === 'user'
-    ? ['#navUploadBtn', '#navSearchBtn', '#navAuth']
+    ? ['#navSearchBtn', '#navAuth']
     : ['nav.site-nav a[href="settings.html"]', '#navAuth'];
   const out = [];
   for (const s of sel) out.push([s, await page.locator(s).boundingBox()]);
@@ -176,7 +179,7 @@ for (const stateName of ['guest', 'user']) {
         expect(box.y, `${name}이 다음 줄로 내려감`).toBeLessThan(home.y + home.height - 0.5);
       }
       if (stateName === 'user') await expect(top.locator('.links > a[href="settings.html"]')).toHaveCount(0);
-      expect((await top.boundingBox()).height).toBeLessThan(64);
+      expect((await top.boundingBox()).height).toBe(barHeight(width));
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
   }
@@ -189,7 +192,7 @@ for (const width of [820, 850, 881]) {
     await expect(homeLink).toHaveText('');
     const logo = homeLink.locator('svg[aria-label="RE:DO"]');
     await expect(logo).toBeVisible();
-    expect(Math.abs((await logo.boundingBox()).width - 66.56)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await logo.boundingBox()).width - 86)).toBeLessThanOrEqual(1);
     await expect(top.getByRole('link', { name: /RE:DO/ })).toHaveCount(1);
   });
 }
@@ -205,13 +208,10 @@ for (const width of [390, 768, 1280]) {
     for (const loc of [top.locator('a[href="./"]'), top.locator('a[href="settings.html"]'), page.locator('#navAuth')]) {
       boxes.push(await loc.boundingBox());
     }
-    if (width <= 820) {
-      for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
-      const cy = boxes.map((b) => b.y + b.height / 2);
-      expect(Math.abs(cy[0] - cy[1]), 'navRow 세로 중심').toBeLessThanOrEqual(1);
-    } else {
-      for (const b of boxes) expect(b.height).toBeLessThan(44);
-    }
+    // DC-1: 데스크톱도 44px 이상이다
+    for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
+    const cy = boxes.map((b) => b.y + b.height / 2);
+    expect(Math.max(...cy) - Math.min(...cy), 'navRow 세로 중심').toBeLessThanOrEqual(1);
   });
 }
 
@@ -238,14 +238,14 @@ function playerStyle(loc) {
       radius: cs.borderTopLeftRadius,
       background: cs.backgroundColor,
       color: cs.color,
-      decoration: cs.textDecorationLine,
+      shadow: cs.boxShadow,
       before: before.content,
     };
   });
 }
 
 for (const width of [1150, 1280]) {
-  test(`DS21-N1 ${width}px 위 메뉴 순서·PLAYER 검정 글자(UR2-1)`, async ({ page }) => {
+  test(`DS21-N1 ${width}px 위 메뉴 순서·PLAYER는 다른 메뉴와 같은 글자(UR2-1)`, async ({ page }) => {
     await open(page, '/privacy.html', width);
     const navMain = page.locator('nav.site-nav > span').first();
     const hrefs = await navMain.locator('a').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
@@ -254,7 +254,7 @@ for (const width of [1150, 1280]) {
     const player = navMain.locator('a[href="practice.html"]');
     await expect(player).toBeVisible();
     const st = await playerStyle(player);
-    // UR2-1(2026-12-10 요구 §2.2-1): 상자 없이 다른 메뉴와 같은 검정 글자, ▶ 없음
+    // UR2-1(2026-12-10 요구 §2.2-1): 상자 없이 다른 메뉴와 같은 글자색, ▶ 없음
     expect(st.topWidth).toBe('0px');
     expect(st.bottomWidth).toBe('0px');
     expect(st.background).toBe('rgba(0, 0, 0, 0)');
@@ -274,7 +274,8 @@ for (const width of [390, 768]) {
     await expect(first).toHaveAttribute('href', 'practice.html');
     await expect(first).not.toHaveAttribute('aria-current', 'page');
     const st = await playerStyle(first);
-    expect(st.color, 'PLAYER 탭은 현재가 아니어도 --ink').toBe('rgb(29, 29, 31)');
+    // DC-1: PLAYER도 현재가 아니면 다른 탭과 같은 보조색이다
+    expect(st.color).toBe('rgb(97, 101, 108)');
     expect(st.before).toBe('none');
     await expect(first.locator('svg[aria-hidden="true"]')).toBeVisible();
     expect(await axName(page, 'nav[data-tabbar="1"] a[href="practice.html"]'), '▶가 접근 이름에 섞이면 안 된다').toBe('PLAYER');
@@ -287,9 +288,10 @@ test('DS21-N3 1280px 플레이어 화면에서 PLAYER 현재 표시', async ({ p
   const player = top.locator('a[href="practice.html"]');
   await expect(player).toHaveAttribute('aria-current', 'page');
   await expect(top.locator('[aria-current="page"]')).toHaveCount(1);
-  // UR-1: 현재 위치는 다른 메뉴처럼 밑줄(상자·배경 없음)
+  // DC-1: 현재 위치는 먹색 글자와 바 아래쪽 3px 선(상자·배경 없음)
   const st = await playerStyle(player);
-  expect(st.decoration).toBe('underline');
+  expect(st.color).toBe('rgb(29, 29, 31)');
+  expect(st.shadow).toBe('rgb(29, 29, 31) 0px -3px 0px 0px inset');
   expect(st.background).toBe('rgba(0, 0, 0, 0)');
 });
 
@@ -297,7 +299,7 @@ test('DS21-N4 1280px 다크에서 바탕·PLAYER 색', async ({ page }) => {
   await open(page, '/privacy.html', 1280);
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bodyBg).toBe('rgb(23, 23, 22)');
+  expect(bodyBg).toBe('rgb(13, 14, 16)');
   const st = await playerStyle(page.locator('nav.site-nav a[href="practice.html"]'));
   // UR2-1: 다크에서도 다른 메뉴와 같은 글자색
   expect(st.color).toBe((await playerStyle(page.locator('nav.site-nav a[href="log.html"]'))).color);
@@ -313,7 +315,7 @@ test('DS21-T1 1280px 라이트 바탕은 쿨 미네랄', async ({ page }) => {
 
 // UR2-1 상단 우측 통합 내비 — 개발산출물/명세/UR2_구현명세.md §3.1·§7 (UR2N-01·03·10)
 for (const stateName of ['guest', 'user']) {
-  test(`UR2N-01 ${stateName} 1280px PLAYER 메뉴 = TRAILS 글자색, ▶ 없음`, async ({ page }) => {
+  test(`UR2N-01 ${stateName} 1280px 현재 메뉴 PLAYER만 먹색, ▶ 없음`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockApp(page, STATES[stateName]);
     await page.goto('/practice.html', { waitUntil: 'load' });
@@ -321,13 +323,15 @@ for (const stateName of ['guest', 'user']) {
     const navMain = page.locator('nav.site-nav > span').first();
     const player = await playerStyle(navMain.locator('a[href="practice.html"]'));
     const trails = await playerStyle(navMain.locator('a[href="log.html"]'));
-    expect(player.color).toBe(trails.color);
+    // DC-1: /practice.html이므로 PLAYER가 현재 메뉴다
+    expect(player.color).toBe('rgb(29, 29, 31)');
+    expect(trails.color).toBe('rgb(97, 101, 108)');
     expect(player.before).toBe('none');
   });
 }
 
 for (const width of [390, 768]) {
-  test(`UR2N-03 user ${width}px 업로드·검색·계정 44×44·세로 가운데·한 줄`, async ({ page }) => {
+  test(`UR2N-03 user ${width}px 검색·계정 44×44·세로 가운데·한 줄`, async ({ page }) => {
     const top = await openNav(page, 'user', width);
     const boxes = (await rightBoxes(page, 'user')).map(([, b]) => b);
     for (const b of boxes) {
@@ -337,8 +341,7 @@ for (const width of [390, 768]) {
     const cy = boxes.map((b) => b.y + b.height / 2);
     expect(Math.max(...cy) - Math.min(...cy), '세로 중심 차').toBeLessThanOrEqual(1);
     expect(boxes[0].x).toBeLessThan(boxes[1].x);
-    expect(boxes[1].x).toBeLessThan(boxes[2].x);
-    expect((await top.boundingBox()).height).toBeLessThan(64);
+    expect((await top.boundingBox()).height).toBe(barHeight(width));
   });
 }
 
@@ -348,11 +351,11 @@ async function noOverflowX(page) {
 
 for (const width of [1280, 768, 390, 360]) {
   for (const theme of ['light', 'dark']) {
-    test(`UR2N-10 user ${width}px ${theme} 세 패널이 뷰포트 안`, async ({ page }) => {
+    test(`UR2N-10 user ${width}px ${theme} 두 패널이 뷰포트 안`, async ({ page }) => {
       await openNav(page, 'user', width);
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       const vw = width;
-      for (const [btn, panel] of [['#navUploadBtn', '#navUploadMenu'], ['#navSearchBtn', '#globalSearch'], ['#navAuth', '#navProfileMenu']]) {
+      for (const [btn, panel] of [['#navSearchBtn', '#globalSearch'], ['#navAuth', '#navProfileMenu']]) {
         await page.locator(btn).click();
         await expect(page.locator(panel)).toBeVisible();
         const box = await page.locator(panel).boundingBox();
@@ -392,3 +395,72 @@ test('UR2N-10 user 768×600 검색 패널 결과 스크롤·하단 탭 바 안 �
   expect(scroll.oy).toBe('auto');
   expect(scroll.sh, '결과가 패널 안에서 스크롤된다').toBeGreaterThan(scroll.ch);
 });
+
+// DC-1 전역 틀 — 개발산출물/명세/DC_구현명세.md §4.2·§6.1
+for (const [width, line, side] of [[1280, '2px', 40], [821, '2px', 40], [820, '0px', 20], [390, '0px', 20], [360, '0px', 16]]) {
+  test(`DC1-01 ${width}px 상단 바는 화면 폭 전체·스크롤해도 고정, 본문 여백 ${side}px`, async ({ page }) => {
+    await open(page, '/privacy.html', width);
+    const top = page.locator('nav.site-nav');
+    expect(await top.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe(line);
+    const main = await page.locator('main').boundingBox();
+    const shell = await page.locator('[data-shell-variant]').evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [parseFloat(s.paddingLeft), parseFloat(s.paddingRight)];
+    });
+    expect(shell).toEqual([side, side]);
+    expect(main.x).toBeGreaterThanOrEqual(side);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const box = await top.boundingBox();
+    expect(box).toEqual({ x: 0, y: 0, width: await page.evaluate(() => document.documentElement.clientWidth), height: barHeight(width) });
+  });
+}
+
+test('DC1-02 390px 탭 바: 위 2px 먹선·60px 칸, 현재 탭은 색과 굵기로만 표시', async ({ page }) => {
+  await open(page, '/log.html', 390);
+  const bar = page.locator('[data-tabbar]');
+  expect(await bar.evaluate((el) => { const s = getComputedStyle(el); return `${s.borderTopWidth} ${s.borderTopColor}`; })).toBe('2px rgb(29, 29, 31)');
+  const tabs = await bar.locator('> a').evaluateAll((els) => els.map((el) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { w: Math.round(r.width), h: r.height, color: s.color, weight: s.fontWeight, shadow: s.boxShadow };
+  }));
+  const tab = (on) => ({ w: 78, h: 60, color: on ? 'rgb(29, 29, 31)' : 'rgb(97, 101, 108)', weight: on ? '800' : '700', shadow: 'none' });
+  expect(tabs).toEqual([tab(false), tab(false), tab(true), tab(false), tab(false)]);
+});
+
+test('DC1-03 데스크톱 검색은 글자가 있는 40px 필, 좁은 폭은 아이콘', async ({ page }) => {
+  await openNav(page, 'user', 1280);
+  const btn = page.locator('#navSearchBtn');
+  await expect(btn.locator('span')).toHaveText('곡·노트 검색');
+  await expect(btn.locator('span')).toBeVisible();
+  expect((await btn.boundingBox()).height).toBe(40);
+  const box = await btn.boundingBox();
+  // 보이는 높이는 40px, 누르는 높이는 44px
+  for (const y of [box.y - 1.5, box.y + box.height + 1.5]) {
+    expect(await page.evaluate(([x, py]) => document.elementFromPoint(x, py)?.closest('button')?.id, [box.x + 30, y])).toBe('navSearchBtn');
+  }
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(btn.locator('span')).toBeHidden();
+  await expect(btn).toHaveAccessibleName('곡·노트 검색');
+});
+
+// PR #169 리뷰: 업로드 두 줄이 늘어난 계정 메뉴는 낮은 화면에서 안쪽 스크롤한다
+for (const [width, height] of [[844, 390], [390, 480]]) {
+  test(`DC1-04 ${width}×${height} 계정 메뉴가 화면 안에 들고 로그아웃까지 닿는다`, async ({ page }) => {
+    await openNav(page, 'user', width);
+    await page.setViewportSize({ width, height });
+    await page.locator('#navAuth').click();
+    const panel = await page.locator('#navProfileMenu').boundingBox();
+    // 탭 바가 있는 폭은 그 위까지
+    const floor = width <= 820 ? (await page.locator('[data-tabbar]').boundingBox()).y : height;
+    expect(panel.y + panel.height).toBeLessThanOrEqual(floor);
+    await page.locator('#navMenuLogout').scrollIntoViewIfNeeded();
+    const hit = await page.locator('#navMenuLogout').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    expect(hit).toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+}

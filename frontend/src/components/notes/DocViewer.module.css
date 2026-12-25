@@ -99,7 +99,7 @@
 
 .tools {
   position: sticky;
-  top: 0;
+  top: var(--topbar-real-height);
   z-index: 3;
   flex-wrap: wrap;
   background: var(--panel-frosted);

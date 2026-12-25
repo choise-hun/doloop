@@ -355,7 +355,7 @@ test('DS24-P1 Profile: 계정 카드 네 변 1px · guest 필 1 / user 필 0 (12
 test('DS24-D1 다크: 카드 네 변·본체 값 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const dark = () => page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  const DARK_SEAM = '1px rgb(48, 48, 46)'; // 네 변이 같아야 한 값으로 줄어든다
+  const DARK_SEAM = '1px rgb(38, 40, 45)'; // 네 변이 같아야 한 값으로 줄어든다
   const sides = (sel) => page.locator(sel).evaluate((el) => { const s = window.getComputedStyle(el); return `${s.borderWidth} ${s.borderColor}`; });
 
   await mockApp(page, { ...STATES.userData, community: false });
@@ -370,7 +370,7 @@ test('DS24-D1 다크: 카드 네 변·본체 값 (1280)', async ({ page }) => {
   await expect(page.locator('#btnLogout')).toBeVisible();
   await dark();
   expect(await page.locator('#account').evaluate((el) => window.getComputedStyle(el).borderTopColor)).toBe(DARK_SEAM.split(' ').slice(1).join(' ')); // UR-4: 위 선만
-  expect(await page.locator('#btnLogout').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(32, 32, 30)');
+  expect(await page.locator('#btnLogout').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(22, 23, 26)');
 
   await mockApp(page, { ...STATES.guest, community: false });
   await page.goto('/progressions.html', { waitUntil: 'load' });

@@ -211,8 +211,8 @@
 .tlCoverageInProgress {
   background: repeating-linear-gradient(
     45deg,
-    var(--guide),
-    var(--guide) 6px,
+    var(--surface3),
+    var(--surface3) 6px,
     var(--surface2) 6px,
     var(--surface2) 12px
   );

@@ -173,6 +173,7 @@ const DS2_COLOR_TOKENS = [
   '--paper', '--cream', '--surface3', '--ink-strong', '--fill1', '--fill2', '--fill3',
   '--select-bg', '--select-line', '--panel-frosted', '--seam-hairline', '--seam-highlight',
   '--relief-bottom-mid', '--shadow-ambient', '--streak-done', '--ref-ink',
+  '--root', '--root-ink', '--guide', '--guide-ink', '--other', '--other-line', '--now', '--now-ink', '--media-ink',
 ];
 
 function blockBody(src, startIdx) {

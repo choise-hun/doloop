@@ -61,8 +61,7 @@ export const EN: Record<I18nKey, string> = {
   'nav.login': "LOGIN",
   'nav.loginAria': "Sign in with Google",
   // UR2-1 상단 통합 내비 · 업로드 메뉴 · 곡 추가 · 전역 검색
-  'nav.upload': "Upload",
-  'nav.search': "Search",
+  'nav.searchPill': "Search songs, notes",
   'nav.accountMenu': "Account menu ({who})",
   'nav.menuAccount': "Account settings",
   'nav.menuActivity': "Community activity",

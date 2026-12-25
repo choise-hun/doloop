@@ -92,7 +92,9 @@ export function AppSelect(props: AppSelectProps): React.ReactElement {
     let r = el.getBoundingClientRect();
     const room = window.innerHeight - r.bottom - GAP - EDGE;
     if (room < want) {
-      window.scrollBy(0, Math.min(want - room, Math.max(0, r.top - EDGE)));
+      // DC-1: 고정된 상단 바 밑으로 박스가 들어가지 않는 만큼만 올린다
+      const bar = document.querySelector('nav.site-nav')?.getBoundingClientRect().bottom ?? 0;
+      window.scrollBy(0, Math.min(Math.ceil(want - room), Math.max(0, r.top - Math.max(0, bar) - EDGE)));
       r = el.getBoundingClientRect();
     }
     openScrollYRef.current = window.scrollY;

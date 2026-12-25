@@ -162,14 +162,14 @@
 .keyboard { width: 100%; height: auto; display: block; max-height: 220px; }
 .whiteKey { fill: var(--surface); stroke: var(--ink); stroke-width: 0.8; }
 .blackKey { fill: var(--ink); stroke: var(--line); stroke-width: 0.8; }
-.keyPressed { fill: var(--guide); }
+.keyPressed { fill: var(--guide); stroke: var(--ink); stroke-width: 1.6; }
 .keyLeft { fill: var(--root); }
-.keyRight { fill: var(--guide); }
+.keyRight { fill: var(--guide); stroke: var(--ink); stroke-width: 1.6; }
 .keyNow { fill: var(--orange-vivid); stroke: var(--ink); stroke-width: 2; }
 .whiteKeyLabel { fill: var(--guide-ink); font-size: 8px; text-anchor: middle; font-weight: 700; }
 .keyboard g[data-hand="lh"] .whiteKeyLabel { fill: var(--root-ink); }
-.keyboard g[data-now="true"] .whiteKeyLabel { fill: var(--root-ink); }
-.keyLegend .keyRight { fill: var(--guide-ink); }
+.keyboard g[data-now="true"] .whiteKeyLabel { fill: var(--now-ink); }
+.keyLegend .keyRight { fill: var(--guide-ink); stroke: none; }
 .blackKeyLabel { fill: var(--ink); font-size: 8px; text-anchor: middle; font-weight: 700; }
 .keyOctave { fill: var(--muted); font-size: 6px; text-anchor: middle; }
 .keyLegend { font-size: 12px; font-weight: 700; }
@@ -668,15 +668,19 @@
 .dsStepCardNow {
   background: var(--now);
   border-color: var(--now-ring);
+  color: var(--now-ink);
 }
+
+.dsStepCardNow span,
+.dsStepCardNow small { color: var(--now-ink); }
 
 /* 전역 SVG 다이어그램 및 범례 스타일 격리 보장 (RZ-2 단독 빌드 호환) */
 /* 범례 색 — .legend는 모듈 클래스라 :global(.legend …)로는 맞지 않았음(FT-3-chords) */
-.legend :global(.g) { background: var(--guide); }
+.legend :global(.g) { background: var(--guide); border: 1.6px solid var(--ink); }
 .legend :global(.r) { background: var(--root); }
 .legend :global(.o) { background: var(--other); border: 1px solid var(--other-line); }
 .legend :global(.m) { border: 2px dashed var(--moved); }
-.legend :global(.n) { background: var(--now); box-shadow: 0 0 0 2px var(--now-ring); }
+.legend :global(.n) { background: var(--now); }
 .legend :global(.ctxk) { background: var(--surface); border: 1px solid var(--other-line); }
 .legend :global(.blkk) { border-radius: var(--radius-card); border: 2px solid var(--accent); background: transparent; width: 14px; }
 .legend :global(.lowest-k) { background: var(--root); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--orange-terra); }
@@ -710,8 +714,9 @@
   gap: 4px;
 }
 :global(.seqn b) { color: var(--ink); }
-:global(.seqn.root b) { color: var(--accent-text); }
+:global(.seqn.root b) { color: var(--ink); }
 :global(.seqn.now) { background: var(--now); border-color: var(--now-ring); color: var(--now-ink); }
+:global(.seqn.now b) { color: var(--now-ink); }
 
 :global(svg.fb) { display: block; }
 :global(svg.fb .wood) { fill: var(--wood); }
@@ -732,7 +737,6 @@
 :global(svg.sb) { width: 100%; height: auto; min-width: 620px; }
 :global(svg.sb .nd) { pointer-events: auto; cursor: pointer; }
 :global(svg.sb .nd text) { font-size: 11px; }
-:global(svg.sb .nd.now circle) { stroke-width: 4; }
 :global(svg.sb .slab) { font-size: 11px; font-weight: 700; }
 :global(svg.sb .flab) { font-size: 12px; }
 :global(svg.sb .flab.mark) { fill: var(--ink); font-weight: 700; }
@@ -740,7 +744,7 @@
 :global(svg.sb .nd.ctx circle) { fill: var(--surface); stroke: var(--other-line); stroke-width: 1; opacity: 0.85; }
 :global(svg.sb .nd.ctx text) { fill: var(--muted); font-size: 10px; font-weight: 500; }
 :global(svg.sb .nd.ctx.root circle) { stroke: var(--root); stroke-width: 1.8; }
-:global(svg.sb .nd.ctx.root text) { fill: var(--accent-text); font-weight: 700; }
+:global(svg.sb .nd.ctx.root text) { fill: var(--ink); font-weight: 700; }
 :global(svg.sb .nd.press circle) { stroke: var(--ink); stroke-width: 2.4; }
 :global(svg.sb .nd.press text) { font-size: 12px; }
 :global(svg.sb .nd .lr-ring) {
@@ -762,12 +766,12 @@
   pointer-events: none;
 }
 :global(svg.fb .nd text) { font-size: 9px; }
-:global(svg .nd.guide circle) { fill: var(--guide); stroke: var(--root); stroke-width: 1; }
+:global(svg .nd.guide circle) { fill: var(--guide); stroke: var(--ink); stroke-width: 1.6; }
 :global(svg .nd.guide text) { fill: var(--guide-ink); }
 :global(svg .nd.root circle) { fill: var(--root); stroke: var(--root); }
 :global(svg .nd.root text) { fill: var(--root-ink); }
 :global(svg .nd.moved circle) { stroke: var(--moved); stroke-width: 2.6; stroke-dasharray: 3 2; }
-:global(svg .nd.now circle) { fill: var(--now); stroke: var(--now-ring); stroke-width: 3; }
+:global(svg .nd.now circle) { fill: var(--now); stroke: var(--now); stroke-width: 1.2; }
 :global(svg .nd.now text) { fill: var(--now-ink); }
 
 :global(svg.cb) { display: block; }
@@ -794,7 +798,7 @@
 :global(svg.wheel .wn.nxt circle) { stroke: var(--accent); stroke-dasharray: 3 2; stroke-width: 1.5; }
 :global(svg.wheel .wn.bad text) { fill: var(--muted); }
 :global(svg.wheel .wc) { font-size: 13px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
-:global(svg.wheel .wc2) { font-size: 15px; font-weight: 700; fill: var(--accent-text); text-anchor: middle; font-family: var(--font-mono); }
+:global(svg.wheel .wc2) { font-size: 15px; font-weight: 700; fill: var(--ink); text-anchor: middle; font-family: var(--font-mono); }
 
 @media (max-width: 640px) {
   .scCircle,

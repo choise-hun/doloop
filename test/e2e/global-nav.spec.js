@@ -56,7 +56,7 @@ async function openUser(page, { path = '/privacy.html', width = 1280, me, songs 
   return log;
 }
 
-const PANELS = ['#navUploadMenu', '#globalSearch', '#navProfileMenu'];
+const PANELS = ['#globalSearch', '#navProfileMenu'];
 async function visiblePanels(page) {
   const out = [];
   for (const sel of PANELS) if (await page.locator(sel).isVisible()) out.push(sel);
@@ -68,15 +68,17 @@ async function visiblePanels(page) {
 // ---------------------------------------------------------------------------
 test('UR2N-02 user 1280 상단 우측 순서·이름, 톱니 링크 없음', async ({ page }) => {
   await openUser(page);
-  const ids = ['#navUploadBtn', '#navSearchBtn', '#navAuth'];
+  const ids = ['#navSearchBtn', '#navAuth'];
   const xs = [];
   for (const id of ids) xs.push((await page.locator(id).boundingBox()).x);
   expect([...xs].sort((a, b) => a - b)).toEqual(xs);
   await expect(page.locator('nav.site-nav .links > a[href="settings.html"]')).toHaveCount(0);
-  await expect(page.locator('#navUploadBtn')).toHaveAccessibleName('업로드');
-  await expect(page.locator('#navSearchBtn')).toHaveAccessibleName('검색');
+  // DC-1(K10): 업로드는 상단 바가 아니라 계정 메뉴 안에 있다
+  await expect(page.locator('#navUploadBtn')).toHaveCount(0);
+  await expect(page.locator('#navSearchBtn')).toHaveAccessibleName('곡·노트 검색');
   await expect(page.locator('#navAuth')).toHaveAccessibleName('계정 메뉴 (a@example.com)');
-  await expect(page.locator('#navAuth')).toHaveText('TE');
+  await expect(page.locator('#navAuth')).toHaveText('');
+  await expect(page.locator('#navAuth svg[aria-hidden="true"]')).toBeVisible();
 });
 
 test('UR2N-04 계정 메뉴 열기 → ↓ 이동 → Esc 닫기·포커스 복귀', async ({ page }) => {
@@ -87,9 +89,11 @@ test('UR2N-04 계정 메뉴 열기 → ↓ 이동 → Esc 닫기·포커스 복�
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#navProfileName')).toHaveText('Tester');
   await expect(page.locator('#navProfileEmail')).toHaveText('a@example.com');
-  await expect(page.locator('#navMenuAccount')).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(page.locator('#navMenuActivity')).toBeFocused();
+  await expect(page.locator('#navUploadNotebook')).toBeFocused();
+  for (const id of ['#navUploadSong', '#navMenuAccount', '#navMenuActivity']) {
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator(id)).toBeFocused();
+  }
   await page.keyboard.press('End');
   await expect(page.locator('#navMenuLogout')).toBeFocused();
   await page.keyboard.press('Escape');
@@ -122,7 +126,7 @@ test('UR2N-07 로그아웃 성공 → LOGIN·포커스', async ({ page }) => {
   await expect(navAuth).toHaveAttribute('data-auth-state', 'signed-out');
   await expect(navAuth).toHaveText('LOGIN');
   await expect(navAuth).toBeFocused();
-  await expect(page.locator('#navProfileMenu, #navUploadBtn, #navSearchBtn')).toHaveCount(0);
+  await expect(page.locator('#navProfileMenu, #navSearchBtn')).toHaveCount(0);
   await expect(page.locator('nav.site-nav .links > a[href="settings.html"]')).toBeVisible();
 });
 
@@ -137,8 +141,6 @@ test('UR2N-07 FEED(계정마다 다시 그리는 화면)에서도 로그아웃 �
 
 test('UR2N-09 상단 팝오버는 언제나 하나만, 바깥 누름으로 닫힘', async ({ page }) => {
   await openUser(page);
-  await page.locator('#navUploadBtn').click();
-  expect(await visiblePanels(page)).toEqual(['#navUploadMenu']);
   await page.locator('#navSearchBtn').click();
   expect(await visiblePanels(page)).toEqual(['#globalSearch']);
   await page.locator('#navAuth').click();
@@ -289,8 +291,8 @@ test('UR2S-09 검색 중 로그아웃(세션 변경)이면 늦은 응답을 그�
 // 곡 추가 모달
 // ---------------------------------------------------------------------------
 async function openAddSong(page) {
-  await page.locator('#navUploadBtn').click();
-  await expect(page.locator('#navUploadMenu')).toBeVisible();
+  await page.locator('#navAuth').click();
+  await expect(page.locator('#navProfileMenu')).toBeVisible();
   await expect(page.locator('#navUploadNotebook')).toBeFocused();
   await expect(page.locator('#navUploadNotebook')).toHaveAttribute('href', 'notes.html?action=upload');
   await page.locator('#navUploadSong').click();
@@ -416,11 +418,11 @@ test('UR2A-07 Esc·X로 닫힘·포커스 복귀, 배경 누름은 닫지 않음
   await expect(page.locator('#addSongDialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#addSongDialog')).toHaveCount(0);
-  await expect(page.locator('#navUploadBtn')).toBeFocused();
+  await expect(page.locator('#navAuth')).toBeFocused();
   await openAddSong(page);
   await page.locator('#addSongDialog').getByRole('button', { name: '닫기' }).click();
   await expect(page.locator('#addSongDialog')).toHaveCount(0);
-  await expect(page.locator('#navUploadBtn')).toBeFocused();
+  await expect(page.locator('#navAuth')).toBeFocused();
 });
 
 test('UR2A-08 느린 POST 중 닫으면 늦은 성공 응답이 와도 PLAYER로 이동하지 않는다', async ({ page }) => {

@@ -30,6 +30,17 @@
   background: var(--surface2);
 }
 
+/* DC-1 시안 .ib: 44px, 상자 없음, hover는 옅은 원 */
+.size44 {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.size44:hover:not(:disabled) {
+  background: var(--select-bg);
+}
+
 .iconBtn:disabled {
   opacity: 0.4;
   cursor: default;

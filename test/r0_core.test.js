@@ -27,13 +27,13 @@ const REQUIRED_TOKENS = [
   '--accent', '--accent-ink', '--blue-vivid', '--blue-deep', '--accent-text', '--link',
   '--root', '--root-ink', '--guide', '--guide-ink', '--other', '--other-line',
   '--orange-vivid', '--orange-terra', '--now', '--now-ink', '--now-ring', '--moved',
-  '--wood', '--wood-line', '--string', '--good', '--bad',
+  '--wood', '--wood-line', '--string', '--good', '--bad', '--media-bg', '--media-ink',
   '--font-body', '--font-mono', '--font-display',
   '--radius-pill', '--radius-block', '--radius-card',
   '--paper', '--cream', '--surface3', '--ink-strong', '--fill1', '--fill2', '--fill3',
   '--select-bg', '--select-line', '--panel-frosted', '--seam-hairline', '--seam-highlight',
   '--relief-bottom-mid', '--shadow-ambient',
-  '--container-max', '--page-narrow-max', '--player-max', '--header-height',
+  '--container-max', '--page-narrow-max', '--player-max', '--header-height', '--page-side', '--topbar-real-height',
 ];
 
 test('R0-T1: tokens.css 필수 디자인 토큰 존재 및 순백(#ffffff/#fff) 0건', () => {
@@ -50,7 +50,7 @@ test('R0-T1: tokens.css 필수 디자인 토큰 존재 및 순백(#ffffff/#fff) 
   assert.equal(rootTokens.get('--radius-block'), '3px');
   assert.equal(rootTokens.get('--radius-pill'), '9999px');
   assert.equal(rootTokens.get('--radius-card'), '0px');
-  assert.equal(rootTokens.get('--container-max'), '1120px');
+  assert.equal(rootTokens.get('--container-max'), '1200px');
 
   // 주석 제거 후 #ffffff 또는 #fff 존재 여부 검사
   const noComments = tokensCss.replace(/\/\*[\s\S]*?\*\//g, '');

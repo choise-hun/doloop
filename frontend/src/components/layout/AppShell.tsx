@@ -11,7 +11,6 @@ import { AuthDialog } from '../account/AuthDialog';
 import { AddSongDialog } from '../songs/AddSongDialog';
 import { GlobalSearch } from './GlobalSearch';
 import { NavProfileMenu } from './NavProfileMenu';
-import { NavUploadMenu } from './NavUploadMenu';
 
 export type AppShellVariant = 'default' | 'narrow' | 'player' | 'home';
 export type ActiveNavKey = 'home' | 'learn' | 'play' | 'trails' | 'community' | 'chords' | 'notes' | 'settings' | 'privacy' | 'profile';
@@ -26,7 +25,7 @@ const MAIN_NAV: Array<{ key: ActiveNavKey; labelKey: I18nKey; icon: IconName; hr
 ];
 
 /** UR2-1: 상단 우측 팝오버는 한 번에 하나만 열린다(S-32) */
-type NavPanel = 'upload' | 'search' | 'profile' | null;
+type NavPanel = 'search' | 'profile' | null;
 
 /** UR2-1: 계정 메뉴에서 로그아웃하면 새 LOGIN(#navAuth)으로 포커스를 옮긴다.
  *  FEED처럼 계정마다 화면을 다시 만드는(key=uid) 곳에서는 AppShell도 새로 생기므로 모듈 수준에 둔다 */
@@ -145,10 +144,9 @@ export function AppShell({
   return (
     <div
       ref={shellRef}
-      className={shellClass}
-      data-shell-variant={variant}
+      className={styles.frame}
     >
-      <nav className={`site-nav ${styles.siteNav}`} aria-label={t('nav.ariaSite')}>
+      <nav className={`site-nav ${styles.siteNav}${openPanel ? ` ${styles.navOpen}` : ''}`} aria-label={t('nav.ariaSite')}>
         <span className={styles.navMain}>
           <a
             href="./"
@@ -164,7 +162,7 @@ export function AppShell({
             <a
               key={item.key}
               href={item.href}
-              className={`${styles.navItem} ${styles.navMainItem}${item.key === 'play' ? ` ${styles.navPlayer}` : ''}`}
+              className={`${styles.navItem} ${styles.navMainItem}`}
               aria-current={effectiveActiveNav === item.key ? 'page' : undefined}
               data-align-group={item.key === 'play' ? 'navRow:center-y@821' : undefined}
             >
@@ -172,14 +170,9 @@ export function AppShell({
             </a>
           ))}
         </span>
-        <span className={`links ${styles.navLinks}${signedInUser ? ` ${styles.navLinksUser}` : ''}`}>
+        <span className={`links ${styles.navLinks}`}>
           {signedInUser ? (
             <>
-              <NavUploadMenu
-                open={openPanel === 'upload'}
-                onOpenChange={(open) => setOpenPanel(open ? 'upload' : null)}
-                onAddSong={(trigger) => setAddSongTrigger(trigger)}
-              />
               <GlobalSearch
                 key={signedInUser.id}
                 open={openPanel === 'search'}
@@ -192,6 +185,7 @@ export function AppShell({
                 onOpenChange={(open) => setOpenPanel(open ? 'profile' : null)}
                 current={activeNav === 'profile' || activeNav === 'settings'}
                 onSignOutStart={() => { focusLoginAfterSignOut = true; }}
+                onAddSong={(trigger) => setAddSongTrigger(trigger)}
               />
             </>
           ) : (
@@ -225,10 +219,37 @@ export function AppShell({
           )}
         </span>
       </nav>
-      <main className={mainClass}>
-        {!authDialogOpen && nativeStatus}
-        {children}
-      </main>
+      <div className={shellClass} data-shell-variant={variant}>
+        <main className={mainClass}>
+          {!authDialogOpen && nativeStatus}
+          {children}
+        </main>
+        {showThemeToggle && (
+          <footer className={styles.siteFoot}>
+            <span className={styles.themeGroup} role="group" aria-label={t('theme.group')}>
+              <button
+                type="button"
+                id="theme-light"
+                className={styles.themeBtn}
+                aria-pressed={theme === 'light'}
+                onClick={() => handleThemePick('light')}
+              >
+                {t('theme.light')}
+              </button>
+              <button
+                type="button"
+                id="theme-dark"
+                className={styles.themeBtn}
+                aria-pressed={theme === 'dark'}
+                onClick={() => handleThemePick('dark')}
+              >
+                {t('theme.dark')}
+              </button>
+            </span>
+            {footExtra}
+          </footer>
+        )}
+      </div>
       {authDialogOpen && <AuthDialog nativeStatus={nativeStatus} signedIn={Boolean(signedInUser)} onClose={() => {
         setAuthDialogOpen(false);
         // 로그인에 성공했으면 LOGIN 링크 대신 계정 메뉴 버튼(같은 #navAuth)으로
@@ -242,40 +263,15 @@ export function AppShell({
           <a
             key={item.key}
             href={item.href}
-            className={item.key === 'play' ? `${styles.tabItem} ${styles.tabPlayer}` : styles.tabItem}
+            className={styles.tabItem}
             data-align-group="tabs:top,bottom,height"
             aria-current={effectiveActiveNav === item.key ? 'page' : undefined}
           >
-            <NavIcon icon={item.icon} />
+            <NavIcon icon={item.icon} size={20} />
             <span>{t(item.labelKey)}</span>
           </a>
         ))}
       </nav>
-      {showThemeToggle && (
-        <footer className={styles.siteFoot}>
-          <span className={styles.themeGroup} role="group" aria-label={t('theme.group')}>
-            <button
-              type="button"
-              id="theme-light"
-              className={styles.themeBtn}
-              aria-pressed={theme === 'light'}
-              onClick={() => handleThemePick('light')}
-            >
-              {t('theme.light')}
-            </button>
-            <button
-              type="button"
-              id="theme-dark"
-              className={styles.themeBtn}
-              aria-pressed={theme === 'dark'}
-              onClick={() => handleThemePick('dark')}
-            >
-              {t('theme.dark')}
-            </button>
-          </span>
-          {footExtra}
-        </footer>
-      )}
     </div>
   );
 }

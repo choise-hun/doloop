@@ -569,10 +569,10 @@ test('DS22-8 다크 (1280)', async ({ page }) => {
 
   // SB-1: 다크도 띠 없이 네 변 --seam-hairline
   for (const sel of ['#weeklyStreakCard', '#vaultFrame', '#betterFrame']) {
-    await expect(page.locator(sel)).toHaveCSS('border-color', 'rgb(48, 48, 46)');
+    await expect(page.locator(sel)).toHaveCSS('border-color', 'rgb(38, 40, 45)');
     await expect(page.locator(sel)).toHaveCSS('border-width', '1px');
   }
-  expect(await page.locator('#progScope [data-scope="all"]').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(36, 36, 34)');
+  expect(await page.locator('#progScope [data-scope="all"]').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(26, 27, 31)');
 });
 
 // UF-1(2026-11-20 승인): 홈 최대 폭 1760(D2)·취향 칸 순서(취향 → 진행)
@@ -582,11 +582,13 @@ test('UF1-1 홈 틀은 넓은 창에서 1760px까지, 1280에선 창 폭을 따�
     await page.setViewportSize({ width: vw, height: 1000 });
     await page.goto('/index.html', { waitUntil: 'load' });
     await page.locator('#weeklyStreakCard').waitFor();
-    const w = await page.locator('[data-shell-variant="home"]').evaluate((el) => el.getBoundingClientRect().width);
+    const w = await page.locator('[data-shell-variant="home"] > main').evaluate((el) => el.getBoundingClientRect().width);
     if (want) expect(Math.round(w)).toBe(want);
     else expect(w).toBeGreaterThan(1120 - 80);
     const nav = await page.locator('nav.site-nav').evaluate((el) => el.getBoundingClientRect().width);
-    expect(Math.abs(nav - w)).toBeLessThanOrEqual(1);
+    // DC-1: 상단 바는 본문 틀이 아니라 화면 폭 전체다
+    const page100 = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(Math.abs(nav - page100)).toBeLessThanOrEqual(1);
   }
 });
 
