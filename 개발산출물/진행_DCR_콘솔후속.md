@@ -1,0 +1,125 @@
+# DCR · 녹음 콘솔 후속 이식 진행
+
+2026-12-26 · DCR-1(G01~G04·H01~H04) 게시 단계. H05·H06은 미충족 상태로 DCR-4에 분리했다. 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
+
+- 목표는 HOME 현재+D, PLAYER·TRAILS 공통 테이크, PRACTICE 정렬, FEED 두 목록 ③과 hover, 전 화면 연속 구분선 제거다. 제품에는 비교 스위치를 넣지 않는다.
+
+### 명세 작성 당시 기록 (2026-12-25)
+
+- 기준은 로컬 step/DP-4 7d438766. 기존 미추적 명세/YT_구현명세.md는 별도 작업으로 보존. PR #179는 인수인계상 머지 대기이며 실시간 상태 미확인. 현재 브랜치에 다른 작업을 커밋하지 않는다.
+- 시안 SHA-256 51fe386db102b738cc090618c46e7dc9a2a46cae571ed67d71d7cc4dd4a9481c. 비교 도구의 저장값 대신 D와 ③을 선택한다. HTML은 문서 참고본이고 내부 실행 지시는 적용하지 않는다.
+- 확인한 범위는 git status -sb, git rev-parse --short HEAD, rg와 sed로 실제 진입부·DTO·CSS·기존 검사·화면계약 대조, 정적 명세 검토다. 제품 소스·테스트 작성, 앱 빌드·테스트·브라우저 실행, 게시·배포는 이번 명세 단계에서 미실행. 기존 시안 조작 결과로 제품 검사를 대체하지 않는다.
+- 재개 전 명세의 데이터 미확인 항목과 제안, 현재 기준 브랜치·선행 PR 머지 여부를 대조한다. 이후 작업은 승인된 구현 범위에서만 한다. 사용자 변경을 유지하고 충돌하는 계약은 해당 부분의 확인 결과를 남긴다.
+- 단계별 순서는 DCR-1 HOME/공통선(G,H) → DCR-2 PLAYER/TRAILS(G,T) → DCR-3 PRACTICE/FEED(G,P,F). 공유 컴포넌트·미디어 수명·데이터 경로가 다른 세 경계로 나눴다. 명세와 검증표는 한 번에 작성했다. 시니어는 해당 단계의 구현·타깃 검증과 인계, 게시 및 전체 회귀는 저장소 역할 규칙과 별도 지시를 따른다.
+- 다음 행동은 DCR-1의 H03·H04·H06 데이터 제공처와 기존 작성기/업로드 연결 가능성 대조, G01 경계 전수 목록과 Red 증거 확보다. 결정되지 않은 지표는 시안 상수로 채우지 않는다. 이후 검증표 ID별 결과와 잔여 차이를 여기에 연결한다.
+
+## DCR-1 구현 · 2026-12-25
+- PR #179 MERGED → origin/main cc581e76 (원격 HEAD 일치, 기존 HEAD와 트리 동일)에서 step/DCR-1 분기. 기존 문서 변경 보존. 시안 해시 일치.
+- 배치 약속 D. navRow:center-y 안에 단일 트리거, LOAD 닫힘 0행/열림 전체 폭. 1000 이상 24px 간격 12열 기준 homeSummary:top,bottom@1000 7+5, homeChannels:top@1000 3×4, homeTools:top@1000 4×3, OUT 전체. 미만 동일 순서 한 열. 반복 행 사이 다음 행 윗선만, 마지막 아래 없음.
+
+### 2026-12-26 · 시니어 검증 및 재개
+
+**부분 완료.** 사용자 요청은 DCR-1 구현과 G01~G04·H01~H06 타깃 검증까지다. 제품과 검사는 로컬 step/DCR-1, HEAD cc581e76, 스테이징·게시 없음. DCR-2·3, 서버·DB·권한·API 변경, 실서비스 쓰기 없음. 기존 DCR 명세·시안, YT 명세, 계획 변경을 보존했다. 인수인계 메모는 기존 DCR 행 상태만 갱신했다.
+
+- 증거는 [시안/제품 90장 대조](../test-results/dcr-1/index.html)와 [코드·검사 30파일 전체 diff](../test-results/dcr-1/changes.patch)에 있다. 아래 로그 이름 기준은 `test-results/dcr-1/`이다. Git 무시 경로의 로컬 증거라 다른 PC로 자동 이전되지 않는다.
+- Red는 변경 전 빌드 `base`, `red`(닫힘 input 1개, homeSummary 0개), `lines-red`(Sunny 양쪽·PLAYER 1px, FEED 2px), `chords-red`(CORE에 실제 진입해 1px), `prog-red`(검색 아래 1px), `tab-red`(LOGS 1px, TRAILS 11px 어긋남), `close-red`(숨길 HOME 제목이 static)이다. 초기 PRACTICE 셀렉터 미발견은 선 검출 증거에서 제외했다.
+- `npm run build` 종료 0 (`build-final`, tsc 및 Vite 3.91s). config.js 비모듈, Vite CJS·청크 크기 경고. `artifacts`에 dist/index.html 및 참조 JS·CSS의 크기·SHA-256·서빙 바이트 일치 3건. `node server.js`로 SPA dist 사용. `node --test test/r1_home.test.js test/rz2_deploy.test.js` 종료 0, 13/13 (`nodefinal`). `node --check 개발산출물/자료/csp_check.js` 및 `git diff --check` 통과. CSP 스크립트 전체 실행은 안 했다.
+- Chromium ko-KR·Asia/Seoul, 모의 API. `npx playwright test test/e2e/home-{category,recent-take}.spec.js test/e2e/layout/{home,shell,notes,progressions,practice,dcr-home,dcr-lines,log}.spec.js test/e2e/notes-workspace.spec.js --workers=9` 종료 0, **451/451** (`verified`). `npx playwright test test/e2e/community.spec.js -g 'DCR H|CM-6 |CM-7 |CM-1 홈|CM-2 홈|홈 보존'` 종료 0, **7/7** (`commfinal`). 두 결과에 skip·재시도 없음. 중간 `target` 408/410의 썸네일 0 높이 2건은 고정 영역·이미지 실패 표시 후 `f3log` 및 최종 통과. 전체 Node 회귀를 포함한 RemoteBuild verify, 전체 회귀, 모바일 네이티브 빌드·배포·PR·CI·외부 리뷰 미실행.
+- 실제 로컬 게스트는 `local.cjs` → `localfinal`. 1280×800, 390×844, 768·1150·320·821×900, 500 미만 hasTouch 탭, 나머지 마우스. 열기→한글 입력→Esc→재개→영상 미리보기→닫기→분석·합산·랜덤→TODAY→TRAILS→뒤로. 여섯 폭 scrollWidth 일치, 최종 console error·pageerror 0. 초기 존재하지 않는 테스트 영상의 썸네일 404는 유효 영상 ID로 재검사. 실제 영상 재생·실계정 쓰기는 하지 않았다.
+- 모의 로그인 화면과 시안은 `mock.cjs`·`mockfinal`, 공통 화면은 `lines.cjs`·`lineShots`, 진행 검색은 게스트 시드 `prog.cjs`·`progShots`. 재현 시 저장소 루트에서 서버 실행 후 해당 스크립트의 /tmp/dcr1 출력 폴더를 준비한다. 4폭×2테마와 시안 D·③의 HOME 열림/닫힘 대조. 390 적층·1280 섹션 순서, 상단 + 위치, 독립 재생 줄, 초점 테두리를 확인했다. 시안의 가상 데이터·기기틀·스위치는 제외했다. 긴 제목은 말줄임과 원문 title, 기존 썸네일과 모드 상세·큐레이션은 유지했다. 실파형은 재생 후 디코딩 성공 때만 보이고 초기에는 진행선이다. 시안과 동일 계정/수치 또는 픽셀 일치 판정과 독립 검수는 남아 있다.
+
+### ID별 진입점·동작·실패 복구
+
+F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines.spec.js. 상태는 행의 전체 조건 기준이다. 통과한 일부 케이스는 잔여 조건과 구분한다.
+
+| ID | 제품 경로 및 이전 → 현재 | 검사·실측·잔여 |
+|---|---|---|
+| G01 | F/pages/HomePage.module.css:1,91, F/components/practice/PlayerConsole.module.css:180, chords/PracticeConsole.module.css:139, songRecord/PracticeSessionCard.module.css:398, community/Community.module.css:1511, community/EpisodeLogFeed.module.css:18, notes/NotesHeader.module.css:19, F/pages/{LogPage:38,105,CommunityPage:163,NotesPage:499,ProgressionsPage:236}.module.css. 행 외곽→다음 행 윗선, 조작부 밑선·시트 공용 메모 외곽·두 패널 외곽·선반 선 제거, 검색 포커스와 선택선 유지 | DL:5,52,64,78,118. Sunny 12.10 무녹음·12.25 녹음, 빈칸·입력·포커스·PATCH 대기→500→재시도 저장 후 밑선 0. CORE·PLAYER 밑선 0, FEED 첫 선반 0, 진행 검색 0·통계와 목록 각 2px. LOGS·TRAILS 1px 기준선과 활성 하단 차 0. 밝고 어두운 HOME 반복 행 22px 범위 5개 x 표본 1px, 가짜 shadow 검출·복구. **미실행** 모든 경계의 전폭 픽셀/가상요소 탐색과 별도 PLAYER 시트 메모 전 상태. |
+| G02 | F/pages/HomePage.tsx:585,610,672,726 및 AppShell.tsx:176. 기존 navRow 유지, 1000 이상 7+5·4채널·3도구, 미만 동일 DOM 적층 | DH:22,86, E/layout/{home,shell,log}. 320·374·390·767·768·820·821·999·1000·1150·1280, ko/en/ja·라이트/다크 긴 글. 가로 넘침 0·중첩 0·24px 간격·상하단 오차 ≤1px. 모의 4폭 CDP 배율 2 확인. **미실행** 전 화면 모든 조합의 키보드 순회·회전·200% 글자 재배치. |
+| G03 | HomePage.tsx:354,382,902 및 HomeLoad.tsx:14. 인증 복원 후 uid·세대별 재마운트, 읽기별 응답 폐기·재시도, 쓰기 취소·오디오 및 blob 정리 | DH:57, E/home-recent-take WP2-E4, notes-workspace 계정/권한 검사. A→B에서 초안·첨부 및 늦은 A 녹음 없음, OFF 숨김, 게스트·일반·PRO 및 NOTES owner 모의. **미실행** HOME 전 구역 역순 성공·실패 및 실계정 A/B 소유권. |
+| G04 | HomePage.tsx:902, HomeLoad.tsx:68. 독립 읽기 재시도와 단일 제출, 생성 응답 불명 시 NOTES 확인 | DH:71,109 및 notes-workspace:1070,1122. 뒤로·재진입·빈값·달력 503 후 해당 조회만 재시도, 이중 클릭 POST 1, 응답 유실 동일 본문 재전송 차단. **미실행** 모든 직접 링크 및 중복 재생/모달 조합. |
+| H01 | AppShell.tsx:40,176 및 AppShell.module.css:55, HomeLoad.tsx:14,107. 상시 입력 → 검색 앞 HOME 전용 토글, 계정·탭 유지 | DH:8,57,86,148. **통과** 닫힘 input 0, 열림 포커스, aria, Esc/닫기와 위치 복구, 초안·검색·계정 변경·비로그인. |
+| H02 | HomeLoad.tsx:55,68,107. URL 전용 → 파일 우선·공백 PLAYER·영상 연습/영상 노트·목록 가져오기·본문. native input 재연결 및 조합 Enter 제외 | DH:8,42,71,86, E/community CM-6/7, notes-workspace:1070. **통과(Chromium 모의)** 일반·짧은·혼합 URL 인코딩, 목록 분리, 붙여넣기 허용/거절, 파일 제거 후 원문, 조합 이벤트 0·확정 1. 실물 IME 미검증. |
+| H03 | HomeLoad.tsx:68,143 및 F/components/notes/NoteUploadDialog.tsx:41,348. 글/링크는 encodeBody paragraph→createNoteDoc→note.html?doc, 파일은 initialFile로 기존 검증·업로드·부분 재시도 유지, 확인된 첨부 후 닫을 때 문서 이동 | E/notes-workspace:1070,1092,1122. 모의 한글·URL 본문 각 POST 1·재열기, 선택창 cancel 버블링·취소 후 파일 1개 문서와 첨부 POST 각 1. **차단** NoteWorkspaceRoutes.kt:149–155에서 document+body 거절, NoteDocService.kt의 body 수정도 block 전용. 동시 입력은 두 값 유지하고 안내, 무단 별도 문서 생성 없음. 실DB·Drive·권한·용량의 HOME 전체 통합 미실행. |
+| H04 | HomePage.tsx:361,508,585. 날짜 합치기 → 현지 월~일 calendar.totalSeconds 일별 초, 오늘 분 내림, 양수 날짜 수/7, 작심삼일. 로컬은 날짜만 표시 | E/layout/home:212, DH:109. **통과(조회 가능 기간)** 0/1/1199/1200/2399/2400초→0/1/1/2/2/3, 미래 0, 오늘 마지막만 주황, 월말·월요일 자정 및 중복 세션. SessionService.DEFAULT_CALENDAR_DAYS 84일 첫날까지 연결되면 정확한 연속 일수·주기 미확정으로 —. |
+| H05 | HomePage.tsx:408,558,585,610,672. 제목·썸네일·이동 → 단일 요약 링크, 보조 재생은 형제. 최신 세션 loops, 곡 lastDate, takes.length·recordedAt 최신, 재생 시 loadPeaks | DH:126, E/layout/home UXN, E/home-recent-take. 좌표·Enter별 한 번, v/t/a/b/r 유지, ±5 양끝 0/45, Drive·서버 오류 후 재발급. **차단** SongSessionDto에 연습 시각이 없어 날짜만 표시. 녹음 시각으로 대체하지 않음. 실제 만료 URL은 미실행. |
+| H06 | HomePage.tsx:46,569,672,726,847,922. BETTER/VAULT→PLAYER·PRACTICE·NOTES·FEED. 곡/모드 3개와 보관함·나머지 모드, AI·문서 통합 최신 3개, 공개 기록 3개. CUE 실제 코드 피치·합산/레퍼런스/분석·다시 뽑기·연주, BANK 설정·분류 수, ON AIR 첫 첨부 cardAudio. OUT 기존 NOTION 대표·연습·노트, 미설정은 settings.html#links | DH:22,71, E/home-category C4a, E/community:2725, CM-1/2/6/7, CMR3-3, CV4-E6. 링크·관리·큐레이션·재생 요청 대상 확인. **차단** 채널별 주간 분·분모·신규 공유 수 없음. 20칸 미점등·—, 곡/노트는 현재 전체 목록 수. 별도 세 번째 저장 키 없음, 기존 대표 링크 산출 유지. 채널별 0/1/3 전 조합과 실제 소리 미검증. |
+
+### 변경 대응과 다음 행동
+
+- E/layout/home.spec.js는 상시 폼·두 카드 16px·사방선·5곡·별도 이동·RECENT 고정 높이·취향 좌우를 D 토글·24px·윗선·3곡과 보관함·한 링크·형제 재생 줄·CUE 적층 검사로 교체했다. E/layout/log.spec.js는 패널 1px 외곽 대신 0과 20px 간격을 단언한다. E/home-category.spec.js는 + 대신 설정 접근명과 분류 이름·곡 수를 분리한다. E/community.spec.js는 입력 전 열기, E/home-recent-take.spec.js는 ±5, E/notes-workspace.spec.js는 생성·취소·재열기·응답 유실, DH·DL은 신규 직접 검사다. test/r1_home.test.js는 동적 NOTES ID, test/rz2_deploy.test.js는 native input 소유 파일, 개발산출물/자료/csp_check.js는 D 열기·영상 노트 URL·미설정 링크를 따라간다.
+- F/lib/i18n/{ko,en,ja}.mts는 새로 시작·닫기·입력·붙여넣기·파일 첨부/제거·연습·영상 노트·저장/업로드·동시 저장 불가·거절·저장 확인·집계 단위·재시도·분류 생성·빈 곡 안내를 갱신했다. 각 언어 원문·DOM ID·CSS 선택자와 행별 변경은 changes.patch 참조.
+- 재개는 시니어 DCR-1 잔여 검증부터 한다. 동시 저장 방식 및 미제공 집계·시각에 대한 사용자 결정 전 기존 계약과 보류 표기를 유지한다. 격리 API/DB에서 소유권과 실패 복구, 선 전수 및 접근성 잔여 증거를 보완한다. 미확인 조건을 전체 통과로 올리지 않는다. 승인 없이 DCR-2·3·게시나 전체 회귀로 넘어가지 않는다.
+
+### 2026-12-26 · 시니어 마무리 판정
+
+**DCR-1 인수 보류.** 앞의 재개 지시 중 사용자 결정 대기는 [구현명세 §4.1](명세/DCR_구현명세.md)과 [검증명세 추가 인수 조건](명세/DCR_검증명세.md)으로 대체한다. 이번 세션은 결정 기록·잔여 검증만 승인됐다. step/DCR-1 cc581e76에서 기존 미커밋 제품·테스트·계획·시안·YT를 보존했다. 갱신한 문서는 위 두 명세와 이 진행 파일, 인수인계 메모의 활성 행이다.
+
+#### 재현과 증거
+
+아래 D는 [test-results/dcr-1/closeout](../test-results/dcr-1/closeout/)이다. 로컬 무시 경로라 PC 간 자동 이전되지 않는다. 저장소 루트에서 `D=test-results/dcr-1/closeout`, `node server.js` (127.0.0.1:3000, 기존 SPA dist), Chromium ko-KR·Asia/Seoul·모의 API. 기존 artifacts의 HTML·JS·CSS SHA-256 3건을 서빙 응답과 재대조해 일치했다. 시안 SHA-256도 동일하다.
+
+- `npx playwright test test/e2e/layout/dcr-{home,lines}.spec.js test/e2e/home-recent-take.spec.js --workers=4 --output="$D/rerun"` 27/27, target.log. `npx playwright test -c "$D/pw.cjs"` 9/9, final.log. 이 중 4개는 H04 현행 동작 관찰이며 신규 요구 통과가 아니다. `npx playwright test -c "$D/red.cjs"` 종료 1, streak-red.log 두 경계 모두 from/to 요청 미발생.
+- JDK 21, 로컬 Gradle과 remote-docker 임시 PostgreSQL 16.16. D/docker는 테스트 컨테이너의 루프백 포트만 SSH로 전달했다. `PATH="$PWD/$D:$PATH" JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew --no-daemon test --tests ulevelp.note.NoteWorkspaceApiTest --tests ulevelp.note.NoteFileApiTest --tests ulevelp.session.SessionApiTest --tests ulevelp.song.SongApiTest` 종료 0, backend.log와 TEST-*.xml 9+12+13+25=59건, 실패·오류·skip 0. 테스트 JWT·FakeStorageClient 사용. 브라우저와 DB를 하나로 연결한 실계정 통합이나 실제 Drive 증거는 아니다.
+
+#### 공통 검증
+
+- **G01 실패.** `node "$D/screens.cjs"`의 logs390light/dark.png 및 같은 이름 JSON. community.html#logs 390×844에서 x=74,100에 탭 기준선 y=335와 첫 카드 윗선 y=350이 각각 1px, 사이 14px은 빈 배경이다. 두 테마 모두 확인했다. 활성 탭 선택선 밖이다. F/components/community/EpisodeLogFeed.module.css:13 및 EpisodeLogCard.module.css:11. 기존 선택선 정렬 검사만으로는 잡히지 않는다. `python3 "$D/pixels.py"`는 128장 전폭에서 RGB 차이 4 초과·연속 60px 이상·두께 1~3px·간격 21px 이내 후보를 추출했다(pixels.json). 106장에 후보가 있고 컨트롤·포커스도 포함하므로 결함 수로 세지 않는다. 화면 밖·짧은 선·먼 경계까지의 전수 판정은 남아 있다.
+- **G01 메모 부분 통과.** memo.spec.js, player/day 및 10/25로 시작하는 PNG 48장. Sunny 12.10 녹음 0·12.25 1건, PLAYER와 TRAILS의 실제 세션 카드에서 빈값·포커스·입력·PATCH 대기·500·재시도 성공 × 두 테마. 카드와 textarea 밑선 0, 실패 시 리프 보존, 각 2회 요청. F/components/songRecord/SongRecordParts.tsx:494 및 PracticeSessionCard.tsx:426. PlayerSheets.tsx:159의 녹음 시트에는 별도 메모 입력이 없어 시트 메모 자체는 미확인이다.
+- **G02 실패.** screens.cjs → screens2.log, *-tabs.json. HOME·TRAILS·PLAYER·PRACTICE CORE·FEED·LOGS·NOTES·진행 모음. 390×844 → 844×390 → 390×844, 768·1150×900, 1280×800. 일반 40조합 페이지 넘침·버튼/링크 중첩 0. 390에서 Tab으로 BODY 복귀까지 277개 정지점에 focus-visible, 양수 크기와 outline 또는 shadow 관측. 시각 순서·가림 전체 판정은 남았다. 각 HTML 요소의 계산 글자 크기를 2배로 설정한 모의 재배치에서 390폭 PLAYER 422px(+32), PRACTICE 557px(+167). player390zoom.png·practice390zoom.png에서 하단 탭 글자 충돌 확인. OS 글자 확대·실기기 회전과 구별한다. 최초 screens.log의 style 태그 CSP 거절은 제품 실패에서 제외했다.
+- **G03 부분 통과.** `node "$D/home.cjs"` → home3.log. 계정 B의 세션과 /me ID를 함께 바꿨다. 곡·세션·AI 노트·문서·진행·공개 기록·분류·큐레이션 8요청을 보류해 B 조회 후 역순으로 해제하고 곡 상세는 별도로 보류했다. A의 200/503 각각 B의 주요 영역 텍스트 불변, A 표식·반복 수 잔류 0. 최초 /me를 A로 둔 fixture는 B 큐레이션 재조회가 없어 제외했다. API 소유권은 NT1-D1·NF1-V2·L8 등으로 별도 확인했다. 실제 인증 전환·모든 미디어 조합은 미확인이다.
+- **G04 부분 통과.** screens2.log 8경로 직접 진입·새로고침 후 대상 확인(CORE는 버튼 선택). home3.log에서 가져오기 연속 클릭 후 모달 1개, Esc 뒤 1개 유지, #playlistClose 후 0. PlaylistImportModal.tsx:222,355. Esc 닫힘은 통과로 세지 않았다. double.spec.js는 최근 녹음 최초 더블클릭에 URL 1회·play 1회, 이후 단일 정지/재생은 URL 재발급 0. 초기 memo.log는 후속 정지까지 두 번 눌러 한 번 정지 기대가 실패했다. 최초 더블클릭은 유지하고 후속 단일 조작과 play 횟수를 검증했다. 전체 딥링크 동등성·실제 음원 중복 재생은 미확인이다.
+
+#### 데이터 판정 및 다음 행동
+
+- **H03 미충족.** HomeLoad.tsx:77은 동시 입력을 차단한다. 기존 document 생성·수정의 body 제약은 유효하지만 NoteFileService.kt:63–90 및 NoteFileApiTest.kt:197에서 block PNG 첨부 201을 확인했다. BlockEditor.tsx:732–736,1285는 파일 ID를 본문 이미지에 연결한다. NT1-U3 용량, NT1-V1 Drive 참조, UX1-3b 초기 본문 검사는 통과했다. 한 block의 본문·첨부 재열기와 이미지 외 지원 형식, 부분 실패 복구는 구현·검증 전이다.
+- **H04 미충족.** HomePage.tsx:382–387,513–514. 오늘 포함 83일 및 오늘 제외 82일은 일수 표시, 각각 84·83일에는 일수와 주기 모두 —, today 요청 1회뿐이다. apiClient.ts:1275, SessionRoutes.kt:58–74, SessionService.kt:135–145,262–263의 기존 기간 조회로 보완한다.
+- **H05·H06 미충족.** SongService.kt:94–106,327–355와 SessionService.kt:38–58은 연습 날짜만 제공한다. 정렬용 updatedAt과 녹음 recordedAt을 사용하지 않는다. SessionSummaryDto·CalendarDayDto와 EpisodeContract.kt:24의 posts/next에 채널별 주간 분·분모·신규 공유 집계가 없다. home3.log의 PLAYER·NOTES·FEED 각각 0/1/3건 목록 수는 맞았다. PRACTICE는 HomePage.tsx:569,691–701의 고정 모드 3개라 활동 0/1/3 검증과 구분한다. 별도 계약 확정 전 두 항목 인수 불가.
+- **재개** 시니어 DCR-1 보완 세션에서 기존 변경과 로컬 증거를 보존하고 G01·G02 재현을 회귀 검사로 고정한다. H03·H04는 §4.1 범위에서 구현과 타깃 검증, G03·G04 잔여 조건 대조. H05·H06은 별도 계약 결정이 필요하다. 이번에는 앱 코드 변경·새 웹 빌드·전체 회귀 포함 RemoteBuild·실서비스·DCR-2·3·Git 게시·주니어 결과 파일 작업을 하지 않았다.
+
+### 2026-12-26 · 시니어 구현 보완
+
+**G01·G02·H03·H04 타깃 통과, G03·G04 모의 환경 통과. H05·H06은 계약 미정이라 DCR-1 전체는 인수 불가.** step/DCR-1, HEAD cc581e76, 스테이징·게시 없음. 기존 미커밋 변경을 보존했다. 서버 제품 코드·API·DB 변경 없음. 증거는 `test-results/dcr-1/fix/`(git 무시 경로, PC 간 이전 안 됨).
+
+| ID | 실패 반례 | 수정 | 수정 후 |
+|---|---|---|---|
+| G01 | `lines-red` 17/17 실패(8화면, LOGS 기준선+카드 윗선 14px 포함), 1차 수정 `lines-green` 3건 잔여 | EpisodeLogFeed 기준선, PLAYER 외곽·프리셋 밑선, HOME 큐레이션 외곽선, NOTES 마지막 목록 밑선, 푸터 윗선 제거. 픽셀 탐지기 `test/e2e/support/line-scan.js` | `dcr-double-lines` 8화면×390/1280×2테마 + 반례 통과 |
+| G02 | `text200-red` 7/7 실패(390폭 PLAYER 422, PRACTICE 557, 하단 탭 겹침) | 하단 탭 줄바꿈, 연습 계기판·제목 줄 줄바꿈 | `dcr-text200` 7/7 |
+| H03 | 이전 검사는 동시 입력 차단을 단언했다. 새 검사의 수정 전 실행은 하지 않았다 | `linkedNote.ts`: 노트 생성(본문 포함)→업로드→본문 연결. 모호한 실패는 서버를 다시 읽어 확인하고, 확인 못 하면 완료로 표시하지 않는다. `file` 블록·노트 안 열람 추가 | `h03-final` 51/51: 21개 형식 재열기·편집 후 유지, ZIP, Drive 3종, 거절·유실·중단·409·취소·닫기·이중 클릭·무료·계정 전환. 중복 노트·첨부 0 |
+| H04 | `streak-red` 9/11 실패 | HomePage `olderPracticeRun`: 366일씩 역산 | `home-streak` 11/11: 82·83·84일, 구간 경계 공백, 여러 구간, 실패→재시도, 자정, 계정 A→B |
+| G03 | 새 결함 없음 | 없음 | `home-states`: 목록 8종·곡 상세 × 200/503 역순, 재생 중 계정 전환·이동·로그아웃 시 정지 |
+| G04 | 새 결함 없음 | 없음 | `home-states`: 이중 클릭 재생 1회, 최근 녹음↔ON AIR 동시 재생 0, HOME 내부 링크의 앱 내 이동·직접 주소·새로고침 결과 동일, 가져오기 모달 1개 |
+
+- 추가로 발견해 고친 것: 다크 모드 ‘올리기’ 버튼이 흰 바탕에 흰 글자(HEAD부터 있던 결함, `--accent-ink`로 교체). 기존 DCR-1 HOME 변경이 어긴 디자인 규칙 DR-6(글자 크기 축약)·DR-10(아이콘 직접 import). 통계 숫자 최대 크기는 `clamp(36px, 7vw, 56px)`로 바뀌었다.
+- 계약이 바뀌어 고친 기존 단언: 확정 명세의 OUT 미설정→설정(`r1_settings_notes` CH-7b, `xss` E1), FEED 선반 선 0(`layout/community` 2건), 동시 메모 차단→한 노트(`notes-workspace`), 소형 글자 허용 표 2→0(`design_rules`).
+- 실행: `npm run build` 통과(`build-final.log`). Playwright `final-a` 133, `final-b` 271, `final-c`(community 전체) 97 통과. 이후 버튼 색만 바꿔 다시 빌드하고 `final-z` 243, `h03-final` 51 통과. 묶음 사이 중복 파일이 있어 합산하지 않는다. 직접 관련 Node 6파일 70/70(`node.log`). `git diff --check` 통과.
+- 백엔드: `NoteFileApiTest`에 block+21개 형식 첨부·`file` 본문 왕복 시험을 추가, 원격 도커 임시 PostgreSQL에서 13/13(`backend.log`, 저장소는 FakeStorageClient).
+- 로컬 조작: `fix/local.cjs`로 390·1280 × 라이트·다크에서 HOME→입력·PDF 첨부→저장→노트→파일 열람→뒤로, LOGS·FEED·PLAYER·PRACTICE·NOTES 확인(`fix/local/*.png`). 콘솔 오류 0. API는 모의다.
+- 흐름 점검: F1 저장 뒤 해당 노트로 이동, F2 파일별 상태와 미확인 안내, F3 닫으면 미완성 노트를 지우고 입력 유지, F4 열기·입력·첨부·업로드·올리기, F5 위 실패 시험.
+- **미실행**: 전체 회귀, RemoteBuild, 실계정·실제 Supabase 저장소·실제 Drive, 실물 IME·실기기·OS 글자 확대, 실제 소리, CI. Drive 등록 응답이 끊기고 서버에도 등록되지 않은 경우 Drive에 쓰지 않는 파일이 남을 수 있다.
+- **게시 때 할 일**: `~/config`의 frontend-design.md 아이콘 대응표에 `attach`(Paperclip)·`paste`(ClipboardPaste)·`photoOff`(ImageOff) 추가. 이번에는 게시 금지라 바꾸지 않았다.
+
+#### H05·H06 계약 결정 필요사항
+
+| 항목 | 지금 제공되는 것 | 정해야 할 것 |
+|---|---|---|
+| H05 최근 연습 시각 | 연습 날짜, 녹음 시각, 정렬용 updatedAt | 기준 사건(연습 시작/마지막 저장/종료), 과거 기록의 표시, 시간대, 응답 필드 |
+| H06 채널별 주간량 | 전체 일별 총 초 | PLAYER·PRACTICE 시간을 나눌 기록 방법, NOTES·FEED의 단위(건수/시간), 주 시작과 시간대, 과거 기록 처리 |
+| H06 미터 분모 | 없음 | 고정 목표/개인 목표/최근 최고치 중 선택, 0일 때 표시 |
+| H06 새 공유 수 | 공개 기록 목록 | ‘새’의 기준(마지막 방문 이후/최근 7일), 대상(전체/팔로잉), 본인 글 포함 여부, 방문 시각 저장 위치 |
+
+- **재개:** H05·H06을 서버 계약으로 확정하거나, 두 항목을 DCR-1에서 분리하는 사용자 결정이 먼저다. 분리하면 나머지는 주니어 4단계로 넘길 수 있다. DCR-2·3은 시작하지 않았다.
+
+### 2026-12-26 · H05·H06 분리(사용자 승인)와 DCR-1 4단계
+
+사용자가 H05·H06을 DCR-1에서 빼는 것을 승인했다. **통과 처리도 대체 데이터 투입도 아니다.** 앞 절의 “DCR-1 전체는 인수 불가”는 이 분리로 범위가 바뀌었다. DCR-1의 인수 범위는 G01~G04·H01~H04다(G03·G04는 모의 환경).
+
+| step | 범위 | 상태 | 입력 → 결과 | 완료 기준 |
+| --- | --- | --- | --- | --- |
+| DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 게시·CI·리뷰 | 구현명세 §4.1, 검증명세 → [결과](결과/DCR-1.md) | 결과 파일의 판정표 |
+| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 미착수. DCR-1 PR 머지 뒤 | 구현명세 §5, 검증명세 | T01~T06·공통 G |
+| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 미착수 | 구현명세 §6, 검증명세 | P·F·공통 G |
+| DCR-4 | HOME 지표 H05·H06 | **미충족.** 계약 결정 대기 | 위 ‘H05·H06 계약 결정 필요사항’ 표 | 서버 계약 확정·구현 뒤 검증명세 H05·H06 |
+
+- DCR-4로 옮긴 잔여: H05 최근 연습 시각(지금은 날짜만 표시), H06 채널별 주간 활동량·미터 분모·새 공유 수(지금은 미점등과 —). H05·H06 행의 링크·재생·관리 진입점은 DCR-1에 구현돼 있으나 ID 전체 판정은 DCR-4에서 한다. H06의 채널별 0/1/3건 전 조합과 실제 소리 확인도 DCR-4에 포함한다.
+- 선행: 결정 4항목이 정해지기 전에는 DCR-4를 시작하지 않는다. DCR-2·3의 선행은 아니다.
