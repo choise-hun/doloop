@@ -83,11 +83,22 @@ function scoreServer(options = {}) {
           link.anchors = body.anchors; link.rev += 1;
           return json(route, { link });
         }
+        if (parts[3] === 'sections' && method === 'PUT') {
+          const body = req.postDataJSON();
+          record({ body });
+          if (options.sectionsHook) { const out = await options.sectionsHook(route, body, link); if (out) return out; }
+          if (!link) return json(route, { code: 'SCORE_LINK_NOT_FOUND', message: 'no link' }, 404);
+          const score = state.scores.get(link.scoreId);
+          if (body.scoreId !== link.scoreId || body.rev !== link.rev) return json(route, { code: 'SCORE_LINK_REV_CONFLICT', message: 'conflict', detail: { rev: link.rev } }, 409);
+          if (body.scoreRev !== score.rev) return json(route, { code: 'SCORE_REV_CONFLICT', message: 'conflict', detail: { rev: score.rev } }, 409);
+          link.sections = body.sections; link.rev += 1;
+          return json(route, { link });
+        }
         record();
         if (method === 'GET') return json(route, link ? { link, score: state.scores.get(link.scoreId) } : { link: null });
         if (method === 'DELETE') { state.links.delete(songId); return json(route, { ok: true }); }
         const body = req.postDataJSON();
-        const next = { scoreId: body.scoreId, anchors: [], rev: 1, updatedAt: '' };
+        const next = { scoreId: body.scoreId, anchors: [], sections: [], rev: 1, updatedAt: '' };
         state.links.set(songId, next);
         return json(route, { link: next, score: state.scores.get(body.scoreId) });
       }
@@ -111,7 +122,15 @@ function scoreServer(options = {}) {
         if (body.rev !== score.rev) return json(route, { code: 'SCORE_REV_CONFLICT', message: 'conflict', detail: { rev: score.rev } }, 409);
         score.layout = body.layout; score.rev += 1; score.status = body.status || score.status;
         score.pageCount = body.layout.pages.length;
-        return json(route, { score, relocated: { anchorsMoved: 0, anchorsDropped: 0, tempoMoved: 0, tempoDropped: 0 } });
+        // 서버처럼 사라진 끝점을 moved의 목적지로 옮긴다(DC-S §2.3)
+        const to = new Map((body.moved || []).map((m) => [m.from, m.to]));
+        let sectionsMoved = 0;
+        for (const link of state.links.values()) {
+          if (link.scoreId !== score.id || !(link.sections || []).some((s) => to.has(s.startMeasureId) || to.has(s.endMeasureId))) continue;
+          link.sections = link.sections.map((s) => ({ ...s, startMeasureId: to.get(s.startMeasureId) || s.startMeasureId, endMeasureId: to.get(s.endMeasureId) || s.endMeasureId }));
+          link.rev += 1; sectionsMoved += 1;
+        }
+        return json(route, { score, relocated: { anchorsMoved: 0, anchorsDropped: 0, tempoMoved: 0, tempoDropped: 0, sectionsMoved, sectionsDropped: 0 } });
       }
       if (parts[2] === 'tempo' && method === 'PUT') {
         const body = req.postDataJSON();

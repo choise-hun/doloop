@@ -2354,6 +2354,48 @@ test('DC-2a 다음 프리셋 순환, 1초 경계와 이전 프리셋, 구간 밖
   await expect(page.locator('#loopBtn')).toHaveAttribute('aria-checked', 'false');
 });
 
+test('DC-3b 프리셋 대기: 고르면 저장한 대기로 바뀌고 카운트다운은 취소, 새로 저장·덮어쓰기에 지금 대기를 보낸다', async ({ page }) => {
+  await setupConsole(page);
+  const presets = [['인트로', 3, 10], ['후렴', 0, 40]].map(([name, waitSec, a], i) => ({
+    id: 'p' + i, name, songId: SONG_0.id, a, b: a + 10, rate: 1, completed: false, waitSec }));
+  const puts = [];
+  await page.route((url) => url.pathname.endsWith('/presets'), (route) => {
+    if (route.request().method() !== 'PUT') return route.fulfill({ json: { presets } });
+    const body = route.request().postDataJSON();
+    puts.push(body);
+    const old = presets.find((p) => p.name === body.name);
+    return route.fulfill({ json: { ok: true, preset: { ...(old ?? { id: 'p9', songId: SONG_0.id, completed: false }), ...body } } });
+  });
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  const wait = page.locator('#btnWaitTimer');
+  const next = page.locator('#nextPresetBtn');
+  await expect(next).toBeEnabled();
+  await page.clock.install();
+  await next.click();
+  await expect(wait).toHaveText('대기 3s');
+  await page.locator('#playBtn').click();
+  await page.locator('#startBtn').click();
+  await expect(page.locator('#loopCount small')).toHaveText('대기 3s');
+  await next.click(); // 카운트다운 중에 대기 없는 프리셋으로
+  await expect(wait).toHaveText('대기 없음');
+  await expect(page.locator('#loopCount small')).not.toContainText('대기');
+  await expect(page.locator('#playBtn')).toHaveAttribute('data-playing', 'true');
+
+  await wait.click();
+  await page.locator('#presetSelect').click();
+  await expect(page.locator('#presetSelect-list [data-value="p0"]')).toContainText('대기 3s');
+  await expect(page.locator('#presetSelect-list [data-value="p1"]')).toContainText('대기 없음');
+  await page.locator('#btnUpdatePreset').click();
+  await page.locator('#confirmDialogOk').click();
+  await expect(page.locator('#presetSelect-list [data-value="p1"]')).toContainText('대기 3s');
+  await page.locator('#btnSavePreset').click();
+  await page.locator('#presetDialogInput').fill('새 구간');
+  await page.locator('#presetDialogSave').click();
+  await expect(page.locator('#presetSelect-list [data-value="p9"]')).toContainText('대기 3s');
+  expect(puts.map(({ name, waitSec, merge }) => ({ name, waitSec, merge }))).toEqual([
+    { name: '후렴', waitSec: 3, merge: false }, { name: '새 구간', waitSec: 3, merge: true }]);
+});
+
 for (const count of [0, 1]) {
   test(`DC-2a 프리셋 ${count}개 다음 비활성, 구간 손잡이 방향키·끌기 1초 간격`, async ({ page }) => {
     await setupConsole(page, count);

@@ -2,8 +2,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AppShell } from '../components/layout/AppShell';
-import { ScoreCard, type ScoreTransport, type VideoBridge } from '../components/score/ScoreCard';
-import { ScoreCells, ScoreKeys, SectionSheet, sectionText } from '../components/score/ScoreConsole';
+import { ScoreCard, type ScoreTransport, type SectionDraft, type VideoBridge } from '../components/score/ScoreCard';
+import { SECTION_NAME_MAX, cleanSectionName } from '../lib/score/scoreSections.mts';
+import { ScoreCells, ScoreKeys, SectionSheet, rangeText, sectionText } from '../components/score/ScoreConsole';
 import { ScoreViewTabs, type PlayerView } from '../components/score/ScoreViewTabs';
 import { SafeAudio } from '../components/common/SafeAudio';
 import { SafeLink } from '../components/common/SafeLink';
@@ -253,6 +254,8 @@ export function PracticePage(): React.ReactElement {
   const [presets, setPresets] = useState<SongPresetDto[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const presetReqSeqRef = useRef<number>(0);
+  /** 이름을 받는 중인 마디 구간(DC-3b) */
+  const [sectionDraft, setSectionDraft] = useState<SectionDraft | null>(null);
   const [presetDialogSongId, setPresetDialogSongId] = useState<string | null>(null);
 
   const [rate, setRateState] = useState<number>(1);
@@ -753,6 +756,15 @@ export function PracticePage(): React.ReactElement {
     }, 1000);
   };
 
+  /** 대기 0/3초. 감시 타이머는 stRef를 읽으므로 함께 바꾼다 */
+  const applyWait = (sec: number) => {
+    const next = sec > 0 ? 3 : 0;
+    setWaitLeadSec(next);
+    setWaitTimerOn(next > 0);
+    stRef.current.waitLeadSec = next;
+    stRef.current.waitTimerOn = next > 0;
+  };
+
   const jumpToLoopStart = () => {
     if (!playerRef.current || !stRef.current.ready) return;
     const cur = stRef.current;
@@ -1028,6 +1040,7 @@ export function PracticePage(): React.ReactElement {
 
   const closeVideoSheet = () => {
     setVideoSheet(null);
+    setSectionDraft(null);
     setMarkError('');
   };
 
@@ -1166,6 +1179,7 @@ export function PracticePage(): React.ReactElement {
         a: pointA,
         b: pointB,
         rate,
+        waitSec: waitLeadSec,
         merge: true,
       });
       if (token !== presetReqSeqRef.current) return null;
@@ -1200,6 +1214,7 @@ export function PracticePage(): React.ReactElement {
         a: pointA,
         b: pointB,
         rate,
+        waitSec: waitLeadSec,
         merge: false,
       });
       if (token !== presetReqSeqRef.current || !currentSelection()) return;
@@ -1227,6 +1242,7 @@ export function PracticePage(): React.ReactElement {
     stRef.current.loops = 0;
     setLoopOn(true);
     setLoops(0);
+    applyWait(p.waitSec);
     const resume = countdownTimerRef.current != null;
     clearLoopCountdown();
     if (playerRef.current && stRef.current.ready) {
@@ -1294,6 +1310,49 @@ export function PracticePage(): React.ReactElement {
     }
     lastStartRef.current = now;
     jumpToLoopStart();
+  };
+
+  // 메트로놈의 `|<`·`>|`: 저장한 마디 구간으로 같은 규칙을 쓴다
+  const goSection = (step: 1 | -1): boolean => {
+    const name = scoreTpRef.current?.act.stepSection(step);
+    if (name == null) return false;
+    setToast(t(step > 0 ? 'score.section.nextToast' : 'score.section.prevToast', { name }));
+    return true;
+  };
+  const handleScoreStart = () => {
+    const now = Date.now();
+    const twice = lastStartRef.current > 0 && now - lastStartRef.current < 1000;
+    lastStartRef.current = 0;
+    if (twice && goSection(-1)) return;
+    lastStartRef.current = now;
+    scoreTpRef.current?.act.toLoopStart();
+  };
+
+  const updateSection = async (): Promise<string | null> => {
+    const score = scoreTpRef.current;
+    if (!score || score.loop.a == null || score.loop.b == null) return null;
+    const currentSelection = selectionGuard();
+    const ok = await confirmModal({
+      title: t('score.section.updateTitle'),
+      message: t('score.section.updateConfirm', { range: rangeText(score.loop.a, score.loop.b) }),
+    });
+    return ok && currentSelection() ? score.act.updateSection() : null;
+  };
+  const deleteSection = async (): Promise<string | null> => {
+    const score = scoreTpRef.current;
+    if (!score) return null;
+    const currentSelection = selectionGuard();
+    const ok = await confirmModal({
+      title: t('score.section.delete'),
+      message: t('score.section.deleteConfirm'),
+      confirmLabel: t('practice.presetDelete'),
+      danger: true,
+    });
+    if (!ok || !currentSelection()) return null;
+    const failed = await score.act.deleteSection();
+    // 누른 삭제 버튼은 사라진다
+    if (failed === null) document.getElementById('scoreSectionNew')?.focus();
+    return failed;
   };
 
   const finishRecording = () => {
@@ -2864,11 +2923,7 @@ export function PracticePage(): React.ReactElement {
   };
 
   const toggleWait = () => {
-    const next = waitLeadSec > 0 ? 0 : 3;
-    setWaitLeadSec(next);
-    setWaitTimerOn(next > 0);
-    stRef.current.waitLeadSec = next;
-    stRef.current.waitTimerOn = next > 0;
+    applyWait(waitLeadSec > 0 ? 0 : 3);
     if (countdownTimerRef.current) clearLoopCountdown();
   };
 
@@ -3208,7 +3263,7 @@ export function PracticePage(): React.ReactElement {
                 </button>
               </div>
             </div>
-            {tp ? <ScoreKeys score={tp} onPlay={toggleScorePlay} {...recKey} /> : (
+            {tp ? <ScoreKeys score={tp} onPlay={toggleScorePlay} onStart={handleScoreStart} onNextSection={() => goSection(1)} {...recKey} /> : (
               <PlayerTransport
                 nowText={formatPlayerTime(currentTime, true)}
                 durationText={formatPlayerTime(duration)}
@@ -3649,7 +3704,10 @@ export function PracticePage(): React.ReactElement {
         </div>
       </div>
 
-      {videoSheet === 'section' && tp && <SectionSheet score={tp} onClose={closeVideoSheet} />}
+      {videoSheet === 'section' && tp && (
+        <SectionSheet score={tp} dialogRef={videoSheetRef} onClose={closeVideoSheet}
+          onNew={() => setSectionDraft(tp.act.draftSection())} onUpdate={updateSection} onDelete={deleteSection} />
+      )}
       {!tp && videoSheet === 'loop' && (
         <LoopSheet dialogRef={videoSheetRef} a={pointA} b={pointB} format={formatPlayerTime} error={markError}
           onClose={closeVideoSheet} onSet={handleSetPoint} onNudge={handleNudge}
@@ -3676,6 +3734,22 @@ export function PracticePage(): React.ReactElement {
           existingNames={presets.map((p) => p.name)}
           onCancel={() => closePresetDialog()}
           onSubmit={submitPreset}
+        />
+      ) : null}
+
+      {videoSheet === 'section' && tp && sectionDraft ? insideVideoSheet(
+        <PresetNameDialog
+          id="sectionDialog"
+          title={t('score.section.saveTitle')}
+          label={t('score.section.namePrompt', { range: rangeText(sectionDraft.from, sectionDraft.to) })}
+          initialName={t('score.section.defaultName', { n: tp.sections.length + 1 })}
+          maxLength={SECTION_NAME_MAX}
+          onCancel={() => { setSectionDraft(null); document.getElementById('scoreSectionNew')?.focus(); }}
+          onSubmit={async (name) => {
+            const failed = await tp.act.saveSection(sectionDraft, cleanSectionName(name));
+            if (failed === null) { setSectionDraft(null); document.getElementById('scoreSectionNew')?.focus(); }
+            return failed;
+          }}
         />
       ) : null}
 
@@ -3811,15 +3885,27 @@ export function PracticePage(): React.ReactElement {
 
 /** 구간 프리셋 이름 입력 모달. 키 입력은 플레이어 단축키(Space·숫자 등)로 새지 않게 막는다 */
 function PresetNameDialog({
-  existingNames,
+  id = 'presetDialog',
+  title = t('practice.presetSave'),
+  label = t('practice.presetPrompt'),
+  initialName = '',
+  maxLength = 60,
+  existingNames = [],
   onCancel,
   onSubmit,
 }: {
-  existingNames: string[];
+  /** 안쪽 요소의 id 앞머리로도 쓴다 */
+  id?: string;
+  title?: string;
+  label?: string;
+  initialName?: string;
+  maxLength?: number;
+  /** 같은 이름이면 합쳐 저장하는 목록 */
+  existingNames?: string[];
   onCancel: () => void;
   onSubmit: (name: string) => Promise<string | null>;
 }): React.ReactElement {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const savingRef = useRef(false);
@@ -3829,6 +3915,7 @@ function PresetNameDialog({
 
   useEffect(() => {
     inputRef.current?.focus();
+    inputRef.current?.select();
   }, []);
 
   const trimmed = name.trim();
@@ -3884,10 +3971,10 @@ function PresetNameDialog({
     <div
       ref={dialogRef}
       className={styles.modalBackdrop}
-      id="presetDialog"
+      id={id}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="presetDialogTitle"
+      aria-labelledby={`${id}Title`}
       onKeyDown={onKeyDown}
       onClick={(e) => {
         if (e.target !== e.currentTarget) return;
@@ -3904,20 +3991,20 @@ function PresetNameDialog({
         onSubmit={(e) => void submit(e)}
       >
         <div className={styles.dlgHead}>
-          <h2 className={styles.modalTitle} id="presetDialogTitle">
-            {t('practice.presetSave')}
+          <h2 className={styles.modalTitle} id={`${id}Title`}>
+            {title}
           </h2>
-          <DialogCloseButton id="presetDialogClose" label={t('practice.ariaClose')} disabled={saving} onClick={cancel} />
+          <DialogCloseButton id={`${id}Close`} label={t('practice.ariaClose')} disabled={saving} onClick={cancel} />
         </div>
-        <label className={styles.presetDialogLabel} htmlFor="presetDialogInput">
-          {t('practice.presetPrompt')}
+        <label className={styles.presetDialogLabel} htmlFor={`${id}Input`}>
+          {label}
         </label>
         <input
           ref={inputRef}
-          id="presetDialogInput"
+          id={`${id}Input`}
           className="inpField"
           type="text"
-          maxLength={60}
+          maxLength={maxLength}
           autoComplete="off"
           value={name}
           disabled={saving}
@@ -3926,11 +4013,11 @@ function PresetNameDialog({
             setErr('');
           }}
         />
-        <p className={styles.modalDesc} id="presetDialogNote" role="status" aria-live="polite">
+        <p className={styles.modalDesc} id={`${id}Note`} role="status" aria-live="polite">
           {err ? <span className={styles.presetDialogErr}>{err}</span> : isMerge ? t('practice.presetMergeNote') : ''}
         </p>
         <div className={styles.presetDialogActions}>
-          <button type="submit" className="pillBtn" id="presetDialogSave" disabled={saving || !trimmed}>
+          <button type="submit" className="pillBtn" id={`${id}Save`} disabled={saving || !trimmed}>
             {isMerge ? t('practice.presetMergeSave') : t('practice.presetSaveBtn')}
           </button>
         </div>

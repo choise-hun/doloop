@@ -3,7 +3,7 @@
 // SC-4: 지금·다음 마디 표시, 메트로놈(예비 박·속도), 영상 맞춤(맞춤점·보간), 바로 고치기 창, NOTES에도 저장(화면 계약 §1.1·§4).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiClient, type NoteFolderDto, type ScoreAnchorDto, type ScoreDto, type ScoreRelocatedDto } from '../../lib/apiClient';
+import { apiClient, type NoteFolderDto, type SongScoreLinkDto, type ScoreAnchorDto, type ScoreDto, type ScoreRelocatedDto } from '../../lib/apiClient';
 import type { MeProfile } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
 import { BPM_STEP, Metronome, SCHEDULER_MS, bpmSpeedPct, clampPracticeBpm, createScoreAudioContext, nextCycleBpm, playScoreClick, type BeatEvent } from '../../lib/score/scoreMetronome';
@@ -18,6 +18,9 @@ import {
 import {
   NUDGE_SEC, buildMeasureTimings, formatSec, locateAtVideoSec, nearestAnchorAtOrBefore, nudgeAnchor, removeAnchor, upsertAnchor, type SyncPosition,
 } from '../../lib/score/scoreSync.mts';
+import {
+  SECTION_MAX, followMeasure, matchSection, sameSections, sectionViews, stepSection, type ScoreSection, type SectionView,
+} from '../../lib/score/scoreSections.mts';
 import { IconButton } from '../common/IconButton';
 import { Sheet } from '../common/Sheet';
 import controls from '../common/controls.module.css';
@@ -47,9 +50,19 @@ export interface ScoreTransport {
   loops: number;
   bpm: number;
   baseBpm: number;
+  /** 저장한 마디 구간(저장 순서) */
+  sections: SectionView[];
+  /** 지금 반복하는 범위와 같은 저장 구간 */
+  sectionNow: SectionView | null;
+  /** 고른 저장 구간. 시작·끝을 옮겨 범위가 달라져도 남아 있어 덮어쓸 수 있다 */
+  sectionPicked: string | null;
+  /** 저장할 수 없는 이유: 곡이 계정에 없음 / 100개를 채움 */
+  sectionBlock: 'song' | 'full' | null;
   mark: { disabled: boolean; measure: number; anchorSec: number | null };
   act: ScoreTransportActions;
 }
+/** 이름 창을 여는 순간의 범위. 연습 중에 마디가 넘어가도 바뀌지 않는다 */
+export interface SectionDraft extends Omit<ScoreSection, 'name'> { from: number; to: number }
 export interface ScoreTransportActions {
   togglePlay: () => void;
   prev: () => void;
@@ -59,7 +72,15 @@ export interface ScoreTransportActions {
   nudgePoint: (which: 'a' | 'b', delta: number) => void;
   clearLoop: () => void;
   toggleLoop: () => void;
-  selectSection: (which: 'all' | 'loop') => void;
+  /** `all` 곡 전체, `loop` 지금 구간, 그 밖에는 저장한 구간 ID */
+  selectSection: (which: string) => void;
+  /** 다음·이전 저장 구간으로 간다. 간 구간의 이름, 갈 곳이 없으면 null */
+  stepSection: (step: 1 | -1) => string | null;
+  draftSection: () => SectionDraft | null;
+  /** 저장·덮어쓰기·삭제: 성공이면 null, 실패면 보여 줄 문구 */
+  saveSection: (draft: SectionDraft, name: string) => Promise<string | null>;
+  updateSection: () => Promise<string | null>;
+  deleteSection: () => Promise<string | null>;
   nextBpm: () => void;
   toggleClick: () => void;
   toggleCountIn: () => void;
@@ -176,6 +197,8 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const [loopB, setLoopB] = useState<string | null>(null);
   const [loopOn, setLoopOn] = useState(false);
   const [loops, setLoops] = useState(0);
+  const [sections, setSections] = useState<ScoreSection[]>([]);
+  const [sectionId, setSectionId] = useState<string | null>(null);
   const [tabOnly, setTabOnly] = useState(readTabOnly);
   const [running, setRunning] = useState(false);
   const [beat, setBeat] = useState<{ beat: number; countIn: boolean } | null>(null);
@@ -193,6 +216,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const metro = useRef<Metronome | null>(null);
   const syncAudio = useRef<AudioContext | null>(null);
   const anchorsRef = useRef<ScoreAnchorDto[]>([]);
+  const sectionsRef = useRef<ScoreSection[]>([]);
   const linkRev = useRef(0);
   const anchorRecovery = useRef<string | null>(null);
   const anchorDirty = useRef(false);
@@ -202,6 +226,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const songIdRef = useRef<string | null>(songId);
   const uidRef = useRef<string | null>(uid);
   const curId = useRef<string | null>(null);
+  const orderIds = useRef<string[]>([]);
   scoreRef.current = score;
   songIdRef.current = songId;
   uidRef.current = uid;
@@ -239,6 +264,11 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     void ctx?.close().catch(() => undefined);
   }, []);
 
+  const putSectionsState = useCallback((next: ScoreSection[] | undefined) => {
+    sectionsRef.current = next ?? [];
+    setSections(sectionsRef.current);
+  }, []);
+
   const runJob = useCallback(async (work: (signal: AbortSignal, onPhase: (p: ImportPhase) => void) => Promise<ScoreDto>) => {
     job.current?.abort();
     const controller = new AbortController();
@@ -249,10 +279,15 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     try {
       const done = await work(controller.signal, (p) => { if (current()) setPhase(p); });
       if (!current()) return;
+      if (done.id !== scoreRef.current?.id) {
+        // 다른 악보로 바꾸면 앞 악보의 마디·구간을 이어받지 않는다
+        curId.current = null; orderIds.current = [];
+        setCur(0); setLoopA(null); setLoopB(null); setLoopOn(false); setSectionId(null); putSectionsState([]);
+      }
       setScore(done); setJustCut(true); setPhase(null);
       if (songId) {
         const linked = await apiClient.scores.link(songId, done.id, controller.signal).catch(() => undefined);
-        if (current() && linked) { anchorsRef.current = linked.link.anchors; setAnchors(linked.link.anchors); linkRev.current = linked.link.rev; }
+        if (current() && linked) { anchorsRef.current = linked.link.anchors; setAnchors(linked.link.anchors); linkRev.current = linked.link.rev; putSectionsState(linked.link.sections); }
       }
       if (!songId) {
         const q = new URLSearchParams(window.location.search);
@@ -265,23 +300,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
       if (error instanceof ImportError) setFailure({ fail: error.fail, score: error.score });
       else setFailure({ fail: classifyScoreError(error) });
     }
-  }, [songId]);
-
-  /** 곡 연결의 맞춤점·rev를 서버에서 다시 읽는다(마디 합치기로 맞춤점이 옮겨졌을 때) */
-  const refreshLink = useCallback(async () => {
-    const sid = songIdRef.current;
-    const scoreId = scoreRef.current?.id;
-    const signal = loadScope.current?.signal;
-    if (!sid || !scoreId || !signal || signal.aborted) return;
-    const mine = uidRef.current;
-    try {
-      const res = await apiClient.scores.songLink(sid, signal);
-      if (signal.aborted || songIdRef.current !== sid || uidRef.current !== mine || scoreRef.current?.id !== scoreId || res.link?.scoreId !== scoreId) return;
-      linkRev.current = res.link.rev;
-      anchorsRef.current = res.link.anchors;
-      setAnchors(res.link.anchors);
-    } catch { /* 다음 저장 때 충돌 처리로 다시 읽는다 */ }
-  }, []);
+  }, [songId, putSectionsState]);
 
   useEffect(() => { setFolders(null); setFoldersFail(false); }, [uid]);
 
@@ -291,7 +310,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     const mySeq = ++seq.current;
     setScore(null); setNotice(null); setLoadedFor(null);
     setPhase(null); setFailure(null); setJustCut(false); setMenuOpen(false); setMenuView('main'); setTempoOpen(false); setFix(null);
-    setCur(0); curId.current = null; setLoopA(null); setLoopB(null); setLoopOn(false); setBpmPick(null); setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
+    setCur(0); curId.current = null; setLoopA(null); setLoopB(null); setLoopOn(false); setSectionId(null); putSectionsState([]); setBpmPick(null); setAnchors([]); anchorsRef.current = []; linkRev.current = 0; setAnchorSave('idle'); setNoteDocId(null);
     anchorRecovery.current = null; anchorDirty.current = false; anchorFailed.current = false; anchorFlight.current = undefined;
     stopMetro(); closeSyncAudio(); setClickPref(null);
     if (!uid) { setLoading(false); return; }
@@ -302,7 +321,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     setLoading(true);
     void (async () => {
       let found: ScoreDto | null = null;
-      let link: { anchors: ScoreAnchorDto[]; rev: number } | null = null;
+      let link: SongScoreLinkDto | null = null;
       let missing = false;
       try {
         if (scoreParam && !paramConsumed.current) {
@@ -314,13 +333,13 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
             paramConsumed.current = true;
             if (!existing.link) {
               const linked = await apiClient.scores.link(songId, found.id, signal).catch(() => undefined);
-              if (linked) link = { anchors: linked.link.anchors, rev: linked.link.rev };
-            } else { found = existing.score ?? found; link = { anchors: existing.link.anchors, rev: existing.link.rev }; }
+              if (linked) link = linked.link;
+            } else { found = existing.score ?? found; link = existing.link; }
           }
         } else if (songId) {
           const res = await apiClient.scores.songLink(songId, signal);
           found = res.score ?? null;
-          if (res.link) link = { anchors: res.link.anchors, rev: res.link.rev };
+          link = res.link;
         }
       } catch (error) {
         if (!current()) return;
@@ -336,6 +355,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
         if (summary) setNotice({ text: summary });
         if (link && link.anchors) {
           linkRev.current = link.rev;
+          putSectionsState(link.sections);
           // 저장에 실패해 이 기기에 남겨 둔 맞춤점이 있으면 이어서 저장한다
           const backup = songId ? readBackup(backupKey(uid, songId, found.id)) : null;
           const next = backup ?? link.anchors;
@@ -348,7 +368,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
       if (found && !found.layout) void runJob((s, onPhase) => cutExistingScore(found as ScoreDto, s, onPhase));
     })();
     return () => { controller.abort(); };
-  }, [uid, songId, scoreParam, runJob, stopMetro, closeSyncAudio]);
+  }, [uid, songId, scoreParam, runJob, stopMetro, closeSyncAudio, putSectionsState]);
 
   useEffect(() => () => { seq.current++; job.current?.abort(); metro.current?.dispose(); closeSyncAudio(); }, [closeSyncAudio]);
 
@@ -413,11 +433,16 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     return () => { controller.abort(); if (tabTried.current === scoreId) tabTried.current = null; };
   }, [cache, scoreId]);
 
-  // 지금 마디 이름표: 마디가 합쳐지거나 나뉘어도 같은 마디(ID)를 따라간다
+  // 지금 마디·구간 시작·끝: 마디가 나뉘어도 같은 마디(ID)를, 합쳐져 사라지면 합쳐진 앞 마디를 따라간다
   useEffect(() => {
-    if (!order.length) { setCur(0); return; }
-    const at = curId.current ? order.findIndex((m) => m.measure.id === curId.current) : -1;
-    setCur((c) => (at >= 0 ? at : Math.min(c, order.length - 1)));
+    const before = orderIds.current;
+    const ids = order.map((m) => m.measure.id);
+    orderIds.current = ids;
+    if (!ids.length) { setCur(0); return; }
+    const id = followMeasure(before, ids, curId.current);
+    setCur((c) => (id ? ids.indexOf(id) : Math.min(c, ids.length - 1)));
+    setLoopA((v) => followMeasure(before, ids, v));
+    setLoopB((v) => followMeasure(before, ids, v));
   }, [order]);
   useEffect(() => { curId.current = order[cur]?.measure.id ?? null; if (cache && order[cur + 1]) cache.prefetch(order[cur + 1].page.page); }, [cur, order, cache]);
 
@@ -437,6 +462,9 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const loopActive = loopOn && loopRange !== null;
   const loopFrom = loopActive ? loopRange.from : -1;
   const loopTo = loopActive ? loopRange.to : -1;
+  const views = useMemo(() => sectionViews(sections, order.map((m) => m.measure.id)), [sections, order]);
+  const sectionNow = useMemo(() => (loopActive ? matchSection(views, loopFrom + 1, loopTo + 1, sectionId) : null), [views, loopActive, loopFrom, loopTo, sectionId]);
+  const sectionPicked = loopActive ? sectionNow?.id ?? views.find((v) => v.id === sectionId)?.id ?? null : null;
   const loopRef = useRef({ from: loopFrom, to: loopTo });
   loopRef.current = { from: loopFrom, to: loopTo };
   useEffect(() => {
@@ -445,10 +473,9 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   }, [loopFrom, loopTo]);
 
   // ---- 메트로놈 ----
-  const startMetro = async (from: number, withCountIn: boolean) => {
+  const startMetro = async (from: number, withCountIn: boolean, loop = loopFrom >= 0 ? { from: loopFrom, to: loopTo } : null) => {
     if (!timings.length) return;
     metro.current?.dispose();
-    const loop = loopFrom >= 0 ? { from: loopFrom, to: loopTo } : null;
     if (loop && (from < loop.from || from > loop.to)) from = loop.from; // 구간 밖에서 시작하면 구간 처음부터
     let last = -1; // 바로 앞에 울린 마디. 끝 마디 다음에 시작 마디 1박이 오면 한 바퀴다
     const m = new Metronome({
@@ -499,12 +526,13 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     }
   };
 
-  const go = (index: number) => {
+  /** loop: 같은 누름에서 구간도 바꿀 때 새 구간(상태는 아직 이전 값이다) */
+  const go = (index: number, loop?: { from: number; to: number }) => {
     if (!total) return;
     const next = Math.min(total - 1, Math.max(0, index));
     setCur(next);
     setBeat(null);
-    if (running) void startMetro(next, false); // 연습 중 넘기면 그 마디부터 다시(예비 박 없이)
+    if (running) void startMetro(next, false, loop); // 연습 중 넘기면 그 마디부터 다시(예비 박 없이)
   };
 
   // ---- 구간 반복(마디). 시작과 끝이 모두 정해지면 바로 반복한다(YOUTUBE와 같은 규칙) ----
@@ -527,12 +555,23 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     }
     if ((which === 'a' ? loopBi : loopAi) !== null) setLoopOn(true);
   };
-  const clearLoop = () => { setLoopA(null); setLoopB(null); setLoopOn(false); };
+  const clearLoop = () => { setSectionId(null); setLoopA(null); setLoopB(null); setLoopOn(false); };
   const toggleLoop = () => { if (loopRange) setLoopOn((v) => !v); };
   const toLoopStart = () => go(loopAi ?? 0);
-  const selectSection = (which: 'all' | 'loop') => {
-    setLoopOn(which === 'loop' && loopRange !== null);
-    if (which === 'loop' && loopRange) go(loopRange.from);
+  const selectSection = (which: string) => {
+    if (which === 'all') { setSectionId(null); setLoopOn(false); return; }
+    const saved = views.find((v) => v.id === which);
+    const range = saved ? { from: saved.from - 1, to: saved.to - 1 } : which === 'loop' ? loopRange : null;
+    if (!range) return;
+    if (saved) { setSectionId(saved.id); setLoopA(idAt(range.from)); setLoopB(idAt(range.to)); }
+    setLoopOn(true);
+    setLoops(0);
+    go(range.from, range);
+  };
+  const goSection = (step: 1 | -1) => {
+    const next = stepSection(views, sectionPicked, step);
+    if (next) selectSection(next.id);
+    return next?.name ?? null;
   };
   const toggleTabOnly = () => setTabOnly((v) => {
     try { window.localStorage.setItem(TAB_ONLY_KEY, v ? '0' : '1'); } catch { /* 저장 못 해도 이번 화면에서는 바뀐다 */ }
@@ -598,6 +637,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
               if (!live()) return;
               if (cur.link?.scoreId !== scoreIdNow) throw error;
               linkRev.current = cur.link.rev;
+              putSectionsState(cur.link.sections);
               continue;
             }
             throw error;
@@ -617,7 +657,85 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
       // 실패한 뒤에는 저절로 다시 보내지 않는다(`다시 시도`를 눌렀을 때만). 보내는 동안 새로 찍은 맞춤점만 이어서 보낸다
       if (anchorDirty.current && !anchorFailed.current) flushAnchors();
     });
-  }, []);
+  }, [putSectionsState]);
+
+  // ---- 연결을 읽고 쓰는 그 밖의 일. 맞춤점과 구간이 같은 연결 rev를 쓰므로 맞춤점 저장과 겹치지 않게 차례를 기다린다 ----
+  /** 곡·악보·계정이 바뀌어 버린 일은 undefined */
+  const withLink = useCallback(async <T,>(job: (scope: { sid: string; scoreId: string; signal: AbortSignal; live: () => boolean }) => Promise<T>): Promise<T | undefined> => {
+    const sid = songIdRef.current;
+    const scoreId = scoreRef.current?.id;
+    const mine = uidRef.current;
+    const signal = loadScope.current?.signal;
+    if (!sid || !scoreId || !mine || !signal) return undefined;
+    const live = () => !signal.aborted && songIdRef.current === sid && scoreRef.current?.id === scoreId && uidRef.current === mine;
+    while (live() && anchorFlight.current) await anchorFlight.current;
+    if (!live()) return undefined;
+    const run = job({ sid, scoreId, signal, live });
+    anchorFlight.current = run.then(() => undefined, () => undefined).finally(() => {
+      if (signal.aborted) return;
+      anchorFlight.current = undefined;
+      if (anchorDirty.current && !anchorFailed.current) flushAnchors();
+    });
+    const out = await run;
+    return live() ? out : undefined;
+  }, [flushAnchors]);
+
+  const adoptLink = useCallback((link: SongScoreLinkDto) => {
+    linkRev.current = link.rev;
+    putSectionsState(link.sections);
+    if (anchorDirty.current) return; // 아직 못 보낸 맞춤점은 이 기기 것을 남긴다
+    anchorsRef.current = link.anchors;
+    setAnchors(link.anchors);
+  }, [putSectionsState]);
+
+  /** 곡 연결의 맞춤점·구간·rev를 서버에서 다시 읽는다(마디 합치기로 옮겨졌을 때) */
+  const refreshLink = useCallback(() => withLink(async ({ sid, scoreId, signal, live }) => {
+    try {
+      const res = await apiClient.scores.songLink(sid, signal);
+      if (live() && res.link?.scoreId === scoreId) adoptLink(res.link);
+    } catch { /* 다음 저장 때 충돌 처리로 다시 읽는다 */ }
+  }), [withLink, adoptLink]);
+
+  /** 구간 목록 저장. 성공이면 null, 실패면 문구, 화면이 바뀌어 버렸으면 undefined */
+  const writeSections = (change: (list: ScoreSection[]) => ScoreSection[]) => withLink(async ({ sid, scoreId, signal, live }): Promise<string | null> => {
+    const next = change(sectionsRef.current);
+    try {
+      const res = await apiClient.scores.putSections(sid, { scoreId, scoreRev: scoreRef.current?.rev ?? 0, rev: linkRev.current, sections: next }, signal);
+      if (live()) adoptLink(res.link);
+      return null;
+    } catch (error) {
+      // 충돌이면 서버 것을 다시 읽어 두고 사용자가 다시 누를 때만 저장한다. 응답만 못 받은 저장은 이미 된 것으로 본다
+      try {
+        const fresh = await apiClient.scores.songLink(sid, signal);
+        if (live() && fresh.link?.scoreId === scoreId) {
+          adoptLink(fresh.link);
+          const latest = fresh.score;
+          if (latest) setScore((s) => (s && s.id === latest.id && s.rev < latest.rev ? latest : s));
+          if (sameSections(fresh.link.sections ?? [], next)) return null;
+        }
+      } catch { /* 다시 읽지 못해도 원래 실패를 알린다 */ }
+      return t((error as { status?: number })?.status === 409 ? 'score.section.conflict' : 'score.section.saveFailed');
+    }
+  });
+  const draftSection = (): SectionDraft | null => {
+    const range = loopRange && !matchSection(views, loopRange.from + 1, loopRange.to + 1, null) ? loopRange : { from: cur, to: cur };
+    const startMeasureId = idAt(range.from), endMeasureId = idAt(range.to);
+    return startMeasureId && endMeasureId ? { id: crypto.randomUUID(), startMeasureId, endMeasureId, from: range.from + 1, to: range.to + 1 } : null;
+  };
+  const saveSection = async ({ id, startMeasureId, endMeasureId }: SectionDraft, name: string) => {
+    const failed = await writeSections((list) => [...list.filter((s) => s.id !== id), { id, name, startMeasureId, endMeasureId }]);
+    if (failed === null) { setSectionId(id); setLoopA(startMeasureId); setLoopB(endMeasureId); setLoopOn(true); }
+    return failed ?? null;
+  };
+  const updateSection = async () => {
+    const startMeasureId = loopRange && idAt(loopRange.from), endMeasureId = loopRange && idAt(loopRange.to);
+    if (!sectionPicked || !startMeasureId || !endMeasureId) return null;
+    return await writeSections((list) => list.map((s) => (s.id === sectionPicked ? { ...s, startMeasureId, endMeasureId } : s))) ?? null;
+  };
+  const deleteSection = async () => {
+    if (!sectionPicked) return null;
+    return await writeSections((list) => list.filter((s) => s.id !== sectionPicked)) ?? null;
+  };
 
   useEffect(() => {
     // 복구한 악보가 렌더된 뒤 저장에 쓰는 scoreRef를 읽는다.
@@ -684,7 +802,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const actImpl = useRef<ScoreTransportActions | null>(null);
   actImpl.current = {
     togglePlay: toggleMetro, prev: () => { if (cur > 0) go(cur - 1); }, next: () => { if (cur < total - 1) go(cur + 1); }, toLoopStart, setPoint, nudgePoint,
-    clearLoop, toggleLoop, selectSection, nextBpm: () => pickBpm(nextCycleBpm(bpm, baseBpm)), toggleClick, toggleCountIn: () => setCountIn((v) => !v), mark,
+    clearLoop, toggleLoop, selectSection, stepSection: goSection, draftSection, saveSection, updateSection, deleteSection, nextBpm: () => pickBpm(nextCycleBpm(bpm, baseBpm)), toggleClick, toggleCountIn: () => setCountIn((v) => !v), mark,
   };
   const act = useMemo<ScoreTransportActions>(() => ({
     togglePlay: () => actImpl.current?.togglePlay(),
@@ -696,6 +814,11 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     clearLoop: () => actImpl.current?.clearLoop(),
     toggleLoop: () => actImpl.current?.toggleLoop(),
     selectSection: (w) => actImpl.current?.selectSection(w),
+    stepSection: (step) => actImpl.current?.stepSection(step) ?? null,
+    draftSection: () => actImpl.current?.draftSection() ?? null,
+    saveSection: async (draft, name) => await actImpl.current?.saveSection(draft, name) ?? null,
+    updateSection: async () => await actImpl.current?.updateSection() ?? null,
+    deleteSection: async () => await actImpl.current?.deleteSection() ?? null,
     nextBpm: () => actImpl.current?.nextBpm(),
     toggleClick: () => actImpl.current?.toggleClick(),
     toggleCountIn: () => actImpl.current?.toggleCountIn(),
@@ -704,6 +827,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const practiceReady = Boolean(uid) && me?.limits?.scores !== false && !phase && !loading && !failure && Boolean(score) && hasMeasures;
   const beatNow = beat && !beat.countIn ? beat.beat : 0;
   const markDisabled = (!songId && !ensureSong) || savingSong;
+  const sectionBlock = !songId ? 'song' : sections.length >= SECTION_MAX ? 'full' : null;
   const markMeasure = anchors.length === 0 ? 1 : cur + 1;
   const anchorSec = nearestAnchorAtOrBefore(timings, anchors, cur)?.videoSec ?? null;
   useEffect(() => {
@@ -711,9 +835,10 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     onTransport(practiceReady ? {
       mode, running, cur: cur + 1, total, beat: beatNow, clickOn, countIn, loops,
       loop: { a: loopAi === null ? null : loopAi + 1, b: loopBi === null ? null : loopBi + 1, on: loopActive },
+      sections: views, sectionNow, sectionPicked, sectionBlock,
       bpm: Math.round(bpm), baseBpm, mark: { disabled: markDisabled, measure: markMeasure, anchorSec }, act,
     } : null);
-  }, [onTransport, practiceReady, mode, running, cur, total, beatNow, clickOn, countIn, loops, loopAi, loopBi, loopActive, bpm, baseBpm, markDisabled, markMeasure, anchorSec, act]);
+  }, [onTransport, practiceReady, mode, running, cur, total, beatNow, clickOn, countIn, loops, loopAi, loopBi, loopActive, views, sectionNow, sectionPicked, sectionBlock, bpm, baseBpm, markDisabled, markMeasure, anchorSec, act]);
   useEffect(() => () => onTransport?.(null), [onTransport]);
 
   // ---- 바로 고치기 ----
@@ -731,7 +856,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
   const onFixSaved = useCallback((next: ScoreDto, relocated: ScoreRelocatedDto) => {
     if (!fix || !isCurrentFix(fix)) return;
     setScore(next);
-    if (relocated && (relocated.anchorsMoved > 0 || relocated.anchorsDropped > 0)) void refreshLink();
+    if (relocated && (relocated.anchorsMoved || relocated.anchorsDropped || relocated.sectionsMoved || relocated.sectionsDropped)) void refreshLink();
   }, [fix, isCurrentFix, refreshLink]);
   const onFixClosed = (result: QuickFixResult) => {
     if (!fix || !isCurrentFix(fix)) return;
@@ -769,7 +894,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
     if (!songId) return;
     try {
       await apiClient.scores.unlink(songId);
-      stopMetro(); setNotice(null); setScore(null); setJustCut(false); setAnchors([]); anchorsRef.current = [];
+      stopMetro(); setNotice(null); setScore(null); setJustCut(false); setAnchors([]); anchorsRef.current = []; putSectionsState([]);
     } catch { setNotice({ text: t('score.fail.upload') }); }
   };
   const closeHint = async () => {
@@ -948,7 +1073,7 @@ export function ScoreCard({ uid, me, songId, scoreParam, video, ensureSong = nul
             beatOn={Boolean(beat) && (running || following)}
             onPick={go} tabOnly={tabOnly} />
           <p role="status" className={styles.statusLine} id="scoreStatus">{status}</p>
-          {anchorSave === 'failed' && <button type="button" className={styles.textBtn} onClick={() => { anchorDirty.current = true; flushAnchors(); }}>{t('score.save.retry')}</button>}
+          {anchorSave === 'failed' && <button type="button" className={styles.textBtn} onClick={() => { anchorDirty.current = true; anchorFailed.current = false; flushAnchors(); }}>{t('score.save.retry')}</button>}
         </>}
       {fix && cache && isCurrentFix(fix) && <ScoreQuickFixDialog score={score} cache={cache} measureId={fix.measureId}
         signal={fix.signal} returnTo={returnUrl(score.id)} onSaved={onFixSaved} onClose={onFixClosed} />}

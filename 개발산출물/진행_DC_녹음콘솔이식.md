@@ -25,8 +25,8 @@
 | **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | **완료, [PR #170](https://github.com/choise-hun/doloop/pull/170) 머지됨** · [결과](결과/DC-2a.md) |
 | **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | **[PR #171](https://github.com/choise-hun/doloop/pull/171) 머지 완료** · [결과](결과/DC-2b.md) |
 | **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | [세부 명세](명세/DC-S_구현명세.md) 승인 · 서버 구현·중간 step 마감 검증 완료, **[PR #172](https://github.com/choise-hun/doloop/pull/172) 머지·운영 배포(V25) 완료** · [결과](결과/DC-S.md) |
-| **DC-3a** SCORES 본문 | 배치, 악보 카드, 계기판, 조작줄, `⋯` 시트·맞춤점 목록, 녹음 시트, 마디 구간 시트의 `곡 전체`·`지금 구간` (K8·K9) | 명세 §6.3, [화면 계약 §7](명세/화면계약_악보연습.md) | 두 방식 모두 한 마디씩 따라간다 | high | **4단계 검증 완료, PR 머지 대기**(`step/DC-3`) · [결과](결과/DC-3a.md) |
-| **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | 대기(DC-3a 머지 뒤) |
+| **DC-3a** SCORES 본문 | 배치, 악보 카드, 계기판, 조작줄, `⋯` 시트·맞춤점 목록, 녹음 시트, 마디 구간 시트의 `곡 전체`·`지금 구간` (K8·K9) | 명세 §6.3, [화면 계약 §7](명세/화면계약_악보연습.md) | 두 방식 모두 한 마디씩 따라간다 | high | **완료, [PR #173](https://github.com/choise-hun/doloop/pull/173) 머지·운영 배포 완료** · [결과](결과/DC-3a.md) |
+| **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, PR 머지 대기**(`step/DC-3b`). [결과](결과/DC-3b.md) |
 | **DP-1** PRACTICE | 명세 §6.4 | 명세 §6.4 | 8탭과 CORE·PRO의 모든 선택지를 쓸 수 있다 | high | 대기 |
 | **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5 | 날짜 선택과 처음·최근 비교 | medium | 대기 |
 | **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5 | 담기·재생·공유·신고 | medium | 대기 |
@@ -261,3 +261,40 @@ npx playwright test test/e2e/layout test/e2e/global-nav.spec.js test/e2e/instrum
 
 - 변경 목록이 `git status`와 일치했고, 빌드·`npm test`(656 통과·5 스킵)·타깃 E2E 423/423을 다시 통과했다. 제품·테스트 코드는 고치지 않았다. [결과](결과/DC-3a.md)
 - 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DC-3b 시니어 구현.
+
+## DC-3b 시니어 구현 (2026-12-25 Mac · Claude)
+
+PR #173 머지(`08010183`) 뒤 main을 동기화하고 `step/DC-3b`를 만들었다. main CI run 51738826966과 배포 run 51739787227 성공을 확인했고, 서버 코드의 `sections`·`waitSec` 응답은 DC-S 명세와 같다. 마감 종류는 **중간 step DC-3의 끝**이다. 서버 API·DB와 DP-1 이후 화면은 건드리지 않았다. 계약은 [화면 계약 §7.7](명세/화면계약_악보연습.md)이다.
+
+### 변경 파일 (미커밋)
+- 제품: `lib/score/scoreSections.mts`(새 파일), `lib/apiClient.ts`, `components/score/ScoreCard.tsx`·`ScoreConsole.tsx`·`ScoreQuickFixDialog.tsx`·`ScoreQuickFixDialog.module.css`, `components/practice/PlayerSheets.tsx`, `pages/PracticePage.tsx`·`PracticePage.module.css`, `lib/i18n/{ko,en,ja}.mts`
+- 테스트: `test/dc3_score_sections.test.js`(새 파일), `test/e2e/score-practice.spec.js`, `test/e2e/support/score.js`, `test/e2e/layout/score.spec.js`, `layout/practice.spec.js`
+- 문서: `명세/화면계약_악보연습.md` §7.7, 이 파일, 인수인계 메모
+
+### 동작에서 알아 둘 것
+- 맞춤점과 구간은 같은 연결 `rev`를 쓴다. `ScoreCard`의 `withLink`가 맞춤점 저장과 차례를 맞춘다.
+- 409면 서버 구간·악보를 다시 읽고 이름 창을 그대로 둔다. 저절로 다시 보내지 않는다. 500이어도 다시 읽은 목록이 보낸 것과 같으면 저장된 것으로 본다.
+- 연습 중 구간을 바꾸면 이전 구간 범위로 시작하던 문제를 막으려고 새 범위를 `startMetro`에 직접 넘긴다(DC3b-E3).
+- 합치기 뒤 지금 마디와 구간 시작·끝은 합쳐진 앞 마디를 가리킨다(`followMeasure`, DC3b-E7).
+- 합치기를 `되돌리기`해도 서버가 옮긴 구간 끝점은 합친 마디에 남는다(2–3이 1–2가 됐다가 되돌리면 1–3). 맞춤점과 같은 기존 서버 동작이라 바꾸지 않았다.
+- 시안에 없어 이미 확정된 YOUTUBE 프리셋 시트를 따른 것: 이름 창, 덮어쓰기·삭제 아이콘과 확인 창. 구간 이름만 바꾸는 기능은 없다.
+- 시안의 `−`/`+` 원 버튼과 사각 값 칸은 G9a, 긴 구간 이름 말줄임은 G3 예외 사유를 코드에 적었다.
+
+### 흐름 점검 (결과 파일로 옮길 것)
+- F1 다음 행동: 시트 아래 대표 버튼이 `지금 마디로 새 구간`, 범위를 정했으면 `지금 구간 새로 저장`이다.
+- F2 결과 표시: 저장하면 그 줄에 점이 붙고 구간 이름 줄이 바뀐다. 넘기면 `다음 구간: 이름`이 뜬다.
+- F3 되돌리기: 덮어쓰기·삭제는 확인 창을 거친다. 삭제해도 반복하던 범위는 남는다. 고치기 창은 `되돌리기`.
+- F4 누름 수: 구간 저장 3번, 다음 구간 1번, 이전 구간 2번.
+- F5 이상 상태: 충돌·실패는 이름을 남기고 문구, 곡이 계정에 없거나 100개면 이유를 알린다.
+
+### 검증 (2026-12-25 Mac)
+- `npm run build`(tsc 포함) 성공. `npm test` 667건 중 통과 662·건너뜀 5·실패 0. 그 뒤 CSS 한 줄(`.presetDialogLabel` 최소 높이)만 바뀌었다. `git diff --check` 통과.
+- E2E 최종 코드: score-practice·layout/score 106 통과, layout/practice·practice-record·i18n-lang 145 통과.
+- E2E CSS 한 줄 수정 전: score·score-align·score-editor·practice-record·instrument-practice·player-category·remote-player·i18n-lang·trails-record 89 통과.
+- 로컬 앱(node server.js, 가짜 API + 합성 악보)을 1280 라이트·다크, 1000, 768, 390, 360 폭에서 조작하고 구간 시트·이름 창·고치기 창·프리셋 시트를 화면으로 확인했다.
+- 미실행: 전체 회귀(주니어 4단계에서 1회), 실제 서버·DB와 연결한 구간 저장, 실제 YouTube·마이크·Drive·실기기, 커밋·push·PR·CI.
+
+## DC-3b 주니어 4단계 (2026-12-25 Mac · Claude)
+
+- 변경 목록 20개가 `git status`와 일치했다. 빌드·`npm test`(662 통과·5 스킵), 전체 E2E 1,560 통과·1 실패(`E3-①` Mac 기존, 기준 커밋에서도 재현). 제품·테스트 코드는 고치지 않았다. [결과](결과/DC-3b.md)
+- 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-1(PRACTICE) 시니어 구현([구현 명세 §6.4](명세/DC_구현명세.md)).
