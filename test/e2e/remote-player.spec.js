@@ -72,9 +72,11 @@ test('R1 iOS 원격 분기: YT 스크립트 없이 #player iframe이 플레이�
   expect(player).not.toBeNull();
   // ready → onReady가 길이를 반영한 뒤에야 ▶가 명령을 보낸다(준비 전 클릭은 PracticePage가 무시)
   await expect(page.locator('#tDur')).toHaveText('3:20');
-  const rateBtn = (label) => page.locator('#rates button', { hasText: new RegExp(`^${label.replace('.', '\\.')}$`) });
-  await expect(rateBtn('0.25')).toBeEnabled();
-  await expect(rateBtn('0.75')).toBeEnabled();
+  const rates = page.locator('#rates');
+  for (const rate of ['0.75', '0.5', '0.25', '1']) {
+    await rates.click();
+    await expect(rates).toHaveAttribute('data-value', rate);
+  }
   const play = page.locator('#playBtn');
   await play.scrollIntoViewIfNeeded();
   // An out-of-process iframe can otherwise receive the input before Edge's
@@ -82,12 +84,12 @@ test('R1 iOS 원격 분기: YT 스크립트 없이 #player iframe이 플레이�
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await play.click();
   await expect.poll(() => player.evaluate(() => window.__cmds.map((c) => c.cmd))).toContain('play');
-  await expect(page.locator('#playBtn')).toHaveText('❚❚');
-  await expect(page.locator('#tNow')).toHaveText(/^0:4[2-3]$/);
-  await expect(rateBtn('0.25')).toBeDisabled();
-  await expect(rateBtn('0.75')).toBeDisabled();
-  await expect(rateBtn('0.5')).toBeEnabled();
-  await expect(rateBtn('1.0')).toBeEnabled();
+  await expect(play).toHaveAttribute('data-playing', 'true');
+  await expect(page.locator('#tNow')).toHaveText(/^0:4[2-3]\.\d$/);
+  for (const rate of ['0.5', '1']) {
+    await rates.click();
+    await expect(rates).toHaveAttribute('data-value', rate);
+  }
 
   expect(await page.evaluate(() => typeof window.YT)).toBe('undefined');
   expect(ytApiRequests).toEqual([]);

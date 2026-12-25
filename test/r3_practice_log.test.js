@@ -19,7 +19,7 @@ function readText(relPath) {
 // -------------------------------------------------------------
 test('R3-P1: App.tsx, PracticePage.tsx, LogPage.tsx 라우트 및 필수 ID 전수 검증', () => {
   const appTsx = readText('frontend/src/App.tsx');
-  const practiceTsx = readText('frontend/src/pages/PracticePage.tsx');
+  const practiceTsx = readText('frontend/src/pages/PracticePage.tsx') + readText('frontend/src/components/practice/PlayerConsole.tsx');
   const logTsx = readText('frontend/src/pages/LogPage.tsx');
 
   // App.tsx 검증
@@ -29,7 +29,7 @@ test('R3-P1: App.tsx, PracticePage.tsx, LogPage.tsx 라우트 및 필수 ID 전�
 
   // PracticePage 필수 ID 목록 검증
   const practiceRequiredIds = [
-    'songTitle', 'syncState', 'libBtn', 'player', 'emptyState', 'barLoop', 'barFill', 'seek',
+    'songTitle', 'syncState', 'libBtn', 'player', 'emptyState', 'barLoop', 'barHead', 'seek',
     'recDriveBanner', 'btnRecDriveConnect', 'recDriveBadge', 'takeLimitModal',
     'btnTakeLimitConnectDrive', 'btnTakeLimitReplaceOld', 'btnTakeLimitClose',
   ];
@@ -50,8 +50,8 @@ test('R3-P1: App.tsx, PracticePage.tsx, LogPage.tsx 라우트 및 필수 ID 전�
 // R3-P2 ~ R3-P6: PracticePage.tsx URL 파라미터·구간 반복·Drive 배너·무료 녹음 곡 한도 모달·404 가드 검증
 // -------------------------------------------------------------
 test('R3-P2 ~ R3-P6: PracticePage.tsx URL 파라미터, SVG 진행 바, Drive 연결 배너, FREE_TAKE_SONG_LIMIT_EXCEEDED 모달, 404 초기화 검증', () => {
-  const practiceTsx = readText('frontend/src/pages/PracticePage.tsx');
-  assert.ok(practiceTsx.includes('id="barLoop"') && practiceTsx.includes('id="barFill"'), 'SVG 진행 바 #barLoop·#barFill 필수');
+  const practiceTsx = readText('frontend/src/pages/PracticePage.tsx') + readText('frontend/src/components/practice/PlayerConsole.tsx');
+  assert.ok(practiceTsx.includes('id="barLoop"') && practiceTsx.includes('id="barHead"'), 'SVG 진행 바 #barLoop·#barHead 필수');
   assert.ok(practiceTsx.includes('FREE_TAKE_SONG_LIMIT_EXCEEDED'), 'FREE_TAKE_SONG_LIMIT_EXCEEDED 처리 필수');
   assert.ok(practiceTsx.includes('replaceOldSongTakes: opts?.replaceOldSongTakes === true ? true : undefined'), '교체 업로드 replaceOldSongTakes 전달 필수');
   assert.ok(practiceTsx.includes('e && e.status === 404'), '404 초기화 처리 필수');

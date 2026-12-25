@@ -2,7 +2,7 @@
 // lucide-react는 이 파일에서만 이름 있는 import로 쓴다(test/design_rules.test.js DR-10, 트리 셰이킹).
 // 새 아이콘이 필요하면 디자인 규칙의 대응표와 아래 ICONS를 함께 고친다.
 import React from 'react';
-import { Activity, Check, ChevronLeft, ChevronRight, createLucideIcon, Ellipsis, GripVertical, Heart, Image, List, Lock, LogOut, Menu, Minus, Music, Pause, Pencil, Play, Plus, Save, Settings, Share2, Shield, Trash2, Type, Undo2, Upload, Redo2, Volume2, VolumeX, X } from 'lucide-react';
+import { Activity, Check, ChevronLeft, ChevronRight, createLucideIcon, Ellipsis, GripVertical, Heart, Image, List, Lock, LogOut, Minus, Music, Pause, Pencil, Play, Plus, Save, Settings, Share2, Shield, Trash2, Type, Undo2, Upload, Redo2, Volume2, VolumeX, X } from 'lucide-react';
 import styles from './IconButton.module.css';
 
 // DC-1: 메뉴 5개·계정·검색은 시안(개발산출물/명세/DC_시안.html의 IC)의 선 그림을 그대로 쓴다. lucide에 같은 모양이 없다
@@ -21,6 +21,8 @@ const Account = createLucideIcon('account', [
   ['path', { d: 'M5 20c1.5-3.5 4-5 7-5s5.5 1.5 7 5', key: 'b' }],
 ]);
 
+const SongList = createLucideIcon('song-list', [['path', { d: 'M5 7h14M5 12h14M5 17h9', key: 'a' }]]);
+
 const SearchGlass = createLucideIcon('search-glass', [
   ['circle', { cx: '11', cy: '11', r: '6', key: 'a' }],
   ['path', { d: 'M20 20l-4.5-4.5', key: 'b' }],
@@ -33,7 +35,7 @@ export const ICONS = {
   settings: Settings,
   share: Share2,
   list: List,
-  songList: Menu,
+  songList: SongList,
   disclosure: ChevronRight,
   reorder: GripVertical,
   delete: Trash2,

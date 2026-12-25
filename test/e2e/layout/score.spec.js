@@ -118,14 +118,14 @@ layoutSuite({
   path: '/practice.html',
   states: [{ name: 'empty-search', mock: practiceMock(blank) }],
   dark: 'empty-search',
-  ready: async (page) => { await expect(page.locator('#urlInput')).toBeVisible(); },
+  ready: async (page) => { await page.locator('#libBtn').click(); await expect(page.locator('#urlInput')).toBeVisible(); },
 });
 
 layoutSuite({
   name: 'player-head',
   path: '/practice.html?v=jNQXAC9IVRw',
   states: [{ name: 'video', mock: practiceMock(blank) }],
-  ready: async (page) => { await expect(page.locator('#songCatBtn')).toBeVisible({ timeout: 20000 }); },
+  ready: async (page) => { await expect(page.locator('#songTitleBtn')).toBeVisible({ timeout: 20000 }); },
 });
 
 // ---- SC-5: SCORES 탭 데스크탑 배치 — TAB 띠 맨 위 가로 전체, 아래 왼쪽 두 카드와 오른쪽 영상의 세로를 맞춘다 ----

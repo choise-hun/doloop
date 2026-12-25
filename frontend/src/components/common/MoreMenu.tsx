@@ -1,7 +1,7 @@
 // UR-2: 머리·카드의 `⋯` 부가 기능 메뉴. 단추는 상자 없는 아이콘, 목록은 단추 아래 오른쪽 정렬.
 // WAI-ARIA APG Menu Button: 단추 aria-haspopup·aria-expanded, Esc·바깥 누르기로 닫고 단추로 포커스를 돌려준다.
 import React, { useEffect, useRef, useState } from 'react';
-import { IconButton } from './IconButton';
+import { IconButton, NavIcon } from './IconButton';
 import { SafeLink } from './SafeLink';
 import styles from './MoreMenu.module.css';
 
@@ -15,6 +15,8 @@ export interface MoreMenuItem {
   href?: string;
   external?: boolean;
   disabled?: boolean;
+  /** 켜고 끄는 항목이면 지금 상태 */
+  checked?: boolean;
 }
 
 export interface MoreMenuProps {
@@ -22,10 +24,11 @@ export interface MoreMenuProps {
   items: ReadonlyArray<MoreMenuItem | false | null | undefined>;
   id?: string;
   alignGroup?: string;
-  size?: 32 | 40;
+  size?: 32 | 40 | 44;
+  onOpen?: () => void;
 }
 
-export function MoreMenu({ label, items, id, alignGroup, size = 40 }: MoreMenuProps): React.ReactElement {
+export function MoreMenu({ label, items, id, alignGroup, size = 40, onOpen }: MoreMenuProps): React.ReactElement {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -44,7 +47,7 @@ export function MoreMenu({ label, items, id, alignGroup, size = 40 }: MoreMenuPr
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey, true);
-    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"]):not(:disabled)')?.focus();
+    wrap.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"]):not(:disabled)')?.focus();
     return () => {
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey, true);
@@ -54,7 +57,7 @@ export function MoreMenu({ label, items, id, alignGroup, size = 40 }: MoreMenuPr
   const moveFocus = (event: React.KeyboardEvent) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
-    const nodes = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"]):not(:disabled)') ?? []);
+    const nodes = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"]):not(:disabled)') ?? []);
     const at = nodes.indexOf(document.activeElement as HTMLElement);
     const next = nodes[(at + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length];
     next?.focus();
@@ -63,16 +66,21 @@ export function MoreMenu({ label, items, id, alignGroup, size = 40 }: MoreMenuPr
   return (
     <div className={styles.wrap} ref={wrap}>
       <IconButton ref={button} id={id} icon="more" size={size} label={label} aria-haspopup="menu" aria-expanded={open}
-        data-align-group={alignGroup} onClick={() => setOpen((v) => !v)} />
+        data-align-group={alignGroup} onClick={() => { if (!open) onOpen?.(); setOpen(!open); }} />
       {open && (
         <div className={styles.menu} role="menu" aria-label={label} onKeyDown={moveFocus}>
           {list.map((item) => item.href ? (
             <SafeLink key={item.key} id={item.id} role="menuitem" className={styles.item} href={item.href} data-menu-item={item.key}
               external={item.external} onClick={() => setOpen(false)}>{item.label}</SafeLink>
           ) : (
-            <button key={item.key} id={item.id} type="button" role="menuitem" className={styles.item} data-menu-item={item.key}
+            <button key={item.key} id={item.id} type="button" role={item.checked == null ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} className={styles.item} data-menu-item={item.key}
               disabled={item.disabled}
-              onClick={() => { setOpen(false); item.onSelect?.(); }}>{item.label}</button>
+              onClick={() => {
+                // 항목이 사라지기 전에 단추로 돌려놓는다. 이어서 열리는 창은 닫힐 때 이 단추로 돌아온다
+                button.current?.focus();
+                setOpen(false);
+                item.onSelect?.();
+              }}>{item.label}{item.checked && <NavIcon icon="confirm" size={16} />}</button>
           ))}
         </div>
       )}

@@ -263,6 +263,7 @@ test('CM-8 PLAY 가져오기: 연습 화면 #urlForm에 list URL 제출 → 이 
   await page.goto('/practice.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
   await page.locator('#urlInput').press('Enter');
 
@@ -306,6 +307,7 @@ test('WF-1 이 곡만 열기: 분류 이름을 고친 뒤에는 바깥 클릭으
   await page.goto('/practice.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
   await page.locator('#urlInput').press('Enter');
   await expect(page.locator('#playlistCatName')).toBeVisible();
@@ -362,6 +364,7 @@ test('WF-1 이 곡만 열기: 곡 조회 중에 취소하면 분류 생성·곡 
   await page.goto('/practice.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
   await page.locator('#urlInput').press('Enter');
   await page.locator('#playlistCatName').fill('취소할 분류');
@@ -404,6 +407,7 @@ test('WF-1 이 곡만 열기: 계정에 없던 곡은 이 기기의 구간·배�
   await page.goto('/practice.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
   await page.locator('#urlInput').press('Enter');
   await page.locator('#playlistChoiceExisting').check();
@@ -428,6 +432,7 @@ test('WF-1 가져오기 모달: 입력을 건드리지 않았으면 바깥 클�
   await page.goto('/practice.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
+  await page.locator('#libBtn').click();
   await page.locator('#urlInput').fill('https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
   await page.locator('#urlInput').press('Enter');
   await expect(page.locator('#playlistCatName')).toBeVisible();
