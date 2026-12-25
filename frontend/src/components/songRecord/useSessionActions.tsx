@@ -60,7 +60,7 @@ export function useSessionActions(session: PracticeSessionCardModel, { onMemoSav
   useNativeNavigationBlock(savingMemo || memo.trim() !== saved.trim());
 
   const changeMemo = (value: string) => {
-    const next = value === saved ? null : value;
+    const next = !saving.current && value === saved ? null : value;
     if (next === null) drafts.delete(id); else drafts.set(id, next);
     setDraft(next);
   };

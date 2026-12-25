@@ -489,6 +489,8 @@ function OwnedLogPage(): React.ReactElement {
   const logReqSeqRef = useRef(0);
   const songsReqSeqRef = useRef(0);
   const detailReqSeqRef = useRef(0);
+  const activeSongIdRef = useRef<string | null>(detailSongId);
+  activeSongIdRef.current = detailSongId;
 
   // 뷰 세대: 상세 곡·탭이 바뀌거나 언마운트되면 올라간다. 삭제 확인 전 공유 영향 조회(await) 뒤 재확인용 (PR #17 리뷰)
   const viewSeqRef = useRef(0);
@@ -605,12 +607,17 @@ function OwnedLogPage(): React.ReactElement {
   };
 
   /** 세션을 지운 뒤 누적 시간만 맞춘다. 쓰던 곡 메모와 비교 선택은 건드리지 않는다 */
-  const refreshDetail = async () => {
-    if (!detailSongId) return;
+  const refreshDetail = async (songId = detailSongId, uid = activeUid) => {
+    if (!songId || !uid || activeSongIdRef.current !== songId || auth.getUser()?.id !== uid) return;
     const mySeq = ++detailReqSeqRef.current;
-    const isCurrent = () => mySeq === detailReqSeqRef.current && auth.getUser()?.id === activeUid;
+    const myViewSeq = viewSeqRef.current;
+    const isCurrent = () =>
+      mySeq === detailReqSeqRef.current &&
+      myViewSeq === viewSeqRef.current &&
+      activeSongIdRef.current === songId &&
+      auth.getUser()?.id === uid;
     try {
-      const data = await apiClient.songs.get(detailSongId);
+      const data = await apiClient.songs.get(songId);
       if (isCurrent()) setDetailData(data);
     } catch (e: any) {
       if (isCurrent()) setMsg({ text: (e && e.message) || t('log.loadSongDetailFailed'), kind: 'err' });
@@ -1253,11 +1260,12 @@ function OwnedLogPage(): React.ReactElement {
                 onTakeCompleted={replaceDetailTake}
                 onMemoSaved={(id, memo) => patchDetail((prev) => ({ ...prev, sessions: prev.sessions.map((it) => (it.id === id ? { ...it, memo } : it)) }))}
                 onSessionDeleted={(id) => {
+                  if (activeSongIdRef.current !== detailSongId || auth.getUser()?.id !== activeUid) return;
                   patchDetail((prev) => ({
                     ...prev, sessions: prev.sessions.filter((it) => it.id !== id), takes: prev.takes.filter((it) => it.sessionId !== id),
                   }));
                   document.getElementById('btnBackSongs')?.focus();
-                  void refreshDetail();
+                  void refreshDetail(detailSongId, activeUid);
                 }}
               />
             )}

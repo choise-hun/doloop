@@ -1087,8 +1087,10 @@ test('UXR3-PL08: 현재 곡을 빈 분류에 넣으면 그 폴더 목록·곡 �
   expect(patches.at(-1).categoryIds).toContain(CAT_EMPTY);
 
   // 실패하면 화면 반영을 되돌린다(성공으로 남기지 않음)
+  const beforeFailPatches = patches.length;
   patchFail = true;
-  await page.locator(`#songCatPop [data-category="${CAT_EMPTY}"] input`).uncheck();
+  await page.locator(`#songCatPop [data-category="${CAT_EMPTY}"] input`).click();
+  await expect.poll(() => patches.length).toBe(beforeFailPatches + 1);
   await expect(items).toHaveText([/Song 1/]);
   await expect(page.locator(`#songCatPop [data-category="${CAT_EMPTY}"] input`)).toBeChecked();
 });

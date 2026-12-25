@@ -385,6 +385,24 @@ test('T05 저장 전에 날짜를 옮기거나 저장 중에 떠나도 메모를
   await expect.poll(() => state.seen.calls.length).toBe(2);
 });
 
+test('T05 저장 중에 메모를 원래 글로 되돌려도 성공 응답이 최신 입력을 덮어쓰지 않는다', async ({ page }) => {
+  const state = await open(page, '/log.html');
+  const card = page.locator(`[data-session-id="${S.a}"]`);
+  const memo = card.locator('textarea');
+  const initial = await memo.inputValue();
+  await memo.fill('수정 중');
+  let release;
+  state.gate = new Promise((resolve) => { release = resolve; });
+  state.fail = false;
+  await card.getByRole('button', { name: '메모 저장' }).click();
+  await memo.fill(initial);
+  const answered = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  release();
+  await (await answered).finished();
+  await expect(card.getByRole('status')).toHaveText('저장됨');
+  await expect(memo).toHaveValue(initial);
+});
+
 test('T05 PLAYER: ⋯ 시트에서 메모를 쓰고, 닫았다 열어도 입력이 남고, 저장하면 목록에 반영된다', async ({ page }) => {
   const state = await open(page, PLAYER);
   await expect(page.locator('#songRecord textarea')).toHaveCount(0);
