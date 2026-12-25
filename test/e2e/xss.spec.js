@@ -590,7 +590,9 @@ test('E10 학습 노트(notes.html) 및 노트 상세(note.html) XSS 페이로�
   const notesList = page.locator('#notesList');
   await expect(notesList).toBeVisible();
   await expect(notesList).toContainText(PAYLOADS.P_IMG);
-  await expect(notesList).toContainText(PAYLOADS.P_JS_URL);
+  await page.keyboard.press('Escape');
+  await notesList.locator('[data-doc-row]').first().click();
+  await expect(notesList.locator('dialog')).toContainText(PAYLOADS.P_JS_URL);
 
   // notes.html XSS 및 CSP 검증
   await assertNoXssOrCsp(page);

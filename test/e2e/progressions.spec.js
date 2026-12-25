@@ -543,6 +543,7 @@ const TASTE_ROWS = [
 
 test('P9 비로그인 취향: 시드 통계 + 랜덤 꺼내보기 → 연주하기, 범위 따라 바뀜', async ({ page }) => {
   test.skip(!(await open(page, '/progressions.html?scope=reference')), 'legacy 모드: React 화면 아님');
+  await page.locator('#progRatios').click();
   const taste = page.locator('#progTaste');
   await expect(taste.locator('#tasteSummary')).toHaveText('레퍼런스 · 진행 5개 · 코드 20개');
   await expect(taste.locator('#tasteChords li').first()).toBeVisible();
@@ -560,6 +561,7 @@ test('P10 로그인 취향: 두 곡의 I - V - vi - IV가 자주 나오는 진�
   const store = fakeStore(TASTE_ROWS);
   await setupLoggedIn(page, store);
   test.skip(!(await open(page, '/progressions.html?scope=reference')), 'legacy 모드: React 화면 아님');
+  await page.locator('#progRatios').click();
   const taste = page.locator('#progTaste');
   await expect(taste.locator('#tasteSummary')).toHaveText('레퍼런스 · 진행 2개 · 코드 8개');
   await expect(taste.locator('#tastePatterns li').first()).toContainText('I - V - vi - IV');
@@ -607,6 +609,7 @@ test('P13 취향 통계 줄 누르면 그 묶음·이동이 든 진행만 목록
   await setupLoggedIn(page, store);
   test.skip(!(await open(page, '/progressions.html?scope=all')), 'legacy 모드: React 화면 아님');
   await expect(rows(page)).toHaveCount(3);
+  await page.locator('#progRatios').click();
   const taste = page.locator('#progTaste');
   const pat = taste.locator('#tastePatterns button', { hasText: 'I - V - vi - IV' });
   await pat.click();

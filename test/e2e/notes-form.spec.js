@@ -209,7 +209,8 @@ test('UX13A V3 jobs retry and poll through a transient failure with the modal cl
   await expect(page.locator('#jobs [data-job-stage="queued"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#noteAiBtn')).toBeFocused();
-  await page.locator('[data-kind="ai"]').click();
+  await page.locator('[data-kind="video"]').click();
+  await page.locator('#noteTagsToggle').click();
   await page.locator('#noteTagFilter').getByRole('button', { name: '리듬' }).click();
   await expect(page.locator('#notesList')).toContainText('완료된 최신 노트', { timeout: 14000 });
   expect(notes.at(-1)).toBe('리듬');

@@ -22,38 +22,32 @@
   border-color: var(--ink);
 }
 
-/* 넓은 범위 세그먼트(DS2-3 D9·홈 #progScope와 같은 값): 종이 + 2px 밑줄 */
-.scope {
-  display: inline-flex;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--bg);
-  overflow: hidden;
-  min-width: 0;
-}
-
-.scope button {
-  font: inherit;
-  font-size: 15px;
+.add {
   min-height: 44px;
-  padding: 0 clamp(7px, 3vw, 16px);
-  border: 0;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  background: transparent;
+  padding: 0 18px;
+  font-family: var(--font-display); font-size: 14px; font-weight: 700;
+  cursor: pointer;
+}
+.scope { display: flex; flex-wrap: wrap; gap: 12px 6px; padding-block: 6px; }
+.scope button {
+  position: relative;
+  font-family: var(--font-display); font-size: 12px; font-weight: 700;
+  height: 32px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
-  white-space: nowrap;
 }
-
-.scope button + button {
-  border-left: 1px solid var(--seam-hairline);
-}
-
-.scope button[aria-pressed='true'] {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--ink-strong);
-  font-weight: 700;
-}
+.scope button::after { content: ''; position: absolute; inset: -6px 0; }
+.scope button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.scope .count { color: inherit; }
 
 /* 계기판 목소리(T4) */
 .count {
@@ -138,12 +132,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
-}
-
-@media (min-width: 1024px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
 }
 
 .listCol {
@@ -245,32 +233,42 @@
   align-items: center;
   margin-bottom: 10px;
 }
-/* UR-2: 검색은 줄의 절반 폭, 정렬은 오른쪽 끝 필(같은 44px 높이) */
-.search {
-  font: inherit;
-  flex: 0 1 50%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  background: var(--bg);
-  color: var(--ink);
-}
-.sortLabel {
-  display: inline-flex;
+.find {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  font-size: 13px;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
   color: var(--muted);
 }
-.sortLabel > span {
-  white-space: nowrap;
+.search { font: inherit; flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--ink); }
+.sortLabel > span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+.sortLabel .sortSelect { border: 0; width: 44px; padding: 0; justify-content: center; font-size: 24px; }
+.sortLabel .sortSelect > span:last-child { display: none; }
+.ratios {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 12px;
+  border: 0;
+  border-top: 2px solid var(--ink);
+  padding: 10px 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+  min-height: 44px;
+  cursor: pointer;
 }
-/* AppSelect 기본 .trigger(width 100%)를 번들 순서와 무관하게 덮는다(명시도 0,2,0) */
-.sortLabel .sortSelect {
-  width: auto;
-  padding: 0 14px 0 16px;
-  border-radius: var(--radius-pill);
-}
+.ratios span { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.ratios small { font-size: 12px; }
+.ratios b { font-family: var(--font-display); font-size: 32px; font-weight: 600; line-height: 1; letter-spacing: -.04em; }
+.ratios meter { width: 100%; height: 8px; }
+.ratios meter::-webkit-meter-bar { background: var(--surface2); border: 0; }
+.ratios meter::-webkit-meter-optimum-value { background: var(--ink); }
+.list { border-top: 2px solid var(--ink); }
+.add[aria-expanded=true] { border-radius: var(--radius-block); }
+:global(#progSort-list) { min-width: 148px; transform: translateX(-104px); }

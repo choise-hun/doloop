@@ -68,7 +68,7 @@ test('AS-3 progressions #progSort AppSelect 계약·열린 목록 캡처', async
     const s = getComputedStyle(el);
     return { radius: s.borderTopLeftRadius, height: s.height };
   });
-  expect(style1280).toEqual({ radius: '9999px', height: '44px' }); // UR-2: 정렬은 필
+  expect(style1280).toEqual({ radius: '3px', height: '44px' }); // DP-4 정렬 아이콘
 
   await pickOption(page, 'progSort', 'title');
   await expectValue(page, 'progSort', 'title');
@@ -83,4 +83,12 @@ test('AS-3 progressions #progSort AppSelect 계약·열린 목록 캡처', async
       await expect(page.locator('#progSort-list')).toHaveCount(0);
     }
   }
+});
+
+test('DP4 진행 비율과 전체 통계', async ({ page }) => {
+  await mockApp(page, { ...STATES.user, routes: [progRoute(rows())] });
+  await page.goto('/progressions.html');
+  await expect(page.locator('#progRatios b')).toHaveText(['67%'], { timeout: 2500 });
+  await page.locator('#progRatios').click();
+  await expect(page.locator('#progTaste')).toBeVisible();
 });

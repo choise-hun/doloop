@@ -113,7 +113,7 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
         onClick={() => onPick(key)}
         {...dragProps(folder, 'y')}
       >
-        <span data-align-group={key === 'all' ? 'notesFolders:left' : undefined}>{label}</span>
+        <i data-swatch={folder ? fold : undefined} aria-hidden="true" /><span>{label}</span>
         <span className={styles.meta} data-align-group="notesFolderCount:center-x@961">{count}</span>
       </button>
     </div>
@@ -124,7 +124,7 @@ export function NoteFolderNav({ folders, pick, allCount, noneCount, folderLimit,
       <button type="button" className={styles.chip} data-fold={fold} data-folder-chip={key}
         data-align-group={key === 'all' ? 'noteChipActions:center-y' : undefined}
         aria-pressed={pick === key} onClick={() => onPick(key)} {...dragProps(folder, 'x')}>
-        {label} {count}
+        {folder && <i data-swatch={fold} aria-hidden="true" />}{label} {count}
       </button>
     </div>
   );

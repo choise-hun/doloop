@@ -535,18 +535,20 @@ test('NT2A-W1 ★ 전체 5개 · 노트북 선택 · ?folder=none · 뒤로 가�
   await expect(page).toHaveURL(new RegExp(`folder=${FID(1)}`));
   await expect(cards(page)).toHaveCount(3);
   // 종류 필터: 자료만 → 2개, 태그 필터는 AI 영상일 때만
-  await page.locator('#noteKindFilter [data-kind="doc"]').click();
+  await page.locator('#noteKindFilter [data-kind="pdf"]').click();
   await expect(cards(page)).toHaveCount(2);
   await expect(page.locator('#noteTagFilter')).toBeHidden();
-  await page.locator('#noteKindFilter [data-kind="ai"]').click();
+  await page.locator('#noteKindFilter [data-kind="video"]').click();
   await expect(cards(page)).toHaveCount(1);
+  await page.locator('#noteTagsToggle').click();
   await expect(page.locator('#noteTagFilter')).toBeVisible();
   // 주소로 바로 들어와도 그 노트북
   await page.goto(`/notes.html?folder=${FID(2)}`, { waitUntil: 'load' });
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page).first()).toContainText('자료 3');
   // 카드 링크: 자료 → note.html?doc=, AI → note.html?id=
-  await expect(cards(page).first().locator('.note-card-title a')).toHaveAttribute('href', `note.html?doc=${DID(3)}`);
+  await cards(page).first().locator('[data-doc-row]').click();
+  await expect(cards(page).first().getByText('전체 화면으로 열기')).toHaveAttribute('href', `note.html?doc=${DID(3)}`);
 });
 
 test('NT2A-W2 노트북 만들기 · 드래그 순서(전체 id) · 삭제 뒤 기본 노트북 · AI 노트 이동', async ({ page }) => {
@@ -590,6 +592,7 @@ test('NT2A-W2 노트북 만들기 · 드래그 순서(전체 id) · 삭제 뒤 �
 
   // AI 노트(기본 노트북)를 레슨 숙제로 이동
   const ai = page.locator('[data-note-id="00000000-0000-4000-8000-000000000202"]');
+  await ai.locator('[data-doc-row]').click();
   await ai.locator('[data-card-menu]').click();
   await ai.locator('[data-card-action="move"]').click();
   await ai.locator('select').selectOption(FID(3));
@@ -680,7 +683,8 @@ test('NT2A-U1 ★ 업로드: 노트 생성 → 파일 2개 multipart → 그리�
   expect(posts[0]).toEqual(['POST', '/api/v1/note-docs', { kind: 'document', title: 'ii-V-I 발췌', folderId: FID(2) }]);
   expect(posts.slice(1).map((c) => c[2])).toEqual(['multipart', 'multipart']);
   await expect(cards(page).first()).toContainText('ii-V-I 발췌');
-  await expect(cards(page).first()).toContainText('파일 2');
+  await cards(page).first().locator('[data-doc-row]').click();
+  await expect(cards(page).first().locator('dialog')).toContainText('파일 2');
   await expect.poll(() => meCalls).toBeGreaterThan(meBefore);
 });
 
@@ -959,4 +963,105 @@ test('노트북 모바일 칩은 터치로 순서를 저장하고 전체와 기�
   await page.keyboard.press('Alt+ArrowRight');
   await expect(page.locator('#noteWsMsg')).toBeVisible();
   await expect(chips.locator('[data-note-folder-row]').first()).toHaveAttribute('data-note-folder-row', FID(1));
+});
+
+test('DP4 FILE·이미지 구분, 이름 변경·삭제와 초점', async ({ page }) => {
+  const db = fixture(), calls = [];
+  db.docs[0].firstFile = null;
+  db.docs[1].firstFile.mime = 'image/png';
+  await open(page, { db, calls, width: 390 });
+  await expect(cards(page).filter({hasText:'FILE'})).toHaveCount(1);
+  await page.click('[data-kind=image]');
+  await expect(cards(page)).toHaveCount(1);
+  await page.click('[data-doc-row]');
+  await expect(page.getByText('연습 모드', {exact:true})).toBeVisible();
+  await page.click('[data-card-menu]');
+  await page.click('[data-card-action=rename]');
+  await page.fill('dialog input', '새 자료명');
+  await page.click('dialog button[type=submit]');
+  await expect(cards(page)).toContainText('새 자료명');
+  await page.click('[data-doc-row]');
+  await page.click('[data-card-menu]');
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('[data-card-action=delete]');
+  await expect(cards(page)).toHaveCount(0);
+  await expect(page.locator('#notesList')).toBeFocused();
+  expect(calls.filter(([m]) => m === 'DELETE').map(c => c[1])).toEqual(['/api/v1/note-docs/' + DID(2)]);
+});
+
+test('DP4 PDF → 연습 모드 첫 파일 전달과 PLAYER SCORES 이동', async ({ page }) => {
+  const db = fixture(), sent = [];
+  const { fixture: viewerFixture, viewerMock } = require('./support/note-viewer');
+  const d = viewerFixture();
+  d.firstFile = d.files[0];
+  db.docs = [d];
+  const extraRoutes = [...viewerMock(d).routes, [u => u.pathname === '/api/v1/scores/from-note-file', route => {
+    sent.push(route.request().postDataJSON());
+    return json(route, { score: { id: DID(9) } });
+  }]];
+  await open(page, { db, extraRoutes });
+  await page.click('[data-doc-row="'+d.id+'"]');
+  const canvas = page.locator('dialog canvas');
+  await expect(canvas).toBeVisible();
+  expect(await canvas.evaluate(c => [...c.getContext('2d').getImageData(50,50,1,1).data])).toEqual([255,0,0,255]);
+  await page.getByText('연습 모드', {exact:true}).click();
+  await expect(page).toHaveURL('/practice.html?view=score&score=' + DID(9));
+  expect(sent).toEqual([{ noteFileId: d.firstFile.id }]);
+});
+
+for (const [action, selector] of [['jobs','#noteAiDialog'],['upload','#noteUploadDialog'],['block','#noteBlockDialog']]) {
+  test(`DP4 진행에서 ${action} → 노트북에서 한 번만 열기`, async ({page}) => {
+    await open(page, {path:'/progressions.html'});
+    if (action !== 'jobs') {
+      await page.click('[aria-controls=progUploadMenu]');
+      await expect(page.locator('#progUploadMenu a').first()).toBeFocused();
+    }
+    await Promise.all([
+      page.waitForURL(url => url.pathname === '/notes.html'),
+      page.locator('main a[href="notes.html?action='+action+'"]').click(),
+    ]);
+    await expect(page.locator(selector)).toBeVisible();
+    await expect(page).toHaveURL('/notes.html');
+    await page.reload();
+    await expect(page.locator('#notesList')).toBeVisible();
+    await expect(page.locator(selector)).toHaveCount(0);
+  });
+}
+
+for (const switchUser of [false, true]) test(`DP4 연습 대기 중 ${switchUser ? '계정 교체' : '닫기'} 후 늦은 이동 금지`, async ({page}) => {
+  const db = fixture(), d = db.docs[2];
+  d.files = [{ ...d.firstFile, storage: 'supabase', fileName: 'sheet.pdf' }];
+  const started = deferred(), release = deferred(), settled = deferred();
+  const id = '00000000-0000-4000-8000-000000000002';
+  let changed = false;
+  await open(page, {
+    db, opts: { docsFor: () => changed ? [doc(9, null, {title: 'B only'})] : db.docs },
+    extraRoutes: [
+      [u => u.pathname === '/api/v1/me', route => json(route, { ...DEFAULT_ME, ...PRO_ME, id: changed ? id : DEFAULT_ME.id })],
+      [u => u.pathname === '/api/v1/scores/from-note-file', async route => {
+        started.resolve();
+        await release.promise;
+        await json(route, {score: {id: DID(9)}});
+        settled.resolve();
+      }],
+    ],
+  });
+  await page.click('[data-doc-row="'+d.id+'"]');
+  await page.getByText('연습 모드', {exact:true}).click();
+  await started.promise;
+  if (switchUser) {
+    changed = true;
+    await page.evaluate(id => {
+      const session = { access_token: 'b-token', user: { id } };
+      window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
+      window.__supabaseAuthListener('SIGNED_IN', session);
+    }, id);
+    await expect(page.locator('#notesList')).toContainText('B only');
+    await expect(page.locator('#notesList')).not.toContainText(d.title);
+  } else await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  release.resolve();
+  await settled.promise;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page).toHaveURL('/notes.html');
 });

@@ -224,14 +224,24 @@ export function folderToQuery(pick: FolderPick): string | null {
   return pick === 'all' ? null : pick;
 }
 
-export type NoteKindFilter = 'all' | 'ai' | 'doc' | 'block';
+export type NoteKindFilter = 'all' | 'ai' | 'doc' | 'block' | 'pdf' | 'video' | 'image';
 
 interface AiLike {
   id: string;
   folderId?: string | null;
   createdAt: string;
 }
+export function documentFormat(doc: Pick<DocLike, 'kind' | 'firstFile'>) {
+  if (doc.kind === 'block') return 'block';
+  const mime = doc.firstFile?.mime;
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime?.startsWith('image/')) return 'image';
+  if (mime?.startsWith('video/')) return 'video';
+  return 'file';
+}
+
 interface DocLike {
+  firstFile?: { mime: string } | null;
   id: string;
   kind: string;
   folderId: string | null;
@@ -259,13 +269,13 @@ export function workspaceItems<A extends AiLike, D extends DocLike>(
   const inFolder = (id: string | null | undefined): boolean =>
     folder === 'all' ? true : folder === 'none' ? !id : id === folder;
   const out: WorkspaceItem<A, D>[] = [];
-  if (kind === 'all' || kind === 'ai') {
+  if (kind === 'all' || kind === 'ai' || kind === 'video') {
     for (const n of notes) if (inFolder(n.folderId)) out.push({ type: 'ai', key: 'ai:' + n.id, time: timeOf(n.createdAt), note: n });
   }
   if (kind !== 'ai') {
     for (const d of docs) {
       if (kind === 'doc' && d.kind !== 'document') continue;
-      if (kind === 'block' && d.kind !== 'block') continue;
+      if (kind !== 'all' && kind !== 'doc' && documentFormat(d) !== kind) continue;
       if (inFolder(d.folderId)) out.push({ type: 'doc', key: 'doc:' + d.id, time: timeOf(d.updatedAt), doc: d });
     }
   }

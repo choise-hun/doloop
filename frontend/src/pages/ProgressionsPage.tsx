@@ -3,7 +3,9 @@
 // 프레임: 개발산출물/결과/CH-1a_프레임.md §2, 데이터: 결과/CH-1b_설계.md §3·§8
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
-import { NotesHeader } from '../components/notes/NotesHeader';
+import { tasteStats } from '../lib/chords/stats.mts';
+import { NavIcon } from '../components/common/IconButton';
+import { NotesHeader, ProgressionActions } from '../components/notes/NotesHeader';
 import { useNotesSession } from '../lib/useNotesSession';
 import { SafeLink } from '../components/common/SafeLink';
 import { ProgressionEditor } from '../components/progressions/ProgressionEditor';
@@ -161,6 +163,8 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
 
   const source = loggedIn ? items : SEEDS;
   const inScope = useMemo(() => filterScope(source, scope), [source, scope]);
+  const [expanded, setExpanded] = useState(() => window.location.hash === '#progTaste');
+  const stats = useMemo(() => tasteStats(inScope), [inScope]);
   const tasteMatched = useMemo(() => (tasteFilter ? inScope.filter((p) => hasSequence(p, tasteFilter)) : inScope), [inScope, tasteFilter]);
   const shown = useMemo(() => sortProgressions(searchProgressions(tasteMatched, query), sortBy), [tasteMatched, query, sortBy]);
   useEffect(() => {
@@ -253,7 +257,7 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
 
   return (
     <>
-      <NotesHeader view="progressions" />
+      <NotesHeader view="progressions"><ProgressionActions loggedIn={loggedIn} /></NotesHeader>
         <div className={styles.headActs}>
           <div className={styles.scope} role="group" aria-label={t('prog.scopeGroupAria')} id="progScope" data-align-group="notesViews:left">
             {SCOPES.map(([s, labelKey]) => (
@@ -264,7 +268,7 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
           </div>
           <button
             type="button"
-            className="pillBtn"
+            className={styles.add}
             id="progAddBtn"
             aria-expanded={addOpen}
             aria-controls="progAddPanel"
@@ -382,17 +386,20 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
             </p>
           )}
           {inScope.length > 0 && (
-            <div className={styles.listTools} id="progTools">
-              <input
-                type="search"
-                id="progSearch"
-                className={styles.search}
-                placeholder={t('prog.searchPlaceholder')}
-                aria-label={t('prog.searchAria')}
-                value={query}
-                maxLength={100}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+            <div className={styles.listTools} id="progTools" data-align-group="notesViews:left">
+              <div className={styles.find}>
+                <NavIcon icon="search" size={18} />
+                <input
+                  type="search"
+                  id="progSearch"
+                  className={styles.search}
+                  placeholder={t('prog.searchPlaceholder')}
+                  aria-label={t('prog.searchAria')}
+                  value={query}
+                  maxLength={100}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
               <label className={styles.sortLabel}>
                 <span id="progSort-lab">{t('prog.sortLabel')}</span>
                 <AppSelect
@@ -405,7 +412,7 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
                     label: SORT_LABEL[k],
                   }))}
                   onChange={(v) => setSortBy(v as SortBy)}
-                />
+                ><span aria-hidden="true">⇅</span></AppSelect>
               </label>
               {(query || tasteFilter) && (
                 <span className={styles.count} id="progSearchCount">
@@ -414,6 +421,21 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
               )}
             </div>
           )}
+          <button id="progRatios" type="button" className={styles.ratios} aria-expanded={expanded}
+            aria-controls="progTaste" aria-label={t('prog.tasteSectionTitle')} onClick={() => setExpanded(!expanded)}>
+            {stats.patterns.length === 0 && t('prog.tasteSectionTitle')}
+            {stats.patterns.slice(0, 3).map(({ label, count }) => {
+              const percent = Math.round(count * 100 / stats.total);
+              return <span key={label}><small>{label}</small><b>{percent}%</b>
+                <meter min={0} max={100} value={percent} aria-label={label} /></span>;
+            })}
+          </button>
+          <div hidden={!expanded}>
+            <aside className={styles.tasteCol} aria-label={t('prog.tasteSectionAria')} id="progTaste">
+              <h2>{t('prog.tasteSectionTitle')}</h2>
+              <TastePanel list={inScope} scopeLabel={t(SCOPES.find(([s]) => s === scope)?.[1] || 'prog.scopeReference')} filter={tasteFilter} onFilter={pickTaste} />
+            </aside>
+          </div>
           {tasteFilter && inScope.length > 0 && (
             <div className={pStyles.tasteFilter} id="progTasteFilter" role="status">
               <span>
@@ -458,11 +480,6 @@ function ProgressionsWorkspace({ authState, generation }: { authState: ReturnTyp
             ))}
           </ul>
         </section>
-
-        <aside className={styles.tasteCol} aria-label={t('prog.tasteSectionAria')} id="progTaste">
-          <h2>{t('prog.tasteSectionTitle')}</h2>
-          <TastePanel list={inScope} scopeLabel={t(SCOPES.find(([s]) => s === scope)?.[1] || 'prog.scopeReference')} filter={tasteFilter} onFilter={pickTaste} />
-        </aside>
       </div>
 
     </>
