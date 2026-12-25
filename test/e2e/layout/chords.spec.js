@@ -183,7 +183,6 @@ async function chTokens(page) {
       cream: read('backgroundColor', 'var(--cream)'),
       inkStrong: read('color', 'var(--ink-strong)'),
       accent: read('backgroundColor', 'var(--accent)'),
-      wood: read('color', 'var(--wood)'),
     };
   });
 }
@@ -298,9 +297,8 @@ test('DS23-C4 다크: 네 변 1px 줄눈, 지판 나무 토큰 그대로 (1280)'
   const card = await chCardOf(page, '#sc-board');
   expect(card.widths).toBe('1px');
   expect(card.colors).toBe('rgb(38, 40, 45)');
-  const tk = await chTokens(page);
-  const wood = await page.locator('#sc-board svg.fb .wood').first().evaluate((el) => getComputedStyle(el).fill);
-  expect(wood).toBe(tk.wood);
+  // DP-1a: 지판은 나무 면 없이 바탕 위에 선만 그린다
+  await expect(page.locator('#sc-board svg.fb .wood, #sc-board svg.fb .inlay')).toHaveCount(0);
 });
 
 // DS23-C5 (사용자 추가 요구 2026-11-19): 지판·코드 박스의 모든 음 원이 칸 중앙에 있는지 렌더 좌표로 검사한다.

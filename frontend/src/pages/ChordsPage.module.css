@@ -719,11 +719,10 @@
 :global(.seqn.now b) { color: var(--now-ink); }
 
 :global(svg.fb) { display: block; }
-:global(svg.fb .wood) { fill: var(--wood); }
-:global(svg.fb .fret) { stroke: var(--wood-line); stroke-width: 1.2; }
+/* DP-1a: 나무 면과 점 장식 없이 바탕 위에 선만 그린다(시안 .fb) */
+:global(svg.fb .fret) { stroke: var(--line); stroke-width: 1.2; }
 :global(svg.fb .nut) { stroke: var(--ink); stroke-width: 4; }
-:global(svg.fb .str) { stroke: var(--string); }
-:global(svg.fb .inlay) { fill: var(--wood-line); opacity: 0.45; }
+:global(svg.fb .str) { stroke: var(--muted); opacity: 0.7; }
 :global(svg.fb .slab), :global(svg.fb .flab) {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -741,9 +740,10 @@
 :global(svg.sb .flab) { font-size: 12px; }
 :global(svg.sb .flab.mark) { fill: var(--ink); font-weight: 700; }
 :global(svg.sb .blk) { fill: var(--accent); fill-opacity: 0.07; stroke: var(--accent); stroke-width: 2.5; }
-:global(svg.sb .nd.ctx circle) { fill: var(--surface); stroke: var(--other-line); stroke-width: 1; opacity: 0.85; }
+:global(svg.sb .nd.ctx circle) { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
 :global(svg.sb .nd.ctx text) { fill: var(--muted); font-size: 10px; font-weight: 500; }
-:global(svg.sb .nd.ctx.root circle) { stroke: var(--root); stroke-width: 1.8; }
+/* 가이드톤의 먹 테두리와 헷갈리지 않게 배경 근음은 글자만 진하게 */
+:global(svg.sb .nd.ctx.root circle) { stroke: var(--line); stroke-width: 1.6; }
 :global(svg.sb .nd.ctx.root text) { fill: var(--ink); font-weight: 700; }
 :global(svg.sb .nd.press circle) { stroke: var(--ink); stroke-width: 2.4; }
 :global(svg.sb .nd.press text) { font-size: 12px; }

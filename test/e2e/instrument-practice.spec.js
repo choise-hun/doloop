@@ -18,7 +18,16 @@ const prefs = {
 
 const gear = page => page.getByRole('button', { name: '악기 연습실 설정' });
 const apply = page => page.getByRole('button', { name: '적용', exact: true });
-const instrument = page => page.getByLabel('악기', { exact: true });
+// DP-1a: 선택지가 적은 설정은 칩이다
+const instrument = page => page.getByRole('group', { name: '악기', exact: true });
+const INSTRUMENTS = { guitar: '기타', bass: '베이스', keyboard: '건반' };
+const pickInstrument = (page, id) => instrument(page).getByRole('button', { name: INSTRUMENTS[id] }).click();
+const expectInstrument = (page, id) => expect(instrument(page).locator('[aria-pressed="true"]')).toHaveText(INSTRUMENTS[id]);
+const bpm = page => page.getByLabel('BPM', { exact: true });
+const rootCell = page => page.getByRole('button', { name: /^근음 / });
+const laps = page => page.getByTestId('practice-laps').locator('b');
+const count = page => page.getByTestId('practice-count').locator('b');
+const toHub = page => page.getByRole('button', { name: '연습 선택으로 돌아가기' }).click();
 const basics = page => page.getByRole('button', { name: /^CORE\b/ });
 const advanced = page => page.getByRole('button', { name: /^PRO\b/ });
 const position = page => page.getByTestId('guided-position');
@@ -59,6 +68,7 @@ async function start(page) {
 test('비로그인 설정 순서, 사용 가능한 항목과 기기 비영속성', async ({ page }) => {
   await mockApp(page, STATES.guest);
   await page.goto(entry);
+  await basics(page).click();
   await gear(page).click();
   // UR-1: 화살표 버튼 대신 노트북 순서 바꾸기와 같은 줄 끌기 + Alt+↑↓
   await expect(page.getByRole('button', { name: '2-5-1 위로' })).toHaveCount(0);
@@ -75,13 +85,12 @@ test('비로그인 설정 순서, 사용 가능한 항목과 기기 비영속성
   await page.getByRole('checkbox', { name: '2-5-1', exact: true }).press('Alt+ArrowUp');
   await expect(page.getByRole('dialog').getByRole('checkbox').first()).toHaveAccessibleName('2-5-1');
   await page.getByRole('checkbox', { name: '스케일', exact: true }).uncheck();
-  await instrument(page).selectOption('bass');
+  await pickInstrument(page, 'bass');
   await expect(apply(page)).toBeDisabled();
   await expect(page.getByRole('alert')).toContainText('하나 이상');
   await page.getByRole('checkbox', { name: '스케일', exact: true }).check();
   await apply(page).click();
   await expect(gear(page)).toBeFocused();
-  await basics(page).click();
   await expect(position(page)).toContainText('스케일 · C');
   await expect(page.getByRole('region', { name: /베이스 지판/ })).toBeVisible();
   await page.reload();
@@ -93,13 +102,13 @@ test('5도권 12루트와 그룹 끝 전환, 2-5-1 코드당 4박', async ({ pag
   await page.clock.install();
   await mockApp(page, STATES.guest);
   await page.goto(entry);
-  await gear(page).click();
-  await instrument(page).selectOption('keyboard');
-  await apply(page).click();
   await basics(page).click();
-  await page.getByLabel('BPM', { exact: true }).fill('90.5');
+  await gear(page).click();
+  await pickInstrument(page, 'keyboard');
+  await apply(page).click();
+  await bpm(page).fill('90.5');
   await expect(play(page)).toBeDisabled();
-  await page.getByLabel('BPM', { exact: true }).fill('200');
+  await bpm(page).fill('200');
   await start(page);
   const roots = ['C', 'G', 'D', 'A', 'E', 'B', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
   for (const root of roots) {
@@ -129,7 +138,7 @@ test('코드톤 다섯 성질을 왕복한 뒤 루트 전환, 정지 이후 이�
   await mockApp(page, STATES.guest);
   await page.goto(entry);
   await advanced(page).click();
-  await page.getByLabel('BPM', { exact: true }).fill('200');
+  await bpm(page).fill('200');
   await start(page);
   for (const quality of ['maj7', '7', 'm7', 'm7b5', 'dim7']) {
     await expect(position(page)).toHaveText(`코드톤 · C${quality}`);
@@ -149,7 +158,8 @@ test('코드톤 다섯 성질을 왕복한 뒤 루트 전환, 정지 이후 이�
   await expect(position(page)).toHaveText(paused);
   await expect(play(page)).toBeVisible();
   await start(page);
-  await page.getByLabel('루트 음').selectOption('2');
+  // G에서 근음 칸을 누르면 5도 위 D로 가고 멈춘다
+  await rootCell(page).click();
   await page.clock.runFor(5000);
   await expect(position(page)).toHaveText('코드톤 · Dmaj7');
   await expect(play(page)).toBeVisible();
@@ -162,26 +172,26 @@ test('코드톤 다섯 성질을 왕복한 뒤 루트 전환, 정지 이후 이�
 
 test('동시 수정 해결은 명시적인 적용 이후에만 저장', async ({ page }) => {
   const server = await settingsPage(page);
+  await basics(page).click();
   await gear(page).click();
-  await instrument(page).selectOption('bass');
+  await pickInstrument(page, 'bass');
   server.remote({ ...prefs, instrument: 'keyboard' });
   await apply(page).click();
   await expect(page.getByText('다른 기기에서 설정을 변경했습니다', { exact: false })).toBeVisible();
-  await expect(instrument(page)).toHaveValue('bass');
+  await expectInstrument(page, 'bass');
   await page.getByRole('button', { name: '내 편집 유지' }).click();
   await expect(page.getByText(/전체 연습실 설정을 내 편집값으로/)).toBeVisible();
   expect(server.writes).toHaveLength(1);
   await apply(page).click();
   await expect(gear(page)).toBeFocused();
   expect(server.writes.map(write => write.expectedRevision)).toEqual([0, 1]);
-  await basics(page).click();
   await expect(page.getByRole('region', { name: /베이스 지판/ })).toBeVisible();
   await gear(page).click();
-  await instrument(page).selectOption('guitar');
+  await pickInstrument(page, 'guitar');
   server.remote({ ...prefs, instrument: 'keyboard' });
   await apply(page).click();
   await page.getByRole('button', { name: '최신 설정 불러오기' }).click();
-  await expect(instrument(page)).toHaveValue('keyboard');
+  await expectInstrument(page, 'keyboard');
   expect(server.writes).toHaveLength(3);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: /건반/ })).toBeVisible();
@@ -190,12 +200,13 @@ test('동시 수정 해결은 명시적인 적용 이후에만 저장', async ({
 for (const [mode, expectedWrites] of [['before', 2], ['after', 1]]) {
   test(`저장 응답 유실 복구 ${mode}`, async ({ page }) => {
     const server = await settingsPage(page);
+    await basics(page).click();
     await gear(page).click();
-    await instrument(page).selectOption('bass');
+    await pickInstrument(page, 'bass');
     server.fail(mode);
     await apply(page).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(instrument(page)).toHaveValue('bass');
+    await expectInstrument(page, 'bass');
     await page.getByRole('button', { name: '저장 재시도' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(server.writes).toHaveLength(expectedWrites);
@@ -226,7 +237,7 @@ test('오프라인 진입은 기본값, 조회 실패 후 재시도와 재연결
   await expect(page.getByText('계정 설정을 확인하지 못했습니다.')).toBeVisible();
   failure = false;
   await page.getByRole('button', { name: '조회 재시도' }).click();
-  await expect(instrument(page)).toHaveValue('bass');
+  await expectInstrument(page, 'bass');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('region', { name: /베이스 지판/ })).toBeVisible();
 });
@@ -252,8 +263,9 @@ test('계정 A→B→A에서 지연 PUT과 GET을 폐기하고 설정 포커스�
     }
   });
   await page.goto(entry);
+  await basics(page).click();
   await gear(page).click();
-  await instrument(page).selectOption('keyboard');
+  await pickInstrument(page, 'keyboard');
   const putStarted = page.waitForRequest(request => request.url().includes('instrument-practice-settings') && request.method() === 'PUT');
   await apply(page).click();
   await putStarted;
@@ -266,14 +278,16 @@ test('계정 A→B→A에서 지연 PUT과 GET을 폐기하고 설정 포커스�
     return original;
   });
   await bStarted;
-  await expect(gear(page)).toBeFocused();
+  // 계정이 바뀌면 연습 선택으로 돌아간다. 이전 계정의 창은 남지 않는다
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(basics(page)).toBeVisible();
   await page.evaluate(session => window.__supabaseAuthListener('SIGNED_IN', session), sessionA);
   releasePut();
   releaseB();
   await basics(page).click();
   await expect(page.getByRole('region', { name: /베이스 지판/ })).toBeVisible();
   await gear(page).click();
-  await expect(instrument(page)).toHaveValue('bass');
+  await expectInstrument(page, 'bass');
 });
 
 test('한 항목만 지원하는 그룹은 같은 항목으로 돌아온다', async ({ page }) => {
@@ -287,7 +301,7 @@ test('한 항목만 지원하는 그룹은 같은 항목으로 돌아온다', as
   });
   await basics(page).click();
   await expect(page.getByRole('region', { name: /건반/ })).toBeVisible();
-  await page.getByLabel('BPM', { exact: true }).fill('200');
+  await bpm(page).fill('200');
   await start(page);
   await page.clock.runFor(16_500);
   await expect(position(page)).toHaveText('스케일 · F');
@@ -303,13 +317,13 @@ test('기타 2-5-1은 보이싱이 없는 루트에서 다음 지원 루트로 �
       ...prefs, groups: { ...prefs.groups, basics: [...prefs.groups.basics].reverse() },
     },
   });
-  await gear(page).click();
-  await expect(instrument(page)).toHaveValue('guitar');
-  await page.keyboard.press('Escape');
   await basics(page).click();
-  await page.getByLabel('루트 음').selectOption('1');
+  await gear(page).click();
+  await expectInstrument(page, 'guitar');
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < 7; i++) await rootCell(page).click();
   await expect(position(page)).toHaveText('2-5-1 · Db 메이저');
-  await expect(page.getByText(/현재 루트에 보이싱이 없습니다/)).toBeVisible();
+  await expect(page.getByText(/이 근음에는 보이싱이 없습니다/)).toBeVisible();
   await start(page);
   // Db and Ab have no paths with the approved default filter. Eb does.
   await expect(position(page)).toHaveText(/2-5-1 · Eb 메이저 · /);
@@ -326,6 +340,7 @@ test('설정 조회 10초 제한은 모달을 재시도 가능한 상태로 바�
     await route.fulfill({ json: { revision: 1, preferences: prefs } });
   });
   await page.goto(entry);
+  await basics(page).click();
   const request = page.waitForRequest(api);
   await gear(page).click();
   await request;
@@ -336,7 +351,7 @@ test('설정 조회 10초 제한은 모달을 재시도 가능한 상태로 바�
   available = true;
   release();
   await page.getByRole('button', { name: '조회 재시도' }).click();
-  await expect(instrument(page)).toHaveValue('guitar');
+  await expectInstrument(page, 'guitar');
   await expect(apply(page)).toBeEnabled();
 });
 
@@ -354,9 +369,10 @@ test('401은 편집값을 비우고 유효한 세션이 확인될 때까지 저�
     });
   });
   await page.goto(entry);
+  await basics(page).click();
   await gear(page).click();
-  await expect(instrument(page)).toHaveValue('keyboard');
-  await instrument(page).selectOption('guitar');
+  await expectInstrument(page, 'keyboard');
+  await pickInstrument(page, 'guitar');
   await apply(page).click();
   await expect(page.getByText(/로그인 상태를 확인해 주세요/)).toBeVisible();
   await expect(instrument(page)).toHaveCount(0);
@@ -365,7 +381,7 @@ test('401은 편집값을 비우고 유효한 세션이 확인될 때까지 저�
     const session = window.ULAuth.getSession();
     window.__supabaseAuthListener('TOKEN_REFRESHED', { ...session, access_token: 'renewed' });
   });
-  await expect(instrument(page)).toHaveValue('bass');
+  await expectInstrument(page, 'bass');
   expect(writes).toBe(1);
 });
 
@@ -378,6 +394,7 @@ for (const [width, height, want] of [
     await page.setViewportSize({ width, height });
     await mockApp(page, STATES.guest);
     await page.goto(entry);
+    await basics(page).click();
     await gear(page).click();
     const dialog = page.getByRole('dialog');
     expect(await dialog.boundingBox()).toEqual(want);
@@ -390,6 +407,7 @@ test('DC1-S2 390px 설정은 아래 시트: 화면 86% 이하, 위 모서리만 
   await page.setViewportSize({ width: 390, height: 700 });
   await mockApp(page, STATES.guest);
   await page.goto(entry);
+  await basics(page).click();
   await gear(page).click();
   const dialog = page.getByRole('dialog');
   const box = await dialog.boundingBox();
@@ -405,6 +423,7 @@ test('DC1-S3 시트는 Esc·X·배경 누르기로 닫히고 연 버튼으로 �
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApp(page, STATES.guest);
   await page.goto(entry);
+  await basics(page).click();
   const dialog = page.getByRole('dialog');
   const closers = [
     () => page.keyboard.press('Escape'),
@@ -419,10 +438,175 @@ test('DC1-S3 시트는 Esc·X·배경 누르기로 닫히고 연 버튼으로 �
     await page.mouse.down();
     await page.mouse.move(300, 400);
     await page.mouse.up();
-    await dialog.locator('select').first().dispatchEvent('cancel', { bubbles: true });
+    await dialog.locator('fieldset button').first().dispatchEvent('cancel', { bubbles: true });
     await expect(dialog).toBeVisible();
     await close();
     await expect(dialog).toHaveCount(0);
     await expect(gear(page)).toBeFocused();
   }
+});
+
+// ---- DP-1a 계기판·조작줄 — 화면계약_악기연습실.md §6
+test('DP1-E1 스케일 14종을 차례로 돌고 끝에서 처음으로, 설정의 지금 항목에도 전체 목록이 있다', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('무엇부터 칠까요?');
+  await expect(gear(page)).toHaveCount(0);
+  await basics(page).click();
+  const cell = page.getByRole('button', { name: /^시작 스케일 / });
+  const seen = [];
+  for (let i = 0; i < 14; i++) {
+    seen.push((await cell.getAttribute('aria-label')).replace(/^시작 스케일 (.*), 누르면 다음 값$/, '$1'));
+    await cell.click();
+  }
+  expect(new Set(seen).size).toBe(14);
+  expect(seen).toContain('Natural Minor (Aeolian)');
+  await expect(cell).toHaveAccessibleName(`시작 스케일 ${seen[0]}, 누르면 다음 값`);
+  await gear(page).click();
+  const scales = page.getByLabel('시작 스케일', { exact: true });
+  await expect(scales.locator('option')).toHaveCount(14);
+  await expect(page.getByLabel('근음', { exact: true }).locator('option')).toHaveCount(12);
+  // 취소하면 그대로, 적용하면 함께 바뀐다
+  await scales.selectOption('dorian');
+  await page.keyboard.press('Escape');
+  await expect(cell).toHaveAccessibleName(`시작 스케일 ${seen[0]}, 누르면 다음 값`);
+  await gear(page).click();
+  await scales.selectOption('dorian');
+  await page.getByLabel('근음', { exact: true }).selectOption('9');
+  await apply(page).click();
+  await expect(cell).toHaveAccessibleName('시작 스케일 Dorian, 누르면 다음 값');
+  await expect(position(page)).toHaveText('스케일 · A');
+});
+
+test('DP1-E2 BPM은 4씩 30~220, 재생 중에도 이어지고 직접 입력은 멈춘다', async ({ page }) => {
+  await page.clock.install();
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  const slower = page.getByRole('button', { name: '느리게' });
+  const faster = page.getByRole('button', { name: '빠르게' });
+  for (const [open, chips] of [[basics, ['스케일', '2-5-1']], [advanced, ['코드톤', '더블 스탑']]]) {
+    await open(page).click();
+    for (const name of chips) {
+      await page.getByRole('group', { name: '연습 항목' }).getByRole('button', { name, exact: true }).click();
+      await bpm(page).fill('218');
+      await faster.click();
+      await expect(bpm(page)).toHaveValue('220');
+      await faster.click();
+      await expect(bpm(page)).toHaveValue('220');
+      await bpm(page).fill('32');
+      await slower.click();
+      await expect(bpm(page)).toHaveValue('30');
+      await expect(play(page)).toBeEnabled();
+      await bpm(page).fill('29');
+      await expect(page.getByRole('alert')).toContainText('30~220');
+      await expect(play(page)).toBeDisabled();
+      await expect(bpm(page)).toHaveValue('29');
+    }
+    await toHub(page);
+  }
+  await basics(page).click();
+  await bpm(page).fill('60');
+  await start(page);
+  await expect(count(page)).toHaveText(/^1\//);
+  await faster.click();
+  await expect(bpm(page)).toHaveValue('64');
+  await expect(page.getByRole('button', { name: '정지', exact: true })).toBeVisible();
+  await page.clock.runFor(501); // 이미 예약된 60 BPM 8분음표
+  await expect(count(page)).toHaveText(/^2\//);
+  await page.clock.runFor(469); // 64 BPM 8분음표 468.75ms
+  await expect(count(page)).toHaveText(/^3\//);
+  await bpm(page).fill('100');
+  await expect(play(page)).toBeVisible();
+});
+
+test('DP1-E3 바퀴와 5도권이 오르고, 멈춘 뒤 보이는 근음에서 이어진다. 근음·항목을 바꾸면 처음부터', async ({ page }) => {
+  await page.clock.install();
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  await basics(page).click();
+  await bpm(page).fill('200');
+  const steps = Number((await count(page).textContent()).split('/')[1]);
+  await start(page);
+  await expect(laps(page)).toHaveText('0');
+  await page.clock.runFor(150 * steps);
+  await expect(laps(page)).toHaveText('1');
+  await expect(position(page)).toHaveText('스케일 · G');
+  const path = page.getByRole('list', { name: '5도권 진행' });
+  await expect(path.locator('[aria-current="step"]')).toHaveText('G');
+  await expect(path.locator('[data-done]')).toHaveText(['C']);
+  await page.getByRole('button', { name: '정지', exact: true }).click();
+  await start(page);
+  await expect(position(page)).toHaveText('스케일 · G');
+  await expect(laps(page)).toHaveText('1');
+  await rootCell(page).click();
+  await expect(play(page)).toBeVisible();
+  await expect(position(page)).toHaveText('스케일 · D');
+  await expect(laps(page)).toHaveText('0');
+  await expect(path.locator('[data-done]')).toHaveCount(0);
+  await page.getByRole('button', { name: '2-5-1', exact: true }).click();
+  await expect(position(page)).toContainText('2-5-1 · D 메이저');
+  await expect(count(page)).toHaveText(/^1\/3$/);
+});
+
+test('DP1-E4 진행 칸의 메이저/마이너는 적용해야 계정에 저장된다', async ({ page }) => {
+  const server = await settingsPage(page);
+  await basics(page).click();
+  await page.getByRole('button', { name: '2-5-1', exact: true }).click();
+  await page.getByRole('button', { name: /^진행 메이저/ }).click();
+  await expect(position(page)).toContainText('C 마이너');
+  expect(server.writes).toHaveLength(0);
+  await gear(page).click();
+  const kind = page.getByRole('group', { name: '진행', exact: true }).locator('[aria-pressed="true"]');
+  await expect(kind).toHaveText('마이너');
+  await page.keyboard.press('Escape');
+  expect(server.writes).toHaveLength(0);
+  await expect(position(page)).toContainText('C 마이너');
+  await gear(page).click();
+  await expect(kind).toHaveText('마이너');
+  await apply(page).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(server.writes).toHaveLength(1);
+  expect(server.writes[0].preferences.tf.kind).toBe('minor');
+  await expect(position(page)).toContainText('C 마이너');
+});
+
+test('DP1-E5 범례는 실제로 나오는 음만, 좁은 폭에서는 칠 음이 보이는 곳까지 지판이 넘어간다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  await advanced(page).click();
+  const legend = page.getByTestId('guided-legend').locator('span');
+  await expect(legend).toHaveText(['근음', '가이드톤', '5도', '지금 칠 음']);
+  const inside = () => page.getByTestId('guided-board').evaluate((board) => {
+    const box = board.getBoundingClientRect();
+    return [...board.querySelectorAll('.nd.now')].map((note) => note.getBoundingClientRect())
+      .every((note) => note.left >= box.left && note.right <= box.right);
+  });
+  await start(page);
+  for (let i = 0; i < 22; i++) {
+    await expect(page.locator('.nd.now')).toHaveCount(1);
+    expect(await inside()).toBe(true);
+    await page.clock.runFor(375);
+  }
+  await page.getByRole('button', { name: '더블 스탑', exact: true }).click();
+  await expect(legend).toHaveText(['근음', '짝 음', '지금 칠 음']);
+});
+
+test('DP1-E6 좁은 폭에서 악기·손잡이를 바꾸면 칠 음 자리가 바로 보인다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApp(page, STATES.guest);
+  await page.goto(entry);
+  await basics(page).click();
+  await gear(page).click();
+  await pickInstrument(page, 'bass');
+  await page.getByRole('button', { name: '왼손', exact: true }).click();
+  await apply(page).click();
+  await expect(page.getByRole('region', { name: /베이스 지판/ })).toBeVisible();
+  const shown = await page.getByTestId('guided-board').evaluate((board) => {
+    const box = board.getBoundingClientRect();
+    return [...board.querySelectorAll('.nd:not(.ctx)')].map((note) => note.getBoundingClientRect())
+      .filter((note) => note.left >= box.left && note.right <= box.right).length;
+  });
+  expect(shown).toBeGreaterThan(4);
 });
