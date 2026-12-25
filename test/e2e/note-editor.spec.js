@@ -25,7 +25,8 @@ const leaveMessage = '저장하지 않은 변경 사항이 있습니다. 저장�
 async function typeAtEnd(page, index, text) {
   const box = textboxes(page).nth(index);
   await box.click();
-  await page.keyboard.press('Control+End');
+  // Mac은 Control+End로 커서가 움직이지 않는다. 연달아 누르면 더블클릭으로 단어가 선택돼 다음 글자가 덮어쓴다
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await page.keyboard.type(text);
 }
 
