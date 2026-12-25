@@ -23,8 +23,8 @@
 | --- | --- | --- | --- | --- | --- |
 | **DC-1** 토대 | 토큰, 공통 요소, 전역 틀 | 명세 §3·§4·§6.1 | 전 화면이 라이트·다크에서 깨지지 않고 구간 막대·건반·빗금이 보인다 | high | **완료, [PR #169](https://github.com/choise-hun/doloop/pull/169) 머지됨** — [결과](결과/DC-1.md) |
 | **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | **완료, [PR #170](https://github.com/choise-hun/doloop/pull/170) 머지됨** · [결과](결과/DC-2a.md) |
-| **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | **[PR #171](https://github.com/choise-hun/doloop/pull/171) 머지 대기** · [결과](결과/DC-2b.md) |
-| **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | 명세 없음 |
+| **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | **[PR #171](https://github.com/choise-hun/doloop/pull/171) 머지 완료** · [결과](결과/DC-2b.md) |
+| **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | [세부 명세](명세/DC-S_구현명세.md) 승인 · 서버 구현·중간 step 마감 검증 완료, PR 머지 대기 · [결과](결과/DC-S.md) |
 | **DC-3** SCORES | 명세 §6.3, K8·K9 | 명세 §6.3, DC-S 결과 | 두 방식 모두 한 마디씩 따라간다 | high | 대기 |
 | **DP-1** PRACTICE | 명세 §6.4 | 명세 §6.4 | 8탭과 CORE·PRO의 모든 선택지를 쓸 수 있다 | high | 대기 |
 | **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5 | 날짜 선택과 처음·최근 비교 | medium | 대기 |
@@ -193,3 +193,38 @@ npx playwright test test/e2e/layout test/e2e/global-nav.spec.js test/e2e/instrum
 - 전체 E2E 1회에서 1,530건이 통과했다. `NAVG-2` 수정 후 관련 16건이 통과했고, `note-editor E3-①`은 기준 커밋의 독립 빌드에서도 같은 실패가 났다. [결과](결과/DC-2b.md)에 명령과 근거를 기록했다.
 - [PR #171](https://github.com/choise-hun/doloop/pull/171)의 제품 커밋 `ee4ead87`에서 CI 및 Codex 리뷰(지적 0건)를 확인했다. 사용자가 머지한다.
 - 다음 세션은 PR #171의 실제 머지와 사용자 변경 보존을 확인한 뒤 `main`을 `git pull --ff-only`로 동기화한다. 별도 승인 범위에서 [구현 명세 §5.2](명세/DC_구현명세.md#52-시안에는-있지만-데이터가-없는-것)와 단계 표의 DC-S 서버 저장 칸을 세부 명세로 작성한다. 승인 전에는 구현하지 않는다.
+
+## DC-S 명세 및 계약 작성 (2026-12-25 · Codex 시니어)
+
+- GitHub에서 PR #171의 main 머지 확인(`2026-12-25T03:41:01Z`). `git status -sb`에서 step/DC-2b 미커밋 변경 없음 확인 후 `git switch main`, `git pull --ff-only`로 `e5cb97f4` → `28665fd4` 동기화. 머지 커밋 포함 확인.
+- [DC §5.2](명세/DC_구현명세.md#52-시안에는-있지만-데이터가-없는-것) Q4와 시안, Kotlin 라우트·DTO·서비스, V9·V24, 프런트 호출부를 대조해 [DC-S 세부 명세](명세/DC-S_구현명세.md)를 작성했다. 진행 표와 인수인계의 대기 사유를 갱신했다.
+- 사용자 검토 대기. 승인 후 이 문서 변경을 보존해 DC-S 작업 브랜치에서 세부 명세 §6 서버 구현·타깃 검증·빌드로 이어간다. 이번에는 제품·테스트·SQL 구현, 빌드·테스트 실행, DC-3 본문, Git 게시를 하지 않았다.
+
+## DC-S 시니어 구현 (2026-12-25 Mac · Codex)
+
+사용자가 [세부 명세](명세/DC-S_구현명세.md)를 승인하고 §6 서버 7개 항목·빌드·자체 검토·주니어 인계를 요청했다. 기준 main `28665fd4`에서 `git switch -c feat/dc-s-score-sections`로 분기했다. 기존 인수인계·진행 변경과 미추적 명세를 이어받아 승인 상태를 반영했다. 마감 종류는 **중간 step 끝**이다.
+
+### 변경 파일과 자체 검토
+
+- `src/main/resources/db/migration/V25__score_sections_and_preset_wait.sql` 신규와 `src/main/kotlin/ulevelp/db/Tables.kt:170,295`에 JSONB sections(기본 [], 배열 0~100)와 정수 wait_sec(기본 0, 0/3)를 매핑했다. 두 열 모두 NOT NULL이다. 이전 SQL·FK·권한·트리거는 유지했다.
+- 같은 Kotlin 루트의 `routes/ScoreRoutes.kt:182`에서 PUT /api/v1/songs/{songId}/score/sections를 추가했다. 인증과 경로 확인 뒤 131072바이트, 정확한 네 키와 UUID·정수 버전을 검사한다. 크기 초과는 413 SCORE_SECTIONS_TOO_LARGE, 필수 입력 오류는 400 INVALID_INPUT이다.
+- `service/ScoreLayout.kt:51-100`은 순서와 ID를 유지하고 UUID 소문자화, 이름 trim·길이·제어 문자, 항목 키·중복·마디 순서를 검사한다. 400 SCORE_SECTIONS_INVALID에 인덱스와 필드 경로를 담는다. 양 끝 유지·이동·한 마디 축소·유실 및 역전 제거를 항목별로 계산한다.
+- `service/ScoreService.kt:42,52,114,345,407,474,494`에서 연결 응답에 sections, layout 결과에 sectionsMoved/sectionsDropped를 추가했다. 읽기·목록·맞춤점에서 소유 곡 → 현재 악보 → 연결 순으로 잠근다. 링크 ID·rev → 악보 rev → 준비 상태(409 SCORE_NOT_READY) → 마디 범위를 검사한다. 소유자·곡·악보·rev로 한 행을 갱신하고 같은 트랜잭션에서 재조회한다. layout은 곡 순서대로 처리하고 맞춤점과 구간이 함께 바뀌어도 연결 rev를 한 번만 올린다. 동일 연결은 보존하고 교체·해제는 비운다.
+- `routes/SongRoutes.kt:362`, `service/SongService.kt:72,90,805-905`에서 waitSec 정수 0/3만 허용한다. 생략은 신규 0, 병합·덮어쓰기 모두 기존값 보존이다. 곡 잠금 뒤 같은 이름의 행을 잠그고 소유자 불일치 시 404로 중단한다. 목록은 곡과 프리셋의 소유자를 함께 확인하고 변경·재조회·삭제는 소유자·곡·ID를 제한한다. 저장·목록·상세가 같은 DTO를 쓴다. 테이크 완료 로직은 그대로다.
+- `src/test/kotlin/ulevelp/score/ScoreApiTest.kt`, `score/ScoreLayoutTest.kt`에 CRUD·권한·공개 폴더 미노출·경계·두 곡 이동 합계·별도 연결 경합을 추가했다. 격리 DB에서 두 연결 갱신 뒤 악보 UPDATE에 트리거로 실패 또는 잠금 대기를 유도하고 취소한 뒤 전체 GET을 대조한다. `song/SongPresetAndPartApiTest.kt`는 대기 조합·오류·소유자 불일치·테이크 완료·동시 생성·삭제 재생성을 확인한다.
+- 같은 테스트 루트의 `db/DatabaseMigrationAndIntegrityTest.kt`, `practicesettings/InstrumentPracticeSettingsTest.kt`에서 구간별 실행 수 9·4·3과 최종 V25를 확인한다. V24 행 전체와 ACL·RLS를 전후 비교하고 업그레이드 1건·재실행 0건·기본값·직접 SQL 제약·부모별 cascade를 검사한다.
+
+### 실행 결과와 다음 행동
+
+- 초기 빌드의 열 매핑·잠금 인자 오류를 수정했다. 테스트 수집 누락과 Kotlin 증분 캐시 EOFException, 기존 테스트 클래스 로드 오류가 발생했다. V24 검사를 테스트 클래스 안으로 옮기고 공개 응답은 videoId로 대조했으며 제외 쪽 입력의 중복 키를 없앴다. 중간 실행에서 cleanTest와 결과 저장이 겹친 NoSuchFileException이 있어 해당 실행은 판정에서 제외했다.
+- 최종 명령은 `./gradlew cleanTest test --tests ulevelp.score.ScoreLayoutTest --tests ulevelp.score.ScoreApiTest --tests ulevelp.song.SongPresetAndPartApiTest --tests ulevelp.db.DatabaseMigrationAndIntegrityTest --tests ulevelp.practicesettings.InstrumentPracticeSettingsTest -Pkotlin.incremental=false -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.daemon.jvmargs=-Xmx3g --no-daemon`이다. Docker 격리 PostgreSQL 16, BUILD SUCCESSFUL. `build/test-results/test/TEST-*.xml` 기준 ScoreApiTest 31, ScoreLayoutTest 11, SongPresetAndPartApiTest 4, DatabaseMigrationAndIntegrityTest 13, InstrumentPracticeSettingsTest 3. **62건 통과(DC-S 신규 8건 포함), 실패·오류·건너뜀 0**.
+- 이어서 `./gradlew installDist --no-daemon` 성공. `build/install/ulevelp-server/bin/ulevelp-server` 실행 권한과 `lib/ulevelp-server-0.1.0.jar`(4,079,809바이트)의 build/libs 원본 일치, JAR 내 라우트·서비스·Section·테이블 클래스 7개 및 V25 SQL의 바이트 일치를 확인했다. `git diff --check` 통과. 미추적 V25와 명세 포함 15파일 전부 미커밋, staged 없음.
+- 주니어 4단계에서 위 서버 7파일·테스트 5파일·문서 3파일(세부 명세·진행·인수인계)의 상태와 충돌을 확인한다. 중간 step 끝 전체 회귀 1회, 결과/DC-S.md 작성, 승인 범위 커밋·push·main 대상 PR과 `bash ~/config/bin/pr-wait.sh <PR 번호>`로 최신 CI·리뷰 판정까지 진행한다. 사용자 머지 전 DC-3을 시작하지 않는다.
+- 이번 세션은 전체 회귀·Git 게시·CI·배포·운영 DB 작업을 하지 않았다. DC-3 본문과 소비자 연동(선택·순환·재접속·카운트다운 취소·지연 응답)은 후속 검증이다. 배포 시 §5의 구서버 혼재 중 목록 쓰기 금지 조건을 지킨다.
+
+## DC-S 주니어 4단계 (2026-12-25 Mac · Claude)
+
+- 시작 상태: `feat/dc-s-score-sections`, HEAD `28665fd4`(`origin/main`과 같음), 인계 목록의 15파일 미커밋, staged 없음, 열린 PR 없음.
+- 시니어 62건을 XML과 대조하고 중간 step 전체 회귀를 1회 실행했다. 제품·테스트 코드 수정 없음. 명령과 결과, E2E 실패 2건의 판단은 [결과/DC-S](결과/DC-S.md).
+- **main 머지는 자동 배포와 V25 운영 적용으로 이어진다.** 머지 전 확인 사항은 결과 파일에 적었다.
+- 다음: 사용자 머지 → `main`을 `git pull --ff-only` → 자동 배포 결과 확인 → DC-3. `waitSec` 프런트 연동은 배정 단계가 없어 DC-3 시작 때 사용자에게 묻는다.

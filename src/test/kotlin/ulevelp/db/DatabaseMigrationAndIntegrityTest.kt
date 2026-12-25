@@ -122,7 +122,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(8, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V24
+            assertEquals(9, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V25
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -148,7 +148,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(3, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V24
+            assertEquals(4, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V25
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -180,9 +180,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V24__scores migrations apply cleanly and create all domain tables`() {
-        assertEquals("24", targetSchemaVersion)
-        assertTrue(migrationsExecutedCount >= 24, "V1__init.sql ~ V24__scores.sql migrations must have executed")
+    fun `Flyway V1__init to V25__score_sections_and_preset_wait migrations apply cleanly and create all domain tables`() {
+        assertEquals("25", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 25, "V1__init.sql ~ V25__score_sections_and_preset_wait.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -981,6 +981,72 @@ class DatabaseMigrationAndIntegrityTest {
                     st.execute("DROP SCHEMA IF EXISTS $schema CASCADE")
                 }
                 if (!conn.autoCommit) conn.commit()
+            }
+        }
+    }
+
+    @Test
+    fun `DC-S V24 upgrade preserves rows and privileges and enforces defaults checks and cascade`() {
+        DatabaseFactory.createDataSource(isolatedMigrationTestConfig()).use { source ->
+            Flyway.configure().dataSource(source).target("24").load().migrate()
+            val user = UUID.randomUUID()
+            val song = UUID.randomUUID()
+            val score = UUID.randomUUID()
+            fun snapshot() = source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.executeQuery("""
+                        SELECT to_jsonb(l) - 'sections', to_jsonb(p) - 'wait_sec',
+                               (SELECT jsonb_agg(jsonb_build_array(relname,relrowsecurity,relacl) ORDER BY relname)
+                                FROM pg_class WHERE oid IN ('score_links'::regclass,'song_presets'::regclass))
+                        FROM score_links l CROSS JOIN song_presets p
+                    """).use { rs ->
+                        assertTrue(rs.next())
+                        List(3) { rs.getString(it + 1) }.also { assertTrue(!rs.next()) }
+                    }
+                }
+            }
+            source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.execute("INSERT INTO users(id,email) VALUES ('$user','dc@example.test')")
+                    st.execute("INSERT INTO songs(id,user_id,title,video_id) VALUES ('$song','$user','곡','12345678901')")
+                    st.execute("INSERT INTO scores(id,user_id,title,storage_key,mime,size_bytes) VALUES ('$score','$user','악보','dc.pdf','application/pdf',10)")
+                    st.execute("""INSERT INTO score_links(song_id,user_id,score_id,anchors,rev)
+                        VALUES ('$song','$user','$score','[{"measureId":"m1","videoSec":1}]',7)""")
+                    st.execute("INSERT INTO song_presets(song_id,user_id,name,a,b,rate,completed) VALUES ('$song','$user','A',1,3,0.75,true)")
+                }
+                conn.commit()
+            }
+            val before = snapshot()
+            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(0, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(before, snapshot())
+            source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.executeQuery("SELECT sections,wait_sec FROM score_links CROSS JOIN song_presets").use {
+                        assertTrue(it.next())
+                        assertEquals("[]", it.getString(1))
+                        assertEquals(0, it.getInt(2))
+                    }
+                    for ((sql, state) in listOf(
+                        "score_links SET sections=NULL" to "23502",
+                        "score_links SET sections='{}'" to "23514",
+                        "score_links SET sections=(SELECT jsonb_agg(i) FROM generate_series(1,101) i)" to "23514",
+                        "song_presets SET wait_sec=NULL" to "23502",
+                        "song_presets SET wait_sec=2" to "23514"
+                    )) {
+                        assertEquals(state, assertFailsWith<java.sql.SQLException> { st.execute("UPDATE $sql") }.sqlState)
+                        conn.rollback()
+                    }
+                    for (parent in listOf("scores", "songs", "users")) {
+                        assertEquals(1, st.executeUpdate("DELETE FROM $parent"))
+                        st.executeQuery("SELECT (SELECT count(*) FROM score_links), (SELECT count(*) FROM song_presets)").use {
+                            assertTrue(it.next())
+                            assertEquals(0, it.getInt(1))
+                            assertEquals(if (parent == "scores") 1 else 0, it.getInt(2))
+                        }
+                        conn.rollback()
+                    }
+                }
             }
         }
     }

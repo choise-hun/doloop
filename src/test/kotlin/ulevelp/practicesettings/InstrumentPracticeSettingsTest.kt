@@ -67,7 +67,7 @@ class InstrumentPracticeSettingsTest {
                 }
                 con.commit()
             }
-            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted) // V23 + V24
+            assertEquals(3, DatabaseFactory.migrate(source).migrationsExecuted) // V23 through V25
             source.connection.use { con ->
                 con.createStatement().use { st ->
                     st.executeQuery("SELECT display_name FROM profiles WHERE id='$a'").use {

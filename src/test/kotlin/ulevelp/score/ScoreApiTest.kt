@@ -754,4 +754,283 @@ class ScoreApiTest {
         val (_, free) = client.newUser(null)
         assertEquals(false, client.get("/api/v1/me") { bearerAuth(free) }.json(HttpStatusCode.OK).obj("limits")["scores"]!!.jsonPrimitive.boolean)
     }
+
+    private fun section(start: String, end: String = start, name: String = "솔로", id: String = UUID.randomUUID().toString()) =
+        buildJsonObject {
+            put("id", id)
+            put("name", name)
+            put("startMeasureId", start)
+            put("endMeasureId", end)
+        }
+
+    private fun sectionsBody(id: String, scoreRev: Int, rev: Int, items: List<JsonObject>) =
+        """{"scoreId":"$id","scoreRev":$scoreRev,"rev":$rev,"sections":${JsonArray(items)}}"""
+
+    private suspend fun HttpClient.saveSections(token: String?, song: UUID, body: String) =
+        send(HttpMethod.Put, token, "/api/v1/songs/$song/score/sections", body)
+
+    private suspend fun HttpClient.readScore(token: String, song: UUID) =
+        send(HttpMethod.Get, token, "/api/v1/songs/$song/score").json(HttpStatusCode.OK)
+
+    private suspend fun HttpResponse.error(status: Int, code: String, rev: Int? = null) {
+        val body = json(HttpStatusCode.fromValue(status))
+        assertEquals(code, body.str("code"))
+        assertEquals(status, body.int("status"))
+        if (rev != null) assertEquals(rev, body.obj("detail").int("rev"))
+        else assertTrue(body["detail"] == null || body["detail"] == JsonNull)
+    }
+
+    private fun JsonObject.checkLink(id: String, rev: Int, vararg items: JsonObject): JsonObject {
+        val link = obj("link")
+        assertEquals(id, link.str("scoreId"))
+        assertEquals(rev, link.int("rev"))
+        assertEquals(JsonArray(items.toList()), link["sections"])
+        return link
+    }
+
+    @Test
+    fun `DC-S sections lifecycle isolation stale edits and public folder`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val (other, foreign) = client.newUser()
+        val song = seedSong(uid)
+        val second = seedSong(uid)
+        val theirs = seedSong(other)
+        val id = client.newScore(token).str("id")
+        val foreignId = client.newScore(foreign).str("id")
+        val path = "/api/v1/songs/$song"
+        assertEquals(Json.parseToJsonElement("""{"link":null,"score":null}"""), client.readScore(token, song))
+        val one = section("m2")
+        val two = section("m1", "m3")
+        val body = sectionsBody(id, 2, 1, listOf(one, two))
+        client.saveSections(token, song, body).error(404, "SCORE_LINK_NOT_FOUND")
+        client.putLayout(token, id, 1, layoutJson(listOf("m1","m2","m3"))).json(HttpStatusCode.OK)
+        client.link(token, song, id).json(HttpStatusCode.OK).checkLink(id, 1)
+        client.link(token, second, id).json(HttpStatusCode.OK).checkLink(id, 1)
+        client.saveSections(token, song, body).json(HttpStatusCode.OK).checkLink(id, 2, one, two)
+        client.readScore(token, second).checkLink(id, 1)
+        client.link(token, song, id).json(HttpStatusCode.OK).checkLink(id, 2, one, two)
+        val before = client.readScore(token, song)
+        before.checkLink(id, 2, one, two)
+        assertEquals(2, before.obj("score").int("rev"))
+        client.saveSections(null, song, body).error(401, "UNAUTHORIZED")
+        client.saveSections(foreign, song, body).error(404, "SONG_NOT_FOUND")
+        client.saveSections(token, theirs, body).error(404, "SONG_NOT_FOUND")
+        client.link(token, song, foreignId).error(404, "SCORE_NOT_FOUND")
+        client.saveSections(token, song, sectionsBody(foreignId, 1, 2, emptyList())).error(409, "SCORE_LINK_REV_CONFLICT", 2)
+        assertEquals(before, client.readScore(token, song))
+
+        client.send(HttpMethod.Put, token, "$path/presets", """{"name":"private","a":1,"b":2,"waitSec":3}""").json(HttpStatusCode.OK)
+        client.send(HttpMethod.Put, token, "/api/v1/community/me/public-name", """{"publicName":"구간테스트"}""").json(HttpStatusCode.OK)
+        val cat = client.send(HttpMethod.Post, token, "/api/v1/categories", """{"name":"공개"}""").json(HttpStatusCode.Created).obj("category").str("id")
+        client.send(HttpMethod.Patch, token, path, """{"categoryIds":["$cat"]}""").json(HttpStatusCode.OK)
+        val folder = client.send(HttpMethod.Put, token, "/api/v1/categories/$cat/share", """{"isPublic":true}""").json(HttpStatusCode.OK).obj("share").str("folderId")
+        val public = client.send(HttpMethod.Get, foreign, "/api/v1/community/folders/$folder").json(HttpStatusCode.OK)
+        val video = transaction(db) { SongsTable.selectAll().where { SongsTable.id eq song }.single()[SongsTable.videoId] }
+        assertEquals(video, public.getValue("items").jsonArray.single().jsonObject.str("videoId"))
+        for (secret in listOf("sections", "waitSec", one.str("id"), "솔로")) assertFalse(secret in public.toString())
+
+        val edited = section("m1", "m2", "앞  부분", two.str("id"))
+        val reordered = sectionsBody(id, 2, 2, listOf(edited, one))
+        client.saveSections(token, song, reordered).json(HttpStatusCode.OK).checkLink(id, 3, edited, one)
+        client.saveSections(token, song, sectionsBody(id, 2, 3, listOf(one))).json(HttpStatusCode.OK).checkLink(id, 4, one)
+        client.saveSections(token, song, sectionsBody(id, 2, 4, emptyList())).json(HttpStatusCode.OK).checkLink(id, 5)
+        client.saveSections(token, song, sectionsBody(id, 2, 5, listOf(one))).json(HttpStatusCode.OK).checkLink(id, 6, one)
+        client.send(HttpMethod.Delete, token, "$path/score").json(HttpStatusCode.OK)
+        client.link(token, song, id).json(HttpStatusCode.OK).checkLink(id, 7)
+        client.saveSections(token, song, sectionsBody(id, 2, 6, listOf(one))).error(409, "SCORE_LINK_REV_CONFLICT", 7)
+        client.saveSections(token, song, sectionsBody(id, 2, 7, listOf(one))).json(HttpStatusCode.OK).checkLink(id, 8, one)
+        val replacement = client.newScore(token).str("id")
+        client.link(token, song, replacement).json(HttpStatusCode.OK).checkLink(replacement, 9)
+        client.saveSections(token, song, body).error(409, "SCORE_LINK_REV_CONFLICT", 9)
+        client.readScore(token, song).checkLink(replacement, 9)
+    }
+
+    @Test
+    fun `DC-S sections reject invalid payloads and bound actual bytes with and without length`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val song = seedSong(uid)
+        val id = client.newScore(token).str("id")
+        client.link(token, song, id).json(HttpStatusCode.OK)
+        val item = section("m1")
+        client.saveSections(token, song, sectionsBody(id, 1, 1, listOf(item))).error(409, "SCORE_NOT_READY")
+        client.saveSections(token, song, sectionsBody(id, 1, 1, emptyList())).json(HttpStatusCode.OK).checkLink(id, 2)
+        client.putLayout(token, id, 1, layoutJson(listOf("m1","m2"))).json(HttpStatusCode.OK)
+        val before = client.readScore(token, song)
+        val body = sectionsBody(id, 2, 2, emptyList())
+        for (bad in listOf("", "{", "[]", "{}", body.replace(id, "x"), body.replace("[]","null"),
+            body.replace(":2",":2.0"), body.replace(":2",":0"), body.replace(":2",":2147483648"),
+            body.replace(":2",":\"2\""), body.dropLast(1) + ""","other":1}""")) {
+            client.saveSections(token, song, bad).error(400, "INVALID_INPUT")
+        }
+        for (bad in listOf("{}", "[null]", "[$item,$item]", "[${section("m2","m1")}]", "[${section("m3")}]",
+            "[${section("m1", name = " ")}]", "[${section("m1", name = "x".repeat(51))}]",
+            JsonArray(List(101) { section("m1") }).toString())) {
+            client.saveSections(token, song, body.replace("[]", bad)).error(400, "SCORE_SECTIONS_INVALID")
+        }
+        assertEquals(before, client.readScore(token, song))
+        for ((i, length) in listOf(true, false).withIndex()) {
+            val items = List(100) { section("m1") }
+            val bytes = sectionsBody(id, 2, 2 + i, items).encodeToByteArray()
+            suspend fun sendSize(size: Int) = client.put("/api/v1/songs/$song/score/sections") {
+                bearerAuth(token)
+                setBody(object : io.ktor.http.content.OutgoingContent.ReadChannelContent() {
+                    override val contentType = ContentType.Application.Json
+                    override val contentLength = if (length) size.toLong() else null
+                    override fun readFrom() = io.ktor.utils.io.ByteReadChannel(bytes + ByteArray(size - bytes.size) { 32 })
+                })
+            }
+            val snapshot = client.readScore(token, song)
+            sendSize(131073).error(413, "SCORE_SECTIONS_TOO_LARGE")
+            assertEquals(snapshot, client.readScore(token, song))
+            sendSize(131072).json(HttpStatusCode.OK).checkLink(id, 3 + i, *items.toTypedArray())
+        }
+        client.putLayout(token, id, 2, layoutJson(listOf("m1","m2")), status = "cutting").json(HttpStatusCode.OK)
+        val cutting = client.readScore(token, song)
+        assertEquals(100, cutting.obj("link").getValue("sections").jsonArray.size)
+        client.saveSections(token, song, sectionsBody(id, 3, 4, listOf(item))).error(409, "SCORE_NOT_READY")
+        assertEquals(cutting, client.readScore(token, song))
+        client.saveSections(token, song, sectionsBody(id, 3, 4, emptyList())).json(HttpStatusCode.OK).checkLink(id, 5)
+    }
+
+    @Test
+    fun `DC-S layout moves drops and counts across two songs once per section`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val id = client.newScore(token).str("id")
+        val songs = listOf(seedSong(uid), seedSong(uid))
+        val items = listOf(section("m1","m2"), section("m3","m4"), section("m5"), section("m2","m3"))
+        client.putLayout(token, id, 1, layoutJson(listOf("m1","m2","m3","m4","m5"))).json(HttpStatusCode.OK)
+        for (song in songs) {
+            client.link(token, song, id).json(HttpStatusCode.OK).checkLink(id, 1)
+            client.saveSections(token, song, sectionsBody(id, 2, 1, items)).json(HttpStatusCode.OK).checkLink(id, 2, *items.toTypedArray())
+            client.putAnchors(token, song, 2, anchorJson("m2" to 1.0)).json(HttpStatusCode.OK).checkLink(id, 3, *items.toTypedArray())
+        }
+        val split = client.putLayout(token, id, 2, layoutJson(listOf("m1","m6","m2","m3","m4","m5"))).json(HttpStatusCode.OK)
+        assertEquals(0, split.obj("relocated").int("sectionsMoved"))
+        assertEquals(0, split.obj("relocated").int("sectionsDropped"))
+        songs.forEach { client.readScore(token, it).checkLink(id, 3, *items.toTypedArray()) }
+        client.saveSections(token, songs.first(), sectionsBody(id, 2, 3, items)).error(409, "SCORE_REV_CONFLICT", 3)
+        val result = client.putLayout(token, id, 3, layoutJson(listOf("m6","m4","m3")),
+            """[{"from":"m1","to":"m6"},{"from":"m2","to":"m6"}]""").json(HttpStatusCode.OK).obj("relocated")
+        assertEquals(4, result.int("sectionsMoved"))
+        assertEquals(4, result.int("sectionsDropped"))
+        assertEquals(2, result.int("anchorsMoved"))
+        for (song in songs) {
+            val link = client.readScore(token, song).checkLink(id, 4,
+                section("m6", id = items[0].str("id")), section("m6","m3", id = items[3].str("id")))
+            assertEquals("m6", link.getValue("anchors").jsonArray.single().jsonObject.str("measureId"))
+        }
+    }
+
+    private suspend fun awaitBlocked(pattern: String, count: Int) = withTimeout(10_000) {
+        dataSource.connection.use { conn ->
+            while (true) {
+                val blocked = conn.prepareStatement("""
+                    SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+                    AND query ILIKE ? AND cardinality(pg_blocking_pids(pid)) > 0
+                """).use { st ->
+                    st.setString(1, pattern)
+                    st.executeQuery().use { rs -> rs.next(); rs.getInt(1) }
+                }
+                conn.rollback()
+                if (blocked >= count) break
+                kotlinx.coroutines.delay(10)
+            }
+        }
+    }
+
+    @Test
+    fun `DC-S competing writers serialize on separate connections`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val id = client.newScore(token).str("id")
+        val next = client.newScore(token).str("id")
+        client.putLayout(token, id, 1, layoutJson(listOf("m1"))).json(HttpStatusCode.OK)
+        val item = section("m1")
+        for (op in listOf("sections", "anchors", "replace", "unlink")) {
+            val song = seedSong(uid)
+            client.link(token, song, id).json(HttpStatusCode.OK)
+            val body = sectionsBody(id, 2, 1, listOf(item))
+            coroutineScope {
+                dataSource.connection.use { lock ->
+                    lock.createStatement().use { it.execute("SELECT id FROM songs WHERE id='$song' FOR UPDATE") }
+                    val first = async {
+                        when (op) {
+                            "anchors" -> client.putAnchors(token, song, 1, anchorJson("m1" to 1.0))
+                            "replace" -> client.link(token, song, next)
+                            "unlink" -> client.send(HttpMethod.Delete, token, "/api/v1/songs/$song/score")
+                            else -> client.saveSections(token, song, body)
+                        }
+                    }
+                    awaitBlocked("%songs%FOR UPDATE%", 1)
+                    val second = async { client.saveSections(token, song, body) }
+                    awaitBlocked("%songs%FOR UPDATE%", 2)
+                    lock.commit()
+                    first.await().json(HttpStatusCode.OK)
+                    if (op == "unlink") second.await().error(404, "SCORE_LINK_NOT_FOUND")
+                    else second.await().error(409, "SCORE_LINK_REV_CONFLICT", 2)
+                }
+            }
+            val result = client.readScore(token, song)
+            when (op) {
+                "unlink" -> assertEquals(JsonNull, result["link"])
+                "replace" -> result.checkLink(next, 2)
+                "anchors" -> result.checkLink(id, 2)
+                else -> result.checkLink(id, 2, item)
+            }
+        }
+    }
+
+    @Test
+    fun `DC-S layout failure and cancellation after link writes roll back both links and score`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (uid, token) = client.newUser()
+        val id = client.newScore(token).str("id")
+        val songs = listOf(seedSong(uid), seedSong(uid))
+        client.putLayout(token, id, 1, layoutJson(listOf("m1","m2"))).json(HttpStatusCode.OK)
+        for (song in songs) {
+            client.link(token, song, id).json(HttpStatusCode.OK)
+            client.saveSections(token, song, sectionsBody(id, 2, 1, listOf(section("m2")))).json(HttpStatusCode.OK)
+            client.putAnchors(token, song, 2, anchorJson("m2" to 2.0)).json(HttpStatusCode.OK)
+        }
+        val before = songs.map { client.readScore(token, it) }
+        val layout = layoutJson(listOf("m1"))
+        fun ddl(sql: String) = dataSource.connection.use { conn ->
+            conn.createStatement().use { it.execute(sql) }
+            conn.commit()
+        }
+        // 마지막 scores UPDATE에만 가드를 두어 두 링크가 바뀐 뒤의 실패와 취소를 관찰한다.
+        ddl("""CREATE FUNCTION dc_guard() RETURNS trigger LANGUAGE plpgsql AS '
+            BEGIN
+                IF NOT pg_try_advisory_xact_lock(2501) THEN
+                    PERFORM pg_advisory_xact_lock(2501);
+                    RETURN NEW;
+                END IF;
+                RAISE EXCEPTION ''dc rollback'';
+            END';
+            CREATE TRIGGER dc_guard BEFORE UPDATE ON scores FOR EACH ROW EXECUTE FUNCTION dc_guard()""")
+        try {
+            client.putLayout(token, id, 2, layout).error(500, "INTERNAL_ERROR")
+            assertEquals(before, songs.map { client.readScore(token, it) })
+            val service = ulevelp.service.ScoreService(db, fake, ulevelp.service.NoteDocService(db), ulevelp.service.NoteFileService(db, fake))
+            coroutineScope {
+                dataSource.connection.use { lock ->
+                    lock.createStatement().use { it.execute("SELECT pg_advisory_xact_lock(2501)") }
+                    val job = async {
+                        service.putLayout(uid, UUID.fromString(id), 2, Json.parseToJsonElement(layout), emptyMap(), "ready")
+                    }
+                    awaitBlocked("%UPDATE%scores%", 1)
+                    job.cancel()
+                    lock.commit()
+                    job.join()
+                    assertTrue(job.isCancelled)
+                }
+            }
+            assertEquals(before, songs.map { client.readScore(token, it) })
+        } finally {
+            ddl("DROP TRIGGER dc_guard ON scores; DROP FUNCTION dc_guard()")
+        }
+    }
 }

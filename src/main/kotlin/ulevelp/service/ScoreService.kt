@@ -39,7 +39,8 @@ data class ScoreDto(
 data class ScoreEnvelope(val score: ScoreDto)
 
 @Serializable
-data class RelocatedDto(val anchorsMoved: Int, val anchorsDropped: Int, val tempoMoved: Int, val tempoDropped: Int)
+data class RelocatedDto(val anchorsMoved: Int, val anchorsDropped: Int, val tempoMoved: Int, val tempoDropped: Int,
+                        val sectionsMoved: Int, val sectionsDropped: Int)
 
 @Serializable
 data class ScoreLayoutResponse(val score: ScoreDto, val relocated: RelocatedDto)
@@ -48,7 +49,7 @@ data class ScoreLayoutResponse(val score: ScoreDto, val relocated: RelocatedDto)
 data class ScoreUrlResponse(val url: String, val expiresIn: Int, val mime: String, val sizeBytes: Long)
 
 @Serializable
-data class ScoreLinkDto(val scoreId: String, val anchors: JsonElement, val rev: Int, val updatedAt: String)
+data class ScoreLinkDto(val scoreId: String, val anchors: JsonElement, val sections: JsonElement, val rev: Int, val updatedAt: String)
 
 @Serializable
 data class ScoreLinkEnvelope(val link: ScoreLinkDto)
@@ -113,6 +114,7 @@ class ScoreService(
     private fun toLinkDto(row: ResultRow) = ScoreLinkDto(
         scoreId = row[ScoreLinksTable.scoreId].toString(),
         anchors = row[ScoreLinksTable.anchors],
+        sections = row[ScoreLinksTable.sections],
         rev = row[ScoreLinksTable.rev],
         updatedAt = iso(row[ScoreLinksTable.updatedAt])
     )
@@ -123,9 +125,9 @@ class ScoreService(
         return query.singleOrNull() ?: throw scoreNotFound()
     }
 
-    private fun Transaction.requireOwnedSong(userId: UUID, songId: UUID, lock: Boolean = false) {
+    private fun Transaction.requireOwnedSong(userId: UUID, songId: UUID, lock: ForUpdateOption) {
         val query = SongsTable.select(SongsTable.id).where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
-        if (lock) query.forUpdate(ForUpdateOption.ForUpdate)
+        query.forUpdate(lock)
         if (query.limit(1).none()) throw songNotFound()
     }
 
@@ -343,7 +345,9 @@ class ScoreService(
 
             var anchorsMoved = 0
             var anchorsDropped = 0
-            val links = ScoreLinksTable.selectAll().where { ScoreLinksTable.scoreId eq scoreId }
+            var sectionsMoved = 0
+            var sectionsDropped = 0
+            val links = ScoreLinksTable.selectAll().where { (ScoreLinksTable.scoreId eq scoreId) and (ScoreLinksTable.userId eq userId) }
                 .orderBy(ScoreLinksTable.songId to SortOrder.ASC)
                 .forUpdate(ForUpdateOption.ForUpdate)
                 .toList()
@@ -352,8 +356,12 @@ class ScoreService(
                 anchorsMoved += r.moved
                 anchorsDropped += r.dropped
                 val next = ScoreLayout.anchorsToJson(r.value)
-                if (next != link[ScoreLinksTable.anchors]) {
+                val sections = ScoreLayout.relocateSections(link[ScoreLinksTable.sections], moved, info)
+                sectionsMoved += sections.moved
+                sectionsDropped += sections.dropped
+                if (next != link[ScoreLinksTable.anchors] || sections.value != link[ScoreLinksTable.sections]) {
                     ScoreLinksTable.update({ ScoreLinksTable.songId eq link[ScoreLinksTable.songId] }) {
+                        it[ScoreLinksTable.sections] = sections.value
                         it[ScoreLinksTable.anchors] = next
                         it[ScoreLinksTable.rev] = ScoreLinksTable.rev + 1
                     }
@@ -374,7 +382,7 @@ class ScoreService(
             if (updated == 0) throw revConflict("SCORE_REV_CONFLICT", row[ScoresTable.rev])
             ScoreLayoutResponse(
                 toDto(ScoresTable.selectAll().where { ScoresTable.id eq scoreId }.single()),
-                RelocatedDto(anchorsMoved, anchorsDropped, t.moved, t.dropped)
+                RelocatedDto(anchorsMoved, anchorsDropped, t.moved, t.dropped, sectionsMoved, sectionsDropped)
             )
         }
     }
@@ -396,19 +404,29 @@ class ScoreService(
 
     // ---------------------------------------------------------------- 곡 연결 (A9~A12)
 
+    private fun Transaction.lockSongScore(userId: UUID, songId: UUID, lock: ForUpdateOption): Pair<ResultRow, ResultRow>? {
+        requireOwnedSong(userId, songId, lock)
+        val key = (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId)
+        // 연결에서 ID만 먼저 읽고, 악보 공유 잠금 뒤 연결을 다시 확인한다.
+        val id = ScoreLinksTable.select(ScoreLinksTable.scoreId).where { key }
+            .singleOrNull()?.get(ScoreLinksTable.scoreId) ?: return null
+        val score = ownedScoreRow(userId, id, ForUpdateOption.PostgreSQL.ForShare)
+        val link = ScoreLinksTable.selectAll().where { key and (ScoreLinksTable.scoreId eq id) }
+            .forUpdate(lock).singleOrNull() ?: return null
+        return score to link
+    }
+
     suspend fun songScore(userId: UUID, songId: UUID): SongScoreResponse =
         DatabaseFactory.dbQuery(requireDb()) {
-            requireOwnedSong(userId, songId)
-            val link = ScoreLinksTable.selectAll().where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
-                .singleOrNull() ?: return@dbQuery SongScoreResponse(link = null)
-            val score = ScoresTable.selectAll().where { ScoresTable.id eq link[ScoreLinksTable.scoreId] }.single()
+            val (score, link) = lockSongScore(userId, songId, ForUpdateOption.PostgreSQL.ForShare)
+                ?: return@dbQuery SongScoreResponse(link = null)
             SongScoreResponse(toLinkDto(link), toDto(score))
         }
 
     suspend fun linkSong(userId: UUID, songId: UUID, scoreId: UUID): SongScoreResponse =
         DatabaseFactory.dbQuery(requireDb()) {
             // 잠금 순서: 곡 → 악보 → 링크. 같은 곡의 동시 연결은 곡 행 잠금으로 줄을 세운다
-            requireOwnedSong(userId, songId, lock = true)
+            requireOwnedSong(userId, songId, ForUpdateOption.ForUpdate)
             val score = ownedScoreRow(userId, scoreId, ForUpdateOption.PostgreSQL.ForShare)
             val existing = ScoreLinksTable.selectAll().where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
                 .forUpdate(ForUpdateOption.ForUpdate).singleOrNull()
@@ -421,6 +439,7 @@ class ScoreService(
                         it[ScoreLinksTable.userId] = userId
                         it[ScoreLinksTable.scoreId] = scoreId
                         it[ScoreLinksTable.anchors] = JsonArray(emptyList())
+                        it[ScoreLinksTable.sections] = JsonArray(emptyList())
                         it[ScoreLinksTable.rev] = (lastRev ?: 0) + 1
                     }
                     if (lastRev != null) ScoreLinkRevisionsTable.deleteWhere { ScoreLinkRevisionsTable.songId eq songId }
@@ -429,6 +448,7 @@ class ScoreService(
                     ScoreLinksTable.update({ ScoreLinksTable.songId eq songId }) {
                         it[ScoreLinksTable.scoreId] = scoreId
                         it[ScoreLinksTable.anchors] = JsonArray(emptyList())
+                        it[ScoreLinksTable.sections] = JsonArray(emptyList())
                         it[ScoreLinksTable.rev] = ScoreLinksTable.rev + 1
                     }
                 else -> Unit
@@ -439,7 +459,7 @@ class ScoreService(
 
     suspend fun unlinkSong(userId: UUID, songId: UUID) {
         DatabaseFactory.dbQuery(requireDb()) {
-            requireOwnedSong(userId, songId, lock = true)
+            requireOwnedSong(userId, songId, ForUpdateOption.ForUpdate)
             val link = ScoreLinksTable.select(ScoreLinksTable.rev)
                 .where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
                 .forUpdate(ForUpdateOption.ForUpdate).singleOrNull() ?: return@dbQuery
@@ -451,27 +471,43 @@ class ScoreService(
         }
     }
 
-    suspend fun putAnchors(userId: UUID, songId: UUID, rev: Int, anchors: JsonElement): ScoreLinkDto =
-        DatabaseFactory.dbQuery(requireDb()) {
-            requireOwnedSong(userId, songId)
-            // 잠금 순서: 악보(공유) → 링크. 링크를 먼저 읽어 악보 id만 알아낸다(잠금 없음)
-            val peek = ScoreLinksTable.selectAll().where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
-                .singleOrNull() ?: throw linkNotFound()
-            val scoreId = peek[ScoreLinksTable.scoreId]
-            val score = ownedScoreRow(userId, scoreId, ForUpdateOption.PostgreSQL.ForShare)
-            val link = ScoreLinksTable.selectAll().where { (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) }
-                .forUpdate(ForUpdateOption.ForUpdate).singleOrNull() ?: throw linkNotFound()
-            if (link[ScoreLinksTable.rev] != rev || link[ScoreLinksTable.scoreId] != scoreId) {
-                throw revConflict("SCORE_LINK_REV_CONFLICT", link[ScoreLinksTable.rev])
+    suspend fun putSections(
+        userId: UUID, songId: UUID, scoreId: UUID, scoreRev: Int, rev: Int, sections: List<ScoreLayout.Section>
+    ): ScoreLinkDto = updateLink(userId, songId, rev, scoreId) { score, update ->
+        if (score[ScoresTable.rev] != scoreRev) throw revConflict("SCORE_REV_CONFLICT", score[ScoresTable.rev])
+        if (sections.isNotEmpty()) {
+            val info = layoutInfoOf(score)
+            if (score[ScoresTable.status] != ScoresTable.STATUS_READY || info == null) {
+                throw ApiException(HttpStatusCode.Conflict, "SCORE_NOT_READY", "마디 자르기를 완료한 뒤 구간을 저장해 주세요.")
             }
-            val info = layoutInfoOf(score) ?: ScoreLayout.Info(0, emptySet(), emptyList())
-            val parsed = ScoreLayout.parseAnchors(anchors, info)
-            ScoreLinksTable.update({ ScoreLinksTable.songId eq songId }) {
-                it[ScoreLinksTable.anchors] = ScoreLayout.anchorsToJson(parsed)
-                it[ScoreLinksTable.rev] = ScoreLinksTable.rev + 1
-            }
-            toLinkDto(ScoreLinksTable.selectAll().where { ScoreLinksTable.songId eq songId }.single())
+            ScoreLayout.checkSections(sections, info)
         }
+        update[ScoreLinksTable.sections] = Json.encodeToJsonElement(sections)
+    }
+
+    suspend fun putAnchors(userId: UUID, songId: UUID, rev: Int, anchors: JsonElement): ScoreLinkDto =
+        updateLink(userId, songId, rev, null) { score, update ->
+            val info = layoutInfoOf(score) ?: ScoreLayout.Info(0, emptySet(), emptyList())
+            update[ScoreLinksTable.anchors] = ScoreLayout.anchorsToJson(ScoreLayout.parseAnchors(anchors, info))
+        }
+
+    private suspend fun updateLink(
+        userId: UUID, songId: UUID, rev: Int, expectedScoreId: UUID?,
+        change: (ResultRow, org.jetbrains.exposed.sql.statements.UpdateStatement) -> Unit
+    ): ScoreLinkDto = DatabaseFactory.dbQuery(requireDb()) {
+        val (score, link) = lockSongScore(userId, songId, ForUpdateOption.ForUpdate) ?: throw linkNotFound()
+        val id = link[ScoreLinksTable.scoreId]
+        if (link[ScoreLinksTable.rev] != rev || (expectedScoreId != null && id != expectedScoreId)) {
+            throw revConflict("SCORE_LINK_REV_CONFLICT", link[ScoreLinksTable.rev])
+        }
+        val key = (ScoreLinksTable.songId eq songId) and (ScoreLinksTable.userId eq userId) and (ScoreLinksTable.scoreId eq id)
+        val updated = ScoreLinksTable.update({ key and (ScoreLinksTable.rev eq rev) }) {
+            change(score, it)
+            it[ScoreLinksTable.rev] = ScoreLinksTable.rev + 1
+        }
+        check(updated == 1)
+        toLinkDto(ScoreLinksTable.selectAll().where { key }.single())
+    }
 
     // ---------------------------------------------------------------- NOTES에 넣기 (A8)
 

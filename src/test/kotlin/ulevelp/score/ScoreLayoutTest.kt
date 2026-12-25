@@ -159,4 +159,44 @@ class ScoreLayoutTest {
         assertEquals("m2", m.value["changes"]!!.jsonArray[0].jsonObject["measureId"]!!.jsonPrimitive.content)
         assertEquals(1, m.moved)
     }
+
+    @Test
+    fun `DC-S section boundaries normalized ids and indexed errors`() {
+        fun section(i: Int, name: String = "가") = buildJsonObject {
+            put("id", "ABCDEF00-0000-0000-0000-" + i.toString().padStart(12, '0'))
+            put("name", name)
+            put("startMeasureId", "m1")
+            put("endMeasureId", "m2")
+        }
+        val hundred = List(100) { section(it) }
+        val parsed = ScoreLayout.parseSections(JsonArray(hundred))
+        assertEquals(100, parsed.size)
+        assertEquals("abcdef00-0000-0000-0000-000000000000", parsed.first().id)
+        assertEquals("가".repeat(50), ScoreLayout.parseSections(JsonArray(listOf(section(1, " " + "가".repeat(50) + " "))))[0].name)
+        fun invalid(items: List<JsonElement>, field: String) {
+            val error = assertFailsWith<ApiException> { ScoreLayout.parseSections(JsonArray(items)) }
+            assertEquals("SCORE_SECTIONS_INVALID", error.code)
+            assertTrue(field in error.message)
+        }
+        invalid(hundred + listOf(section(100)), "sections")
+        for (name in listOf("", "   ", "가".repeat(51), "😀".repeat(26), "a\u0000b", "a\nb", "a\u007fb")) {
+            invalid(listOf(section(0), section(1, name)), "sections[1].name")
+        }
+        val first = section(0)
+        for ((key, value) in listOf("id" to JsonPrimitive("1-1-1-1-1"), "name" to JsonNull,
+            "startMeasureId" to JsonPrimitive(1), "endMeasureId" to JsonNull, "extra" to JsonNull)) {
+            invalid(listOf(JsonObject(first + (key to value))), "sections[0].$key")
+        }
+        invalid(listOf(first, JsonObject(first + ("id" to JsonPrimitive(parsed.first().id)))), "sections[1].id")
+        val raw = layout(listOf("m1", "m2")).toString()
+        for (filteredLayout in listOf(
+            raw.replace("\"excluded\":false", "\"excluded\":true"),
+            raw.replace("\"x0\"", "\"skip\":true,\"x0\"")
+        )) {
+            val filtered = ScoreLayout.validateLayout(Json.parseToJsonElement(filteredLayout))
+            assertEquals("SCORE_SECTIONS_INVALID", assertFailsWith<ApiException> {
+                ScoreLayout.checkSections(parsed, filtered)
+            }.code)
+        }
+    }
 }
