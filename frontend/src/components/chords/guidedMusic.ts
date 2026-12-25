@@ -41,7 +41,7 @@ export function nextPosition(current: Position, order: PracticeId[], startRoot: 
 }
 
 /** 근음 / 가이드톤(3도·7도) / 그 밖. dim7의 7도는 장6도와 같은 9반음이라 코드톤일 때만 7도로 본다 */
-function noteClass(pitch: number, root: number, sevenths: readonly number[] = [10, 11]): string {
+export function noteClass(pitch: number, root: number, sevenths: readonly number[] = [10, 11]): string {
   const interval = CT.pc(pitch - root);
   if (interval === 0) return 'root';
   return interval === 3 || interval === 4 || sevenths.includes(interval) ? 'guide' : 'other';

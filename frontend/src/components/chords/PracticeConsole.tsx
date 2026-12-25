@@ -15,24 +15,24 @@ export function Counters({ stacked, children }: { stacked: boolean; children: Re
 }
 
 /** 누르면 바뀌는 칸. onClick이 없으면 읽기 전용이다. `text`는 숫자가 아닌 긴 값 */
-export function Counter({ label, value, ariaLabel, text = false, onClick }: {
-  label: string; value: string; ariaLabel?: string; text?: boolean; onClick?: () => void;
+export function Counter({ id, label, value, ariaLabel, text = false, onClick }: {
+  id?: string; label: string; value: string; ariaLabel?: string; text?: boolean; onClick?: () => void;
 }): React.ReactElement {
   const body = <><small>{label}</small><b className={text ? styles.text : undefined} data-live={!!onClick || undefined}>{value}</b></>;
   const className = `${consoleStyles.cell}${text ? ` ${styles.textCell}` : ''}`;
   return onClick
-    ? <button type="button" className={className} aria-label={ariaLabel} onClick={onClick}>{body}</button>
-    : <div className={className}>{body}</div>;
+    ? <button type="button" id={id} className={className} aria-label={ariaLabel} onClick={onClick}>{body}</button>
+    : <div id={id} className={className}>{body}</div>;
 }
 
-export function BpmCounter({ value, invalid, errorId, onStep, onInput }: {
-  value: string; invalid: boolean; errorId: string; onStep: (direction: 1 | -1) => void; onInput: (value: string) => void;
+export function BpmCounter({ id, value, invalid, errorId, onStep, onInput }: {
+  id?: string; value: string; invalid: boolean; errorId: string; onStep: (direction: 1 | -1) => void; onInput: (value: string) => void;
 }): React.ReactElement {
   return <div className={consoleStyles.cell}>
     <small aria-hidden="true">BPM</small>
     <span className={styles.bpm}>
       <button type="button" className={controls.roundSmall} aria-label={t('guided.slower')} onClick={() => onStep(-1)}><NavIcon icon="minus" size={18} /></button>
-      <input type="text" inputMode="numeric" autoComplete="off" className={styles.bpmInput} aria-label="BPM" value={value}
+      <input id={id} type="text" inputMode="numeric" autoComplete="off" className={styles.bpmInput} aria-label="BPM" value={value}
         data-long={value.length > 2 || undefined} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined}
         onFocus={event => event.currentTarget.select()}
         onChange={event => onInput(event.currentTarget.value.trim())} />
@@ -50,13 +50,14 @@ export function FifthsPath({ root, done }: { root: number; done: number }): Reac
   </ol>;
 }
 
-/** 지판 틀: 넘치면 스크롤바 없이 넘기고, 갈 수 있는 쪽에만 화살표를 띄운다. active가 바뀌면 지금 칠 음을, 멈춘 채 view가 바뀌면 첫 음 자리를 보이게 한다 */
-export function BoardScroller({ label, active, view, children }: { label: string; active: unknown; view: unknown; children: React.ReactNode }): React.ReactElement {
-  const board = useRef<HTMLDivElement>(null);
+/** 넘치면 스크롤바 없이 옆으로 넘기고, 갈 수 있는 쪽에만 화살표를 띄운다 */
+export function EdgeScroller({ label, className, scroller, children, ...rest }: {
+  label: string; scroller: React.RefObject<HTMLDivElement>; children: React.ReactNode;
+} & React.HTMLAttributes<HTMLDivElement>): React.ReactElement {
   const [more, setMore] = useState({ prev: false, next: false });
 
   useEffect(() => {
-    const element = board.current;
+    const element = scroller.current;
     if (!element) return;
     const measure = () => {
       const prev = element.scrollLeft > 2;
@@ -71,7 +72,23 @@ export function BoardScroller({ label, active, view, children }: { label: string
       observer.disconnect();
       element.removeEventListener('scroll', measure);
     };
-  }, [label]);
+  }, [label, scroller]);
+
+  const move = (direction: 1 | -1) => scroller.current?.scrollBy({ left: direction * scroller.current.clientWidth * 0.8, behavior: 'smooth' });
+  return <div className={styles.boardWrap}>
+    <div ref={scroller} className={`${styles.scroller} ${className ?? ''}`} {...rest}>
+      {children}
+    </div>
+    <button type="button" className={styles.arrow} data-side="prev" hidden={!more.prev}
+      aria-label={t('community.railPrevAria', { section: label })} onClick={() => move(-1)}><NavIcon icon="prev" size={22} /></button>
+    <button type="button" className={styles.arrow} data-side="next" hidden={!more.next}
+      aria-label={t('community.railNextAria', { section: label })} onClick={() => move(1)}><NavIcon icon="disclosure" size={22} /></button>
+  </div>;
+}
+
+/** 지판 틀. active가 바뀌면 지금 칠 음을, 멈춘 채 view가 바뀌면 첫 음 자리를 보이게 한다 */
+export function BoardScroller({ id, label, active, view, children }: { id?: string; label: string; active: unknown; view: unknown; children: React.ReactNode }): React.ReactElement {
+  const board = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const element = board.current;
@@ -87,19 +104,11 @@ export function BoardScroller({ label, active, view, children }: { label: string
     else if (right > 0) element.scrollLeft += right;
   }, [active, view]);
 
-  const move = (direction: 1 | -1) => board.current?.scrollBy({ left: direction * board.current.clientWidth * 0.8, behavior: 'smooth' });
-  return <div className={styles.boardWrap}>
-    <div ref={board} className={styles.board} data-testid="guided-board" role="region" aria-label={t('guided.scrollBoard', { board: label })} tabIndex={0}>
-      {children}
-    </div>
-    <button type="button" className={styles.arrow} data-side="prev" hidden={!more.prev}
-      aria-label={t('community.railPrevAria', { section: label })} onClick={() => move(-1)}><NavIcon icon="prev" size={22} /></button>
-    <button type="button" className={styles.arrow} data-side="next" hidden={!more.next}
-      aria-label={t('community.railNextAria', { section: label })} onClick={() => move(1)}><NavIcon icon="disclosure" size={22} /></button>
-  </div>;
+  return <EdgeScroller id={id} label={label} scroller={board} className={styles.board} data-testid="guided-board" role="region"
+    aria-label={t('guided.scrollBoard', { board: label })} tabIndex={0}>{children}</EdgeScroller>;
 }
 
-export type LegendKind = 'root' | 'guide' | 'other' | 'start' | 'now';
+export type LegendKind = 'root' | 'guide' | 'other' | 'start' | 'block' | 'moved' | 'now';
 
 export function BoardLegend({ items }: { items: ReadonlyArray<readonly [LegendKind, string]> }): React.ReactElement {
   return <div className={styles.legend} data-testid="guided-legend">
@@ -107,12 +116,12 @@ export function BoardLegend({ items }: { items: ReadonlyArray<readonly [LegendKi
   </div>;
 }
 
-export function PracticeTransport({ laps, countLabel, count, total, playing, disabled, onPlay }: {
-  laps: number; countLabel: string; count: number; total: number; playing: boolean; disabled: boolean; onPlay: () => void;
+export function PracticeTransport({ playId, laps, countLabel, count, total, playing, disabled, onPlay }: {
+  playId?: string; laps: number; countLabel: string; count: number; total: number; playing: boolean; disabled: boolean; onPlay: () => void;
 }): React.ReactElement {
   return <div className={styles.transport}>
     <span className={styles.lap} data-testid="practice-laps"><small>{t('guided.laps')}</small><b>{laps}</b></span>
-    <PlayKey playing={playing} disabled={disabled} label={t(playing ? 'guided.stop' : 'guided.play')} onClick={onPlay} />
+    <PlayKey {...(playId && { id: playId })} playing={playing} disabled={disabled} label={t(playing ? 'guided.stop' : 'guided.play')} onClick={onPlay} />
     <span className={styles.lap} data-testid="practice-count"><small>{countLabel}</small><b>{total ? `${count}/${total}` : '–'}</b></span>
   </div>;
 }

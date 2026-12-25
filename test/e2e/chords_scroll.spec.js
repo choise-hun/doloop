@@ -11,9 +11,9 @@ test('J2-1: 390폭에서 tone 탭 지판이 표시 음 위치로 처음 스크�
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#pane-tone').waitFor();
-  const scrollBox = page.locator('#tone-board').locator('..');
+  const scrollBox = page.locator('#tone-board');
 
-  // #tone-board의 부모 .scroll의 scrollLeft > 0
+  // DP-1b: 스크롤 상자는 #tone-board 자신이다
   await expect.poll(async () => {
     return await scrollBox.evaluate((el) => el.scrollLeft);
   }).toBeGreaterThan(0);
@@ -22,9 +22,7 @@ test('J2-1: 390폭에서 tone 탭 지판이 표시 음 위치로 처음 스크�
   const visibleDots = await page.evaluate(() => {
     const board = document.getElementById('tone-board');
     if (!board) return 0;
-    const scroll = board.parentElement;
-    if (!scroll) return 0;
-    const scrollRect = scroll.getBoundingClientRect();
+    const scrollRect = board.getBoundingClientRect();
     const dots = board.querySelectorAll('g.nd');
     let count = 0;
     for (const dot of dots) {
@@ -46,7 +44,7 @@ test('J2-2: 1280폭에서는 지판이 넘치지 않아 scrollLeft === 0', async
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#pane-tone').waitFor();
-  const scrollBox = page.locator('#tone-board').locator('..');
+  const scrollBox = page.locator('#tone-board');
 
   const scrollLeft = await scrollBox.evaluate((el) => el.scrollLeft);
   expect(scrollLeft).toBe(0);
@@ -59,7 +57,7 @@ test('J2-3: 탭을 떠났다 돌아와도 표시 음이 보인다', async ({ pag
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   await page.locator('#pane-tone').waitFor();
-  const box = page.locator('#tone-board').locator('..');
+  const box = page.locator('#tone-board');
 
   await expect.poll(() => box.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
 
@@ -73,9 +71,7 @@ test('J2-3: 탭을 떠났다 돌아와도 표시 음이 보인다', async ({ pag
   const visible = await page.evaluate(() => {
     const board = document.getElementById('tone-board');
     if (!board) return 0;
-    const scroll = board.parentElement;
-    if (!scroll) return 0;
-    const scrollRect = scroll.getBoundingClientRect();
+    const scrollRect = board.getBoundingClientRect();
     const dots = board.querySelectorAll('g.nd');
     let count = 0;
     for (const dot of dots) {

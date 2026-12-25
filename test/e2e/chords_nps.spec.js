@@ -2,7 +2,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('./support/mock-app');
-const { pickOption } = require('./support/app-select');
+const { closeSettings, openSettings, pickSetting } = require('./support/all-practice');
 const CT = require('../../frontend/src/lib/engine/theory.mjs').default;
 
 async function openScale(page) {
@@ -11,21 +11,7 @@ async function openScale(page) {
   await expect(page.locator('#sc-board svg')).toBeVisible();
 }
 
-async function openSettings(page) {
-  await page.getByRole('button', { name: '연습실 설정' }).click();
-  await expect(page.locator('#chords-settings-dialog')).toBeVisible();
-}
-
-async function closeSettings(page) {
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#chords-settings-dialog')).toBeHidden();
-}
-
-async function pickTuning(page, tuning) {
-  await openSettings(page);
-  await pickOption(page, 'instrument-tuning', tuning);
-  await closeSettings(page);
-}
+const pickTuning = (page, tuning) => pickSetting(page, 'instrument-tuning', tuning);
 
 async function pressedPitches(page) {
   return page.locator('#sc-board g.nd.press').evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-p'))).sort((a, b) => a - b));
@@ -33,7 +19,7 @@ async function pressedPitches(page) {
 
 test('NP-2 g6 화성단음계: 3NPS 줄로 교체, P1 기본, 폼 18음', async ({ page }) => {
   await openScale(page);
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   await expect(page.locator('#sc-nps')).toBeVisible();
   await expect(page.locator('#sc-block')).toBeHidden();
   await expect(page.locator('#sc-block-msg')).toBeHidden();
@@ -62,7 +48,7 @@ test('NP-2 g6 화성단음계: 3NPS 줄로 교체, P1 기본, 폼 18음', async 
 
   // 가락단음계로 바꿔도 같은 3NPS 줄·선택 유지, CAGED 선택(scBlock)과 독립
   await page.locator('#sc-nps button[data-nps="5"]').click();
-  await pickOption(page, 'sc-type', 'melMinor');
+  await pickSetting(page, 'sc-type', 'melMinor');
   await expect(page.locator('#sc-nps button[data-nps="5"]')).toHaveAttribute('aria-pressed', 'true');
   const mel5 = CT.scaleNps3(0, 'melMinor', 'g6', 5);
   expect(await pressedPitches(page)).toEqual(mel5.notes.map((n) => n.pitch));
@@ -70,7 +56,7 @@ test('NP-2 g6 화성단음계: 3NPS 줄로 교체, P1 기본, 폼 18음', async 
 
 test('NP-2 C P4: 12프렛 위 배치 정보', async ({ page }) => {
   await openScale(page);
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   await page.locator('#sc-nps button[data-nps="4"]').click();
   await expect(page.locator('#sc-nps-info')).toContainText('13~19');
   await expect(page.locator('#sc-nps-info')).toContainText('12프렛 위 배치');
@@ -80,8 +66,8 @@ test('NP-2 C P4: 12프렛 위 배치 정보', async ({ page }) => {
 
 test('NP-2 B P1: 넓은 운지 안내는 문구만 (D2-②)', async ({ page }) => {
   await openScale(page);
-  await pickOption(page, 'sc-root', '11');
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-root', '11');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   await expect(page.locator('#sc-nps button[data-nps="1"]')).toHaveAttribute('aria-pressed', 'true');
   const wide = page.locator('#sc-nps-wide');
   await expect(wide).toBeVisible();
@@ -100,7 +86,7 @@ test('NP-2 B P1: 넓은 운지 안내는 문구만 (D2-②)', async ({ page }) =
 
 test('NP-2 미지원 튜닝(b6)·다른 스케일·키보드', async ({ page }) => {
   await openScale(page);
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   await page.locator('#instrument-bass').click();
   await pickTuning(page, 'b6');
   await expect(page.locator('#sc-nps')).toHaveCount(0);
@@ -111,7 +97,8 @@ test('NP-2 미지원 튜닝(b6)·다른 스케일·키보드', async ({ page }) 
   await openSettings(page);
   await page.locator('#sc-show-legend').check();
   await closeSettings(page);
-  await expect(page.locator('#pane-scale')).toContainText('CAGED 블럭 폼');
+  // DP-1b §7.5: 폼이 그려지지 않은 지판에는 폼 범례도 없다
+  await expect(page.locator('#pane-scale')).not.toContainText('CAGED 블럭 폼');
 
   // 기타 7현도 미지원
   await page.locator('#instrument-guitar').click();
@@ -125,13 +112,13 @@ test('NP-2 미지원 튜닝(b6)·다른 스케일·키보드', async ({ page }) 
   await expect(page.locator('#sc-board g.nd.press')).toHaveCount(18);
 
   // major: 기존 CAGED 그대로
-  await pickOption(page, 'sc-type', 'major');
+  await pickSetting(page, 'sc-type', 'major');
   await expect(page.locator('#sc-nps')).toHaveCount(0);
   await expect(page.locator('#sc-block button').first()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#sc-board .blk')).toHaveCount(1);
 
   // 키보드: 선택 줄 자체가 숨겨진다
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   await page.locator('#instrument-keyboard').click();
   await expect(page.locator('#sc-nps')).toHaveCount(0);
   await expect(page.locator('#sc-block')).toBeHidden();
@@ -140,7 +127,7 @@ test('NP-2 미지원 튜닝(b6)·다른 스케일·키보드', async ({ page }) 
 test('NP-2 재생: C P4는 최저 근음에서 시작해 다음 음으로 (D3-B)', async ({ page }) => {
   await page.clock.install();
   await openScale(page);
-  await pickOption(page, 'sc-type', 'harmMinor');
+  await pickSetting(page, 'sc-type', 'harmMinor');
   await page.locator('#sc-nps button[data-nps="4"]').click();
   await expect(page.locator('#sc-nps-info')).toContainText('P4');
   const form = CT.scaleNps3(0, 'harmMinor', 'g6', 4);
@@ -150,7 +137,7 @@ test('NP-2 재생: C P4는 최저 근음에서 시작해 다음 음으로 (D3-B)
   expect(seq[0]).not.toBe(form.notes[0]); // P4는 폼 중간의 최저 근음에서 시작한다
   const now = page.locator('#sc-board g.nd.now');
   await page.locator('#sc-play').click();
-  await page.clock.runFor(400); // 90 BPM 8분음표 = 333ms
+  await page.clock.runFor(50); // ▶를 누르면 바로 첫 음(화면계약 §6.3), 다음 음은 90 BPM 8분음표 = 333ms
   await expect(now).toHaveCount(1);
   await expect(now).toHaveAttribute('data-p', String(seq[0].pitch));
   await expect(now).toHaveClass(/lowestRoot/);

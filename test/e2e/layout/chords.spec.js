@@ -2,12 +2,51 @@
 // 규격: 개발산출물/프론트_정렬규격.md · 점검 기록: 개발산출물/결과/FT-2_전화면점검.md
 // FT-3-chords: tf 탭 다이어그램 넘침(F1·F2)을 고쳐 알려진 실패(known) 없음 — 결과/FT-3-chords_정렬수정.md
 'use strict';
-const { layoutSuite } = require('../support/layout-check');
+const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES } = require('../support/mock-app');
+const CT = require('../../../frontend/src/lib/engine/theory.mjs').default;
 const { pickOption, expectValue } = require('../support/app-select');
+const { closeSettings, openSettings, pickSetting, withSettings } = require('../support/all-practice');
 
-// CH-A: 기존 8탭 공통 검사에 변경되는 화면 계약을 추가한다.
+// CH-A·NP-2 → DP-1b: 포지션 칩의 자리와 모양(화면계약_악기연습실.md §7.1)
+async function chipGeometry(page, id) {
+  return page.locator(id).evaluate((el) => {
+    const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+    const at = (selector) => rect(document.querySelector(selector));
+    return {
+      board: at('#sc-board'), zoom: at('#sc-zoom'), legend: at('[data-testid="guided-legend"]'), counters: at('[data-testid="practice-counters"]'),
+      chips: rect(el), play: at('#sc-play'),
+      buttons: [...el.querySelectorAll('button')].map((button) => {
+        const style = getComputedStyle(button);
+        return { radius: style.borderTopLeftRadius, border: style.borderTopWidth, height: button.getBoundingClientRect().height, hit: parseFloat(getComputedStyle(button, '::after').height) };
+      }),
+    };
+  });
+}
+
+function expectChipLayout(geometry, wide, count) {
+  const { board, zoom, legend, counters, chips, play, buttons } = geometry;
+  expect(zoom.top).toBeGreaterThanOrEqual(board.bottom);
+  expect(legend.top).toBeGreaterThanOrEqual(zoom.bottom);
+  if (wide) {
+    expect(chips.left).toBeGreaterThan(board.right);
+    expect(chips.top).toBeGreaterThanOrEqual(counters.bottom);
+  } else {
+    expect(board.top).toBeGreaterThanOrEqual(counters.bottom);
+    expect(chips.top).toBeGreaterThanOrEqual(legend.bottom);
+    expect(Math.abs(chips.left - board.left)).toBeLessThanOrEqual(1);
+  }
+  expect(play.top).toBeGreaterThanOrEqual(chips.bottom);
+  expect(buttons).toHaveLength(count);
+  for (const button of buttons) {
+    expect(button.radius).toBe('3px'); // DS2-3: 블록 3px
+    expect(button.border).toBe('1px');
+    expect(button.height).toBe(32); // DC-1 공통 칩. 누르는 높이는 ::after로 넓힌다
+    expect(button.hit).toBeGreaterThanOrEqual(42);
+  }
+}
+
 for (const width of [390, 768, 1150, 1280]) {
   test(`CH-A 선택기 배치·모양 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -15,36 +54,7 @@ for (const width of [390, 768, 1150, 1280]) {
     await page.goto('/chords.html#scale');
     await expect(page.locator('#sc-board svg')).toBeVisible();
     await expect(page.locator('#sc-seq, [class*="seqSummary"]')).toHaveCount(0);
-    const geometry = await page.locator('#sc-block').evaluate((el) => {
-      const field = el.parentElement;
-      const board = document.querySelector('#sc-board').parentElement;
-      const sliders = field.nextElementSibling;
-      const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
-      return {
-        samePanel: board.parentElement === field.parentElement,
-        followsBoard: field.previousElementSibling === board,
-        precedesSliders: sliders.className.includes('scSliders'),
-        board: rect(board), field: rect(field), sliders: rect(sliders),
-        buttons: [...el.querySelectorAll('button')].map((b) => {
-          const s = getComputedStyle(b);
-          return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, height: b.getBoundingClientRect().height };
-        }),
-      };
-    });
-    expect(geometry.samePanel).toBe(true);
-    expect(geometry.followsBoard).toBe(true);
-    expect(geometry.precedesSliders).toBe(true);
-    expect(geometry.field.top).toBeGreaterThanOrEqual(geometry.board.bottom);
-    expect(geometry.sliders.top).toBeGreaterThanOrEqual(geometry.field.bottom);
-    for (const edge of ['left', 'right']) {
-      expect(Math.abs(geometry.board[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
-    }
-    expect(geometry.buttons).toHaveLength(6);
-    for (const button of geometry.buttons) {
-      expect(button.radius).toBe('3px'); // DS2-3: 블록 3px
-      expect(button.border).toBe('1px');
-      expect(button.height).toBeGreaterThanOrEqual(44);
-    }
+    expectChipLayout(await chipGeometry(page, '#sc-block'), width >= 1000, 6);
     await expect(page.locator('#sc-block')).toHaveAttribute('role', 'group');
     await expect(page.locator('#sc-block')).toHaveAccessibleName(/CAGED/);
     // 좁은 화면의 고정 하단 내비게이션 아래에서도 각 선택에 도달할 수 있다.
@@ -54,55 +64,23 @@ for (const width of [390, 768, 1150, 1280]) {
       await expect(buttons.nth(i)).toHaveAttribute('aria-pressed', 'true');
     }
   });
-}
 
-// NP-2(E2-1/R2-2 명세 §7.1·§7.8): g6 두 단음계의 3NPS 줄은 CAGED 줄과 같은 자리·같은 칩 모양이다.
-for (const width of [390, 768, 1150, 1280]) {
+  // E2-1/R2-2 명세 §7.1·§7.8: g6 두 단음계의 3NPS 줄은 CAGED 줄과 같은 자리·같은 칩 모양이다.
   test(`NP-2 3NPS 선택기 배치·모양 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, STATES.guest);
     await page.goto('/chords.html#scale');
     await expect(page.locator('#sc-board svg')).toBeVisible();
-    await pickOption(page, 'sc-root', '11');
-    await pickOption(page, 'sc-type', 'harmMinor');
+    await pickSetting(page, 'sc-root', '11');
+    await pickSetting(page, 'sc-type', 'harmMinor');
     await expect(page.locator('#sc-nps-wide')).toBeVisible();
-    const geometry = await page.locator('#sc-nps').evaluate((el) => {
-      const field = el.parentElement;
-      const board = document.querySelector('#sc-board').parentElement;
-      const sliders = field.nextElementSibling;
-      const rect = (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
-      const info = document.querySelector('#sc-nps-info');
-      const wide = document.querySelector('#sc-nps-wide');
-      return {
-        samePanel: board.parentElement === field.parentElement,
-        followsBoard: field.previousElementSibling === board,
-        precedesSliders: sliders.className.includes('scSliders'),
-        board: rect(board), field: rect(field), sliders: rect(sliders), chips: rect(el), info: rect(info), wide: rect(wide),
-        infoInField: field.contains(info), wideInField: field.contains(wide),
-        buttons: [...el.querySelectorAll('button')].map((b) => {
-          const s = getComputedStyle(b);
-          return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, height: b.getBoundingClientRect().height };
-        }),
-      };
-    });
-    expect(geometry.samePanel).toBe(true);
-    expect(geometry.followsBoard).toBe(true);
-    expect(geometry.precedesSliders).toBe(true);
-    expect(geometry.infoInField && geometry.wideInField).toBe(true);
-    expect(geometry.field.top).toBeGreaterThanOrEqual(geometry.board.bottom);
-    expect(geometry.info.top).toBeGreaterThanOrEqual(geometry.chips.bottom);
-    expect(geometry.wide.top).toBeGreaterThanOrEqual(geometry.info.bottom);
-    expect(geometry.sliders.top).toBeGreaterThanOrEqual(geometry.field.bottom);
-    for (const edge of ['left', 'right']) {
-      expect(Math.abs(geometry.board[edge] - geometry.field[edge])).toBeLessThanOrEqual(1);
-    }
-    expect(geometry.wide.right).toBeLessThanOrEqual(geometry.field.right + 1);
-    expect(geometry.buttons).toHaveLength(8);
-    for (const button of geometry.buttons) {
-      expect(button.radius).toBe('3px');
-      expect(button.border).toBe('1px');
-      expect(button.height).toBeGreaterThanOrEqual(44);
-    }
+    const geometry = await chipGeometry(page, '#sc-nps');
+    expectChipLayout(geometry, width >= 1000, 8);
+    const [info, wide] = await Promise.all(['#sc-nps-info', '#sc-nps-wide'].map((id) => page.locator(id).boundingBox()));
+    expect(info.y).toBeGreaterThanOrEqual(geometry.chips.bottom);
+    expect(wide.y).toBeGreaterThanOrEqual(info.y + info.height);
+    expect(wide.x + wide.width).toBeLessThanOrEqual(geometry.chips.right + 1);
+    expect(geometry.play.top).toBeGreaterThanOrEqual(wide.y + wide.height);
     const buttons = page.locator('#sc-nps button');
     for (let i = 0; i < 8; i++) {
       await buttons.nth(i).click();
@@ -146,15 +124,15 @@ for (const state of ['unsupported', 'circle', 'nps', 'nps-wide']) {
       if (state === 'unsupported') {
         // NP-2: g6 두 단음계는 3NPS로 바뀌어, 미지원 폴백은 베이스(b4)에서 본다.
         await page.locator('#instrument-bass').click();
-        await pickOption(page, 'sc-type', 'harmMinor');
+        await pickSetting(page, 'sc-type', 'harmMinor');
         await expect(page.locator('#sc-block-msg')).toBeVisible();
       } else if (state === 'nps') {
-        await pickOption(page, 'sc-type', 'harmMinor');
+        await pickSetting(page, 'sc-type', 'harmMinor');
         await page.locator('#sc-nps button[data-nps="4"]').click();
         await expect(page.locator('#sc-nps-info')).toContainText('13~19');
       } else if (state === 'nps-wide') {
-        await pickOption(page, 'sc-root', '11');
-        await pickOption(page, 'sc-type', 'harmMinor');
+        await pickSetting(page, 'sc-root', '11');
+        await pickSetting(page, 'sc-type', 'harmMinor');
         await expect(page.locator('#sc-nps-wide')).toBeVisible();
       } else {
         await page.getByRole('button', { name: '연습실 설정' }).click();
@@ -166,7 +144,6 @@ for (const state of ['unsupported', 'circle', 'nps', 'nps-wide']) {
   });
 }
 
-// DS2-3: Chords 4:6 전환 — 네 변 1px 카드(SB-1)·T1 제목·탭 종이+밑줄·패널 필 1개(.playbtn)
 async function chTokens(page) {
   return page.evaluate(() => {
     const read = (prop, val) => {
@@ -177,54 +154,32 @@ async function chTokens(page) {
       el.remove();
       return out;
     };
-    return {
-      seamHairline: read('color', 'var(--seam-hairline)'),
-      paper: read('backgroundColor', 'var(--paper)'),
-      cream: read('backgroundColor', 'var(--cream)'),
-      inkStrong: read('color', 'var(--ink-strong)'),
-      accent: read('backgroundColor', 'var(--accent)'),
-    };
+    return { ink: read('color', 'var(--ink)') };
   });
 }
-// 보이는 a·button 중 필(9999px) 목록
-async function chPills(page, scope) {
-  return page.locator(scope).evaluate((root) => [...root.querySelectorAll('a, button')].filter((el) => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && window.getComputedStyle(el).borderTopLeftRadius === '9999px';
-  }).map((el) => el.id || el.textContent.trim().slice(0, 20)));
-}
-// 요소의 가장 가까운 카드 조상(3px 곡률 + 1px 테두리, SB-1)
-async function chCardOf(page, sel) {
-  return page.locator(sel).first().evaluate((el) => {
-    let n = el.parentElement;
-    while (n && n.tagName !== 'SECTION') {
-      const c = window.getComputedStyle(n);
-      if (c.borderTopLeftRadius === '3px' && c.borderTopWidth === '1px') break;
-      n = n.parentElement;
+// DP-1b: ALL은 카드 없이 종이 위에 선으로만 나눈다(화면계약 §7, DC_구현명세 §4)
+async function boardBoxes(page) {
+  return page.locator('#sc-board').evaluate((el) => {
+    const found = [];
+    for (let n = el; n && !n.matches('[role="tabpanel"]'); n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.boxShadow !== 'none' || s.borderLeftWidth !== '0px') found.push(n.className);
     }
-    const s = window.getComputedStyle(n);
-    return { tag: n.tagName, widths: s.borderWidth, colors: s.borderColor, radius: s.borderTopLeftRadius, shadow: s.boxShadow };
+    return found;
   });
 }
 
-test('DS23-C1 네 변 1px 카드·T1 제목 (1280)', async ({ page }) => {
+test('DS23-C1 카드 없는 배치·T1 제목 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/chords.html#scale');
   await expect(page.locator('#sc-board svg')).toBeVisible();
-  const tk = await chTokens(page);
-  const card = await chCardOf(page, '#sc-board');
-  expect(card.widths).toBe('1px');
-  expect(card.colors).toBe(tk.seamHairline);
-  expect(card.shadow, '패널 카드를 찾았는지').not.toBe('none');
-  expect(card.radius).toBe('3px');
+  expect(await boardBoxes(page)).toEqual([]);
   const h1 = await page.locator('h1').first().evaluate((el) => ({ w: getComputedStyle(el).fontWeight, t: el.textContent.trim() }));
-  expect(h1).toEqual({ w: '900', t: 'ALL' });
-  const sc = await page.locator('#sc-title').evaluate((el) => ({ w: getComputedStyle(el).fontWeight, f: getComputedStyle(el).fontSize }));
-  expect(sc).toEqual({ w: '300', f: '24px' });
+  expect(h1).toEqual({ w: '800', t: 'ALL' }); // DP-1a 안쪽 화면 머리(CORE·PRO와 같음)
 });
 
-test('DS23-C2 탭 종이+밑줄·셀렉트 3px·스케일 패널 필 1개 (1280)', async ({ page }) => {
+test('DS23-C2 밑줄 탭·셀렉트 3px·탭마다 ▶ 1개 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/chords.html#scale');
@@ -234,69 +189,62 @@ test('DS23-C2 탭 종이+밑줄·셀렉트 3px·스케일 패널 필 1개 (1280)
   await expect(tabs).toHaveCount(8);
   for (const tab of await tabs.all()) {
     const st = await tab.evaluate((el) => ({ r: getComputedStyle(el).borderTopLeftRadius, bg: getComputedStyle(el).backgroundColor, sh: getComputedStyle(el).boxShadow, sel: el.getAttribute('aria-selected') }));
-    expect(st.r).toBe('3px');
-    if (st.sel === 'true') {
-      expect(st.bg).toBe(tk.paper);
-      expect(st.sh).toContain(tk.inkStrong);
-    } else {
-      expect(st.bg).toBe(tk.cream);
-    }
+    expect(st.r).toBe('0px');
+    expect(st.bg).toBe('rgba(0, 0, 0, 0)');
+    if (st.sel === 'true') expect(st.sh).toContain(tk.ink);
+    else expect(st.sh).toBe('none');
   }
-  expect(await page.locator('#sc-type').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  expect(await chPills(page, '#pane-scale')).toHaveLength(1);
+  for (const [tab, play] of [['scale', 'sc-play'], ['tone', 'tone-play'], ['matrix', 'mx-play'], ['circle', 'cc-play'], ['reint', 'ri-play'], ['tf', 'a-vplay'], ['ds', 'ds-play']]) {
+    await page.locator(`#tab-${tab}`).click();
+    await expect(page.locator(`#pane-${tab} #${play}`)).toBeEnabled();
+    await expect(page.locator(`#pane-${tab}`).getByRole('button', { name: '재생', exact: true })).toHaveCount(1);
+  }
+  await page.locator('#tab-scale').click();
+  await withSettings(page, async () => {
+    expect(await page.locator('#sc-type').evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
+  });
 });
 
-test('DS23-C3 재해석·찾기·진행 패널마다 필 1개, .btn 사각 (1280)', async ({ page }) => {
+// UI 금지 규칙: 한 버튼 줄에 필과 테두리 있는 사각 버튼을 나란히 두지 않는다(선택 칩·두 갈래 단추 묶음은 제외)
+test('DS23-C3 버튼 줄마다 곡률이 하나 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
-  await page.goto('/chords.html#reint');
-  const tk = await chTokens(page);
-  for (const tab of ['reint', 'tf', 'prog']) {
+  await page.goto('/chords.html#prog?c=C%2CG%2CAm%2CF');
+  await expect(page.locator('#pp-boxes > button')).toHaveCount(4);
+  const mixed = (scope) => page.locator(scope).evaluate((root) => {
+    const rows = new Map();
+    for (const button of root.querySelectorAll('button')) {
+      const style = getComputedStyle(button);
+      if (!button.getClientRects().length || button.closest('[role="group"], [role="combobox"]') || style.borderTopWidth === '0px') continue;
+      rows.set(button.parentElement, (rows.get(button.parentElement) ?? new Set()).add(style.borderTopLeftRadius));
+    }
+    return [...rows].filter(([, radii]) => radii.size > 1).map(([row]) => row.outerHTML.slice(0, 120));
+  });
+  expect(await mixed('#pane-prog')).toEqual([]);
+  for (const tab of ['reint', 'tf']) {
     await page.locator(`#tab-${tab}`).click();
-    await expect(page.locator(`#pane-${tab}`)).toBeVisible();
-    // 찾기 탭은 진입 시 자동 검색(runTfSearch, 20ms 뒤 결과)한다 → 검색 전 상태는 타이밍 경합이라 단언하지 않는다.
-    // 자동 검색 결과의 재생(#a-vplay)이 보인 뒤, 다시 검색해도 필은 #a-vplay 1개
-    if (tab === 'tf') {
-      await expect(page.locator('#a-vplay')).toBeVisible();
-      await page.locator('#a-go').click();
-      await expect(page.locator('#a-vplay')).toBeVisible();
-    }
-    // 진행 연주 빈 상태는 재생 버튼이 없다(입력 확인 .btn만 사각) → 0개, 진행을 받으면 #pp-play 1개
-    if (tab === 'prog') {
-      expect(await chPills(page, '#pane-prog'), 'prog 빈 상태').toEqual([]);
-      await page.goto('/chords.html#prog?c=C%2CG%2CAm%2CF');
-      await expect(page.locator('#pp-play')).toBeVisible();
-    }
-    expect(await chPills(page, `#pane-${tab}`), tab).toHaveLength(1);
+    await expect(page.locator(`#pane-${tab} svg`).first()).toBeVisible();
+    expect(await mixed(`#pane-${tab}`), tab).toEqual([]);
   }
-  await page.locator('#tab-tf').click();
-  const go = await page.locator('#a-go').evaluate((el) => ({ r: getComputedStyle(el).borderTopLeftRadius, bg: getComputedStyle(el).backgroundColor }));
-  expect(go).toEqual({ r: '3px', bg: tk.cream });
-  await page.locator('#tab-reint').click();
-  const next = page.locator('#qz-next');
-  if (await next.isVisible()) {
-    expect(await next.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('3px');
-  }
-  // 건반: #ri-keyboard-toggle 눌림 = 먹색 채움
+  // 건반: 누른 음은 눌린 상태로 보인다
   await page.locator('#instrument-keyboard').click();
   await page.locator('#tab-reint').click();
   const toggle = page.locator('#ri-keyboard-toggle');
-  await expect(toggle).toBeVisible();
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  expect(await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(tk.accent);
-  expect(await chPills(page, '#pane-reint')).toHaveLength(1);
+  expect(await mixed('#pane-reint')).toEqual([]);
 });
 
-test('DS23-C4 다크: 네 변 1px 줄눈, 지판 나무 토큰 그대로 (1280)', async ({ page }) => {
+test('DS23-C4 다크: 카드 없음, 지판은 선만 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/chords.html#scale');
   await expect(page.locator('#sc-board svg')).toBeVisible();
+  const nut = () => page.locator('#sc-board .nut').evaluate((el) => getComputedStyle(el).stroke);
+  const light = await nut();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  const card = await chCardOf(page, '#sc-board');
-  expect(card.widths).toBe('1px');
-  expect(card.colors).toBe('rgb(38, 40, 45)');
+  expect(await boardBoxes(page)).toEqual([]);
+  expect(await nut()).not.toBe(light);
   // DP-1a: 지판은 나무 면 없이 바탕 위에 선만 그린다
   await expect(page.locator('#sc-board svg.fb .wood, #sc-board svg.fb .inlay')).toHaveCount(0);
 });
@@ -365,7 +313,7 @@ async function diagramCenterIssues(page, scope) {
 
 const C5_CASES = [
   ...['scale', 'tone', 'matrix', 'circle', 'reint', 'tf', 'ds'].map((tab) => ({ name: `기타 ${tab}`, tab })),
-  { name: '기타 prog 진행 선택', tab: 'prog', path: '/chords.html#prog?c=C%2CG%2CAm%2CF', prep: async (page) => { await page.locator('#pp-boxes > figure').nth(1).click(); await expect(page.locator('#pp-cur')).toBeVisible(); } },
+  { name: '기타 prog 진행 선택', tab: 'prog', path: '/chords.html#prog?c=C%2CG%2CAm%2CF', prep: async (page) => { await page.locator('#pp-boxes > button').nth(1).click(); await expect(page.locator('#pp-cur')).toBeVisible(); } },
   { name: '기타 reint 개방현 입력', tab: 'reint', prep: async (page) => { for (const s of ['0', '5']) await page.locator(`#pane-reint svg.fb rect.hit[data-s="${s}"][data-f="0"]`).first().click(); } },
   { name: '기타 scale 왼손', tab: 'scale', prep: async (page) => { await page.getByRole('button', { name: '연습실 설정' }).click(); await page.locator('#sc-hand button').nth(1).click(); await page.keyboard.press('Escape'); } },
   { name: '기타 scale CAGED C', tab: 'scale', prep: async (page) => { await page.locator('#sc-block button').nth(1).click(); } },
@@ -389,88 +337,81 @@ for (const c of C5_CASES) {
   });
 }
 
-test('AS-1 코드 화면 AppSelect 21곳 접근 이름(getByRole combobox) 및 선택창 열림 확인', async ({ page }) => {
+// AS-1 → DP-1b: 목록이 긴 값은 설정 `지금 탭`의 선택칸에서 전체를 고른다. 선택지 수는 엔진 목록과 같아야 한다
+test('AS-1 선택칸 접근 이름과 선택지 수', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/chords.html#scale');
   await expect(page.locator('#sc-board svg')).toBeVisible();
 
-  const checkCombo = async (id, name) => {
-    const box = page.getByRole('combobox', { name, exact: true });
+  const combo = async (id, name, count) => {
+    const box = page.locator('#chords-settings-dialog').getByRole('combobox', { name, exact: true });
     await expect(box).toHaveCount(1);
     await expect(box).toHaveAttribute('id', id);
+    await box.click();
+    await expect(page.locator(`#${id}-list [data-value]`), id).toHaveCount(count);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(`#${id}-list`)).toHaveCount(0);
+  };
+  const chips = async (id, count) => expect(page.locator(`#${id} button`), id).toHaveCount(count);
+  const inTab = async (tab, work) => {
+    await page.locator(`#tab-${tab}`).click();
+    await withSettings(page, work);
   };
 
-  // 상단 설정 모달: 튜닝 + 5도권 마디 수
-  await page.getByRole('button', { name: '연습실 설정' }).click();
-  await checkCombo('instrument-tuning', '현 수 · 튜닝');
-  await page.locator('#sc-mode button').nth(1).click();
-  await checkCombo('sc-bars', '키당 마디 수');
-  await page.locator('#sc-mode button').nth(0).click();
-  await page.keyboard.press('Escape');
-
-  // 1. scale
-  await checkCombo('sc-root', '루트 음');
-  await checkCombo('sc-type', '스케일 종류');
-
-  // 선택창 열린 상태 확인 및 스크린샷(LAYOUT_SHOTS=1)
-  await page.locator('#sc-type').click();
-  await expect(page.locator('#sc-type-list')).toBeVisible();
-  if (process.env.LAYOUT_SHOTS === '1') {
-    await page.screenshot({ path: 'test-results/layout-shots/as1-chords-select-open-1280.png', fullPage: false });
-  }
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#sc-type-list')).toHaveCount(0);
-  await pickOption(page, 'sc-type', 'dorian');
-  await expectValue(page, 'sc-type', 'dorian');
-
-  // 2. tone · 3. matrix · 4. circle · 5. reint · 6. tf · 7. ds
-  await page.locator('#tab-tone').click();
-  await checkCombo('tone-root', '루트 음');
-  await page.locator('#tab-matrix').click();
-  await checkCombo('mx-root', '루트 음');
-  await page.locator('#tab-circle').click();
-  await checkCombo('cc-root', '시작 루트');
-  await checkCombo('cc-top', '탑노트 음정');
-  await page.getByRole('button', { name: '연습실 설정' }).click();
-  await checkCombo('cc-str', '탑노트 줄');
-  await page.keyboard.press('Escape');
-  await page.locator('#tab-reint').click();
-  await checkCombo('ri-key', '키 선택');
-  await page.locator('#tab-tf').click();
-  await checkCombo('a-kind', '진행 성격');
-  await page.getByRole('button', { name: '연습실 설정' }).click();
-  await checkCombo('a-guide', '가이드톤 필수');
-  await page.locator('#a-pent').check();
-  await checkCombo('a-proot', '펜타토닉 기준 루트');
-  await checkCombo('a-ptype', '펜타 종류');
-  await page.keyboard.press('Escape');
-  await page.locator('#tab-ds').click();
-  await checkCombo('ds-root', '루트 음');
-  await checkCombo('ds-scale', '스케일 종류');
-
-  // 8. prog (기타)
+  await inTab('scale', async () => {
+    await combo('instrument-tuning', '현 수 · 튜닝', 2);
+    await combo('sc-type', '스케일 종류', CT.SCALES.length);
+    await combo('sc-root', '루트 음', 12);
+    await chips('sc-label', 3); await chips('sc-hand', 2); await chips('sc-range', 2);
+    await page.locator('#sc-mode button').nth(1).click();
+    await chips('sc-dir', 2);
+    await combo('sc-bars', '키당 마디 수', 4);
+    await page.locator('#sc-mode button').nth(0).click();
+    if (process.env.LAYOUT_SHOTS === '1') {
+      await page.locator('#sc-type').click();
+      await page.screenshot({ path: 'test-results/layout-shots/as1-chords-select-open-1280.png', fullPage: false });
+      await page.keyboard.press('Escape');
+    }
+  });
+  await inTab('tone', async () => { await combo('tone-root', '루트 음', 12); await chips('tone-dir', 3); });
+  await chips('tone-start', 4);
+  await inTab('matrix', async () => {
+    await combo('mx-drop', '드롭 종류', 6);
+    await combo('mx-root', '루트 음', 12);
+    await expect(page.locator('#mx-set button').first()).toBeVisible();
+    await expect(page.locator('#mx-place button').first()).toBeVisible();
+  });
+  await chips('mx-q', 9);
+  await chips('mx-strip', 4);
+  await inTab('circle', async () => {
+    await combo('cc-top', '탑노트 음정', 11);
+    await combo('cc-root', '시작 루트', 12);
+    await combo('cc-str', '탑노트 줄', 6);
+  });
+  await chips('cc-strip', 12);
+  await inTab('reint', () => combo('ri-key', '2-5-1 키', 12));
+  await chips('ri-presets', 6);
+  await inTab('tf', async () => {
+    await expect(page.getByRole('combobox', { name: '키', exact: true })).toHaveAttribute('id', 'a-key');
+    await chips('a-guide', 3); await chips('a-ptype', 2);
+    await combo('a-proot', '펜타토닉 기준 루트', 12);
+  });
+  await inTab('ds', async () => {
+    await combo('ds-scale', '스케일 종류', 6);
+    await combo('ds-root', '루트 음', 12);
+    await chips('ds-dir', 3);
+    await expect(page.locator('#ds-pair button').first()).toBeVisible();
+  });
+  await chips('ds-interval', 3);
   await page.goto('/chords.html#prog?c=C%2CG%2CAm%2CF&k=C%20Major');
-  await checkCombo('pp-semis', '키 옮기기');
-  await checkCombo('pp-beats', '코드당 박');
+  await withSettings(page, async () => { await combo('pp-semis', '키 옮기기', 12); await chips('pp-beats', 4); });
 
-  // 건반: reint 음 선택 + prog (건반)
+  // 건반: 음 선택은 화면에 있다
   await page.locator('#instrument-keyboard').click();
-  await checkCombo('pp-semis', '키 옮기기');
-  await checkCombo('pp-beats', '코드당 박');
+  await withSettings(page, () => combo('pp-semis', '키 옮기기', 12));
   await page.locator('#tab-reint').click();
-  await checkCombo('ri-keyboard-note', '음 선택');
-
-  // 390px 선택창 열린 상태 스크린샷
-  if (process.env.LAYOUT_SHOTS === '1') {
-    await page.setViewportSize({ width: 390, height: 900 });
-    await page.locator('#instrument-guitar').click();
-    await page.locator('#tab-scale').click();
-    await page.locator('#sc-type').click();
-    await expect(page.locator('#sc-type-list')).toBeVisible();
-    await page.screenshot({ path: 'test-results/layout-shots/as1-chords-select-open-390.png', fullPage: false });
-    await page.keyboard.press('Escape');
-  }
+  await expect(page.getByRole('combobox', { name: '음 선택', exact: true })).toHaveAttribute('id', 'ri-keyboard-note');
 });
 
 // AS-1 시니어 검증: 숫자 상태 변환(Number(v))이 화면에 실제 반영되는지, 스타일 계약(3px·44px), 키 입력이 화면으로 새지 않는지
@@ -480,20 +421,20 @@ test('AS-1 숫자 상태 변환·스타일·키 입력 계약', async ({ page })
   await page.goto('/chords.html#scale');
   await expect(page.locator('#sc-board svg')).toBeVisible();
 
-  // 숫자 상태: 루트 음 F#(6) → 제목에 반영, 박스 data-value는 문자열
-  const title0 = await page.locator('#sc-title').innerText();
+  // 숫자 상태: 루트 음 F#(6) → 계기판에 반영, 박스 data-value는 문자열
+  const root = page.getByRole('button', { name: /^근음 / }).locator('b');
+  await expect(root).toHaveText('C');
+  await openSettings(page);
   await pickOption(page, 'sc-root', '6');
   await expectValue(page, 'sc-root', '6');
-  await expect(page.locator('#sc-title')).not.toHaveText(title0);
-  await expect(page.locator('#sc-title')).toContainText('Gb');
+  await expect(root).toHaveText('Gb');
 
   // 스타일 계약: 높이 44px, 곡률 3px(필 9999px 아님)
   const style = await page.locator('#sc-type').evaluate((el) => {
     const cs = getComputedStyle(el);
     return { h: Math.round(el.getBoundingClientRect().height), r: cs.borderTopLeftRadius };
   });
-  expect(style.h).toBe(44);
-  expect(style.r).toBe('3px');
+  expect(style).toEqual({ h: 44, r: '3px' });
 
   // 키 입력: 박스에서 Space/Enter/방향키는 목록만 열고 화면 재생 등으로 새지 않는다
   await page.locator('#sc-type').focus();
@@ -503,13 +444,17 @@ test('AS-1 숫자 상태 변환·스타일·키 입력 계약', async ({ page })
   await page.keyboard.press('Enter');
   await expect(page.locator('#sc-type-list')).toHaveCount(0);
   await expect(page.locator('#sc-type')).not.toHaveAttribute('data-value', 'major');
+  await closeSettings(page);
+  await expect(page.locator('#sc-play')).not.toHaveAttribute('data-playing', 'true');
 
   // 코드당 박(숫자) — 진행 연주 탭
   await page.goto('/chords.html#prog?c=C%2CG%2CAm%2CF&k=C%20Major');
-  await pickOption(page, 'pp-beats', '8');
-  await expectValue(page, 'pp-beats', '8');
-  await pickOption(page, 'pp-semis', '2');
-  await expectValue(page, 'pp-semis', '2');
+  await withSettings(page, async () => {
+    await page.locator('#pp-beats button').nth(3).click();
+    await expect(page.locator('#pp-beats button').nth(3)).toHaveAttribute('aria-pressed', 'true');
+    await pickOption(page, 'pp-semis', '2');
+    await expectValue(page, 'pp-semis', '2');
+  });
   await expect(page.locator('#pp-title')).toContainText('D');
 
   // 건반 음 선택(숫자 pitch)
@@ -519,3 +464,50 @@ test('AS-1 숫자 상태 변환·스타일·키 입력 계약', async ({ page })
   await expectValue(page, 'ri-keyboard-note', '60');
   await expect(page.locator('#ri-keyboard-note')).toContainText('C4');
 });
+
+// ---- DP-1b 배치와 동작 — 화면계약_악기연습실.md §7
+const TABS = ['scale', 'tone', 'matrix', 'circle', 'reint', 'tf', 'ds', 'prog?c=Dm7%2CG7%2CCmaj7&k=C%20Major'];
+const overlaps = (a, b) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
+
+for (const [width, lang] of [[320, 'ja'], [320, 'en'], [360, 'en'], [390, 'ko'], [820, 'ja'], [999, 'ko'], [1000, 'en'], [1280, 'ko']]) {
+  test(`DP1B-L1 8탭 배치 순서와 겹침 없음 ${width}px ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addInitScript((l) => { localStorage.setItem('ulp:lang', l); }, lang);
+    await mockApp(page, STATES.guest);
+    for (const hash of TABS) {
+      const id = hash.split('?')[0];
+      await page.goto('about:blank');
+      await page.goto(`/chords.html#${hash}`);
+      const pane = page.locator(`#pane-${id}`);
+      const counters = pane.getByTestId('practice-counters');
+      const play = pane.locator('#sc-play, #tone-play, #mx-play, #cc-play, #ri-play, #a-vplay, #ds-play, #pp-play');
+      await expect(play).toBeEnabled();
+      const figure = pane.locator('#sc-board, #tone-board, #mx-strip, #cc-wheel, #ri-board, #a-board, #ds-board, #pp-board').first();
+      await expect(figure.locator('svg').first()).toBeVisible();
+      const [c, f, p] = await Promise.all([counters.boundingBox(), figure.boundingBox(), play.boundingBox()]);
+      if (width >= 1000) expect(f.x + f.width, id).toBeLessThan(c.x);
+      else expect(f.y, id).toBeGreaterThanOrEqual(c.y + c.height);
+      expect(p.y, id).toBeGreaterThan(c.y + c.height);
+      const extra = pane.getByTestId('all-extra');
+      if (await extra.count()) expect((await extra.boundingBox()).y, id).toBeGreaterThan(p.y + p.height);
+
+      const boxes = await counters.locator('b, input, span > button').evaluateAll((els) => els.map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = (el.matches('b') ? range : el).getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height, name: el.textContent };
+      }));
+      for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) expect(overlaps(boxes[a], boxes[b]), `${id} ${JSON.stringify([boxes[a], boxes[b]])}`).toBe(false);
+      for (const item of boxes) expect(item.x + item.width, `${id} ${item.name}`).toBeLessThanOrEqual(c.x + c.width + 1);
+      // 카드·칩의 글자가 상자 밖으로 나가지 않는다
+      expect(await pane.locator('button:visible').evaluateAll((els) => els.filter((el) => el.textContent && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent)), id).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), id).toBe(width);
+      // 지금 탭은 화살표에 가리지 않고 다 보인다
+      const [tab, strip] = await Promise.all([page.locator(`#tab-${id}`).boundingBox(), page.locator('[role="tablist"]').boundingBox()]);
+      expect(tab.x, id).toBeGreaterThanOrEqual(strip.x - 1);
+      expect(tab.x + tab.width, id).toBeLessThanOrEqual(strip.x + strip.width + 1);
+      const fails = (await checkLayout(page)).fails.filter((fail) => /^(G[039]|A1)/.test(fail));
+      expect(fails, id).toEqual([]);
+    }
+  });
+}

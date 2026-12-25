@@ -610,3 +610,121 @@ test('DP1-E6 좁은 폭에서 악기·손잡이를 바꾸면 칠 음 자리가 �
   });
   expect(shown).toBeGreaterThan(4);
 });
+
+// ---- DP-1b ALL 재생 — 화면계약_악기연습실.md §7.4
+async function openAll(page, hash) {
+  await page.addInitScript(() => {
+    window.oscillatorStarts = 0;
+    const original = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) { window.oscillatorStarts++; return original.apply(this, args); };
+  });
+  await page.clock.install();
+  await mockApp(page, STATES.guest);
+  await page.goto(`/chords.html#${hash}`);
+}
+const allGear = page => page.getByRole('button', { name: '연습실 설정', exact: true });
+const inversion = page => page.locator('#mx-strip [aria-pressed="true"]');
+
+test('DP1B-S1 매트릭스 ▶는 전위 4개를 돌고, 자동 전환을 켠 때만 바퀴마다 다음 성질로', async ({ page }) => {
+  await openAll(page, 'matrix');
+  await page.locator('#mx-bpm').fill('220');
+  await allGear(page).click();
+  while (await page.locator('#mx-beats').textContent() !== '1') {
+    await page.getByRole('group', { name: /박/ }).filter({ has: page.locator('#mx-beats') }).getByRole('button').first().click();
+  }
+  await page.keyboard.press('Escape');
+  const quality = page.locator('#mx-q [aria-pressed="true"]');
+  const first = await quality.textContent();
+  await page.locator('#mx-play').click();
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    seen.push(await inversion(page).getAttribute('data-inv'));
+    await expect(count(page)).toHaveText(`${i + 1}/4`);
+    await page.clock.runFor(273);
+  }
+  expect(seen).toEqual(['0', '1', '2', '3']);
+  await expect(inversion(page)).toHaveAttribute('data-inv', '0');
+  await expect(laps(page)).toHaveText('1');
+  await expect(quality).toHaveText(first);
+  // 켜면 다음 바퀴부터 다음 성질. 설정을 열면 재생은 멈춘다
+  await allGear(page).click();
+  await page.locator('#mx-auto').check();
+  await page.keyboard.press('Escape');
+  await expect(play(page)).toBeVisible();
+  await expect(laps(page)).toHaveText('0');
+  await page.locator('#mx-play').click();
+  await page.clock.runFor(273 * 4 + 20);
+  await expect(laps(page)).toHaveText('1');
+  await expect(quality).not.toHaveText(first);
+});
+
+test('DP1B-S2 전위 그림·성질 칩은 재생을 멈추고 고른 값을 보인다', async ({ page }) => {
+  await openAll(page, 'matrix');
+  await page.locator('#mx-play').click();
+  await page.locator('#mx-strip button').nth(2).click();
+  await expect(play(page)).toBeVisible();
+  await expect(inversion(page)).toHaveAttribute('data-inv', '2');
+  await expect.poll(() => page.evaluate(() => window.oscillatorStarts)).toBeGreaterThan(0);
+  const title = await page.locator('#mx-btitle').textContent();
+  await page.locator('#mx-q button').nth(4).click();
+  await expect(page.locator('#mx-btitle')).not.toHaveText(title);
+  await expect(inversion(page)).toHaveAttribute('data-inv', '2');
+});
+
+for (const [hash, id, bpmId] of [['scale', 'sc-play', 'sc-bpm'], ['tone', 'tone-play', 'tone-bpm'], ['circle', 'cc-play', 'cc-bpm'], ['ds', 'ds-play', 'ds-bpm']]) {
+  test(`DP1B-S3 ${hash}: 잘못된 BPM은 ▶를 막고, 값 칸은 재생을 멈추고 바퀴를 0으로`, async ({ page }) => {
+    await openAll(page, hash);
+    for (const bad of ['29', '221', '']) {
+      await page.locator(`#${bpmId}`).fill(bad);
+      await expect(page.locator(`#${id}`)).toBeDisabled();
+      await expect(page.getByRole('alert')).toContainText('30');
+    }
+    await page.locator(`#${bpmId}`).fill('220');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.locator(`#${id}`).click();
+    await expect(page.getByRole('button', { name: '정지', exact: true })).toBeVisible();
+    await expect(count(page)).toHaveText(/^1\//);
+    await page.clock.runFor(60000);
+    expect(Number(await laps(page).textContent())).toBeGreaterThan(0);
+    const cell = page.getByTestId('practice-counters').getByRole('button', { name: /^근음 / });
+    const root = await cell.locator('b').textContent();
+    await cell.click();
+    await expect(play(page)).toBeVisible();
+    await expect(laps(page)).toHaveText('0');
+    await expect(cell.locator('b')).not.toHaveText(root);
+    const quiet = await page.evaluate(() => window.oscillatorStarts);
+    await page.clock.runFor(3000);
+    expect(await page.evaluate(() => window.oscillatorStarts)).toBe(quiet);
+  });
+}
+
+test('DP1B-S4 재해석: 개방현을 찍을 수 있고, 음이 모자라면 ▶를 막고 이유를 적는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openAll(page, 'reint');
+  await expect(page.locator('#ri-play')).toBeEnabled();
+  await page.locator('#ri-clear').click();
+  await expect(page.locator('#ri-play')).toBeDisabled();
+  await expect(page.locator('#pane-reint [role="status"]')).toBeVisible();
+  // C 개방 코드: 5번줄 3, 4번줄 2, 3번줄 0, 2번줄 1, 1번줄 0
+  for (const [s, f] of [[1, 3], [2, 2], [3, 0], [4, 1], [5, 0]]) await page.locator(`#ri-board rect.hit[data-s="${s}"][data-f="${f}"]`).click();
+  await expect(page.locator('#ri-board g.nd')).toHaveCount(5);
+  await expect(page.locator('#ri-presets [aria-pressed="true"]')).toHaveText('직접 찍기');
+  await page.locator('#ri-board rect.hit[data-s="5"][data-f="0"]').click();
+  await expect(page.locator('#ri-board g.nd')).toHaveCount(4);
+});
+
+test('DP1B-S5 진행 입력: 고치면 연주하기, 뒤로가기로 앞 진행, 고르기 시트는 닫으면 버튼으로', async ({ page }) => {
+  await openAll(page, 'prog?c=Dm7%2CG7%2CCmaj7&k=C%20Major');
+  await expect(page.locator('#pp-chips button')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: '연주하기' })).toHaveCount(0);
+  await page.locator('#pp-input').fill('Am7 - D7');
+  await page.locator('#pp-input').press('Enter');
+  await expect(page.locator('#pp-chips button')).toHaveCount(2);
+  await page.goBack();
+  await expect(page.locator('#pp-chips button')).toHaveCount(3);
+  await expect(page.locator('#pp-input')).toHaveValue('Dm7 - G7 - Cmaj7');
+  await page.locator('#pp-pick').click();
+  await expect(page.locator('#pp-pick-dialog a[data-seed]')).toHaveCount(10);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pp-pick')).toBeFocused();
+});

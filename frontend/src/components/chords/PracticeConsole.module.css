@@ -71,13 +71,13 @@ div.counters {
   min-width: 0;
 }
 
-.board {
+.scroller {
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
-.board::-webkit-scrollbar { display: none; }
+.scroller::-webkit-scrollbar { display: none; }
 
 .board svg {
   display: block;
@@ -131,7 +131,9 @@ div.counters {
 .legend i[data-kind="root"] { background: var(--root); }
 .legend i[data-kind="guide"] { border: 1.6px solid var(--ink); }
 .legend i[data-kind="other"] { border: 1px solid var(--other-line); }
-.legend i[data-kind="start"] { border: 1.6px dashed var(--orange-terra); }
+.legend i[data-kind="start"] { padding: 2px; border: 1.6px dashed var(--orange-terra); background: var(--root) content-box; }
+.legend i[data-kind="block"] { border: 1px solid var(--muted); border-radius: 0; }
+.legend i[data-kind="moved"] { border: 1.6px dashed var(--moved); }
 .legend i[data-kind="now"] { background: var(--now); }
 
 .transport {
@@ -181,4 +183,5 @@ div.counters {
 @media (max-width: 379px) {
   div.counters { flex-wrap: wrap; }
   .textCell { flex-basis: 100%; }
+  .counters > :last-child:nth-child(2) { margin-left: auto; }
 }

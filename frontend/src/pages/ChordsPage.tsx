@@ -1,13 +1,15 @@
 // frontend/src/pages/ChordsPage.tsx
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, type I18nKey } from '../lib/i18n.mts';
 import { AppShell } from '../components/layout/AppShell';
 import { PageHeader, pageBackClass } from '../components/layout/PageHeader';
-import { DialogCloseButton, IconButton } from '../components/common/IconButton';
+import { IconButton } from '../components/common/IconButton';
 import { AppSelect, type AppSelectOption } from '../components/common/AppSelect';
+import { Sheet } from '../components/common/Sheet';
+import controls from '../components/common/controls.module.css';
+import { useMedia } from '../components/practice/PlayerConsole';
 import {
   audioEngine,
-  BoardNote,
   CT,
   DoubleStopIntervalId,
   GE,
@@ -19,8 +21,6 @@ import {
   ChordNeckSvg,
   CircleWheelSvg,
   DiagramNote,
-  dotClassOf,
-  FretboardSvg,
   fretText,
   geNotesToDiagram,
   geTones,
@@ -32,12 +32,18 @@ import {
   q4Tones,
   ScaleWheelSvg,
 } from '../components/chords/ChordDiagrams';
-import { ProgressionPlayTab } from '../components/chords/ProgressionPlayTab';
+import { ProgressionPlayTab, PROG_SETTINGS, ProgressionSettings } from '../components/chords/ProgressionPlayTab';
 import { isProgHash } from '../components/progressions/model.mts';
 import { REINT_PRESETS, DEFAULT_REINT_PRESET_ID } from '../lib/chords/reintPresets.mts';
+import { AllPane, AllTabs, CheckRow, ChipsRow, Chips, ChordBar, DiagramCard, SelectRow, StepRow, WheelRow } from '../components/chords/AllParts';
+import { INVERSIONS, lowestFret, matrixForms, nextFifth, toneClass } from '../components/chords/allMusic';
+import { BPM_RANGE, noteClass, stepBpm, validBpm } from '../components/chords/guidedMusic';
+import { BoardLegend, BoardScroller, BpmCounter, Counter, Counters, PracticeTransport, type LegendKind } from '../components/chords/PracticeConsole';
+import { useBpms, usePracticeLoop } from '../components/chords/usePracticeLoop';
 import styles from './ChordsPage.module.css';
+import guided from '../components/chords/GuidedPractice.module.css';
 import { GuidedPractice } from '../components/chords/GuidedPractice';
-import { scaleSequence, toneSequence } from '../components/chords/practiceNotes';
+import { roundTrip, scaleSequence, toneSequence } from '../components/chords/practiceNotes';
 
 export type ChordTabId = 'scale' | 'tone' | 'matrix' | 'circle' | 'reint' | 'tf' | 'ds' | 'prog';
 
@@ -69,6 +75,14 @@ const INV_NAME_KEYS: readonly I18nKey[] = [
   'chords.invSecond',
   'chords.invThird',
 ];
+const INV_SHORT_KEYS: readonly I18nKey[] = [
+  'chords.invShortRoot',
+  'chords.invShortFirst',
+  'chords.invShortSecond',
+  'chords.invShortThird',
+];
+/** 근음을 뺀 가이드톤 도수(sus4의 4도 포함) */
+const GUIDE_DEGREES = ['3', 'b3', '7', 'b7', 'bb7', '4'];
 
 const FAM_LABEL_KEY: Record<string, I18nKey> = {
   maj: 'chords.famMaj',
@@ -82,12 +96,6 @@ const FAM_LABEL_KEY: Record<string, I18nKey> = {
 const ROLE_KEY: Record<string, I18nKey> = {
   '경과': 'chords.rolePassing', // i18n-keep: 엔진 role 매핑 키(D8)
   'IV (리디안)': 'chords.roleLydianFourth', // i18n-keep: 엔진 role 매핑 키(D8)
-};
-
-const DS_NAME_KEY: Record<DoubleStopIntervalId, I18nKey> = {
-  '3rd': 'chords.dsNameThird',
-  '6th': 'chords.dsNameSixth',
-  '4th': 'chords.dsNameFourth',
 };
 
 // "#matrix" → 'matrix', "#prog?c=…" → 'prog' (CH-5b), 그 밖은 null
@@ -118,6 +126,7 @@ export const DOUBLE_STOP_SCALES: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'pentMin', name: 'Pentatonic Minor' },
 ];
 
+const octaveName = (pitch: number) => `${CT.NAMES[CT.pc(pitch)]}${Math.floor(pitch / 12) - 1}`;
 const NOTE_OPTIONS: AppSelectOption[] = CT.NAMES.map((name, i) => ({ value: String(i), label: name }));
 const SCALE_OPTIONS: AppSelectOption[] = CT.SCALES.map((s) => ({ value: s.id, label: s.name }));
 const CC_TOP_OPTIONS: AppSelectOption[] = [2, 9, 4, 6, 1, 8, 3, 10, 5, 0, 7].map((iv) => ({
@@ -126,7 +135,7 @@ const CC_TOP_OPTIONS: AppSelectOption[] = [2, 9, 4, 6, 1, 8, 3, 10, 5, 0, 7].map
 }));
 const RI_KEYBOARD_NOTE_OPTIONS: AppSelectOption[] = Array.from({ length: 48 }, (_, index) => 36 + index).map((pitch) => ({
   value: String(pitch),
-  label: `${CT.NAMES[CT.pc(pitch)]}${Math.floor(pitch / 12) - 1}`,
+  label: octaveName(pitch),
 }));
 const DS_SCALE_OPTIONS: AppSelectOption[] = DOUBLE_STOP_SCALES.map((s) => ({ value: s.id, label: s.name }));
 
@@ -134,12 +143,45 @@ export function isCagedUnsupportedScale(scaleId: string): boolean {
   return scaleId === 'harmMinor' || scaleId === 'melMinor';
 }
 
+const DS_NAME_KEY: Record<DoubleStopIntervalId, I18nKey> = {
+  '3rd': 'guided.third',
+  '6th': 'guided.sixth',
+  '4th': 'guided.fourth',
+};
+
 const START_PAT: ReadonlyArray<{ v: number; labelKey: I18nKey }> = [
   { v: 0, labelKey: 'chords.scaleStartRoot' },
   { v: 1, labelKey: 'chords.scaleStartThird' },
   { v: 2, labelKey: 'chords.scaleStartFifth' },
   { v: 3, labelKey: 'chords.scaleStartSeventh' },
 ];
+
+const DIRECTIONS = [
+  { value: 'up', labelKey: 'chords.dsAscending' },
+  { value: 'down', labelKey: 'chords.dsDescending' },
+  { value: 'round', labelKey: 'chords.dsRoundtrip' },
+] as const;
+type Direction = (typeof DIRECTIONS)[number]['value'];
+
+/** 오름차순 목록을 고른 방향으로 */
+function ordered<T>(ascending: T[], direction: Direction): T[] {
+  return direction === 'up' ? ascending : direction === 'down' ? [...ascending].reverse() : roundTrip(ascending);
+}
+
+type BpmId = 'scale' | 'tone' | 'matrix' | 'circle' | 'reint' | 'ds' | 'prog';
+const INITIAL_BPM: Record<BpmId, string> = { scale: '90', tone: '80', matrix: '70', circle: '60', reint: '90', ds: '75', prog: '80' };
+/** 2-5-1 탐색은 빠르기 칸이 없다. 코드 하나의 길이(초) */
+const TF_CHORD_SECONDS = 1.6;
+
+const bassMidi = (root: number) => 36 + CT.pc(root) + (CT.pc(root) < 4 ? 12 : 0);
+/** 재생 중인 그림의 음을 지금 칠 음으로 그린다 */
+const lit = <N extends object>(notes: readonly N[], now: boolean) => now ? notes.map((note) => ({ ...note, now })) : [...notes];
+
+/** 해석한 도수를 음에 붙인다. 해석이 없으면 음이름만 */
+const withDegrees = <N extends { pitch: number }>(notes: readonly N[], degrees?: readonly string[]) => notes.map((note, i) => {
+  const deg = degrees ? degrees[i] : CT.NAMES[CT.pc(note.pitch)];
+  return { ...note, deg, cls: deg === 'R' ? 'root' : degrees && GUIDE_DEGREES.includes(deg) ? 'guide' : 'other' };
+});
 
 const ROMAN: Record<'major' | 'minor', string[]> = {
   major: ['ii', 'V', 'I'],
@@ -164,11 +206,14 @@ export function ChordsPage(): React.ReactElement {
   }, []);
   return tabFromHash(hash) ? <LegacyChords /> : <GuidedPractice key={hash} />;
 }
-
 function LegacyChords(): React.ReactElement {
   useEffect(() => {
     document.title = '악기 연습실'; // i18n-keep: RZ3-4 소스 문자열 단언
   }, []);
+
+  const wide = useMedia('(min-width: 1000px)');
+  const loop = usePracticeLoop();
+  const bpms = useBpms(INITIAL_BPM);
 
   // 초기 탭 결정
   const [instrumentKind, setInstrumentKind] = useState<'guitar' | 'bass' | 'keyboard'>('guitar');
@@ -187,6 +232,7 @@ function LegacyChords(): React.ReactElement {
   });
   const supportedTabs: readonly ChordTabId[] = instrumentKind === 'bass' ? ['scale', 'tone']
     : instrumentKind === 'keyboard' ? ['scale', 'tone', 'reint', 'tf', 'prog'] : CHORD_TABS.map((tab) => tab.id);
+  const tabs = useMemo(() => CHORD_TABS.filter((tab) => supportedTabs.includes(tab.id)), [instrumentKind]);
   const activeTab = supportedTabs.includes(storedTab) ? storedTab : 'scale';
   const isKeyboard = instrumentKind === 'keyboard';
   const [guitarTuning, setGuitarTuning] = useState<TuningId>('g6');
@@ -195,13 +241,11 @@ function LegacyChords(): React.ReactElement {
   const availableTunings = CT.TUNINGS.filter((tuning) => tuning.kind === instrumentKind);
 
   function changeInstrument(next: typeof instrumentKind) {
-    stopAllTransports();
+    loop.reset();
     const tabs: readonly ChordTabId[] = next === 'bass' ? ['scale', 'tone']
       : next === 'keyboard' ? ['scale', 'tone', 'reint', 'tf', 'prog'] : CHORD_TABS.map((tab) => tab.id);
     const tab = tabs.includes(activeTab) ? activeTab : 'scale';
     setInstrumentKind(next);
-    setDsInst(guitarTuning);
-    setDsPair(getSafeDoubleStopPair(CT.TUNING_BY[guitarTuning].open.length, dsInterval, dsPair));
     setActiveTab(tab);
     setScPos(0);
     setScCi(0);
@@ -213,23 +257,33 @@ function LegacyChords(): React.ReactElement {
   function changeTuning(id: TuningId) {
     const tuning = CT.TUNING_BY[id];
     if (!tuning) return;
-    if (tuning.kind !== instrumentKind) { changeInstrument(tuning.kind); }
-    stopAllTransports();
+    loop.reset();
     if (tuning.kind === 'bass') setBassTuning(id); else setGuitarTuning(id);
-    setDsInst(id);
     setDsPair(getSafeDoubleStopPair(tuning.open.length, dsInterval, dsPair));
     setScZoom(tuning.frets - 12);
     setScPos(0);
   }
 
-  function playInstrumentChord(midis: number[], when?: number, dur = 1.4) {
+  function playInstrumentNote(midi: number, when: number, dur = 0.55) {
+    if (isKeyboard) audioEngine.keyboard(midi, when, dur);
+    else if (instrumentKind === 'bass') audioEngine.bassPluck(midi, when, dur);
+    else audioEngine.pluck(midi, when, dur);
+  }
+
+  function playInstrumentChord(midis: number[], when: number, dur = 1.4) {
     if (isKeyboard) midis.forEach((midi) => audioEngine.keyboard(midi, when, dur));
     else audioEngine.chord(midis, when, dur);
   }
 
-  function playInstrumentBass(midi: number, when?: number, dur = 1.2) {
-    if (isKeyboard) audioEngine.keyboard(36 + CT.pc(midi), when, dur);
-    else audioEngine.bass(midi, when, dur);
+  function playInstrumentBass(root: number, when: number, dur = 1.2) {
+    if (isKeyboard) audioEngine.keyboard(36 + CT.pc(root), when, dur);
+    else audioEngine.bass(bassMidi(root), when, dur);
+  }
+
+  /** 고른 값이 바뀌면 멈추고 바퀴를 0으로 돌린다 */
+  function pick(change: () => void) {
+    loop.reset();
+    change();
   }
 
   // 진행 연주 탭이 받은 해시("#prog?c=…") — 다른 탭에 갔다 돌아와도 같은 진행을 연다
@@ -237,29 +291,9 @@ function LegacyChords(): React.ReactElement {
     typeof window !== 'undefined' && isProgHash(window.location.hash) ? window.location.hash : ''
   );
 
-  // 전역 타이머 관리 레프
-  const timersRef = useRef<number[]>([]);
-  const intervalsRef = useRef<number[]>([]);
-
-  function stopAllTransports() {
-    intervalsRef.current.forEach((id) => window.clearInterval(id));
-    intervalsRef.current = [];
-    timersRef.current.forEach((id) => window.clearTimeout(id));
-    timersRef.current = [];
-    setScPlaying(false);
-    setScNow(null);
-    setTonePlaying(false);
-    setToneIdx(-1);
-    setMxPlaying(false);
-    setCcPlaying(false);
-    setRiPlaying(false);
-    setTfPlaying(false);
-    setDsPlaying(false);
-  }
-
   function handleTabChange(tabId: ChordTabId) {
     if (!supportedTabs.includes(tabId)) tabId = 'scale';
-    stopAllTransports();
+    loop.reset();
     setActiveTab(tabId);
     try {
       localStorage.setItem('ulp:tab', tabId);
@@ -278,7 +312,7 @@ function LegacyChords(): React.ReactElement {
       if (requested && requested !== h) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${h}`);
       if (h === 'prog') setProgHash(window.location.hash === '#prog' ? '' : window.location.hash);
       if (h && h !== activeTab) {
-        stopAllTransports();
+        loop.reset();
         setActiveTab(h);
         try {
           localStorage.setItem('ulp:tab', h);
@@ -290,7 +324,6 @@ function LegacyChords(): React.ReactElement {
     window.addEventListener('hashchange', handleHashChange);
     return () => {
       window.removeEventListener('hashchange', handleHashChange);
-      stopAllTransports();
     };
   }, [activeTab, instrumentKind]);
 
@@ -305,13 +338,10 @@ function LegacyChords(): React.ReactElement {
   const [scDir, setScDir] = useState<1 | -1>(1);
   const [scBars, setScBars] = useState<number>(0);
   const [scRange, setScRange] = useState<'oct' | 'pos'>('oct');
-  const [scBpm, setScBpm] = useState<number>(90);
   const [scRootOnly, setScRootOnly] = useState<boolean>(false);
   const [scCi, setScCi] = useState<number>(0);
   const [scZoom, setScZoom] = useState<number>(10);
   const [scPos, setScPos] = useState<number>(0);
-  const [scNow, setScNow] = useState<{ s: number; f: number } | null>(null);
-  const [scPlaying, setScPlaying] = useState<boolean>(false);
 
   const scTuning = CT.TUNING_BY[selectedTuning];
   const scIsCagedUnsupported = isCagedUnsupportedScale(scType);
@@ -320,139 +350,78 @@ function LegacyChords(): React.ReactElement {
   const scNpsOn = !isKeyboard && CT.nps3Supported(scType, selectedTuning);
   const scEffNps = scNpsOn ? scNps : 0;
   const scCircleList = useMemo(() => CT.scaleCircle(scRoot, scType, scDir), [scRoot, scType, scDir]);
-  const scCurrentKey = scMode === 'circle' ? scCircleList[scCi] : CT.scaleInfo(scRoot, scType);
-
-  // 블럭 자동 맞춤
-  const scActiveBlockObj = useMemo(() => {
-    if (scEffBlock <= 0) return null;
-    const blocks = CT.scaleBlocks(scCurrentKey.root, scType, scTuning.open, scTuning.frets);
-    return blocks.find((b) => b.blockId === scEffBlock) || blocks[0] || null;
-  }, [scEffBlock, scCurrentKey.root, scType, scTuning.open, scTuning.frets]);
-
-  const scNpsForm = useMemo(
-    () => (scEffNps > 0 ? CT.scaleNps3(scCurrentKey.root, scType, selectedTuning, scEffNps) : null),
-    [scEffNps, scCurrentKey.root, scType, selectedTuning]
-  );
-  // 활성 폼 일반화(명세 §7.3): CAGED 블럭과 3NPS 포지션이 같은 경로로 지판·재생에 들어간다.
-  const scActiveForm = scActiveBlockObj || scNpsForm;
-
-  useEffect(() => {
-    if (scActiveForm) {
-      const maxF = scTuning.frets;
-      const count = maxF + 1 - scZoom;
-      const targetLo = Math.max(0, scActiveForm.lo - 1);
-      const targetHi = Math.min(maxF, scActiveForm.hi + 1);
-      if (targetLo < scPos || targetHi > scPos + count - 1) {
-        setScPos(Math.max(0, Math.min(maxF + 1 - count, targetLo)));
-      }
-    }
-  }, [scActiveForm, scTuning.frets, scZoom]);
 
   const scWindowCount = scTuning.frets + 1 - scZoom;
   const scWinLo = Math.max(0, Math.min(scPos, scTuning.frets + 1 - scWindowCount));
   const scWinHi = scWinLo + scWindowCount - 1;
 
-  const scSeqNotes = useMemo(
-    () => scaleSequence(isKeyboard, scCurrentKey, scType, scRange, scTuning, scWinLo, scWinHi, scActiveForm),
-    [isKeyboard, scCurrentKey, scType, scRange, scTuning, scWinLo, scWinHi, scActiveForm],
-  );
-  const scSequenceRef = useRef(scSeqNotes);
-  scSequenceRef.current = scSeqNotes;
+  /** 순환 자리 ci의 키·폼·칠 순서. 재생 중 다음 키의 첫 음도 여기서 바로 구한다 */
+  function scaleAt(ci: number) {
+    const key = scMode === 'circle' ? scCircleList[ci] : CT.scaleInfo(scRoot, scType);
+    const blocks = scEffBlock > 0 ? CT.scaleBlocks(key.root, scType, scTuning.open, scTuning.frets) : [];
+    const nps = scEffNps > 0 ? CT.scaleNps3(key.root, scType, selectedTuning, scEffNps) : null;
+    // 활성 폼 일반화(명세 §7.3): CAGED 블럭과 3NPS 포지션이 같은 경로로 지판·재생에 들어간다.
+    const form = blocks.find((b) => b.blockId === scEffBlock) || blocks[0] || nps;
+    return { key, nps, form, seq: scaleSequence(isKeyboard, key, scType, scRange, scTuning, scWinLo, scWinHi, form) };
+  }
+  const scale = useMemo(() => scaleAt(scCi),
+    [scCi, scMode, scCircleList, scRoot, scType, scEffBlock, scEffNps, selectedTuning, isKeyboard, scRange, scWinLo, scWinHi]);
+  const { key: scCurrentKey, nps: scNpsForm, form: scActiveForm, seq: scSeqNotes } = scale;
+  const scNow = activeTab === 'scale' && loop.step != null ? scSeqNotes[loop.step] : undefined;
+
+  useEffect(() => {
+    if (scActiveForm) {
+      const maxF = scTuning.frets;
+      const targetLo = Math.max(0, scActiveForm.lo - 1);
+      const targetHi = Math.min(maxF, scActiveForm.hi + 1);
+      if (targetLo < scPos || targetHi > scPos + scWindowCount - 1) {
+        setScPos(Math.max(0, Math.min(maxF + 1 - scWindowCount, targetLo)));
+      }
+    }
+  }, [scActiveForm, scTuning.frets, scZoom]);
 
   const scBoardNotes = useMemo<DiagramNote[]>(() => {
-    const raw = CT.scaleOnBoard(scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi);
-    const blkKeySet = scActiveForm
-      ? new Set(scActiveForm.notes.map((n) => `${n.s}:${n.f}`))
-      : null;
-    const lrKey = scActiveForm
-      ? scActiveForm.notes.find((n) => n.isLowestRoot)
-      : null;
-    const lrKeyStr = lrKey ? `${lrKey.s}:${lrKey.f}` : '';
+    const inForm = scActiveForm && new Set(scActiveForm.notes.map((n) => `${n.s}:${n.f}`));
+    const lowest = scActiveForm?.notes.find((n) => n.isLowestRoot);
+    return CT.scaleOnBoard(scCurrentKey.root, scType, scTuning.open, scWinLo, scWinHi).map((n) => ({
+      ...n,
+      cls: noteClass(n.pitch, scCurrentKey.root),
+      now: !!scNow && scNow.s === n.s && scNow.f === n.f,
+      ctx: !!inForm && !inForm.has(`${n.s}:${n.f}`),
+      press: !!inForm && inForm.has(`${n.s}:${n.f}`),
+      lowestRoot: !!lowest && lowest.s === n.s && lowest.f === n.f,
+      moved: scMode === 'circle' && !!scCurrentKey.added?.includes(n.name),
+    })).filter((n) => !scRootOnly || n.isRoot || n.now);
+  }, [scCurrentKey, scType, scTuning.open, scWinLo, scWinHi, scActiveForm, scNow, scMode, scRootOnly]);
 
-    return raw
-      .map((n) => {
-        const isNow = !!scNow && scNow.s === n.s && scNow.f === n.f;
-        const keyStr = `${n.s}:${n.f}`;
-        const isPress = blkKeySet ? blkKeySet.has(keyStr) : true;
-        const isLowest = scActiveForm ? keyStr === lrKeyStr : false;
-        return {
-          s: n.s,
-          f: n.f,
-          pitch: n.pitch,
-          deg: n.deg,
-          name: n.name,
-          cls: n.isRoot ? 'root' : 'guide',
-          now: isNow,
-          ctx: blkKeySet ? !isPress : false,
-          press: blkKeySet ? isPress : false,
-          lowestRoot: isLowest,
-          isLowestRoot: isLowest,
-          moved: scMode === 'circle' && scCurrentKey.added?.includes(n.name),
-          text: scLabel === 'name' ? n.name : scLabel === 'deg' ? n.deg : '',
-        };
-      })
-      .filter((n) => !scRootOnly || n.cls === 'root' || n.now);
-  }, [
-    scCurrentKey,
-    scType,
-    scTuning.open,
-    scWinLo,
-    scWinHi,
-    scActiveForm,
-    scNow,
-    scMode,
-    scLabel,
-    scRootOnly,
-  ]);
-
-  function scPlayNote(midi: number, t?: number, dur = 0.55) {
-    if (isKeyboard) audioEngine.keyboard(midi, t, dur);
-    else if (scTuning.kind === 'bass') {
-      audioEngine.bassPluck(midi, t, dur);
-    } else {
-      audioEngine.pluck(midi, t, dur);
-    }
+  function playScale() {
+    let ci = scCi;
+    let index = 0;
+    let beats = 0;
+    let changeKey = false;
+    loop.start(bpms.seconds('scale', 0.5), (when, seconds) => {
+      if (changeKey) {
+        ci = (ci + 1) % 12;
+        index = beats = 0;
+        changeKey = false;
+        setScCi(ci);
+        playInstrumentBass(scCircleList[ci].root, when, 1);
+      }
+      const { seq } = latest.current.scaleAt(ci);
+      const step = index % seq.length;
+      playInstrumentNote(seq[step].pitch, when, seconds * 0.9);
+      if (beats % 2 === 0) audioEngine.click(when, beats % 8 === 0);
+      index = step + 1;
+      beats++;
+      const last = index === seq.length;
+      changeKey = scMode === 'circle' && (scBars ? beats === scBars * 8 : last);
+      return { step, last };
+    });
   }
 
-  function toggleScPlay() {
-    if (scPlaying) {
-      stopAllTransports();
-      setScNow(null);
-      return;
-    }
-    audioEngine.resume();
-    setScPlaying(true);
-    let stepIdx = 0;
-    let localCi = scCi;
-    let seq = scSeqNotes;
-    const intervalMs = (60 / scBpm) * 500; // 8분음표 단위
-
-    const timerId = window.setInterval(() => {
-      seq = scSequenceRef.current;
-      if (seq.length === 0) return;
-      const note = seq[stepIdx % seq.length];
-      const nowTime = audioEngine.now();
-      scPlayNote(note.pitch, nowTime, 0.5);
-      if (stepIdx % 2 === 0) {
-        audioEngine.click(nowTime, stepIdx % 8 === 0);
-      }
-      setScNow({ s: note.s, f: note.f });
-
-      stepIdx++;
-      if (scMode === 'circle' && scBars > 0 && stepIdx >= scBars * 8) {
-        stepIdx = 0;
-        localCi = (localCi + 1) % 12;
-        setScCi(localCi);
-        playInstrumentBass(36 + scCircleList[localCi].root, audioEngine.now(), 1.0);
-      } else if (stepIdx >= seq.length && scMode === 'circle' && scBars === 0) {
-        stepIdx = 0;
-        localCi = (localCi + 1) % 12;
-        setScCi(localCi);
-        playInstrumentBass(36 + scCircleList[localCi].root, audioEngine.now(), 1.0);
-      }
-    }, intervalMs);
-
-    intervalsRef.current.push(timerId);
+  function moveScaleKey(ci: number) {
+    pick(() => setScCi(CT.pc(ci)));
+    loop.audition((when) => playInstrumentBass(scCircleList[CT.pc(ci)].root, when));
   }
 
   // ================= 2. 코드톤 지도 상태 =================
@@ -460,91 +429,34 @@ function LegacyChords(): React.ReactElement {
   const [toneStart, setToneStart] = useState<number>(0);
   const [toneNear, setToneNear] = useState<number>(3);
   const [toneQ, setToneQ] = useState<string>('maj7');
-  const [toneDir, setToneDir] = useState<'up' | 'down' | 'round'>('up');
+  const [toneDir, setToneDir] = useState<Direction>('up');
   const [toneAuto, setToneAuto] = useState<boolean>(false);
-  const [toneBpm, setToneBpm] = useState<number>(80);
-  const [toneIdx, setToneIdx] = useState<number>(-1);
-  const [tonePlaying, setTonePlaying] = useState<boolean>(false);
 
-  const toneNotes = useMemo(
-    () => toneSequence(isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, toneQ),
-    [isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, toneQ],
-  );
+  function toneAt(quality: string) {
+    const notes = toneClass(toneSequence(isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, quality), toneRoot);
+    return { notes, order: ordered(notes, toneDir) };
+  }
+  const tone = useMemo(() => toneAt(toneQ), [isKeyboard, selectedTuning, toneRoot, toneStart, toneNear, toneQ, toneDir]);
+  const toneNow = activeTab === 'tone' && loop.step != null ? tone.order[loop.step] : undefined;
+  const toneName = `${CT.NAMES[toneRoot]}${CT.QBY[toneQ].name}`;
 
-  const toneOrderList = useMemo(() => {
-    const up = [...Array(toneNotes.length).keys()];
-    if (toneDir === 'up') return up;
-    if (toneDir === 'down') return [...up].reverse();
-    return up.concat([...up].slice(1, -1).reverse());
-  }, [toneNotes.length, toneDir]);
-
-  const toneBoardNotes = useMemo<DiagramNote[]>(() => {
-    const cur = toneIdx >= 0 ? toneOrderList[toneIdx % toneOrderList.length] : -1;
-    return toneNotes.map((n: any, i: number) => ({
-      ...n,
-      now: i === cur,
-    }));
-  }, [toneNotes, toneIdx, toneOrderList]);
-  const tonePlaybackRef = useRef({ notes: toneNotes, order: toneOrderList, quality: toneQ });
-  tonePlaybackRef.current = { notes: toneNotes, order: toneOrderList, quality: toneQ };
-
-  // tone 탭 지판 가로 스크롤 상자 ref
-  const toneScrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (activeTab !== 'tone') return;
-
-    function adjustToneScroll() {
-      const el = toneScrollRef.current;
-      if (!el) return;
-      if (el.scrollWidth <= el.clientWidth) return;
-      const frets = toneNotes.map((n: any) => n.f).filter((f: any) => typeof f === 'number');
-      const minFret = frets.length > 0 ? Math.min(...frets) : 0;
-      const targetFret = Math.max(0, minFret - 1);
-      // FretboardSvg 기하: L = 30, showOpen = true, xL = 56, fretW = 44
-      const targetX = targetFret === 0 ? 0 : 56 + (targetFret - 1) * 44;
-      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-      el.scrollLeft = scHand === 'left'
-        ? Math.max(0, maxScroll - targetX)
-        : Math.min(targetX, maxScroll);
-    }
-
-    adjustToneScroll();
-    const rafId = requestAnimationFrame(adjustToneScroll);
-    return () => cancelAnimationFrame(rafId);
-  }, [activeTab, toneNotes, scHand]);
-
-  function toggleTonePlay() {
-    if (tonePlaying) {
-      stopAllTransports();
-      setToneIdx(-1);
-      return;
-    }
-    audioEngine.resume();
-    setTonePlaying(true);
+  function playTone() {
+    let quality = toneQ;
+    let { order } = tone;
     let step = 0;
-    const intervalMs = (60 / toneBpm) * 500;
-
-    const timerId = window.setInterval(() => {
-      const latest = tonePlaybackRef.current;
-      if (!latest.order.length) return;
-      const k = step % latest.order.length;
-      const noteIdx = latest.order[k];
-      const n = latest.notes[noteIdx];
-      const nowTime = audioEngine.now();
-      scPlayNote(n.pitch, nowTime, 0.5);
-      if (step % 2 === 0) {
-        audioEngine.click(nowTime, k === 0);
+    loop.start(bpms.seconds('tone', 0.5), (when, seconds) => {
+      if (step === order.length) {
+        step = 0;
+        if (toneAuto) {
+          quality = CT.ARP_Q[(CT.ARP_Q.indexOf(quality) + 1) % CT.ARP_Q.length];
+          order = toneAt(quality).order;
+          setToneQ(quality);
+        }
       }
-      setToneIdx(k);
-      step++;
-      if (k === latest.order.length - 1 && toneAuto) {
-        const qi = CT.ARP_Q.indexOf(latest.quality);
-        setToneQ(CT.ARP_Q[(qi + 1) % CT.ARP_Q.length]);
-      }
-    }, intervalMs);
-
-    intervalsRef.current.push(timerId);
+      playInstrumentNote(order[step].pitch, when, seconds * 0.9);
+      if (step % 2 === 0) audioEngine.click(when, step === 0);
+      return { step, last: ++step === order.length };
+    });
   }
 
   // ================= 3. 보이싱 매트릭스 상태 =================
@@ -552,76 +464,41 @@ function LegacyChords(): React.ReactElement {
   const [mxDrop, setMxDrop] = useState<string>('d2');
   const [mxInv, setMxInv] = useState<number>(0);
   const [mxSetKey, setMxSetKey] = useState<string | null>(null);
+  const [mxNear, setMxNear] = useState<number>(0);
   const [mxQ, setMxQ] = useState<string>('maj7');
+  const [mxAuto, setMxAuto] = useState<boolean>(false);
   const [mxSpan, setMxSpan] = useState<number>(4);
-  const [mxPlace, setMxPlace] = useState<number>(0);
   const [mxBeats, setMxBeats] = useState<number>(4);
-  const [mxBpm, setMxBpm] = useState<number>(70);
-  const [mxCur, setMxCur] = useState<number>(-1);
-  const [mxPlaying, setMxPlaying] = useState<boolean>(false);
 
-  const mxDropStructure = useMemo(
-    () => CT.dropStructure(mxDrop)[mxInv] || [],
-    [mxDrop, mxInv]
-  );
-  const mxPlayableSets = useMemo(
-    () => CT.playableSets(mxDrop, mxInv, mxRoot, mxSpan),
-    [mxDrop, mxInv, mxRoot, mxSpan]
-  );
+  const formsAt = (quality: string) =>
+    matrixForms({ drop: mxDrop, root: mxRoot, quality, span: mxSpan, setKey: mxSetKey, near: mxNear });
+  const mxForms = useMemo(() => formsAt(mxQ), [mxDrop, mxRoot, mxQ, mxSpan, mxSetKey, mxNear]);
+  const mxForm = mxForms[mxInv];
+  const mxName = `${CT.NAMES[mxRoot]}${CT.QBY[mxQ].name}`;
+  const mxPlayable = mxForms.some((form) => form.notes.length);
 
-  // setKey 동기화
-  const activeMxSetObj = useMemo(() => {
-    if (!mxPlayableSets.length) return null;
-    const found = mxPlayableSets.find((s: any) => s.set.join(',') === mxSetKey);
-    return found || mxPlayableSets[0];
-  }, [mxPlayableSets, mxSetKey]);
-
-  useEffect(() => {
-    if (activeMxSetObj && activeMxSetObj.set.join(',') !== mxSetKey) {
-      setMxSetKey(activeMxSetObj.set.join(','));
-      setMxPlace(0);
-    }
-  }, [activeMxSetObj, mxSetKey]);
-
-  const mxPlacements = activeMxSetObj ? activeMxSetObj.placements : [];
-  const safeMxPlace = Math.min(mxPlace, Math.max(0, mxPlacements.length - 1));
-  const mxR0 = mxPlacements.length ? mxPlacements[safeMxPlace].R0 : 0;
-
-  const mxCounts = useMemo(
-    () => CT.countPlayable(mxRoot, mxSpan),
-    [mxRoot, mxSpan]
-  );
-
-  function toggleMxPlay() {
-    if (mxPlaying) {
-      stopAllTransports();
-      setMxCur(-1);
-      return;
-    }
-    if (!activeMxSetObj) return;
-    audioEngine.resume();
-    setMxPlaying(true);
+  function playMatrix() {
+    let quality = mxQ;
+    let forms = mxForms;
     let beat = 0;
-    const intervalMs = (60 / mxBpm) * 1000;
-
-    const timerId = window.setInterval(() => {
-      const qIdx = Math.floor(beat / mxBeats) % CT.Q4.length;
-      const k = beat % mxBeats;
-      const nowTime = audioEngine.now();
-      audioEngine.click(nowTime, k === 0);
-      if (k === 0) {
-        const qId = CT.Q4[qIdx].id;
-        const a = CT.atR0(mxDropStructure, activeMxSetObj.set, mxR0, qId);
-        if (a.valid) {
-          playInstrumentChord(pitchesOf(a.notes), nowTime, (60 / mxBpm) * mxBeats * 0.9);
-        }
-        setMxCur(qIdx);
-        setMxQ(qId);
+    loop.start(bpms.seconds('matrix', 1), (when, seconds) => {
+      const round = beat % (mxBeats * 4);
+      const step = Math.floor(round / mxBeats);
+      const inversion = (mxInv + step) % 4;
+      if (beat && round === 0 && mxAuto) {
+        quality = CT.Q4[(CT.Q4.findIndex((q) => q.id === quality) + 1) % CT.Q4.length].id;
+        forms = formsAt(quality);
+        setMxQ(quality);
+      }
+      audioEngine.click(when, round % mxBeats === 0);
+      if (round % mxBeats === 0) {
+        setMxInv(inversion);
+        const { notes } = forms[inversion];
+        if (notes.length) playInstrumentChord(pitchesOf(notes), when, seconds * mxBeats * 0.9);
       }
       beat++;
-    }, intervalMs);
-
-    intervalsRef.current.push(timerId);
+      return { step, last: round === mxBeats * 4 - 1 };
+    });
   }
 
   // ================= 4. 탑노트 5도권 상태 =================
@@ -635,20 +512,16 @@ function LegacyChords(): React.ReactElement {
   const [ccTopSnd, setCcTopSnd] = useState<boolean>(true);
   const [ccSkip, setCcSkip] = useState<boolean>(true);
   const [ccBeats, setCcBeats] = useState<number>(4);
-  const [ccBpm, setCcBpm] = useState<number>(60);
-  const [ccAllOpen, setCcAllOpen] = useState<boolean>(false);
-  const [ccPlaying, setCcPlaying] = useState<boolean>(false);
 
   const ccStepsList = useMemo(() => CT.circleSteps(ccRoot, ccIv), [ccRoot, ccIv]);
   const ccTopFret = useMemo(
-    () => CT.topFret(ccStr, ccStepsList[0]?.topPc ?? 0, ccNear),
+    () => CT.topFret(ccStr, ccStepsList[0].topPc, ccNear),
     [ccStr, ccStepsList, ccNear]
   );
-  const ccCurrentStep = ccStepsList[ccIdx % 12];
-  const ccNextStep = ccStepsList[(ccIdx + 1) % 12];
+  const ccCurrentStep = ccStepsList[ccIdx];
 
   const ccHintsList = useMemo(() => {
-    if (!ccCurrentStep || !ccCurrentStep.q) return [];
+    if (!ccHint || !ccCurrentStep.q) return [];
     const vs = GE.genVoicings(ccCurrentStep.root, ccCurrentStep.q, {
       lo: Math.max(1, ccTopFret - 4),
       hi: ccTopFret + 3,
@@ -675,61 +548,45 @@ function LegacyChords(): React.ReactElement {
       if (picked.length >= 3) break;
     }
     return picked;
-  }, [ccCurrentStep, ccTopFret, ccStr]);
+  }, [ccHint, ccCurrentStep, ccTopFret, ccStr]);
+  const ccHintShown = ccHintsList[ccHsel] ?? ccHintsList[0];
 
-  function ccStepSound(stepIdx: number) {
-    const st = ccStepsList[stepIdx % 12];
-    const nowTime = audioEngine.now() + 0.02;
-    playInstrumentBass(36 + CT.pc(st.root) + (CT.pc(st.root) < 4 ? 12 : 0), nowTime, 1.2);
-    if (ccTopSnd) {
-      audioEngine.pluck(CT.OPEN[ccStr] + ccTopFret, nowTime + 0.01, 1.2);
-    }
+  function soundStep(index: number, when: number, dur = 1.2) {
+    playInstrumentBass(ccStepsList[index].root, when, dur);
+    if (ccTopSnd) audioEngine.pluck(CT.OPEN[ccStr] + ccTopFret, when + 0.01, dur);
   }
 
-  function ccMove(delta: number) {
-    let nextIdx = (ccIdx + delta + 12) % 12;
-    if (ccSkip && ccPlaying && !ccStepsList[nextIdx].q) {
-      nextIdx = (nextIdx + delta + 12) % 12;
-    }
-    setCcIdx(nextIdx);
-    setCcHsel(0);
-    ccStepSound(nextIdx);
+  function chooseStep(index: number) {
+    pick(() => {
+      setCcIdx(CT.pc(index));
+      setCcHsel(0);
+    });
+    loop.audition((when) => soundStep(CT.pc(index), when));
   }
 
-  function toggleCcPlay() {
-    if (ccPlaying) {
-      stopAllTransports();
-      return;
-    }
-    audioEngine.resume();
-    setCcPlaying(true);
+  function playCircle() {
+    const skip = ccSkip && ccStepsList.some((step: any) => step.q);
+    const playableFrom = (index: number) => {
+      while (skip && !ccStepsList[index % 12].q) index++;
+      return index % 12;
+    };
+    const first = playableFrom(ccIdx);
+    let index = first;
     let beat = 0;
-    let localIdx = ccIdx;
-    const intervalMs = (60 / ccBpm) * 1000;
-
-    const timerId = window.setInterval(() => {
-      const k = beat % ccBeats;
-      const nowTime = audioEngine.now();
-      audioEngine.click(nowTime, k === 0);
-      if (k === 0) {
-        if (beat > 0) {
-          localIdx = (localIdx + 1) % 12;
-          if (ccSkip && !ccStepsList[localIdx].q) {
-            localIdx = (localIdx + 1) % 12;
-          }
-          setCcIdx(localIdx);
-        }
-        const st = ccStepsList[localIdx];
-        const dur = (60 / ccBpm) * ccBeats * 0.95;
-        playInstrumentBass(36 + CT.pc(st.root) + (CT.pc(st.root) < 4 ? 12 : 0), nowTime, dur);
-        if (ccTopSnd) {
-          audioEngine.pluck(CT.OPEN[ccStr] + ccTopFret, nowTime + 0.01, dur);
-        }
+    loop.start(bpms.seconds('circle', 1), (when, seconds) => {
+      if (beat === ccBeats) {
+        beat = 0;
+        index = playableFrom(index + 1);
+      }
+      audioEngine.click(when, beat === 0);
+      if (beat === 0) {
+        setCcIdx(index);
+        setCcHsel(0);
+        soundStep(index, when, seconds * ccBeats * 0.95);
       }
       beat++;
-    }, intervalMs);
-
-    intervalsRef.current.push(timerId);
+      return { step: index, last: beat === ccBeats && playableFrom(index + 1) === first };
+    });
   }
 
   // ================= 5. 코드 재해석 상태 =================
@@ -739,8 +596,7 @@ function LegacyChords(): React.ReactElement {
   const [riPreset, setRiPreset] = useState<string>(DEFAULT_REINT_PRESET_ID);
   const [riPick, setRiPick] = useState<number | null>(0);
   const [riKey, setRiKey] = useState<number>(0);
-  const [riBpm, setRiBpm] = useState<number>(90);
-  const [riPlaying, setRiPlaying] = useState<boolean>(false);
+  const [riShowQuiz, setRiShowQuiz] = useState(false);
 
   // 퀴즈 상태
   const [quizScore, setQuizScore] = useState<{ score: number; n: number }>({ score: 0, n: 0 });
@@ -764,19 +620,7 @@ function LegacyChords(): React.ReactElement {
   const riInterpretList = useMemo(() => CT.interpret(riNotes), [riNotes]);
   const riSelectedInterp = riPick != null ? riInterpretList[riPick] : null;
 
-  const riDegNotes = useMemo<DiagramNote[]>(() => {
-    return riNotes.map((n, i) => {
-      const d = riSelectedInterp ? riSelectedInterp.degs[i] : CT.NAMES[CT.pc(n.pitch)];
-      const cls = !riSelectedInterp
-        ? ''
-        : d === 'R'
-        ? 'root'
-        : ['3', 'b3', '7', 'b7', 'bb7', '4'].includes(d)
-        ? 'guide'
-        : '';
-      return { s: n.s, f: n.f, deg: d, cls };
-    });
-  }, [riNotes, riSelectedInterp]);
+  const riDegNotes = useMemo(() => withDegrees(riNotes, riSelectedInterp?.degs), [riNotes, riSelectedInterp]);
 
   const riSwapPlan = useMemo(() => {
     if (riNotes.length < 3) return [];
@@ -797,6 +641,8 @@ function LegacyChords(): React.ReactElement {
       return { ro, it, notes: tn, name, d };
     });
   }, [riNotes, riKey, riInterpretList, isKeyboard]);
+  const riNow = activeTab === 'reint' && loop.step != null ? Math.min(loop.step, 2) : -1;
+  const riBlocked = riNotes.length < 3 ? t('chords.reintNeedNotes') : riInterpretList.length ? '' : t('chords.errNoReadableChord');
 
   function startNewQuiz() {
     const p = REINT_PRESETS[Math.floor(Math.random() * REINT_PRESETS.length)];
@@ -852,39 +698,32 @@ function LegacyChords(): React.ReactElement {
     startNewQuiz();
   }, [isKeyboard]);
 
-  function toggleRiPlay() {
-    if (riPlaying) {
-      stopAllTransports();
-      return;
-    }
-    audioEngine.resume();
-    setRiPlaying(true);
+  /** 찍은 음이 바뀌면 직접 찍기로 두고 첫 해석을 고른다 */
+  function changeShape(change: () => void) {
+    pick(() => {
+      change();
+      setRiPreset('custom');
+      setRiPick(0);
+    });
+  }
+
+  function playReint() {
     let beat = 0;
-    const intervalMs = (60 / riBpm) * 1000;
-
-    const timerId = window.setInterval(() => {
-      const bar = Math.floor(beat / 4) % 4;
+    loop.start(bpms.seconds('reint', 1), (when, seconds) => {
+      const bar = Math.floor(beat / 4);
       const k = beat % 4;
-      const nowTime = audioEngine.now();
-      audioEngine.click(nowTime, k === 0);
       const p = riSwapPlan[Math.min(bar, 2)];
-      const spb = 60 / riBpm;
-      if (p) {
-        if (k === 0) {
-          playInstrumentBass(36 + p.ro.root + (p.ro.root < 4 ? 12 : 0), nowTime, spb * 3.8);
-        }
-        if ((k === 0 || k === 2) && !p.none) {
-          playInstrumentChord(pitchesOf(p.notes), nowTime + 0.01, spb * 1.8);
-        }
-      }
-      beat++;
-    }, intervalMs);
-
-    intervalsRef.current.push(timerId);
+      audioEngine.click(when, k === 0);
+      if (k === 0) playInstrumentBass(p.ro.root, when, seconds * 3.8);
+      if (k % 2 === 0 && p.notes) playInstrumentChord(pitchesOf(p.notes), when + 0.01, seconds * 1.8);
+      beat = (beat + 1) % 16;
+      return { step: bar, last: beat === 0 };
+    });
   }
 
   // ================= 6. 2-5-1 탐색 상태 =================
-  const [tfKind, setTfKind] = useState<'major' | 'minor'>('major');
+  type TfKind = 'major' | 'minor';
+  const [tfKind, setTfKind] = useState<TfKind>('major');
   const [tfLo, setTfLo] = useState<number>(5);
   const [tfHi, setTfHi] = useState<number>(8);
   const [tfProot, setTfProot] = useState<number>(9);
@@ -894,23 +733,26 @@ function LegacyChords(): React.ReactElement {
   const [tfUsePent, setTfUsePent] = useState<boolean>(true);
   const [tfVariants, setTfVariants] = useState<boolean>(false);
   const [tfStatus, setTfStatus] = useState<string>('');
-  const [tfResults, setTfResults] = useState<{ keyboard: boolean; results: any[] }>({ keyboard: false, results: [] });
-  const tfOkList = tfResults.keyboard === isKeyboard ? tfResults.results : [];
+  /** 찾을 때 쓴 조건을 결과와 함께 둔다. 설정만 바꾼 동안 그림과 라벨이 어긋나지 않게 */
+  const [tfFound, setTfFound] = useState<{ keyboard: boolean; kind: TfKind; lo: number; hi: number; keys: any[] }>(
+    { keyboard: false, kind: 'major', lo: 5, hi: 8, keys: [] });
+  const tfKeys = tfFound.keyboard === isKeyboard ? tfFound.keys : [];
   const [tfKey, setTfKey] = useState<number | null>(null);
   const [tfP, setTfP] = useState<number>(0);
   const [tfC, setTfC] = useState<number>(0);
-  const [tfPlaying, setTfPlaying] = useState<boolean>(false);
+  const tfTimer = useRef<number>();
 
-  function runTfSearch() {
-    stopAllTransports();
+  function runTfSearch(kind: TfKind = tfKind) {
+    loop.reset();
     setTfStatus(t('chords.tfSearching'));
-    const timerId = window.setTimeout(() => {
+    window.clearTimeout(tfTimer.current);
+    tfTimer.current = window.setTimeout(() => {
       const lo = tfLo;
       const hi = Math.max(lo, tfHi);
       let res: any[];
       if (isKeyboard) {
         const pent = GE.pentPcs(tfProot, tfPtype);
-        const qualities = tfKind === 'major' ? [['m7', 'm9', 'm11'], ['7', '9', '13'], ['maj7', 'maj9', '6']]
+        const qualities = kind === 'major' ? [['m7', 'm9', 'm11'], ['7', '9', '13'], ['maj7', 'maj9', '6']]
           : [['m7b5'], ['7', '9', '13'], ['m7', 'm6', 'm9']];
         res = Array.from({ length: 12 }, (_, key) => {
           const paths = Array.from({ length: tfVariants ? 3 : 1 }, (_, variant) => {
@@ -930,7 +772,7 @@ function LegacyChords(): React.ReactElement {
           return { key, paths };
         });
       } else res = GE.search251({
-        kind: tfKind,
+        kind,
         lo,
         hi,
         variants: tfVariants,
@@ -941,1790 +783,761 @@ function LegacyChords(): React.ReactElement {
       });
       const ok = res.filter((k: any) => k.paths.length);
       setTfStatus(isKeyboard ? t('chords.keyboardTfResults', { count: ok.length }) : t('chords.tfResultStatus', { lo, hi, count: ok.length }));
-      setTfResults({ keyboard: isKeyboard, results: ok });
-      if (!ok.some((k: any) => k.key === tfKey)) {
-        setTfKey(ok.length ? ok[0].key : null);
-        setTfP(0);
-        setTfC(0);
-      }
+      setTfFound({ keyboard: isKeyboard, kind, lo, hi, keys: ok });
+      setTfKey((key) => ok.some((k: any) => k.key === key) ? key : ok[0]?.key ?? null);
+      setTfP(0);
+      setTfC(0);
     }, 20);
-    timersRef.current.push(timerId);
   }
 
   useEffect(() => {
     if (activeTab === 'tf') runTfSearch();
+    return () => window.clearTimeout(tfTimer.current);
   }, [activeTab, isKeyboard]);
 
-  const tfCurrentPath = useMemo(() => {
-    if (tfKey == null) return null;
-    const found = tfOkList.find((k: any) => k.key === tfKey);
-    return found ? found.paths[Math.min(tfP, found.paths.length - 1)] : null;
-  }, [tfKey, tfOkList, tfP]);
+  const tfPaths: any[] = tfKeys.find((k: any) => k.key === tfKey)?.paths ?? [];
+  const tfPath = tfPaths[Math.min(tfP, tfPaths.length - 1)];
+  const tfKindName = (kind: TfKind) => t(kind === 'major' ? 'guided.major' : 'guided.minor');
 
-  function playTfSequence() {
-    if (tfPlaying) { stopAllTransports(); return; }
-    if (!tfCurrentPath) return;
-    stopAllTransports();
-    audioEngine.resume();
-    setTfPlaying(true);
-    const path = tfCurrentPath;
-    path.chords.forEach((c: any, i: number) => {
-      const tid = window.setTimeout(() => {
-        const now = audioEngine.now();
-        playInstrumentBass(36 + CT.pc(c.root) + (CT.pc(c.root) < 4 ? 12 : 0), now, 1.5);
-        playInstrumentChord(pitchesOf(c.notes), now, 1.5);
-        setTfC(i);
-      }, i * 1600);
-      timersRef.current.push(tid);
+  function changeTfKind(kind: TfKind) {
+    setTfKind(kind);
+    runTfSearch(kind);
+  }
+
+  function chooseTfKey(key: number | null) {
+    pick(() => {
+      setTfKey(key);
+      setTfP(0);
+      setTfC(0);
     });
-    timersRef.current.push(window.setTimeout(() => setTfPlaying(false), path.chords.length * 1600));
+  }
+
+  function chooseTfChord(key: number, path: number, index: number, notes: any[]) {
+    pick(() => {
+      setTfKey(key);
+      setTfP(path);
+      setTfC(index);
+    });
+    loop.audition((when) => playInstrumentChord(pitchesOf(notes), when, 1.5));
+  }
+
+  function playTf() {
+    let index = 0;
+    loop.start(() => TF_CHORD_SECONDS, (when) => {
+      const step = index;
+      const chord = tfPath.chords[step];
+      playInstrumentBass(chord.root, when, 1.5);
+      playInstrumentChord(pitchesOf(chord.notes), when, 1.5);
+      setTfC(step);
+      index = (step + 1) % tfPath.chords.length;
+      return { step, last: index === 0 };
+    });
   }
 
   // ================= 7. 더블 스탑 연습 상태 =================
   const [dsRoot, setDsRoot] = useState<number>(0);
   const [dsScale, setDsScale] = useState<string>('major');
-  const [dsInst, setDsInst] = useState<TuningId>('g6');
   const [dsInterval, setDsInterval] = useState<DoubleStopIntervalId>('3rd');
   const [dsPair, setDsPair] = useState<[number, number]>([4, 5]);
-  const [dsDir, setDsDir] = useState<'up' | 'down' | 'round'>('round');
-  const [dsBpm, setDsBpm] = useState<number>(75);
+  const [dsDir, setDsDir] = useState<Direction>('round');
   const [dsSel, setDsSel] = useState<number>(0);
-  const [dsPlaying, setDsPlaying] = useState<boolean>(false);
 
-  const dsTuning = CT.TUNING_BY[dsInst] || CT.TUNING_BY.g6;
-  const dsPairOptions = useMemo(
-    () => getDoubleStopPairs(dsTuning.open.length, dsInterval),
-    [dsTuning.open.length, dsInterval]
-  );
+  const dsTuning = CT.TUNING_BY[guitarTuning];
+  const dsPairOptions = getDoubleStopPairs(dsTuning.open.length, dsInterval);
 
-  // PR #41 리뷰 반영: 렌더 타임에 현재 악기 현 수와 음정에 맞는 유효한 줄 쌍을 동기 계산
-  // 이전 악기(6현 [4,5])에서 줄 수가 적은 악기(4현)로 전환될 때 useEffect 대기 중 크래시 방지
+  // PR #41 리뷰 반영: 줄 수와 음정에 맞는 유효한 줄 쌍을 렌더 때 바로 구한다
   const effectiveDsPair = useMemo(
     () => getSafeDoubleStopPair(dsTuning.open.length, dsInterval, dsPair),
     [dsTuning.open.length, dsInterval, dsPair]
   );
 
-  // 악기 또는 음정 변경 시 상태 동기화 (렌더 타임 정규화 후 비동기 상태 일치)
-  useEffect(() => {
-    if (dsPair[0] !== effectiveDsPair[0] || dsPair[1] !== effectiveDsPair[1]) {
-      setDsPair(effectiveDsPair);
-      setDsSel(0);
-    }
-  }, [effectiveDsPair, dsPair]);
-
-  const dsStepsList = useMemo(() => {
-    return CT.doubleStops({
-      rootPc: dsRoot,
-      scaleId: dsScale,
-      interval: dsInterval,
-      pair: effectiveDsPair,
-      open: dsTuning.open,
-      lo: 0,
-      hi: dsTuning.frets,
-    });
-  }, [dsRoot, dsScale, dsInterval, effectiveDsPair, dsTuning.open, dsTuning.frets]);
-
-  const safeDsSel = Math.min(dsSel, Math.max(0, dsStepsList.length - 1));
-  const activeDsPair = dsStepsList[safeDsSel];
+  const dsStepsList = useMemo(() => CT.doubleStops({
+    rootPc: dsRoot,
+    scaleId: dsScale,
+    interval: dsInterval,
+    pair: effectiveDsPair,
+    open: dsTuning.open,
+    lo: 0,
+    hi: dsTuning.frets,
+  }), [dsRoot, dsScale, dsInterval, effectiveDsPair, dsTuning]);
+  const dsOrder = useMemo(() => ordered(dsStepsList.map((_, index) => index), dsDir), [dsStepsList, dsDir]);
+  const dsCurrent = dsStepsList[dsSel];
 
   const dsBoardNotes = useMemo<DiagramNote[]>(() => {
-    const ctxAll = CT.scaleOnBoard(dsRoot, dsScale, dsTuning.open, 0, dsTuning.frets);
-    const activeMidis = activeDsPair ? [activeDsPair.notes[0].pitch, activeDsPair.notes[1].pitch] : [];
+    const keyOf = (n: { s: number; f: number }) => `${n.s}:${n.f}`;
+    const played = new Set(dsStepsList.flatMap((step) => step.notes.map(keyOf)));
+    const now = new Set(dsCurrent?.notes.map(keyOf));
+    return CT.scaleOnBoard(dsRoot, dsScale, dsTuning.open, 0, dsTuning.frets).map((n) => ({
+      ...n,
+      cls: n.isRoot ? 'root' : 'other',
+      ctx: !played.has(keyOf(n)),
+      now: now.has(keyOf(n)),
+    }));
+  }, [dsRoot, dsScale, dsTuning, dsStepsList, dsCurrent]);
 
-    return ctxAll.map((n) => {
-      const isNow = activeMidis.includes(n.pitch);
-      return {
-        s: n.s,
-        f: n.f,
-        pitch: n.pitch,
-        deg: n.deg,
-        cls: n.isRoot ? 'root' : '',
-        ctx: !isNow,
-        press: isNow,
-        now: isNow,
-      };
+  /** 더블 스탑의 값을 바꾸면 첫 단계부터 */
+  const pickDs = (change: () => void) => pick(() => {
+    change();
+    setDsSel(0);
+  });
+
+  function soundDs(index: number, when: number, dur: number) {
+    const { notes } = dsStepsList[index];
+    audioEngine.doubleStop([notes[0].pitch, notes[1].pitch], when, dur, false);
+  }
+
+  function chooseDsStep(index: number) {
+    if (index < 0) return;
+    pick(() => setDsSel(index));
+    loop.audition((when) => soundDs(index, when, 1.1));
+  }
+
+  function playDs() {
+    let next = 0;
+    let beat = 0;
+    loop.start(bpms.seconds('ds', 1), (when, seconds) => {
+      const step = next;
+      soundDs(dsOrder[step], when, seconds * 0.95);
+      audioEngine.click(when, beat++ % 4 === 0);
+      setDsSel(dsOrder[step]);
+      next = (step + 1) % dsOrder.length;
+      return { step, last: next === 0 };
     });
-  }, [dsRoot, dsScale, dsTuning.open, dsTuning.frets, activeDsPair]);
-
-  function playDsStep(stepIdx: number) {
-    const pair = dsStepsList[stepIdx];
-    if (!pair) return;
-    audioEngine.resume();
-    audioEngine.doubleStop(
-      [pair.notes[0].pitch, pair.notes[1].pitch],
-      audioEngine.now() + 0.02,
-      1.1,
-      dsTuning.kind === 'bass'
-    );
-    setDsSel(stepIdx);
   }
 
-  function toggleDsPlay() {
-    if (dsPlaying) {
-      stopAllTransports();
-      return;
-    }
-    if (!dsStepsList.length) return;
-    audioEngine.resume();
-    setDsPlaying(true);
-    let step = 0;
-    const intervalMs = (60 / dsBpm) * 1000;
-
-    const ord: number[] = [];
-    const up = [...Array(dsStepsList.length).keys()];
-    if (dsDir === 'up') ord.push(...up);
-    else if (dsDir === 'down') ord.push(...[...up].reverse());
-    else ord.push(...up, ...[...up].slice(1, -1).reverse());
-
-    const timerId = window.setInterval(() => {
-      const idx = ord[step % ord.length];
-      const p = dsStepsList[idx];
-      const nowTime = audioEngine.now();
-      audioEngine.doubleStop(
-        [p.notes[0].pitch, p.notes[1].pitch],
-        nowTime,
-        1.0,
-        dsTuning.kind === 'bass'
-      );
-      audioEngine.click(nowTime, step % 4 === 0);
-      setDsSel(idx);
-      step++;
-    }, intervalMs);
-
-    intervalsRef.current.push(timerId);
-  }
-
-  // ALL 연습실 설정 모달 상태 및 포커스 복귀
+  // ================= 8. 진행 연주 · 설정 =================
+  const [progSettings, setProgSettings] = useState(PROG_SETTINGS);
+  const [scShowLegend, setScShowLegend] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [scShowLegend, setScShowLegend] = useState(false);
-  const [riShowQuiz, setRiShowQuiz] = useState(false);
-  const settingsBtnRef = useRef<HTMLButtonElement>(null);
-  const settingsDialogRef = useRef<HTMLDialogElement>(null);
-  const restoreSettingsFocus = useRef(false);
 
-  function closeSettings() {
-    setSettingsOpen(false);
-  }
-
+  // 재생 중에 바뀐 줌·위치를 다음 음이 바로 쓰게 한다
+  const latest = useRef({ scaleAt });
   useLayoutEffect(() => {
-    const dialog = settingsDialogRef.current;
-    if (settingsOpen) {
-      restoreSettingsFocus.current = true;
-      if (dialog && !dialog.open) dialog.showModal();
-    } else {
-      if (dialog && dialog.open) dialog.close();
-      if (restoreSettingsFocus.current) {
-        restoreSettingsFocus.current = false;
-        settingsBtnRef.current?.focus();
-      }
-    }
-  }, [settingsOpen]);
+    latest.current = { scaleAt };
+  });
 
-  const activeTabLabelKey = CHORD_TABS.find((tab) => tab.id === activeTab)?.labelKey ?? 'chords.tabScale';
+  const activeTabLabel = t(CHORD_TABS.find((tab) => tab.id === activeTab)!.labelKey);
+  const flip = scHand === 'left';
+  const view = { flip, labelMode: scLabel };
 
-  return (
-    <AppShell variant="default" activeNav="learn" showThemeToggle>
-      <div className={styles.pane}>
-      <PageHeader
-        back={
-          <IconButton
-            className={pageBackClass}
-            icon="back"
-            label={t('guided.back')}
+  // ── 계기판·조작줄 공통 ──
+  const cycle = (label: string, value: string, onClick: () => void, spoken = value) =>
+    <Counter label={label} value={value} text ariaLabel={t('guided.cycleAria', { label, value: spoken })} onClick={onClick} />;
+  const rootCounter = (root: number, change: (root: number) => void) =>
+    <Counter label={t('guided.root')} value={CT.NAMES[root]} ariaLabel={t('guided.rootAria', { root: CT.NAMES[root] })}
+      onClick={() => pick(() => change(CT.pc(root + 7)))} />;
+  const bpmCounter = (id: BpmId, inputId: string) =>
+    <BpmCounter id={inputId} value={bpms.values[id]} invalid={!validBpm(bpms.values[id])} errorId="all-bpm-error"
+      onStep={(direction) => bpms.change(id, stepBpm(bpms.values[id], direction, INITIAL_BPM[id]))}
+      onInput={(value) => { loop.stop(); bpms.change(id, value); }} />;
+  const problem = (id?: BpmId, blocked = '') => {
+    const bad = !!id && !validBpm(bpms.values[id]);
+    const text = loop.problem || blocked;
+    return <>
+      {bad && <p id="all-bpm-error" className={guided.error} role="alert">{t('guided.bpmError', BPM_RANGE)}</p>}
+      {text && <p className={guided.error} role="status">{text}</p>}
+    </>;
+  };
+  const transport = ({ playId, bpm, label, count, total, blocked = false, play }: {
+    playId: string; bpm?: BpmId; label: string; count?: number; total: number; blocked?: boolean; play: () => void;
+  }) => <PracticeTransport playId={playId} laps={loop.laps} countLabel={label} count={count ?? (loop.step ?? 0) + 1} total={total}
+    playing={loop.playing} disabled={blocked || !total || (!!bpm && !validBpm(bpms.values[bpm]))}
+    onPlay={() => loop.playing ? loop.stop() : play()} />;
+
+  /** 지판에 실제로 그린 음만 적는다 */
+  function legend(notes: ReadonlyArray<DiagramNote>, other: string, more: Array<readonly [LegendKind, string]> = []) {
+    if (isKeyboard) return <BoardLegend items={[['guide', t('guided.legendKey')], ['now', t('guided.legendNow')]]} />;
+    const shown = new Set(notes.map((note) => note.cls));
+    const items: Array<readonly [LegendKind, string]> = [['root', t('guided.legendRoot')]];
+    if (shown.has('guide')) items.push(['guide', t('guided.legendGuide')]);
+    if (shown.has('other')) items.push(['other', other]);
+    return <BoardLegend items={[...items, ...more, ['now', t('guided.legendNow')]]} />;
+  }
+  const noteOptions = (value: string, id: string, label: string, onChange: (root: number) => void) =>
+    <SelectRow id={id} label={label} value={value} options={NOTE_OPTIONS} onChange={(v) => pick(() => onChange(+v))} />;
+
+  const scaleTab = () => {
+    const scaleItem = CT.SCALES.findIndex((s) => s.id === scType);
+    const moved = scBoardNotes.some((n) => n.moved);
+    const cell = (deg: string, name: string) => scLabel === 'name' ? name : scLabel === 'deg' ? deg : '';
+    return <AllPane wide={wide} problem={problem('scale')}
+      counters={<Counters stacked={wide}>
+        {cycle(t('guided.scale'), CT.SCALES[scaleItem].name.replace(/ \(.*\)$/, ''),
+          () => pick(() => setScType(CT.SCALES[(scaleItem + 1) % CT.SCALES.length].id)), CT.SCALES[scaleItem].name)}
+        {rootCounter(scCurrentKey.root, (root) => { setScRoot(root); setScCi(0); })}
+        {bpmCounter('scale', 'sc-bpm')}
+      </Counters>}
+      figure={<>
+        <BoardScroller id="sc-board" label={t('chords.fretboardKeyLabel', { name: scCurrentKey.name })}
+          active={scNow ? `${scCi}:${loop.step}` : null} view={scale}>
+          {isKeyboard
+            ? <KeyboardDiagramSvg label={scCurrentKey.name} onNoteClick={(pitch) => loop.audition((when) => playInstrumentNote(pitch, when))}
+              notes={scSeqNotes.slice(0, Math.ceil(scSeqNotes.length / 2) + 1).filter((n) => !scRootOnly || n.isRoot || scNow?.f === n.f)
+                .map((n) => ({ pitch: n.pitch, text: cell(n.deg, n.name), now: scNow?.f === n.f }))} />
+            : <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={scWinLo} hi={scWinHi} {...view}
+              block={scActiveForm ? { lo: scActiveForm.lo, hi: scActiveForm.hi } : null}
+              label={t('chords.fretboardKeyLabel', { name: scCurrentKey.name })} notes={scBoardNotes}
+              onNoteClick={(pitch) => loop.audition((when) => playInstrumentNote(pitch, when))} />}
+        </BoardScroller>
+        {!isKeyboard && <div className={styles.zoom}>
+          <label htmlFor="sc-zoom">{t('chords.zoom')}</label>
+          <input id="sc-zoom" type="range" min="0" max={Math.max(0, scTuning.frets + 1 - 4)} value={scZoom} onChange={(e) => setScZoom(+e.target.value)} />
+          <label htmlFor="sc-pos">{t('chords.position')}</label>
+          <input id="sc-pos" type="range" min="0" max={Math.max(0, scTuning.frets + 1 - scWindowCount)} value={scWinLo}
+            disabled={scTuning.frets + 1 - scWindowCount <= 0} onChange={(e) => setScPos(+e.target.value)} />
+        </div>}
+        {scShowLegend && legend(scBoardNotes, t('guided.legendScale'), [
+          ...(scBoardNotes.some((n) => n.lowestRoot) ? [['start', t('guided.legendStart')] as const] : []),
+          ...(scActiveForm ? [['block', t(scNpsOn ? 'chords.legendNpsForm' : 'chords.legendBlockForm')] as const] : []),
+          ...(moved ? [['moved', t('chords.legendPrevChanged')] as const] : []),
+        ])}
+      </>}
+      choices={!isKeyboard && <div className={styles.choices}>
+        {scNpsOn
+          ? <Chips id="sc-nps" label={t('chords.npsSelectLab')} value={scEffNps} onChange={(v) => pick(() => setScNps(v))}
+            options={NPS_CHIPS.map((v) => ({ value: v, label: v ? t('chords.npsChip', { num: v }) : t('chords.cagedShapeFull'), data: { 'data-nps': v } }))} />
+          : <Chips id="sc-block" label={t('chords.cagedBlockSelectLab')} value={scEffBlock} onChange={(v) => pick(() => setScBlock(v))}
+            options={CAGED_BLOCK_CHIPS.map((b) => ({ value: b.v, label: t(b.labelKey), disabled: scIsCagedUnsupported && b.v > 0 }))} />}
+        {!scNpsOn && scIsCagedUnsupported && <p id="sc-block-msg" className={styles.note}>{t('chords.cagedMinorNotice')}</p>}
+        {scNpsForm && <p id="sc-nps-info" className={styles.note}>
+          {t('chords.npsInfo', { num: scNpsForm.position, deg: scNpsForm.startDegree, note: scNpsForm.notes[0]?.name ?? '', lo: scNpsForm.lo, hi: scNpsForm.hi })}
+          {scNpsForm.octave === 'high' ? ` · ${t('chords.npsHigh')}` : ''}
+        </p>}
+        {scNpsForm?.wide && <p id="sc-nps-wide" className={styles.note} role="note">
+          <b>{t('chords.npsWideTitle')}</b>
+          {t('chords.npsWideDetail', {
+            spans: scNpsForm.wideStrings.map((ws) => {
+              const row = scNpsForm.notes.filter((n) => n.s === ws);
+              return t('chords.npsWideSpan', { string: scTuning.open.length - ws, from: row[0]?.f ?? '', to: row[row.length - 1]?.f ?? '' });
+            }).join(' · '),
+          })}
+        </p>}
+      </div>}
+      transport={transport({ playId: 'sc-play', bpm: 'scale', label: t('guided.note'), total: scSeqNotes.length, play: playScale })}
+      extra={scMode === 'circle' && <div id="sc-circle" className={styles.wheelBlock}>
+        <WheelRow id="sc-wheel" prevId="sc-prev" nextId="sc-nextb" onMove={(direction) => moveScaleKey(scCi + direction)}>
+          <ScaleWheelSvg keys={scCircleList} idx={scCi} dir={scDir} onSelectKey={moveScaleKey} />
+        </WheelRow>
+        <p id="sc-change" className={styles.note}>
+          {scCi === 0
+            ? <><b>{scCurrentKey.rootName}</b>{t('chords.scCircleIntroPost')}</>
+            : <>{scCircleList[scCi - 1].rootName} → <b>{scCurrentKey.rootName}</b> {t('chords.scChangedNotes')}:{' '}
+              {scCurrentKey.added?.length ? scCurrentKey.added.join(', ') : t('chords.none')}</>}
+        </p>
+        <p id="sc-next" className={styles.note}>{t('chords.nextPrefix')}: {scCircleList[(scCi + 1) % 12].name}</p>
+      </div>}
+    />;
+  };
+
+  const toneTab = () => {
+    const notes = tone.notes.map((n) => ({ ...n, now: n === toneNow }));
+    return <AllPane wide={wide} problem={problem('tone')}
+      counters={<Counters stacked={wide}>
+        {cycle(t('chords.quality'), CT.QBY[toneQ].name, () => pick(() => setToneQ(CT.ARP_Q[(CT.ARP_Q.indexOf(toneQ) + 1) % CT.ARP_Q.length])))}
+        {rootCounter(toneRoot, setToneRoot)}
+        {bpmCounter('tone', 'tone-bpm')}
+      </Counters>}
+      figure={<>
+        <BoardScroller id="tone-board" label={t('chords.fretboardKeyLabel', { name: toneName })} active={toneNow ? `${toneQ}:${loop.step}` : null} view={tone}>
+          {isKeyboard
+            ? <KeyboardDiagramSvg notes={notes.map((n) => ({ pitch: n.pitch, text: n.deg, now: n.now }))} labelMode={scLabel} label={toneName}
+              onNoteClick={(pitch) => loop.audition((when) => playInstrumentNote(pitch, when))} />
+            : <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={0} hi={Math.min(scTuning.frets, Math.max(15, ...tone.notes.map((n) => n.f + 1)))}
+              {...view} notes={notes} label={t('chords.fretboardKeyLabel', { name: toneName })}
+              onNoteClick={(pitch) => loop.audition((when) => playInstrumentNote(pitch, when))} />}
+        </BoardScroller>
+        {legend(notes, t('guided.legendFifth'))}
+      </>}
+      choices={<Chips id="tone-start" label={t('chords.toneStartPatternLab')} value={toneStart} onChange={(v) => pick(() => setToneStart(v))}
+        options={START_PAT.map((p) => ({ value: p.v, label: t(p.labelKey) }))} />}
+      transport={transport({ playId: 'tone-play', bpm: 'tone', label: t('guided.note'), total: tone.order.length, play: playTone })}
+    />;
+  };
+
+  const matrixTab = () => {
+    const drop = CT.DROPS.findIndex((d) => d.id === mxDrop);
+    const sounding = loop.step != null;
+    return <AllPane wide={wide} problem={problem('matrix', mxPlayable ? '' : t('chords.matrixImpossible'))}
+      counters={<Counters stacked={wide}>
+        {cycle(t('chords.drop'), CT.DROPS[drop].name, () => pick(() => setMxDrop(CT.DROPS[(drop + 1) % CT.DROPS.length].id)))}
+        {rootCounter(mxRoot, setMxRoot)}
+        {bpmCounter('matrix', 'mx-bpm')}
+      </Counters>}
+      figure={<div id="mx-strip" className={styles.forms}>
+        {INVERSIONS.map((inversion) => {
+          const { notes } = mxForms[inversion];
+          return <DiagramCard key={inversion} title={t(INV_SHORT_KEYS[inversion])} selected={inversion === mxInv} data-inv={inversion}
+            note={notes.length ? fretText(notes) : t('chords.matrixImpossible')} data-align-group="mxForms:top,height@1000"
             onClick={() => {
-              stopAllTransports();
-              window.location.hash = '';
-            }}
-            data-align-group="head: center-y"
-          />
-        }
-        title={t('guided.allCard')}
-        titleAlignGroup="head: center-y"
-        actions={
-          <IconButton
-            ref={settingsBtnRef}
-            className={styles.headerIcon}
-            icon="settings"
-            label={t('chords.settingsTitle')}
-            onClick={() => {
-              stopAllTransports();
-              setSettingsOpen(true);
-            }}
-            data-align-group="head: center-y"
-          />
-        }
-      />
+              pick(() => setMxInv(inversion));
+              if (notes.length) loop.audition((when) => playInstrumentChord(pitchesOf(notes), when));
+            }}>
+            {notes.length > 0 && <ChordBoxSvg notes={lit(notes, sounding && inversion === mxInv)} {...view} label={`${mxName} ${t(INV_NAME_KEYS[inversion])}`} />}
+          </DiagramCard>;
+        })}
+      </div>}
+      choices={<Chips id="mx-q" label={t('chords.quality')} value={mxQ} onChange={(v) => pick(() => setMxQ(v))}
+        options={CT.Q4.map((q) => ({ value: q.id, label: q.name }))} />}
+      transport={transport({ playId: 'mx-play', bpm: 'matrix', label: t('chords.inversion'), total: 4, blocked: !mxPlayable, play: playMatrix })}
+      extra={mxForm.notes.length > 0 && <>
+        <h2 id="mx-btitle" className={styles.h3}>{mxName} · {t(INV_NAME_KEYS[mxInv])}</h2>
+        <BoardScroller id="mx-board" label={t('chords.matrixFretboardLabel', { chord: mxName })} active={null} view={mxForm}>
+          <ChordNeckSvg press={lit(mxForm.notes, sounding)} ctx={buildCtxNotes(mxRoot, q4Tones(mxQ))} {...view}
+            label={t('chords.matrixFretboardLabel', { chord: mxName })} />
+        </BoardScroller>
+        {legend(mxForm.notes, t('guided.legendChord'))}
+      </>}
+    />;
+  };
 
-      {/* D2-B 확정: 악기 선택 3버튼 (라벨·튜닝 문구 제거) */}
-      <div className={styles.instrumentControls} data-align-group="instrumentFlow:left">
-        <div
-          id="instrument-kind"
-          className={`${styles.chips} ${styles.instrumentKind}`}
-          role="group"
-          aria-label={t('guided.instrument')}
-        >
-          {(['guitar', 'bass', 'keyboard'] as const).map((kind) => (
-            <button
-              key={kind}
-              id={`instrument-${kind}`}
-              type="button"
-              className={styles.chip}
-              data-align-group="instrumentButtons:top,height"
-              aria-pressed={instrumentKind === kind}
-              onClick={() => changeInstrument(kind)}
-            >
-              {t(INSTRUMENT_NAME_KEY[kind])}
+  const circleTab = () => {
+    const top = CC_TOP_OPTIONS.findIndex((option) => option.value === String(ccIv));
+    const stepName = (step: any) => step.q ? step.name : `${CT.NAMES[step.root]}7`;
+    const press: DiagramNote[] = ccHintShown ? geNotesToDiagram(ccHintShown.v)
+      : [{ s: ccStr, f: ccTopFret, deg: ccCurrentStep.deg.replace(/ .*/, ''), cls: noteClass(ccCurrentStep.topPc, ccCurrentStep.root) }];
+    const label = t('chords.circleFretboardLabel', { name: stepName(ccCurrentStep) });
+    return <AllPane wide={wide} problem={problem('circle')}
+      counters={<Counters stacked={wide}>
+        {cycle(t('chords.topNote'), CC_TOP_OPTIONS[top].label.replace(/ .*/, ''),
+          () => pick(() => { setCcIv(+CC_TOP_OPTIONS[(top + 1) % CC_TOP_OPTIONS.length].value); setCcIdx(0); setCcHsel(0); }), CC_TOP_OPTIONS[top].label)}
+        {rootCounter(ccRoot, (root) => { setCcRoot(root); setCcIdx(0); setCcHsel(0); })}
+        {bpmCounter('circle', 'cc-bpm')}
+      </Counters>}
+      figure={<WheelRow id="cc-wheel" prevId="cc-prev" nextId="cc-nextb" onMove={(direction) => chooseStep(ccIdx + direction)}>
+        <CircleWheelSvg steps={ccStepsList} idx={ccIdx} onSelectStep={chooseStep} />
+      </WheelRow>}
+      transport={transport({ playId: 'cc-play', bpm: 'circle', label: t('chords.rootCount'), count: ccIdx + 1, total: 12, play: playCircle })}
+      extra={<>
+        <h2 id="cc-name" className={styles.h3}>{stepName(ccCurrentStep)}</h2>
+        <p id="cc-where" className={styles.note}>
+          {CT.NAMES[ccCurrentStep.topPc]} ({ccCurrentStep.deg}) · {t('chords.circleTopFretFixed', { str: t('chords.stringNum', { n: 6 - ccStr }), fret: ccTopFret })}
+        </p>
+        {ccHintsList.length > 0 && <div id="cc-hints" className={styles.cards}>
+          {ccHintsList.map((h, i) => (
+            <DiagramCard key={i} title={h.kind} note={GE.fretStr(h.v)} selected={h === ccHintShown} onClick={() => {
+              pick(() => setCcHsel(i));
+              loop.audition((when) => playInstrumentChord(pitchesOf(h.v.notes), when));
+            }}><ChordBoxSvg notes={geNotesToDiagram(h.v)} {...view} label={h.v.name} /></DiagramCard>
+          ))}
+        </div>}
+        <BoardScroller id="cc-board" label={label} active={null} view={`${ccIdx}:${ccHsel}:${ccIv}:${ccRoot}:${ccStr}:${ccNear}`}>
+          <ChordNeckSvg press={lit(press, loop.step != null)} ctx={ccCurrentStep.q ? buildCtxNotes(ccCurrentStep.root, geTones(ccCurrentStep.q)) : []} {...view} label={label} />
+        </BoardScroller>
+        {legend(press, t('guided.legendChord'))}
+        <div id="cc-strip" className={styles.stepstrip}>
+          {ccStepsList.map((s: any, i: number) => (
+            <button key={i} type="button" className={styles.ccStep} aria-pressed={i === ccIdx} data-bad={!s.q || undefined} onClick={() => chooseStep(i)}>
+              <b>{stepName(s)}</b>
+              <span>{s.deg}</span>
             </button>
           ))}
         </div>
-      </div>
+        <details id="cc-all">
+          <summary>{t('chords.allDominantsSummary')}</summary>
+          <div id="cc-alllist" />
+        </details>
+      </>}
+    />;
+  };
 
-      {/* 상단 탭 내비게이션 */}
-      <nav className={styles.tabs} role="tablist" aria-label={t('chords.tabListAria')} data-align-group="instrumentFlow:left">
-        {CHORD_TABS.filter((tab) => supportedTabs.includes(tab.id)).map((tab) => (
-          <button
-            key={tab.id}
-            id={`tab-${tab.id}`}
-            role="tab"
-            type="button"
-            className={styles.tab}
-            data-align-group="tabs: top,height"
-            aria-selected={activeTab === tab.id}
-            aria-controls={`pane-${tab.id}`}
-            tabIndex={activeTab === tab.id ? 0 : -1}
-            onKeyDown={(event) => {
-              const index = supportedTabs.indexOf(tab.id);
-              const next = event.key === 'ArrowRight' ? supportedTabs[(index + 1) % supportedTabs.length]
-                : event.key === 'ArrowLeft' ? supportedTabs[(index + supportedTabs.length - 1) % supportedTabs.length]
-                : event.key === 'Home' ? supportedTabs[0] : event.key === 'End' ? supportedTabs[supportedTabs.length - 1] : null;
-              if (next) { event.preventDefault(); handleTabChange(next); document.getElementById(`tab-${next}`)?.focus(); }
-            }}
-            onClick={() => handleTabChange(tab.id)}
-          >
-            {t(tab.labelKey)}
-          </button>
+  const reintTab = () => {
+    const press = (pitch: number) => loop.audition((when) => playInstrumentNote(pitch, when, 0.8));
+    const pressCell = (s: number, f: number) => {
+      const next = riFrets[s] === f ? -1 : f;
+      changeShape(() => setRiFrets(riFrets.map((old, index) => index === s ? next : old)));
+      if (next >= 0) press(CT.OPEN[s] + f);
+    };
+    return <AllPane wide={wide} problem={problem('reint', riBlocked)}
+      counters={<Counters stacked={wide}>
+        <Counter label={t('chords.reading')} value={riSelectedInterp?.name ?? '–'} text />
+        <Counter label={t('chords.reintKey')} value={CT.NAMES[riKey]} ariaLabel={t('guided.cycleAria', { label: t('chords.reintKey'), value: CT.NAMES[riKey] })}
+          onClick={() => pick(() => setRiKey(CT.pc(riKey + 7)))} />
+      </Counters>}
+      figure={<>
+        <BoardScroller id="ri-board" label={t('chords.reintInputLabel')} active={null} view={riPreset}>
+          {isKeyboard
+            ? <KeyboardDiagramSvg notes={riNotes.map((note, index) => ({ pitch: note.pitch, text: riSelectedInterp?.degs[index], hand: index === 0 ? 'lh' : 'rh' }))} split handLegend={false} labelMode={scLabel} label={t('chords.reintInputLabel')} />
+            : <NeckSvg lo={0} hi={15} {...view} notes={riDegNotes} label={t('chords.reintInputLabel')} onCellClick={pressCell} />}
+        </BoardScroller>
+        {isKeyboard && <BoardLegend items={[['root', 'LH'], ['guide', 'RH']]} />}
+        {isKeyboard && <div className={styles.row}>
+          <label id="ri-keyboard-note-lab" htmlFor="ri-keyboard-note">{t('chords.keyboardNote')}</label>
+          <AppSelect id="ri-keyboard-note" className={styles.noteSelect} value={String(riInputPitch)} ariaLabelledBy="ri-keyboard-note-lab"
+            options={RI_KEYBOARD_NOTE_OPTIONS} onChange={(v) => setRiInputPitch(+v)} />
+          <button id="ri-keyboard-toggle" type="button" className={controls.ghost} aria-pressed={riKeyboardPitches.includes(riInputPitch)} onClick={() => {
+            changeShape(() => setRiKeyboardPitches((pitches) => pitches.includes(riInputPitch)
+              ? pitches.filter((pitch) => pitch !== riInputPitch) : [...pitches, riInputPitch].sort((a, b) => a - b)));
+            press(riInputPitch);
+          }}>{t('chords.keyboardToggleNote')}</button>
+        </div>}
+        <div className={styles.row}>
+          <button id="ri-hear" type="button" className={controls.ghost} disabled={!riNotes.length}
+            onClick={() => { loop.stop(); loop.audition((when) => playInstrumentChord(pitchesOf(riNotes), when)); }}>{t('chords.listen')}</button>
+          <button id="ri-clear" type="button" className={controls.ghost} disabled={!riNotes.length}
+            onClick={() => changeShape(() => { setRiFrets([-1, -1, -1, -1, -1, -1]); setRiKeyboardPitches([]); })}>{t('chords.clear')}</button>
+        </div>
+      </>}
+      choices={<div className={styles.choices}>
+        {riInterpretList.length > 0 && <Chips id="ri-list" label={t('chords.reading')} value={riPick}
+          options={riInterpretList.map((interp: any, i: number) => ({ value: i, label: `${interp.name} · ${ROLE_KEY[interp.role] ? t(ROLE_KEY[interp.role]) : interp.role}` }))}
+          onChange={(i) => {
+            pick(() => setRiPick(i));
+            loop.audition((when) => {
+              playInstrumentBass(riInterpretList[i].root, when, 2);
+              playInstrumentChord(pitchesOf(riNotes), when + 0.05, 2);
+            });
+          }} />}
+        <Chips id="ri-presets" label={t('chords.preset')} value={riPreset}
+          options={[
+            ...REINT_PRESETS.map((p) => ({ value: p.id, label: p.labelKey ? t(p.labelKey) : p.label, title: isKeyboard ? undefined : t(p.hintKey) })),
+            { value: 'custom', label: t('chords.btnManualPick') },
+          ]}
+          onChange={(id) => pick(() => {
+            setRiPreset(id);
+            const preset = REINT_PRESETS.find((p) => p.id === id);
+            if (!preset) return;
+            setRiFrets([...preset.frets]);
+            setRiKeyboardPitches(preset.frets.flatMap((f, index) => f < 0 ? [] : [CT.OPEN[index] + f]));
+            setRiPick(0);
+          })} />
+      </div>}
+      transport={transport({ playId: 'ri-play', bpm: 'reint', label: t('guided.chord'), total: 4, blocked: !!riBlocked, play: playReint })}
+      extra={<>
+        <div id="ri-shape" className={styles.shape}>
+          {riNotes.length
+            ? <>
+              {isKeyboard ? <KeyboardDiagramSvg notes={riNotes} labelMode={scLabel} label={t('chords.currentShapeLabel')} />
+                : <ChordBoxSvg notes={riDegNotes} {...view} label={t('chords.currentShapeLabel')} />}
+              <b>{isKeyboard ? riNotes.map((note) => octaveName(note.pitch)).join(' · ') : fretText(riNotes)}</b>
+            </>
+            : <p className={styles.note}>{t('chords.reintEmptyPrompt')}</p>}
+        </div>
+        <h2 className={styles.h3}>{t('chords.reintTwoFiveOneTitle')}</h2>
+        <div id="ri-swap" className={isKeyboard ? styles.keyboardCards : styles.cards}>
+          {riSwapPlan.map((p, i) => {
+            const name = `${p.ro.r} ${p.name ?? ''}`;
+            if (!p.notes) return <DiagramCard key={i} title={name} disabled>{t('chords.shapeImpossible')}</DiagramCard>;
+            const notes = lit(withDegrees(p.notes as typeof riNotes, p.it.degs), i === riNow);
+            return <DiagramCard key={i} title={name} selected={i === riNow} data-align-group="reintSequence:top,height@768"
+              note={isKeyboard ? notes.map((note) => octaveName(note.pitch)).join(' · ') : fretText(notes)}
+              onClick={() => { loop.stop(); loop.audition((when) => playInstrumentChord(pitchesOf(notes), when)); }}>
+              {isKeyboard ? <KeyboardDiagramSvg notes={notes.map((note) => ({ ...note, text: note.deg }))} labelMode={scLabel} label={name} /> : <ChordBoxSvg notes={notes} {...view} label={name} />}
+            </DiagramCard>;
+          })}
+        </div>
+        {riShowQuiz && quizQuestion && <section className={styles.quiz}>
+          <h2 className={styles.h3}>{t('chords.quizTitle')}</h2>
+          <div id="qz-box" className={styles.shape}>
+            {isKeyboard ? <KeyboardDiagramSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} /> : <ChordBoxSvg notes={quizQuestion.notes} flip={flip} label={t('chords.quizShapeLabel')} />}
+          </div>
+          <p id="qz-score" className={styles.note}>{quizScore.n ? `${quizScore.score} / ${quizScore.n}` : t('chords.noSolvedQuiz')}</p>
+          <p id="qz-text" className={styles.lead}>{quizQuestion.text}</p>
+          <div id="qz-opts" className={controls.chips}>
+            {quizQuestion.opts.map((o, i) => (
+              <button key={i} type="button" className={controls.chip} disabled={quizDone} onClick={() => {
+                setQuizDone(true);
+                setQuizScore((prev) => ({ score: prev.score + (o.ok ? 1 : 0), n: prev.n + 1 }));
+                setQuizFeedback({ text: t(o.ok ? 'chords.quizCorrect' : 'chords.quizIncorrect') + quizQuestion.explain, good: o.ok });
+              }}>{o.label}</button>
+            ))}
+          </div>
+          {quizFeedback && <p id="qz-fb" className={styles.note} role="status">{quizFeedback.text}</p>}
+          <div className={styles.row}>
+            <button id="qz-hear" type="button" className={controls.ghost}
+              onClick={() => { loop.stop(); loop.audition((when) => playInstrumentChord(pitchesOf(quizQuestion.notes), when)); }}>{t('chords.btnListenSound')}</button>
+            <button id="qz-next" type="button" className={controls.ghost} onClick={startNewQuiz}>{t('chords.btnNextQuiz')}</button>
+          </div>
+        </section>}
+      </>}
+    />;
+  };
+
+  const tfTab = () => {
+    const chord = tfPath?.chords[tfC];
+    const notes: any[] = chord ? isKeyboard ? toneClass(chord.notes, chord.root) : geNotesToDiagram(chord) : [];
+    const next = nextFifth(tfKey, tfKeys.map((k: any) => k.key));
+    const shownKey = tfKey == null || !tfPath ? '–' : CT.NAMES[tfKey];
+    return <AllPane wide={wide} problem={problem()}
+      entry={<div className={styles.row}>
+        <div id="a-kind" className={controls.seg} role="group" aria-label={t('chords.tfProgKindLabel')}>
+          {(['major', 'minor'] as const).map((kind) => (
+            <button key={kind} type="button" aria-pressed={tfKind === kind} onClick={() => { if (kind !== tfKind) changeTfKind(kind); }}>{tfKindName(kind)}</button>
+          ))}
+        </div>
+        <button id="a-go" type="button" className={controls.ghost} onClick={() => runTfSearch()}>{t('chords.search')}</button>
+        <span id="a-status" className={styles.note} role="status">{tfStatus}</span>
+      </div>}
+      counters={<Counters stacked={wide}>
+        {cycle(t('guided.tonality'), tfKindName(tfKind), () => changeTfKind(tfKind === 'major' ? 'minor' : 'major'))}
+        {next == null || !tfPath ? <Counter label={t('chords.key')} value="–" /> : <Counter label={t('chords.key')} value={shownKey}
+          ariaLabel={t('guided.cycleAria', { label: t('chords.key'), value: shownKey })} onClick={() => chooseTfKey(next)} />}
+        <Counter label={t('chords.pathCount')} value={String(tfPaths.length)} />
+      </Counters>}
+      figure={chord && <div id="a-view" className={styles.choices}>
+        <ChordBar id="a-vchips" current={tfC} items={tfPath.chords.map((c: any, i: number) => ({ key: i, label: c.name, sub: ROMAN[tfFound.kind][i] }))}
+          onPick={(i) => chooseTfChord(tfKey!, tfP, i, tfPath.chords[i].notes)} />
+        <BoardScroller id="a-board" label={t('chords.tfFretboardLabel')} active={null} view={chord}>
+          {isKeyboard
+            ? <KeyboardDiagramSvg notes={lit(notes, loop.step != null).map((note) => ({ pitch: note.pitch, text: note.deg, now: note.now }))} labelMode={scLabel} label={t('chords.tfFretboardLabel')} />
+            : <ChordNeckSvg press={lit(notes, loop.step != null)} ctx={buildCtxNotes(chord.root, geTones(chord.q))} {...view}
+              block={{ lo: tfFound.lo, hi: tfFound.hi }} label={t('chords.tfFretboardLabel')} />}
+        </BoardScroller>
+        {legend(notes, t('guided.legendChord'))}
+      </div>}
+      choices={tfPaths.length > 0 && <Chips id="a-paths" label={t('chords.resultPaths')} value={Math.min(tfP, tfPaths.length - 1)}
+        options={tfPaths.map((_, i) => ({ value: i, label: t('chords.pathNum', { n: i + 1 }) }))}
+        onChange={(i) => pick(() => { setTfP(i); setTfC(0); })} />}
+      transport={transport({ playId: 'a-vplay', label: t('guided.chord'), count: tfC + 1, total: tfPath?.chords.length ?? 0, play: playTf })}
+      extra={tfKeys.length > 0 && <div id="a-out-list" className={styles.results}>
+        {tfKeys.map((k: any) => (
+          <article key={k.key}>
+            <h2 className={styles.h3}>{CT.NAMES[k.key]} {tfKindName(tfFound.kind)} {t('chords.tfProgTitle')}</h2>
+            <div className={isKeyboard ? styles.keyboardCards : styles.cards}>
+              {k.paths[0].chords.map((c: any, ci: number) => (
+                <DiagramCard key={ci} data-align-group={`tf-${k.key}:top,height`} title={c.name} selected={tfKey === k.key && tfP === 0 && tfC === ci}
+                  note={isKeyboard ? c.notes.map((note: any) => CT.NAMES[CT.pc(note.pitch)]).join(' · ') : GE.fretStr(c)}
+                  onClick={() => chooseTfChord(k.key, 0, ci, c.notes)}>
+                  {isKeyboard ? <KeyboardDiagramSvg notes={c.notes} labelMode={scLabel} label={c.name} /> : <ChordBoxSvg notes={geNotesToDiagram(c)} {...view} label={c.name} />}
+                </DiagramCard>
+              ))}
+            </div>
+          </article>
         ))}
-      </nav>
+      </div>}
+    />;
+  };
 
-      {/* 1. 스케일 연습 패널 */}
-      <section id="pane-scale" role="tabpanel" className={styles.pane} hidden={activeTab !== 'scale'}>
-        <div className={styles.panel}>
-          <div className={styles.scHead}>
-            <h2 id="sc-title" className={styles.scTitle}>
-              {scCurrentKey.name}
-            </h2>
-          </div>
+  const dsTab = () => {
+    const scaleItem = DOUBLE_STOP_SCALES.findIndex((s) => s.id === dsScale);
+    const strings = dsTuning.open.length;
+    return <AllPane wide={wide} problem={problem('ds', dsStepsList.length ? '' : t('guided.empty'))}
+      counters={<Counters stacked={wide}>
+        {cycle(t('guided.scale'), DOUBLE_STOP_SCALES[scaleItem].name.replace(/ \(.*\)$/, ''),
+          () => pickDs(() => setDsScale(DOUBLE_STOP_SCALES[(scaleItem + 1) % DOUBLE_STOP_SCALES.length].id)), DOUBLE_STOP_SCALES[scaleItem].name)}
+        {rootCounter(dsRoot, (root) => { setDsRoot(root); setDsSel(0); })}
+        {bpmCounter('ds', 'ds-bpm')}
+      </Counters>}
+      figure={<>
+        <BoardScroller id="ds-board" label={t('chords.dsFretboardLabel')} active={`${dsSel}`} view={dsStepsList}>
+          <NeckSvg open={dsTuning.open} lo={0} hi={dsTuning.frets} {...view} label={t('chords.dsFretboardLabel')} notes={dsBoardNotes}
+            onNoteClick={(_, note) => chooseDsStep(dsStepsList.findIndex((step) => step.notes.some((n) => n.s === note.s && n.f === note.f)))} />
+        </BoardScroller>
+        {legend(dsBoardNotes, t('guided.legendPair'))}
+      </>}
+      choices={<div className={styles.choices}>
+        <Chips id="ds-interval" label={t('chords.dsIntervalLab')} value={dsInterval}
+          options={CT.DOUBLE_STOP_INTERVALS.map((iv) => ({ value: iv.id, label: t(DS_NAME_KEY[iv.id]) }))}
+          onChange={(id) => pickDs(() => {
+            setDsInterval(id);
+            setDsPair(getSafeDoubleStopPair(strings, id, dsPair));
+          })} />
+        <p id="ds-title" className={styles.note}>{t('chords.stringPairLabel', { high: strings - effectiveDsPair[1], low: strings - effectiveDsPair[0] })}</p>
+      </div>}
+      transport={transport({ playId: 'ds-play', bpm: 'ds', label: t('guided.note'), total: dsOrder.length, play: playDs })}
+      extra={<div id="ds-steps" className={styles.strip}>
+        {dsStepsList.map((step, index) => {
+          const [low, high] = step.notes;
+          return <DiagramCard key={step.step} title={step.label} selected={index === dsSel} onClick={() => chooseDsStep(index)}
+            note={`${strings - low.s}·${low.f}f + ${strings - high.s}·${high.f}f`}>
+            <span>{low.deg}+{high.deg}</span>
+          </DiagramCard>;
+        })}
+      </div>}
+    />;
+  };
 
-          {/* 5도권 바퀴 */}
-          <div id="sc-circle" className={styles.scCircle} hidden={scMode !== 'circle'}>
-            <div id="sc-wheel">
-              <ScaleWheelSvg
-                keys={scCircleList}
-                idx={scCi}
-                dir={scDir}
-                onSelectKey={(i) => {
-                  setScCi(i);
-                  playInstrumentBass(36 + scCircleList[i].root, audioEngine.now() + 0.02, 1.2);
-                }}
-              />
-            </div>
-            <div className={styles.field}>
-              <div id="sc-change" className={styles.note}>
-                {scCi === 0 ? (
-                  <span>
-                    <b>{scCurrentKey.rootName}</b>{t('chords.scCircleIntroPost')}
-                  </span>
-                ) : (
-                  <span>
-                    {scCircleList[(scCi + 11) % 12]?.rootName} → <b>{scCurrentKey.rootName}</b> {t('chords.scChangedNotes')}:{' '}
-                    {scCurrentKey.added?.length ? scCurrentKey.added.join(', ') : t('chords.none')}
-                  </span>
-                )}
-              </div>
-              <div id="sc-next" className={styles.status}>
-                {t('chords.nextPrefix')}: {scCircleList[(scCi + 1) % 12]?.name}
-              </div>
-              <div className={styles.row}>
-                <button
-                  id="sc-prev"
-                  type="button"
-                  className={styles.ghost}
-                  onClick={() => setScCi((scCi + 11) % 12)}
-                >
-                  {t('chords.btnPrevKey')}
-                </button>
-                <button
-                  id="sc-nextb"
-                  type="button"
-                  className={styles.ghost}
-                  onClick={() => setScCi((scCi + 1) % 12)}
-                >
-                  {t('chords.btnNextKey')}
-                </button>
-              </div>
-            </div>
-          </div>
+  const settings = () => <>
+    <section className={guided.settingsSection}>
+      <h3>{t('chords.settingsShared')}</h3>
+      {!isKeyboard && <div className={guided.field}>
+        <label id="instrument-tuning-lab" htmlFor="instrument-tuning">{t('chords.instrumentTuning')}</label>
+        <AppSelect id="instrument-tuning" className={styles.tuningSelect} value={selectedTuning} ariaLabelledBy="instrument-tuning-lab"
+          options={availableTunings.map((tuning) => ({ value: tuning.id, label: t(TUNING_NAME_KEY[tuning.id]) }))} onChange={(v) => changeTuning(v as TuningId)} />
+      </div>}
+      <ChipsRow id="sc-label" label={t('chords.noteLabelLab')} value={scLabel} onChange={setScLabel} options={[
+        { value: 'deg', label: t('chords.labelDegree') }, { value: 'name', label: t('chords.labelNoteName') }, { value: 'none', label: t('chords.none') },
+      ]} />
+      {!isKeyboard && <ChipsRow id="sc-hand" label={t('chords.handednessLab')} value={scHand} onChange={setScHand}
+        options={[{ value: 'right', label: t('chords.rightHand') }, { value: 'left', label: t('chords.leftHand') }]} />}
+    </section>
+    <section className={guided.settingsSection}>
+      <h3>{t('chords.settingsTab')} · {activeTabLabel}</h3>
+      {tabSettings[activeTab]()}
+    </section>
+  </>;
 
-          {/* 지판 */}
-          <div className={styles.scroll} data-align-group="scBoardFlow:left,right">
-            <div id="sc-board">
-              {isKeyboard ? <KeyboardDiagramSvg label={scCurrentKey.name} notes={scSeqNotes.slice(0, Math.ceil(scSeqNotes.length / 2) + 1).filter((note) => !scRootOnly || note.isRoot || scNow?.f === note.f).map((n) => ({
-                pitch: n.pitch, text: scLabel === 'name' ? n.name : scLabel === 'deg' ? n.deg : '', now: scNow?.f === n.f,
-              }))} /> : <NeckSvg
-                open={scTuning.open}
-                isBass={scTuning.kind === 'bass'}
-                lo={scWinLo}
-                hi={scWinHi}
-                flip={scHand === 'left'}
-                block={scActiveForm ? { lo: scActiveForm.lo, hi: scActiveForm.hi } : null}
-                label={t('chords.fretboardKeyLabel', { name: scCurrentKey.name })}
-                notes={scBoardNotes}
-                onNoteClick={(pitch) => scPlayNote(pitch, audioEngine.now() + 0.02)}
-              />}
-            </div>
-          </div>
+  const directionOptions = DIRECTIONS.map((d) => ({ value: d.value, label: t(d.labelKey) }));
+  const tabSettings: Record<ChordTabId, () => React.ReactNode> = {
+    scale: () => <>
+      <SelectRow id="sc-type" label={t('chords.scaleTypeLabel')} value={scType} options={SCALE_OPTIONS} onChange={(v) => pick(() => setScType(v))} />
+      {noteOptions(String(scRoot), 'sc-root', t(scMode === 'circle' ? 'chords.startRootLabel' : 'chords.rootNoteLabel'), (root) => { setScRoot(root); setScCi(0); })}
+      <ChipsRow id="sc-mode" label={t('chords.practiceModeLab')} value={scMode} onChange={(v) => pick(() => { setScMode(v); setScCi(0); })}
+        options={[{ value: 'simple', label: t('chords.modeSimpleScale') }, { value: 'circle', label: t('chords.modeCircleCycle') }]} />
+      {scMode === 'circle' && <>
+        <ChipsRow id="sc-dir" label={t('chords.cycleDirectionLab')} value={scDir} onChange={(v) => pick(() => { setScDir(v); setScCi(0); })}
+          options={[{ value: 1, label: t('chords.fifthUp') }, { value: -1, label: t('chords.fourthUp') }]} />
+        <SelectRow id="sc-bars" label={t('chords.barsPerKeyLabel')} value={String(scBars)} onChange={(v) => pick(() => setScBars(+v))} options={[
+          { value: '0', label: t('chords.scaleOneCycle') },
+          { value: '1', label: t('chords.barsOne') },
+          { value: '2', label: t('chords.barsTwo') },
+          { value: '4', label: t('chords.barsFour') },
+        ]} />
+      </>}
+      <ChipsRow id="sc-range" label={t('chords.playRangeLab')} value={scRange} onChange={(v) => pick(() => setScRange(v))}
+        options={[{ value: 'oct', label: t('chords.rangeOneOctave') }, { value: 'pos', label: t('chords.rangeVisibleAll') }]} />
+      <CheckRow id="sc-rootonly" label={t('chords.rootOnlyMem')} checked={scRootOnly} onChange={setScRootOnly} />
+      <CheckRow id="sc-show-legend" label={t('chords.showLegend')} checked={scShowLegend} onChange={setScShowLegend} />
+    </>,
+    tone: () => <>
+      {noteOptions(String(toneRoot), 'tone-root', t('chords.rootNoteLabel'), setToneRoot)}
+      {!isKeyboard && <StepRow id="tone-near" label={t('chords.startFretNearLabel')} min={1} max={12} value={toneNear} onChange={(v) => pick(() => setToneNear(v))} />}
+      <ChipsRow id="tone-dir" label={t('chords.direction')} value={toneDir} options={directionOptions} onChange={(v) => pick(() => setToneDir(v))} />
+      <CheckRow id="tone-auto" label={t('chords.toneAutoCycle')} checked={toneAuto} onChange={(v) => pick(() => setToneAuto(v))} />
+    </>,
+    matrix: () => <>
+      <SelectRow id="mx-drop" label={t('chords.dropTypeLab')} value={mxDrop} options={CT.DROPS.map((d) => ({ value: d.id, label: d.name }))} onChange={(v) => pick(() => setMxDrop(v))} />
+      {noteOptions(String(mxRoot), 'mx-root', t('chords.rootNoteLabel'), setMxRoot)}
+      <StepRow id="mx-span" label={t('chords.handSpanFretLabel')} min={3} max={6} value={mxSpan} onChange={(v) => pick(() => setMxSpan(v))} />
+      <StepRow id="mx-beats" label={t('chords.beatsPerChordLabel')} min={1} max={8} value={mxBeats} onChange={(v) => pick(() => setMxBeats(v))} />
+      <ChipsRow id="mx-set" label={t('chords.stringComboLab')} value={mxForm.setKey} onChange={(v) => pick(() => setMxSetKey(v))}
+        options={mxForm.sets.map((s) => ({ value: s.set.join(','), label: t('chords.stringNum', { n: s.label }) }))} />
+      <ChipsRow id="mx-place" label={t('chords.positionSelectLab')} value={mxForm.place} onChange={(i) => pick(() => setMxNear(lowestFret(mxForm.placements[i])))}
+        options={mxForm.placements.map((p, i) => ({ value: i, label: t('chords.fretNearCount', { n: lowestFret(p) }) }))} />
+      <CheckRow id="mx-auto" label={t('chords.toneAutoCycle')} checked={mxAuto} onChange={(v) => pick(() => setMxAuto(v))} />
+    </>,
+    circle: () => <>
+      <SelectRow id="cc-top" label={t('chords.topNoteIntervalLabel')} value={String(ccIv)} options={CC_TOP_OPTIONS} onChange={(v) => pick(() => { setCcIv(+v); setCcIdx(0); setCcHsel(0); })} />
+      {noteOptions(String(ccRoot), 'cc-root', t('chords.startRootLabel'), (root) => { setCcRoot(root); setCcIdx(0); setCcHsel(0); })}
+      <SelectRow id="cc-str" label={t('chords.topNoteStringLabel')} value={String(ccStr)} onChange={(v) => pick(() => { setCcStr(+v); setCcHsel(0); })}
+        options={[5, 4, 3, 2, 1, 0].map((s) => ({ value: String(s), label: t('chords.stringNum', { n: 6 - s }) }))} />
+      <StepRow id="cc-near" label={t('chords.nearFretLabel')} min={1} max={17} value={ccNear} onChange={(v) => pick(() => { setCcNear(v); setCcHsel(0); })} />
+      <StepRow id="cc-beats" label={t('chords.beatsPerChordLabel')} min={1} max={8} value={ccBeats} onChange={(v) => pick(() => setCcBeats(v))} />
+      <CheckRow id="cc-hint" label={t('chords.showRecomHint')} checked={ccHint} onChange={setCcHint} />
+      <CheckRow id="cc-topsnd" label={t('chords.soundTopNote')} checked={ccTopSnd} onChange={setCcTopSnd} />
+      <CheckRow id="cc-skip" label={t('chords.skipDissonant')} checked={ccSkip} onChange={setCcSkip} />
+    </>,
+    reint: () => <>
+      {noteOptions(String(riKey), 'ri-key', t('chords.reintKey'), setRiKey)}
+      <StepRow id="ri-bpm" label="BPM" min={BPM_RANGE.min} max={BPM_RANGE.max} step={BPM_RANGE.step} value={Number(bpms.values.reint)} onChange={(v) => bpms.change('reint', String(v))} />
+      <CheckRow id="ri-show-quiz" label={t('chords.showQuiz')} checked={riShowQuiz} onChange={setRiShowQuiz} />
+    </>,
+    tf: () => <>
+      {tfKeys.length > 0 && tfKey != null && <SelectRow id="a-key" label={t('chords.key')} value={String(tfKey)} onChange={(v) => chooseTfKey(+v)}
+        options={tfKeys.map((k: any) => ({ value: String(k.key), label: CT.NAMES[k.key] }))} />}
+      {!isKeyboard && <>
+        <StepRow id="a-lo" label={t('chords.fretStartLabel')} min={0} max={15} value={tfLo} onChange={setTfLo} />
+        <StepRow id="a-hi" label={t('chords.fretEndLabel')} min={3} max={20} value={tfHi} onChange={setTfHi} />
+      </>}
+      <ChipsRow id="a-guide" label={t('chords.tfGuideToneReq')} value={tfNeedGuide} onChange={setTfNeedGuide} options={[
+        { value: 2, label: t('chords.tfBothThreeSevenReq') }, { value: 1, label: t('chords.tfOnlyOneReq') }, { value: 0, label: t('chords.tfNoLimit') },
+      ]} />
+      <CheckRow id="a-pent" label={t('chords.tfFilterPenta')} checked={tfUsePent} onChange={setTfUsePent} />
+      {tfUsePent && <>
+        <SelectRow id="a-proot" label={t('chords.tfPentaRootLabel')} value={String(tfProot)} options={NOTE_OPTIONS} onChange={(v) => setTfProot(+v)} />
+        <ChipsRow id="a-ptype" label={t('chords.tfPentaTypeLabel')} value={tfPtype} onChange={setTfPtype}
+          options={[{ value: 'min', label: t('chords.tfMinorPenta') }, { value: 'maj', label: t('chords.tfMajorPenta') }]} />
+        <StepRow id="a-out" label={t('chords.tfMaxNotesOutPenta')} min={0} max={6} value={tfOutsideMax} onChange={setTfOutsideMax} />
+      </>}
+      <CheckRow id="a-var" label={t('chords.tfIncludeTension')} checked={tfVariants} onChange={setTfVariants} />
+    </>,
+    ds: () => <>
+      <SelectRow id="ds-scale" label={t('chords.scaleTypeLabel')} value={dsScale} options={DS_SCALE_OPTIONS} onChange={(v) => pickDs(() => setDsScale(v))} />
+      {noteOptions(String(dsRoot), 'ds-root', t('chords.rootNoteLabel'), (root) => { setDsRoot(root); setDsSel(0); })}
+      <ChipsRow id="ds-pair" label={t('chords.dsStringPairLab')} value={effectiveDsPair.join('-')}
+        options={dsPairOptions.map((option) => ({ value: option.key, label: option.label }))}
+        onChange={(key) => pickDs(() => setDsPair(dsPairOptions.find((option) => option.key === key)!.pair))} />
+      <ChipsRow id="ds-dir" label={t('chords.direction')} value={dsDir} options={directionOptions} onChange={(v) => pick(() => setDsDir(v))} />
+    </>,
+    prog: () => <ProgressionSettings hash={progHash} keyboard={isKeyboard} value={progSettings} onChange={(next) => pick(() => setProgSettings(next))} />,
+  };
 
-          {/* CAGED 5블럭 선택기 · 3NPS 7포지션 선택기 (라벨 제거) */}
-          <div className={styles.field} data-align-group="scBoardFlow:left,right" hidden={isKeyboard}>
-            {scNpsOn ? (
-              <>
-                <div id="sc-nps" className={styles.chips} role="group" aria-label={t('chords.npsSelectLab')}>
-                  {NPS_CHIPS.map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      className={styles.blockButton}
-                      data-nps={v}
-                      data-align-group="scBlocks:height"
-                      aria-pressed={scEffNps === v}
-                      onClick={() => setScNps(v)}
-                    >
-                      {v ? t('chords.npsChip', { num: v }) : t('chords.cagedShapeFull')}
-                    </button>
-                  ))}
-                </div>
-                {scNpsForm && (
-                  <span id="sc-nps-info" className={styles.npsInfo}>
-                    {t('chords.npsInfo', {
-                      num: scNpsForm.position,
-                      deg: scNpsForm.startDegree,
-                      note: scNpsForm.notes[0]?.name ?? '',
-                      lo: scNpsForm.lo,
-                      hi: scNpsForm.hi,
-                    })}
-                    {scNpsForm.octave === 'high' ? ` · ${t('chords.npsHigh')}` : ''}
-                  </span>
-                )}
-                {scNpsForm?.wide && (
-                  <div id="sc-nps-wide" className={styles.npsWide} role="note">
-                    <b>{t('chords.npsWideTitle')}</b>
-                    {t('chords.npsWideDetail', {
-                      spans: scNpsForm.wideStrings
-                        .map((ws) => {
-                          const row = scNpsForm.notes.filter((n) => n.s === ws);
-                          return t('chords.npsWideSpan', {
-                            string: scTuning.open.length - ws,
-                            from: row[0]?.f ?? '',
-                            to: row[row.length - 1]?.f ?? '',
-                          });
-                        })
-                        .join(' · '),
-                    })}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <div id="sc-block" className={styles.chips} role="group" aria-label={t('chords.cagedBlockSelectLab')}>
-                  {CAGED_BLOCK_CHIPS.map((b) => (
-                    <button
-                      key={b.v}
-                      type="button"
-                      className={styles.blockButton}
-                      data-align-group="scBlocks:height"
-                      disabled={scIsCagedUnsupported && b.v > 0}
-                      aria-pressed={scEffBlock === b.v}
-                      onClick={() => setScBlock(b.v)}
-                    >
-                      {t(b.labelKey)}
-                    </button>
-                  ))}
-                </div>
-                <span id="sc-block-msg" className={styles.note} hidden={!scIsCagedUnsupported}>
-                  {t('chords.cagedMinorNotice')}
-                </span>
-              </>
-            )}
-          </div>
-
-          {/* 범례 (설정에서 토글, 기본 숨김) */}
-          {scShowLegend && isKeyboard && <div className={styles.legend} data-align-group="scBoardFlow:left,right">
-            <span><i className="g" />{t('chords.legendScaleNotes')}</span>
-            <span><i className="n" />{t('chords.legendCurrentPlaying')}</span>
-          </div>}
-          {scShowLegend && !isKeyboard && <div className={styles.legend} data-align-group="scBoardFlow:left,right">
-            <span><i className="r" />{t('chords.legendRoot')}</span>
-            <span><i className="g" />{t('chords.legendScaleNotes')}</span>
-            <span><i className="ctxk" />{t('chords.legendOutNotes')}</span>
-            <span><i className="blkk" />{t(scNpsOn ? 'chords.legendNpsForm' : 'chords.legendBlockForm')}</span>
-            <span><i className="lowest-k" />{t('chords.legendLowestRoot')}</span>
-            <span id="sc-leg-moved" hidden={scMode !== 'circle'}><i className="m" />{t('chords.legendPrevChanged')}</span>
-            <span><i className="n" />{t('chords.legendCurrentPlaying')}</span>
-          </div>}
-
-          {/* 슬라이더 컨트롤 (D4-B 확정: 하단 유지) */}
-          <div className={styles.scSliders} hidden={isKeyboard}>
-            <label className={styles.scSl}>
-              {t('chords.sliderZoom')}
-              <input
-                id="sc-zoom"
-                type="range"
-                min="0"
-                max={Math.max(0, scTuning.frets + 1 - 4)}
-                value={scZoom}
-                onChange={(e) => setScZoom(+e.target.value)}
-              />
-            </label>
-            <label className={styles.scSl}>
-              {t('chords.sliderPos')}
-              <input
-                id="sc-pos"
-                type="range"
-                min="0"
-                max={Math.max(0, scTuning.frets + 1 - scWindowCount)}
-                value={scPos}
-                disabled={scTuning.frets + 1 - scWindowCount <= 0}
-                onChange={(e) => setScPos(+e.target.value)}
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* 스케일 핵심 조작 패널 (세부 옵션은 ⚙️ 설정 모달로 이동) */}
-        <div className={styles.panel}>
-          <div className={styles.scRows}>
-            <div id="sc-row-basic" className={styles.scRow}>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <label id="sc-root-lab" htmlFor="sc-root">
-                  {scMode === 'circle' ? t('chords.startRootLabel') : t('chords.rootNoteLabel')}
-                </label>
-                <AppSelect
-                  id="sc-root"
-                  className={styles.selectField}
-                  data-align-group="scRow1:bottom@1150"
-                  value={String(scRoot)}
-                  ariaLabelledBy="sc-root-lab"
-                  options={NOTE_OPTIONS}
-                  onChange={(v) => {
-                    setScRoot(+v);
-                    setScCi(0);
-                  }}
-                />
-              </div>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <label id="sc-type-lab" htmlFor="sc-type">{t('chords.scaleTypeLabel')}</label>
-                <AppSelect
-                  id="sc-type"
-                  className={styles.selectField}
-                  data-align-group="scRow1:bottom@1150"
-                  value={scType}
-                  ariaLabelledBy="sc-type-lab"
-                  options={SCALE_OPTIONS}
-                  onChange={setScType}
-                />
-              </div>
-              <div className={`${styles.field} ${styles.scField}`}>
-                <label htmlFor="sc-bpm">BPM</label>
-                <input
-                  id="sc-bpm"
-                  className={styles.numField}
-                  data-align-group="scRow1:bottom@1150"
-                  type="number"
-                  min="30"
-                  max="220"
-                  value={scBpm}
-                  onChange={(e) => setScBpm(+e.target.value)}
-                />
-              </div>
-            </div>
-            <div className={styles.playBar}>
-              <button
-                id="sc-play"
-                type="button"
-                className={styles.playbtn}
-                aria-pressed={scPlaying}
-                onClick={toggleScPlay}
-              >
-                {scPlaying ? t('chords.scalePlayStop') : t('chords.scalePlayStart')}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. 코드톤 지도 패널 */}
-      <section id="pane-tone" role="tabpanel" className={styles.pane} hidden={activeTab !== 'tone'}>
-        <div className={styles.panel}>
-          <div className={styles.controls}>
-            <div className={styles.field}>
-              <label id="tone-root-lab" htmlFor="tone-root">{t('chords.rootNoteLabel')}</label>
-              <AppSelect
-                id="tone-root"
-                className={styles.selectField}
-                value={String(toneRoot)}
-                ariaLabelledBy="tone-root-lab"
-                options={NOTE_OPTIONS}
-                onChange={(v) => setToneRoot(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="tone-bpm">BPM</label>
-              <input
-                id="tone-bpm"
-                className={styles.numField}
-                type="number"
-                min="40"
-                max="200"
-                value={toneBpm}
-                onChange={(e) => setToneBpm(+e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.toneStartPatternLab')}</span>
-            <div id="tone-start" className={styles.chips}>
-              {START_PAT.map((p) => (
-                <button
-                  key={p.v}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={toneStart === p.v}
-                  onClick={() => setToneStart(p.v)}
-                >
-                  {t(p.labelKey)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.toneChordQualityLab')}</span>
-            <div id="tone-q" className={styles.chips}>
-              {CT.ARP_Q.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={toneQ === q}
-                  onClick={() => setToneQ(q)}
-                >
-                  {CT.QBY[q]?.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.playBar}>
-            <button
-              id="tone-play"
-              type="button"
-              className={styles.playbtn}
-              aria-pressed={tonePlaying}
-              onClick={toggleTonePlay}
-            >
-              {tonePlaying ? t('chords.scalePlayStop') : t('chords.scalePlayStart')}
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.panel}>
-          <h3 id="tone-title" className={styles.h3}>
-            {CT.NAMES[toneRoot]}
-            {CT.QBY[toneQ]?.name} · {t(START_PAT[toneStart]?.labelKey)}
-          </h3>
-          <div ref={toneScrollRef} className={styles.scroll}>
-            <div id="tone-board">
-              {isKeyboard ? <KeyboardDiagramSvg notes={toneBoardNotes.map((n) => ({ pitch: n.pitch!, text: n.deg, now: n.now }))} labelMode={scLabel} label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name}`} />
-              : selectedTuning !== 'g6' ? <NeckSvg open={scTuning.open} isBass={scTuning.kind === 'bass'} lo={0} hi={Math.max(15, ...toneNotes.map((n: any) => n.f))} flip={scHand === 'left'} labelMode={scLabel} notes={toneBoardNotes} label={`${CT.NAMES[toneRoot]} 2NPS`} /> : <FretboardSvg
-                from={0}
-                to={Math.max(15, Math.min(22, Math.max(...toneNotes.map((n: any) => n.f)) + 1))}
-                flip={scHand === 'left'}
-                labelMode={scLabel}
-                label={`${CT.NAMES[toneRoot]}${CT.QBY[toneQ]?.name} 2-note-per-string`}
-                notes={toneBoardNotes}
-              />}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. 보이싱 매트릭스 패널 */}
-      {supportedTabs.includes('matrix') && (<section id="pane-matrix" role="tabpanel" className={styles.pane} hidden={activeTab !== 'matrix'}>
-        <div className={styles.panel}>
-          <div className={styles.controls}>
-            <div className={styles.field}>
-              <label id="mx-root-lab" htmlFor="mx-root">{t('chords.rootNoteLabel')}</label>
-              <AppSelect
-                id="mx-root"
-                className={styles.selectField}
-                value={String(mxRoot)}
-                ariaLabelledBy="mx-root-lab"
-                options={NOTE_OPTIONS}
-                onChange={(v) => setMxRoot(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="mx-bpm">BPM</label>
-              <input
-                id="mx-bpm"
-                className={styles.numField}
-                type="number"
-                min="40"
-                max="160"
-                value={mxBpm}
-                onChange={(e) => setMxBpm(+e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.dropTypeLab')}</span>
-            <div id="mx-drop" className={styles.chips}>
-              {CT.DROPS.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={mxDrop === d.id}
-                  onClick={() => setMxDrop(d.id)}
-                >
-                  {d.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.inversionBassLab')}</span>
-            <div id="mx-inv" className={styles.chips}>
-              {CT.INV_NAME.map((n, i) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={mxInv === i}
-                  onClick={() => setMxInv(i)}
-                >
-                  {INV_NAME_KEYS[i] ? t(INV_NAME_KEYS[i]) : n}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.playBar}>
-            <button
-              id="mx-play"
-              type="button"
-              className={styles.playbtn}
-              aria-pressed={mxPlaying}
-              onClick={toggleMxPlay}
-            >
-              {mxPlaying ? t('chords.scalePlayStop') : t('chords.scalePlayStart')}
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.panel}>
-          <h3 id="mx-btitle" className={styles.h3}>
-            {CT.NAMES[mxRoot]}
-            {CT.QBY[mxQ]?.name}
-          </h3>
-          <div className={styles.scroll}>
-            <div id="mx-board">
-              {activeMxSetObj && (
-                <ChordNeckSvg
-                  press={
-                    CT.atR0(mxDropStructure, activeMxSetObj.set, mxR0, mxQ)?.notes || []
-                  }
-                  ctx={buildCtxNotes(mxRoot, q4Tones(mxQ))}
-                  flip={scHand === 'left'}
-                  labelMode={scLabel}
-                  label={t('chords.matrixFretboardLabel', { chord: `${CT.NAMES[mxRoot]}${CT.QBY[mxQ]?.name}` })}
-                />
-              )}
-            </div>
-          </div>
-          <div id="mx-strip" className={styles.strip}>
-            {CT.Q4.map((q) => {
-              if (!activeMxSetObj) return null;
-              const a = CT.atR0(mxDropStructure, activeMxSetObj.set, mxR0, q.id);
-              return (
-                <figure
-                  key={q.id}
-                  className={`${styles.cell} ${q.id === mxQ ? styles.dsStepCardSel : ''}`}
-                  onClick={() => {
-                    setMxQ(q.id);
-                    if (a.valid) {
-                      playInstrumentChord(pitchesOf(a.notes), audioEngine.now() + 0.02);
-                    }
-                  }}
-                >
-                  {a.valid ? (
-                    <ChordBoxSvg notes={a.notes} flip={scHand === 'left'} labelMode={scLabel} label={`${CT.NAMES[mxRoot]}${q.name}`} />
-                  ) : (
-                    <div>{t('chords.matrixImpossible')}</div>
-                  )}
-                  <figcaption>
-                    <b>
-                      {CT.NAMES[mxRoot]}
-                      {q.name}
-                    </b>
-                    <span>{a.valid ? fretText(a.notes) : ''}</span>
-                  </figcaption>
-                </figure>
-              );
-            })}
-          </div>
-          <div id="mx-alt" />
-        </div>
-      </section>)}
-
-      {/* 4. 탑노트 5도권 패널 */}
-      {supportedTabs.includes('circle') && (<section id="pane-circle" role="tabpanel" className={styles.pane} hidden={activeTab !== 'circle'}>
-        <div className={styles.panel}>
-          <div className={styles.ccTop}>
-            <div id="cc-wheel">
-              <CircleWheelSvg
-                steps={ccStepsList}
-                idx={ccIdx}
-                onSelectStep={(i) => {
-                  setCcIdx(i);
-                  ccStepSound(i);
-                }}
-              />
-            </div>
-            <div className={styles.field}>
-              <h2 id="cc-name" className={styles.h3}>
-                {ccCurrentStep?.name}
-              </h2>
-              <div id="cc-deg" className={styles.meta}>
-                Top: {ccCurrentStep?.deg} ({CT.NAMES[ccCurrentStep?.topPc]})
-              </div>
-              <div id="cc-where" className={styles.status}>
-                {t('chords.circleTopFretFixed', { str: t('chords.stringNum', { n: 6 - ccStr }), fret: ccTopFret })}
-              </div>
-              <div id="cc-next" className={styles.note}>
-                {t('chords.nextPrefix')}: {ccNextStep?.name} · Top {ccNextStep?.deg}
-              </div>
-            </div>
-            <div className={styles.row}>
-              <button id="cc-prev" type="button" className={styles.ghost} onClick={() => ccMove(-1)}>
-                {t('chords.btnPrev')}
-              </button>
-              <button id="cc-nextb" type="button" className={styles.ghost} onClick={() => ccMove(1)}>
-                {t('chords.btnNext')}
-              </button>
-            </div>
-          </div>
-
-          <div className={styles.controls}>
-            <div className={styles.field}>
-              <label id="cc-root-lab" htmlFor="cc-root">{t('chords.startRootLabel')}</label>
-              <AppSelect
-                id="cc-root"
-                className={styles.selectField}
-                value={String(ccRoot)}
-                ariaLabelledBy="cc-root-lab"
-                options={NOTE_OPTIONS}
-                onChange={(v) => setCcRoot(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label id="cc-top-lab" htmlFor="cc-top">{t('chords.topNoteIntervalLabel')}</label>
-              <AppSelect
-                id="cc-top"
-                className={styles.selectField}
-                value={String(ccIv)}
-                ariaLabelledBy="cc-top-lab"
-                options={CC_TOP_OPTIONS}
-                onChange={(v) => setCcIv(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="cc-bpm">BPM</label>
-              <input
-                id="cc-bpm"
-                className={styles.numField}
-                type="number"
-                min="30"
-                max="140"
-                value={ccBpm}
-                onChange={(e) => setCcBpm(+e.target.value)}
-              />
-            </div>
-          </div>
-          <div className={styles.playBar}>
-            <button
-              id="cc-play"
-              type="button"
-              className={styles.playbtn}
-              aria-pressed={ccPlaying}
-              onClick={toggleCcPlay}
-            >
-              {ccPlaying ? t('chords.scalePlayStop') : t('chords.scalePlayStart')}
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.panel}>
-          <div id="cc-hints" className={styles.boxrow}>
-            {ccHintsList.map((h, i) => (
-              <figure
-                key={i}
-                className={`${styles.cell} ${i === ccHsel ? styles.dsStepCardSel : ''}`}
+  return (
+    <AppShell variant="default" activeNav="learn" showThemeToggle>
+      <div className={guided.pane}>
+        <div className={styles.top}>
+          <PageHeader
+            className={guided.innerHead}
+            back={
+              <IconButton
+                className={pageBackClass}
+                icon="back"
+                label={t('guided.back')}
                 onClick={() => {
-                  setCcHsel(i);
-                  playInstrumentChord(
-                    h.v.notes.map((n: any) => n.pitch),
-                    audioEngine.now() + 0.02
-                  );
+                  loop.stop();
+                  window.location.hash = '';
                 }}
-              >
-                <ChordBoxSvg notes={geNotesToDiagram(h.v)} flip={scHand === 'left'} labelMode={scLabel} label={h.v.name} />
-                <figcaption>
-                  <b>{h.kind}</b>
-                  <span>{GE.fretStr(h.v)}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-
-          <div className={styles.scroll}>
-            <div id="cc-board">
-              <ChordNeckSvg
-                press={
-                  ccHintsList.length
-                    ? geNotesToDiagram(ccHintsList[ccHsel]?.v || ccHintsList[0].v)
-                    : [{ s: ccStr, f: ccTopFret, deg: ccCurrentStep?.deg.replace(/ .*/, ''), cls: 'guide' }]
-                }
-                ctx={ccCurrentStep?.q ? buildCtxNotes(ccCurrentStep.root, geTones(ccCurrentStep.q)) : []}
-                flip={scHand === 'left'}
-                labelMode={scLabel}
-                label={t('chords.circleFretboardLabel', { name: ccCurrentStep?.name })}
+                data-align-group="head: center-y"
               />
-            </div>
-          </div>
-
-          <div id="cc-strip" className={styles.stepstrip}>
-            {ccStepsList.map((s: any, i: number) => (
-              <button
-                key={i}
-                type="button"
-                className={`${styles.ccStep} ${i === ccIdx ? styles.ccStepCur : ''} ${!s.q ? styles.ccStepBad : ''}`}
+            }
+            title={t('guided.allCard')}
+            titleAlignGroup="head: center-y"
+            actions={
+              <IconButton
+                className={guided.icon}
+                icon="settings"
+                label={t('chords.settingsTitle')}
                 onClick={() => {
-                  setCcIdx(i);
-                  ccStepSound(i);
+                  loop.stop();
+                  setSettingsOpen(true);
                 }}
-              >
-                <b>{s.q ? s.name : `${CT.NAMES[s.root]}7`}</b>
-                <span>{s.deg}</span>
+                data-align-group="head: center-y"
+              />
+            }
+          />
+          <div id="instrument-kind" className={`${controls.seg} ${styles.instruments}`} role="group" aria-label={t('guided.instrument')}>
+            {(['guitar', 'bass', 'keyboard'] as const).map((kind) => (
+              <button key={kind} id={`instrument-${kind}`} type="button" data-align-group="instrumentButtons:top,height"
+                aria-pressed={instrumentKind === kind} onClick={() => { if (kind !== instrumentKind) changeInstrument(kind); }}>
+                {t(INSTRUMENT_NAME_KEY[kind])}
               </button>
             ))}
           </div>
-
-          <details id="cc-all" open={ccAllOpen} onToggle={() => setCcAllOpen(!ccAllOpen)}>
-            <summary>{t('chords.allDominantsSummary')}</summary>
-            <div id="cc-alllist" />
-          </details>
-        </div>
-      </section>)}
-
-      {/* 5. 코드 재해석 패널 */}
-      {supportedTabs.includes('reint') && (<section id="pane-reint" role="tabpanel" className={styles.pane} hidden={activeTab !== 'reint'}>
-        <div className={styles.panel}>
-          <div className={styles.field}>
-            <div id="ri-presets" className={styles.chips}>
-              {REINT_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={styles.chip}
-                  title={isKeyboard ? undefined : t(p.hintKey)}
-                  aria-pressed={riPreset === p.id}
-                  onClick={() => {
-                    stopAllTransports();
-                    setRiPreset(p.id);
-                    setRiFrets([...p.frets]);
-                    setRiKeyboardPitches(p.frets.flatMap((f, index) => f < 0 ? [] : [CT.OPEN[index] + f]));
-                    setRiPick(0);
-                  }}
-                >
-                  {p.labelKey ? t(p.labelKey) : p.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                className={styles.chip}
-                aria-pressed={riPreset === 'custom'}
-                onClick={() => setRiPreset('custom')}
-              >
-                {t('chords.btnManualPick')}
-              </button>
-            </div>
-          </div>
-
-          <div className={styles.scroll}>
-            <div id="ri-board">
-              {isKeyboard ? <KeyboardDiagramSvg notes={riNotes.map((note, index) => ({ pitch: note.pitch, text: riSelectedInterp?.degs[index], hand: index === 0 ? 'lh' : 'rh' }))} split labelMode={scLabel} label={t('chords.reintInputLabel')} /> : <FretboardSvg
-                from={0}
-                to={15}
-                flip={scHand === 'left'}
-                labelMode={scLabel}
-                clickable
-                notes={riDegNotes}
-                label={t('chords.reintInputLabel')}
-                onCellClick={(s, f) => {
-                  const copy = [...riFrets];
-                  copy[s] = copy[s] === f ? -1 : f;
-                  setRiFrets(copy);
-                  setRiPreset('custom');
-                  setRiPick(0);
-                  if (copy[s] >= 0) {
-                    audioEngine.pluck(CT.OPEN[s] + f, audioEngine.now() + 0.02, 0.8);
-                  }
-                }}
-              />}
-            </div>
-          </div>
-          {isKeyboard && <div className={styles.controls}>
-            <div className={styles.field}>
-              <label id="ri-keyboard-note-lab" htmlFor="ri-keyboard-note">{t('chords.keyboardNote')}</label>
-              <AppSelect
-                id="ri-keyboard-note"
-                className={styles.selectField}
-                value={String(riInputPitch)}
-                ariaLabelledBy="ri-keyboard-note-lab"
-                options={RI_KEYBOARD_NOTE_OPTIONS}
-                onChange={(v) => setRiInputPitch(+v)}
-              />
-            </div>
-            <button id="ri-keyboard-toggle" type="button" className={styles.btn} aria-pressed={riKeyboardPitches.includes(riInputPitch)} onClick={() => {
-              stopAllTransports();
-              setRiKeyboardPitches((pitches) => pitches.includes(riInputPitch) ? pitches.filter((pitch) => pitch !== riInputPitch) : [...pitches, riInputPitch].sort((a, b) => a - b));
-              setRiPreset('custom'); setRiPick(0);
-              audioEngine.keyboard(riInputPitch, audioEngine.now(), 0.8);
-            }}>{t('chords.keyboardToggleNote')}</button>
-          </div>}
-
-          <div className={styles.row}>
-            <button
-              id="ri-hear"
-              type="button"
-              className={styles.btn}
-              onClick={() => {
-                if (riNotes.length) playInstrumentChord(pitchesOf(riNotes), audioEngine.now() + 0.02);
-              }}
-            >
-              {t('chords.btnListenSound')}
-            </button>
-            <button
-              id="ri-clear"
-              type="button"
-              className={styles.ghost}
-              onClick={() => {
-                stopAllTransports();
-                setRiFrets([-1, -1, -1, -1, -1, -1]);
-                setRiKeyboardPitches([]);
-                setRiPreset('custom');
-                setRiPick(0);
-              }}
-            >
-              {isKeyboard ? t('chords.keyboardClear') : t('chords.btnClearFretboard')}
-            </button>
-          </div>
+          <AllTabs tabs={tabs} active={activeTab} onChange={handleTabChange} />
         </div>
 
-        <div className={styles.panel}>
-          <div className={styles.riLayout}>
-            <div className={styles.riMain} data-align-group="reintPanels:top@1024">
-              <div className={styles.riGrid}>
-                <div id="ri-shape">
-                  {riNotes.length ? (
-                    <figure className={styles.cell}>
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={riNotes} labelMode={scLabel} label={t('chords.currentShapeLabel')} /> : <ChordBoxSvg notes={riDegNotes} flip={scHand === 'left'} labelMode={scLabel} label={t('chords.currentShapeLabel')} />}</>
-                      <figcaption>
-                        <b>{isKeyboard ? riNotes.map((note) => `${CT.NAMES[CT.pc(note.pitch)]}${Math.floor(note.pitch / 12) - 1}`).join(' · ') : fretText(riNotes)}</b>
-                      </figcaption>
-                    </figure>
-                  ) : (
-                    <div className={styles.empty}>{t('chords.reintEmptyPrompt')}</div>
-                  )}
-                </div>
-
-                <div id="ri-list" className={styles.chips}>
-                  {riInterpretList.map((interp: any, i: number) => (
-                    <button
-                      key={i}
-                      type="button"
-                      className={`${styles.chip} ${riPick === i ? styles.dsStepCardSel : ''}`}
-                      onClick={() => {
-                        setRiPick(riPick === i ? null : i);
-                        const nowTime = audioEngine.now() + 0.02;
-                        playInstrumentBass(36 + interp.root + (interp.root < 4 ? 12 : 0), nowTime, 2);
-                        playInstrumentChord(pitchesOf(riNotes), nowTime + 0.05, 2);
-                      }}
-                    >
-                      <b>{interp.name}</b>
-                      <small>{ROLE_KEY[interp.role] ? t(ROLE_KEY[interp.role]) : interp.role}</small>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <h3 className={styles.h3}>{t('chords.reintTwoFiveOneTitle')}</h3>
-              <div className={styles.controls}>
-                <div className={styles.field}>
-                  <label id="ri-key-lab" htmlFor="ri-key">{t('chords.selectKeyLabel')}</label>
-                  <AppSelect
-                    id="ri-key"
-                    className={styles.selectField}
-                    value={String(riKey)}
-                    ariaLabelledBy="ri-key-lab"
-                    options={NOTE_OPTIONS}
-                    onChange={(v) => setRiKey(+v)}
-                  />
-                </div>
-              </div>
-              <div className={styles.playBar}>
-                <button
-                  id="ri-play"
-                  type="button"
-                  className={styles.playbtn}
-                  aria-pressed={riPlaying}
-                  onClick={toggleRiPlay}
-                >
-                  {riPlaying ? t('chords.scalePlayStop') : t('chords.scalePlayStart')}
-                </button>
-              </div>
-              <div id="ri-swap" className={`${styles.boxrow} ${styles.riSwap}`}>
-                {riSwapPlan.map((p, i) => (
-                  <figure key={i} className={styles.cell} data-align-group="reintSequence:top,height@768">
-                    {!p.none ? (
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={p.notes} labelMode={scLabel} label={p.name!} /> : <ChordBoxSvg notes={p.notes} flip={scHand === 'left'} labelMode={scLabel} label={p.name} />}</>
-                    ) : (
-                      <div className={styles.empty}>{t('chords.shapeImpossible')}</div>
-                    )}
-                    <figcaption>
-                      <b>{p.ro.r} {p.name}</b>
-                      <span>{p.notes ? isKeyboard ? p.notes.map((note: any) => `${CT.NAMES[CT.pc(note.pitch)]}${Math.floor(note.pitch / 12) - 1}`).join(' · ') : fretText(p.notes) : ''}</span>
-                    </figcaption>
-                  </figure>
-                ))}
-              </div>
-            </div>
-            <section className={styles.riQuiz} data-align-group="reintPanels:top@1024" hidden={!riShowQuiz}>
-              <h3 className={styles.h3}>{t('chords.quizTitle')}</h3>
-              <div className={styles.quiz}>
-                <div id="qz-box">
-                  {quizQuestion && (
-                    <>{isKeyboard ? <KeyboardDiagramSvg notes={quizQuestion.notes} label={t('chords.quizShapeLabel')} /> : <ChordBoxSvg notes={quizQuestion.notes} flip={scHand === 'left'} label={t('chords.quizShapeLabel')} />}</>
-                  )}
-                </div>
-                <div className={styles.field}>
-                  <div id="qz-score" className={styles.meta}>
-                    {quizScore.n ? `${quizScore.score} / ${quizScore.n}` : t('chords.noSolvedQuiz')}
-                  </div>
-                  <div id="qz-text" className={styles.lead}>
-                    {quizQuestion?.text}
-                  </div>
-                  <div id="qz-opts" className={`${styles.chips} ${styles.riOpts}`}>
-                    {quizQuestion?.opts.map((o, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        className={styles.chip}
-                        disabled={quizDone}
-                        onClick={() => {
-                          if (quizDone) return;
-                          setQuizDone(true);
-                          setQuizScore((prev) => ({
-                            score: o.ok ? prev.score + 1 : prev.score,
-                            n: prev.n + 1,
-                          }));
-                          setQuizFeedback({
-                            text: (o.ok ? t('chords.quizCorrect') : t('chords.quizIncorrect')) + quizQuestion.explain,
-                            good: o.ok,
-                          });
-                        }}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                  {quizFeedback && (
-                    <div id="qz-fb" className={styles.note}>
-                      {quizFeedback.text}
-                    </div>
-                  )}
-                  <div className={styles.row}>
-                    <button
-                      id="qz-hear"
-                      type="button"
-                      className={styles.ghost}
-                      onClick={() => {
-                        if (quizQuestion) playInstrumentChord(pitchesOf(quizQuestion.notes), audioEngine.now() + 0.02);
-                      }}
-                    >
-                      {t('chords.btnListenSound')}
-                    </button>
-                    <button id="qz-next" type="button" className={styles.btn} onClick={startNewQuiz}>
-                      {t('chords.btnNextQuiz')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-        
-            </section>
-          </div>
-        </div>
-      </section>)}
-
-      {/* 6. 2-5-1 탐색 패널 */}
-      {supportedTabs.includes('tf') && (<section id="pane-tf" role="tabpanel" className={styles.pane} hidden={activeTab !== 'tf'}>
-        <div className={styles.panel}>
-          <div className={styles.controls}>
-            <div className={styles.field}>
-              <label id="a-kind-lab" htmlFor="a-kind">{t('chords.tfProgKindLabel')}</label>
-              <AppSelect
-                id="a-kind"
-                className={styles.selectField}
-                value={tfKind}
-                ariaLabelledBy="a-kind-lab"
-                options={[
-                  { value: 'major', label: t('chords.tfMajorTwoFiveOne') },
-                  { value: 'minor', label: t('chords.tfMinorTwoFiveOne') },
-                ]}
-                onChange={(v) => setTfKind(v as 'major' | 'minor')}
-              />
-            </div>
-          </div>
-
-          <div className={styles.row}>
-            <button id="a-go" type="button" className={styles.btn} onClick={runTfSearch}>
-              {t('chords.tfRunSearch')}
-            </button>
-            <span id="a-status" className={styles.status}>
-              {tfStatus}
-            </span>
-          </div>
-        </div>
-
-        {/* 선택된 경로 지판 뷰 */}
-        <div id="a-view" className={styles.panel} hidden={!tfCurrentPath}>
-          <div className={styles.headRow}>
-            <h3 id="a-vtitle" className={styles.h3}>
-              {tfKey != null && CT.NAMES[tfKey]} {t('chords.tfProgTitle')}
-            </h3>
-            <span id="a-vmeta" className={styles.meta} />
-            <button
-              id="a-vplay"
-              type="button"
-              className={styles.playbtn}
-              aria-pressed={tfPlaying}
-              onClick={playTfSequence}
-            >
-              {tfPlaying ? t('chords.tfPlaying') : t('chords.tfListen')}
-            </button>
-          </div>
-
-          <div id="a-vchips" className={styles.chips}>
-            {tfCurrentPath?.chords.map((c: any, i: number) => (
-              <button
-                key={i}
-                type="button"
-                className={styles.chip}
-                aria-pressed={tfC === i}
-                onClick={() => {
-                  setTfC(i);
-                  playInstrumentChord(pitchesOf(c.notes), audioEngine.now() + 0.02, 1.5);
-                }}
-              >
-                {ROMAN[tfKind][i]} · {c.name}
-              </button>
-            ))}
-          </div>
-
-          <div className={styles.scroll}>
-            <div id="a-board">
-              {tfCurrentPath && (isKeyboard ? <KeyboardDiagramSvg notes={tfCurrentPath.chords[tfC].notes} labelMode={scLabel} label={t('chords.tfFretboardLabel')} /> :
-                <ChordNeckSvg
-                  press={geNotesToDiagram(tfCurrentPath.chords[tfC])}
-                  ctx={buildCtxNotes(
-                    tfCurrentPath.chords[tfC].root,
-                    geTones(tfCurrentPath.chords[tfC].q)
-                  )}
-                  flip={scHand === 'left'}
-                  labelMode={scLabel}
-                  block={{ lo: tfLo, hi: tfHi }}
-                  label={t('chords.tfFretboardLabel')}
-                />
-              )}
-            </div>
-          </div>
-          <div id="a-out-list" className={styles.results}>
-            {tfOkList.map((k: any) => (
-              <article key={k.key} className={styles.panel}>
-                <h4 className={styles.h3}>
-                  {CT.NAMES[k.key]} {tfKind === 'minor' ? t('chords.minor') : t('chords.major')} {t('chords.tfProgTitle')}
-                </h4>
-                <div className={isKeyboard ? styles.keyboardSequence : styles.boxrowTight}>
-                  {k.paths[0].chords.map((c: any, ci: number) => (
-                    <figure
-                      key={ci}
-                      data-align-group={`tf-${k.key}:top,height`}
-                      className={`${styles.cell} ${tfKey === k.key && tfC === ci ? styles.dsStepCardSel : ''}`}
-                      onClick={() => {
-                        setTfKey(k.key);
-                        setTfP(0);
-                        setTfC(ci);
-                        playInstrumentChord(pitchesOf(c.notes), audioEngine.now() + 0.02, 1.5);
-                      }}
-                    >
-                      <>{isKeyboard ? <KeyboardDiagramSvg notes={c.notes} labelMode={scLabel} label={c.name} /> : <ChordBoxSvg notes={geNotesToDiagram(c)} flip={scHand === 'left'} labelMode={scLabel} label={c.name} />}</>
-                      <figcaption>
-                        <b>{c.name}</b>
-                        <span>{isKeyboard ? c.notes.map((note: any) => CT.NAMES[CT.pc(note.pitch)]).join(' · ') : GE.fretStr(c)}</span>
-                      </figcaption>
-                    </figure>
-                  ))}
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>)}
-
-      {/* 7. 더블 스탑 연습 패널 */}
-      {supportedTabs.includes('ds') && (<section id="pane-ds" role="tabpanel" className={styles.pane} hidden={activeTab !== 'ds'}>
-        <div className={styles.panel}>
-          <div className={styles.controls}>
-            <div className={styles.field}>
-              <label id="ds-root-lab" htmlFor="ds-root">{t('chords.rootNoteLabel')}</label>
-              <AppSelect
-                id="ds-root"
-                className={styles.selectField}
-                value={String(dsRoot)}
-                ariaLabelledBy="ds-root-lab"
-                options={NOTE_OPTIONS}
-                onChange={(v) => setDsRoot(+v)}
-              />
-            </div>
-            <div className={styles.field}>
-              <label id="ds-scale-lab" htmlFor="ds-scale">{t('chords.scaleTypeLabel')}</label>
-              <AppSelect
-                id="ds-scale"
-                className={styles.selectField}
-                value={dsScale}
-                ariaLabelledBy="ds-scale-lab"
-                options={DS_SCALE_OPTIONS}
-                onChange={setDsScale}
-              />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="ds-bpm">BPM</label>
-              <input
-                id="ds-bpm"
-                className={styles.numField}
-                type="number"
-                min="30"
-                max="200"
-                value={dsBpm}
-                onChange={(e) => setDsBpm(+e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className={styles.field}>
-            <span className={styles.lab}>{t('chords.dsIntervalLab')}</span>
-            <div id="ds-interval" className={styles.chips}>
-              {CT.DOUBLE_STOP_INTERVALS.map((iv) => (
-                <button
-                  key={iv.id}
-                  type="button"
-                  className={styles.chip}
-                  aria-pressed={dsInterval === iv.id}
-                  onClick={() => {
-                    const nextPair = getSafeDoubleStopPair(dsTuning.open.length, iv.id, dsPair);
-                    setDsInterval(iv.id);
-                    setDsPair(nextPair);
-                    setDsSel(0);
-                  }}
-                >
-                  {DS_NAME_KEY[iv.id] ? t(DS_NAME_KEY[iv.id]) : iv.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.playBar}>
-            <button
-              id="ds-play"
-              type="button"
-              className={styles.playbtn}
-              aria-pressed={dsPlaying}
-              onClick={toggleDsPlay}
-            >
-              {dsPlaying ? t('chords.scalePlayStop') : t('chords.scalePlayStart')}
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.panel}>
-          <h3 id="ds-title" className={styles.h3}>
-            {CT.NAMES[dsRoot]} {dsScale} · {DS_NAME_KEY[dsInterval] ? t(DS_NAME_KEY[dsInterval]) : CT.DOUBLE_STOP_INTERVALS.find((i) => i.id === dsInterval)?.name} (
-            {t('chords.stringPairLabel', { high: dsTuning.open.length - effectiveDsPair[1], low: dsTuning.open.length - effectiveDsPair[0] })})
-          </h3>
-          <div className={styles.scroll}>
-            <div id="ds-board">
-              <NeckSvg
-                open={dsTuning.open}
-                isBass={dsTuning.kind === 'bass'}
-                lo={0}
-                hi={dsTuning.frets}
-                flip={scHand === 'left'}
-                labelMode={scLabel}
-                label={t('chords.dsFretboardLabel')}
-                notes={dsBoardNotes}
-                onNoteClick={(pitch) => {
-                  const foundIdx = dsStepsList.findIndex(
-                    (st) => st.notes[0].pitch === pitch || st.notes[1].pitch === pitch
-                  );
-                  if (foundIdx >= 0) playDsStep(foundIdx);
-                }}
-              />
-            </div>
-          </div>
-
-          {scShowLegend && (
-            <div className={styles.legend}>
-              <span><i className="r" />{t('chords.legendRoot')}</span>
-              <span><i className="g" />{t('chords.dsLegendIntervalNotes')}</span>
-              <span><i className="ctxk" />{t('chords.dsLegendFullScaleNotes')}</span>
-              <span><i className="blkk" />{t('chords.dsLegendCurrentRange')}</span>
-              <span><i className="n" />{t('chords.dsLegendCurrentlyPlaying')}</span>
-            </div>
-          )}
-
-          <div id="ds-steps" className={styles.strip}>
-            {dsStepsList.map((step, idx) => {
-              const isSel = idx === safeDsSel;
-              const n0 = step.notes[0];
-              const n1 = step.notes[1];
-              return (
-                <button
-                  key={step.step}
-                  type="button"
-                  className={`${styles.dsStepCard} ${isSel ? styles.dsStepCardSel : ''}`}
-                  onClick={() => playDsStep(idx)}
-                >
-                  <b>{step.label}</b>
-                  <span>
-                    {n0.name}+{n1.name} ({n0.deg}+{n1.deg})
-                  </span>
-                  <small>
-                    {dsTuning.open.length - n0.s}·{n0.f}f + {dsTuning.open.length - n1.s}·{n1.f}f
-                  </small>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>)}
-
-      {/* 8. 진행 연주 패널 (CH-5b) */}
-      {supportedTabs.includes('prog') && (<section id="pane-prog" role="tabpanel" className={styles.pane} hidden={activeTab !== 'prog'}>
-        <ProgressionPlayTab
-          instrumentKind={isKeyboard ? 'keyboard' : 'guitar'}
-          active={activeTab === 'prog' && !settingsOpen}
-          labelMode={scLabel}
-          flip={scHand === 'left'}
-          hash={progHash}
-          onNavigate={(h) => {
-            window.location.hash = h;
-          }}
-          onOpenMatrix={(root, q) => {
-            setMxRoot(root);
-            setMxQ(q);
-            handleTabChange('matrix');
-          }}
-          onOpenTone={(root, q) => {
-            setToneRoot(root);
-            setToneQ(q);
-            handleTabChange('tone');
-          }}
-        />
-      </section>)}
-      {/* ALL 연습실 설정 모달 (공통 + 현재 활성 탭 전용 세부 설정) */}
-      <dialog
-        ref={settingsDialogRef}
-        id="chords-settings-dialog"
-        className={styles.settingsDialog}
-        aria-labelledby="chords-settings-title"
-        onCancel={(event) => {
-          if (event.target !== event.currentTarget) return;
-          event.preventDefault();
-          event.stopPropagation();
-          closeSettings();
-        }}
-      >
-        <header className={styles.settingsDialogHead}>
-          <h2 id="chords-settings-title">{t('chords.settingsTitle')}</h2>
-          <DialogCloseButton label={t('guided.closeSettings')} onClick={closeSettings} />
-        </header>
-        <div className={styles.settingsDialogBody}>
-          <section className={styles.settingsSection}>
-            <h3>{t('chords.settingsCommon')}</h3>
-            <div className={styles.settingsGrid}>
-              {!isKeyboard && (
-                <div className={styles.field}>
-                  <label id="instrument-tuning-lab" htmlFor="instrument-tuning">{t('chords.instrumentTuning')}</label>
-                  <AppSelect
-                    id="instrument-tuning"
-                    className={styles.selectField}
-                    value={selectedTuning}
-                    ariaLabelledBy="instrument-tuning-lab"
-                    options={availableTunings.map((tuning) => ({ value: tuning.id, label: t(TUNING_NAME_KEY[tuning.id]) }))}
-                    onChange={(v) => changeTuning(v as TuningId)}
-                  />
-                </div>
-              )}
-              <div className={styles.field}>
-                <span className={styles.lab}>{t('chords.noteLabelLab')}</span>
-                <div id="sc-label" className={styles.chips}>
-                  {(['deg', 'name', 'none'] as const).map((l) => (
-                    <button
-                      key={l}
-                      type="button"
-                      className={styles.chip}
-                      aria-pressed={scLabel === l}
-                      onClick={() => setScLabel(l)}
-                    >
-                      {l === 'deg' ? t('chords.labelDegree') : l === 'name' ? t('chords.labelNoteName') : t('chords.none')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {!isKeyboard && (
-                <div className={styles.field}>
-                  <span className={styles.lab}>{t('chords.handednessLab')}</span>
-                  <div id="sc-hand" className={styles.chips}>
-                    <button type="button" className={styles.chip} aria-pressed={scHand === 'right'} onClick={() => setScHand('right')}>
-                      {t('chords.rightHand')}
-                    </button>
-                    <button type="button" className={styles.chip} aria-pressed={scHand === 'left'} onClick={() => setScHand('left')}>
-                      {t('chords.leftHand')}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {activeTab !== 'prog' && (
-            <section className={styles.settingsSection}>
-              <h3>{t('chords.settingsMode')} · {t(activeTabLabelKey)}</h3>
-              <div className={styles.settingsGrid}>
-                {activeTab === 'scale' && (
-                  <>
-                    <div className={styles.field}>
-                      <span className={styles.lab}>{t('chords.practiceModeLab')}</span>
-                      <div id="sc-mode" className={styles.chips}>
-                        <button type="button" className={styles.chip} aria-pressed={scMode === 'simple'} onClick={() => { setScMode('simple'); setScCi(0); }}>
-                          {t('chords.modeSimpleScale')}
-                        </button>
-                        <button type="button" className={styles.chip} aria-pressed={scMode === 'circle'} onClick={() => { setScMode('circle'); setScCi(0); }}>
-                          {t('chords.modeCircleCycle')}
-                        </button>
-                      </div>
-                    </div>
-                    {scMode === 'circle' && (
-                      <>
-                        <div className={styles.field}>
-                          <span className={styles.lab}>{t('chords.cycleDirectionLab')}</span>
-                          <div id="sc-dir" className={styles.chips}>
-                            <button type="button" className={styles.chip} aria-pressed={scDir === 1} onClick={() => { setScDir(1); setScCi(0); }}>
-                              {t('chords.fifthUp')}
-                            </button>
-                            <button type="button" className={styles.chip} aria-pressed={scDir === -1} onClick={() => { setScDir(-1); setScCi(0); }}>
-                              {t('chords.fourthUp')}
-                            </button>
-                          </div>
-                        </div>
-                        <div className={styles.field}>
-                          <label id="sc-bars-lab" htmlFor="sc-bars">{t('chords.barsPerKeyLabel')}</label>
-                          <AppSelect
-                            id="sc-bars"
-                            className={styles.selectField}
-                            value={String(scBars)}
-                            ariaLabelledBy="sc-bars-lab"
-                            options={[
-                              { value: '0', label: t('chords.scaleOneCycle') },
-                              { value: '1', label: t('chords.barsOne') },
-                              { value: '2', label: t('chords.barsTwo') },
-                              { value: '4', label: t('chords.barsFour') },
-                            ]}
-                            onChange={(v) => setScBars(+v)}
-                          />
-                        </div>
-                      </>
-                    )}
-                    <div className={styles.field}>
-                      <span className={styles.lab}>{t('chords.playRangeLab')}</span>
-                      <div id="sc-range" className={styles.chips}>
-                        <button type="button" className={styles.chip} aria-pressed={scRange === 'oct'} onClick={() => setScRange('oct')}>
-                          {t('chords.rangeOneOctave')}
-                        </button>
-                        <button type="button" className={styles.chip} aria-pressed={scRange === 'pos'} onClick={() => setScRange('pos')}>
-                          {t('chords.rangeVisibleAll')}
-                        </button>
-                      </div>
-                    </div>
-                    <label className={styles.check}>
-                      <input id="sc-rootonly" type="checkbox" checked={scRootOnly} onChange={(e) => setScRootOnly(e.target.checked)} />
-                      {t('chords.rootOnlyMem')}
-                    </label>
-                    <label className={styles.check}>
-                      <input id="sc-show-legend" type="checkbox" checked={scShowLegend} onChange={(e) => setScShowLegend(e.target.checked)} />
-                      {t('chords.showLegend')}
-                    </label>
-                  </>
-                )}
-
-                {activeTab === 'tone' && (
-                  <>
-                    {!isKeyboard && (
-                      <div className={styles.field}>
-                        <label htmlFor="tone-near">{t('chords.startFretNearLabel')}</label>
-                        <input id="tone-near" className={styles.numField} type="number" min="1" max="12" value={toneNear} onChange={(e) => setToneNear(+e.target.value)} />
-                      </div>
-                    )}
-                    <div className={styles.field}>
-                      <div id="tone-dir" className={styles.chips}>
-                        {(['up', 'down', 'round'] as const).map((d) => (
-                          <button key={d} type="button" className={styles.chip} aria-pressed={toneDir === d} onClick={() => setToneDir(d)}>
-                            {d === 'up' ? t('chords.dsAscending') : d === 'down' ? t('chords.dsDescending') : t('chords.dsRoundtrip')}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <label className={styles.check}>
-                      <input id="tone-auto" type="checkbox" checked={toneAuto} onChange={(e) => setToneAuto(e.target.checked)} />
-                      {t('chords.toneAutoCycle')}
-                    </label>
-                  </>
-                )}
-
-                {activeTab === 'matrix' && (
-                  <>
-                    <div className={styles.field}>
-                      <label htmlFor="mx-span">{t('chords.handSpanFretLabel')}</label>
-                      <input id="mx-span" className={styles.numField} type="number" min="3" max="6" value={mxSpan} onChange={(e) => setMxSpan(+e.target.value)} />
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor="mx-beats">{t('chords.beatsPerChordLabel')}</label>
-                      <input id="mx-beats" className={styles.numField} type="number" min="1" max="8" value={mxBeats} onChange={(e) => setMxBeats(+e.target.value)} />
-                    </div>
-                    <div className={styles.field}>
-                      <span className={styles.lab}>{t('chords.stringComboLab')}</span>
-                      <div id="mx-set" className={styles.chips}>
-                        {mxPlayableSets.map((s: any) => {
-                          const sk = s.set.join(',');
-                          return (
-                            <button key={sk} type="button" className={styles.chip} aria-pressed={mxSetKey === sk} onClick={() => setMxSetKey(sk)}>
-                              {t('chords.stringNum', { n: s.label })}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className={styles.field}>
-                      <span className={styles.lab}>{t('chords.positionSelectLab')}</span>
-                      <div id="mx-place" className={styles.chips}>
-                        {mxPlacements.map((p: any, i: number) => (
-                          <button key={i} type="button" className={styles.chip} aria-pressed={safeMxPlace === i} onClick={() => setMxPlace(i)}>
-                            {t('chords.fretNearCount', { n: Math.min(...p.frets) })}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {activeTab === 'circle' && (
-                  <>
-                    <div className={styles.field}>
-                      <label id="cc-str-lab" htmlFor="cc-str">{t('chords.topNoteStringLabel')}</label>
-                      <AppSelect
-                        id="cc-str"
-                        className={styles.selectField}
-                        value={String(ccStr)}
-                        ariaLabelledBy="cc-str-lab"
-                        options={[5, 4, 3, 2, 1, 0].map((s) => ({ value: String(s), label: t('chords.stringNum', { n: 6 - s }) }))}
-                        onChange={(v) => setCcStr(+v)}
-                      />
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor="cc-near">{t('chords.nearFretLabel')}</label>
-                      <input id="cc-near" className={styles.numField} type="number" min="1" max="17" value={ccNear} onChange={(e) => setCcNear(+e.target.value)} />
-                    </div>
-                    <div className={styles.field}>
-                      <label htmlFor="cc-beats">{t('chords.beatsPerChordLabel')}</label>
-                      <input id="cc-beats" className={styles.numField} type="number" min="1" max="8" value={ccBeats} onChange={(e) => setCcBeats(+e.target.value)} />
-                    </div>
-                    <label className={styles.check}>
-                      <input id="cc-hint" type="checkbox" checked={ccHint} onChange={(e) => setCcHint(e.target.checked)} />
-                      {t('chords.showRecomHint')}
-                    </label>
-                    <label className={styles.check}>
-                      <input id="cc-topsnd" type="checkbox" checked={ccTopSnd} onChange={(e) => setCcTopSnd(e.target.checked)} />
-                      {t('chords.soundTopNote')}
-                    </label>
-                    <label className={styles.check}>
-                      <input id="cc-skip" type="checkbox" checked={ccSkip} onChange={(e) => setCcSkip(e.target.checked)} />
-                      {t('chords.skipDissonant')}
-                    </label>
-                  </>
-                )}
-
-                {activeTab === 'reint' && (
-                  <>
-                    <div className={styles.field}>
-                      <label htmlFor="ri-bpm">BPM</label>
-                      <input id="ri-bpm" className={styles.numField} type="number" min="40" max="180" value={riBpm} onChange={(e) => setRiBpm(+e.target.value)} />
-                    </div>
-                    <label className={styles.check}>
-                      <input id="ri-show-quiz" type="checkbox" checked={riShowQuiz} onChange={(e) => setRiShowQuiz(e.target.checked)} />
-                      {t('chords.showQuiz')}
-                    </label>
-                  </>
-                )}
-
-                {activeTab === 'tf' && (
-                  <>
-                    {!isKeyboard && (
-                      <>
-                        <div className={styles.field}>
-                          <label htmlFor="a-lo">{t('chords.fretStartLabel')}</label>
-                          <input id="a-lo" className={styles.numField} type="number" min="0" max="15" value={tfLo} onChange={(e) => setTfLo(+e.target.value)} />
-                        </div>
-                        <div className={styles.field}>
-                          <label htmlFor="a-hi">{t('chords.fretEndLabel')}</label>
-                          <input id="a-hi" className={styles.numField} type="number" min="3" max="20" value={tfHi} onChange={(e) => setTfHi(+e.target.value)} />
-                        </div>
-                      </>
-                    )}
-                    <div className={styles.field}>
-                      <label id="a-guide-lab" htmlFor="a-guide">{t('chords.tfGuideToneReq')}</label>
-                      <AppSelect
-                        id="a-guide"
-                        className={styles.selectField}
-                        value={String(tfNeedGuide)}
-                        ariaLabelledBy="a-guide-lab"
-                        options={[
-                          { value: '2', label: t('chords.tfBothThreeSevenReq') },
-                          { value: '1', label: t('chords.tfOnlyOneReq') },
-                          { value: '0', label: t('chords.tfNoLimit') },
-                        ]}
-                        onChange={(v) => setTfNeedGuide(+v)}
-                      />
-                    </div>
-                    <label className={styles.check}>
-                      <input id="a-pent" type="checkbox" checked={tfUsePent} onChange={(e) => setTfUsePent(e.target.checked)} />
-                      {t('chords.tfFilterPenta')}
-                    </label>
-                    {tfUsePent && (
-                      <>
-                        <div className={styles.field}>
-                          <label id="a-proot-lab" htmlFor="a-proot">{t('chords.tfPentaRootLabel')}</label>
-                          <AppSelect id="a-proot" className={styles.selectField} value={String(tfProot)} ariaLabelledBy="a-proot-lab" options={NOTE_OPTIONS} onChange={(v) => setTfProot(+v)} />
-                        </div>
-                        <div className={styles.field}>
-                          <label id="a-ptype-lab" htmlFor="a-ptype">{t('chords.tfPentaTypeLabel')}</label>
-                          <AppSelect
-                            id="a-ptype"
-                            className={styles.selectField}
-                            value={tfPtype}
-                            ariaLabelledBy="a-ptype-lab"
-                            options={[
-                              { value: 'min', label: t('chords.tfMinorPenta') },
-                              { value: 'maj', label: t('chords.tfMajorPenta') },
-                            ]}
-                            onChange={(v) => setTfPtype(v as 'min' | 'maj')}
-                          />
-                        </div>
-                        <div className={styles.field}>
-                          <label htmlFor="a-out">{t('chords.tfMaxNotesOutPenta')}</label>
-                          <input id="a-out" className={styles.numField} type="number" min="0" max="6" value={tfOutsideMax} onChange={(e) => setTfOutsideMax(+e.target.value)} />
-                        </div>
-                      </>
-                    )}
-                    <label className={styles.check}>
-                      <input id="a-var" type="checkbox" checked={tfVariants} onChange={(e) => setTfVariants(e.target.checked)} />
-                      {t('chords.tfIncludeTension')}
-                    </label>
-                  </>
-                )}
-
-                {activeTab === 'ds' && (
-                  <>
-                    <div className={styles.field}>
-                      <span className={styles.lab}>{t('chords.dsStringPairLab')}</span>
-                      <div id="ds-pair" className={styles.chips}>
-                        {dsPairOptions.map((opt) => {
-                          const isSel = effectiveDsPair[0] === opt.pair[0] && effectiveDsPair[1] === opt.pair[1];
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              className={styles.chip}
-                              aria-pressed={isSel}
-                              onClick={() => {
-                                setDsPair(opt.pair);
-                                setDsSel(0);
-                              }}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className={styles.field}>
-                      <div id="ds-dir" className={styles.chips}>
-                        {(['up', 'down', 'round'] as const).map((d) => (
-                          <button key={d} type="button" className={styles.chip} aria-pressed={dsDir === d} onClick={() => setDsDir(d)}>
-                            {d === 'up' ? t('chords.dsAscending') : d === 'down' ? t('chords.dsDescending') : t('chords.dsRoundtrip')}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <label className={styles.check}>
-                      <input id="ds-show-legend" type="checkbox" checked={scShowLegend} onChange={(e) => setScShowLegend(e.target.checked)} />
-                      {t('chords.showLegend')}
-                    </label>
-                  </>
-                )}
-              </div>
-            </section>
-          )}
-        </div>
-        <footer className={styles.settingsDialogFoot}>
-          <button type="button" className={styles.settingsApplyBtn} onClick={closeSettings}>
-            {t('guided.apply')}
-          </button>
-        </footer>
-      </dialog>
-    </div>
+        <section id="pane-scale" role="tabpanel" aria-labelledby="tab-scale" className={styles.tabPane} hidden={activeTab !== 'scale'}>{activeTab === 'scale' && scaleTab()}</section>
+        <section id="pane-tone" role="tabpanel" aria-labelledby="tab-tone" className={styles.tabPane} hidden={activeTab !== 'tone'}>{activeTab === 'tone' && toneTab()}</section>
+        {supportedTabs.includes('matrix') && <section id="pane-matrix" role="tabpanel" aria-labelledby="tab-matrix" className={styles.tabPane} hidden={activeTab !== 'matrix'}>{activeTab === 'matrix' && matrixTab()}</section>}
+        {supportedTabs.includes('circle') && <section id="pane-circle" role="tabpanel" aria-labelledby="tab-circle" className={styles.tabPane} hidden={activeTab !== 'circle'}>{activeTab === 'circle' && circleTab()}</section>}
+        {supportedTabs.includes('reint') && <section id="pane-reint" role="tabpanel" aria-labelledby="tab-reint" className={styles.tabPane} hidden={activeTab !== 'reint'}>{activeTab === 'reint' && reintTab()}</section>}
+        {supportedTabs.includes('tf') && <section id="pane-tf" role="tabpanel" aria-labelledby="tab-tf" className={styles.tabPane} hidden={activeTab !== 'tf'}>{activeTab === 'tf' && tfTab()}</section>}
+        {supportedTabs.includes('ds') && <section id="pane-ds" role="tabpanel" aria-labelledby="tab-ds" className={styles.tabPane} hidden={activeTab !== 'ds'}>{activeTab === 'ds' && dsTab()}</section>}
+        {/* 진행 연주는 다른 탭에 다녀와도 고른 경로·보이싱을 지키려고 숨겨 둔다 */}
+        {supportedTabs.includes('prog') && <section id="pane-prog" role="tabpanel" aria-labelledby="tab-prog" className={styles.tabPane} hidden={activeTab !== 'prog'}>
+          <ProgressionPlayTab
+            instrumentKind={isKeyboard ? 'keyboard' : 'guitar'}
+            active={activeTab === 'prog'}
+            wide={wide}
+            labelMode={scLabel}
+            flip={flip}
+            hash={progHash}
+            loop={loop}
+            settings={progSettings}
+            onSettings={setProgSettings}
+            bpmSeconds={bpms.seconds('prog', 1)}
+            bpmCounter={bpmCounter('prog', 'pp-bpm')}
+            problem={problem('prog')}
+            transport={transport}
+            onNavigate={(h) => {
+              window.location.hash = h;
+            }}
+            onOpenMatrix={(root, q) => {
+              setMxRoot(root);
+              setMxQ(q);
+              handleTabChange('matrix');
+            }}
+            onOpenTone={(root, q) => {
+              setToneRoot(root);
+              setToneQ(q);
+              handleTabChange('tone');
+            }}
+          />
+        </section>}
+        {settingsOpen && <Sheet id="chords-settings-dialog" title={t('chords.settingsTitle')} closeLabel={t('guided.closeSettings')} onClose={() => setSettingsOpen(false)}
+          footer={<button type="button" className={controls.primary} onClick={() => setSettingsOpen(false)}>{t('guided.apply')}</button>}>
+          {settings()}
+        </Sheet>}
+      </div>
     </AppShell>
   );
 }
