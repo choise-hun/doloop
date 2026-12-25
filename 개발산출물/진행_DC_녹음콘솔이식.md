@@ -29,8 +29,8 @@
 | **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #174](https://github.com/choise-hun/doloop/pull/174) 머지·운영 배포 완료** · [결과](결과/DC-3b.md) |
 | **DP-1a** PRACTICE 허브·CORE·PRO | 허브, 계기판, 5도권 칸, 지판, 범례, 조작줄, 설정 창 | 명세 §6.4, [화면 계약 §6](명세/화면계약_악기연습실.md) | CORE·PRO의 모든 선택지를 쓸 수 있다 | high | **완료, [PR #175](https://github.com/choise-hun/doloop/pull/175) 머지·운영 배포 완료** — [결과](결과/DP-1a.md) |
 | **DP-1b** PRACTICE ALL 8탭 | 악기 버튼·탭 줄·8탭 계기판·그림·설정의 `지금 탭` | 명세 §6.4, [화면 계약 §7](명세/화면계약_악기연습실.md), 이 파일 "DP-1b 시니어 구현" | 8탭의 모든 선택지를 쓸 수 있다. **중간 step 끝: 전체 회귀 1회** | high | **완료, [PR #176](https://github.com/choise-hun/doloop/pull/176) 머지·운영 배포 완료** · [결과](결과/DP-1b.md) |
-| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) CI 통과·리뷰 지적 0건, 머지 대기** · [결과](결과/DP-2.md) |
-| **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5 | 담기·재생·공유·신고 | medium | 대기 |
+| **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5, [화면 계약 §5](명세/화면계약_TRAILS기록.md), 이 파일 "DP-2 시니어 구현" | 날짜 선택과 처음·최근 비교 | medium | **[PR #177](https://github.com/choise-hun/doloop/pull/177) 머지 완료. 운영 배포는 main CI 실패로 건너뜀**(DP-3에서 테스트 수정) · [결과](결과/DP-2.md) |
+| **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5, [화면 계약 §8](명세/화면계약_FEED.md), 이 파일 "DP-3 시니어 구현" | 담기·재생·공유·신고 | medium | **완료, [PR #178](https://github.com/choise-hun/doloop/pull/178) 머지 대기**. 머지 뒤 main CI·배포(DP-2 포함) 확인 · [결과](결과/DP-3.md) |
 | **DP-4** NOTES | 명세 §6.5, K16~K19 | 명세 §6.5 | 열기·이동·삭제·연습 모드 | high | 대기 |
 
 ## DC-1 구현 결과 (2026-12-25, Claude 시니어)
@@ -431,3 +431,61 @@ PR #176 머지(`6dd2fd5b`) 뒤 main을 동기화하고 `step/DP-2`를 만들었�
 ### 4단계 (2026-12-25 Mac · Claude)
 [PR #177](https://github.com/choise-hun/doloop/pull/177)를 열었다. 메모 저장 실패 때 초안이 사라지는 결함 1건을 고쳤다(`DP2-S8`). 검증·CI·리뷰는 [결과/DP-2](결과/DP-2.md). `~/config` `9f27240` push.
 - 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DP-3(FEED) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K13~K15).
+
+## DP-3 시니어 구현 (2026-12-25 Mac · Claude)
+
+PR #177 머지(`c0953e5f`) 뒤 main을 동기화하고 `step/DP-3`을 만들었다. 마감 종류는 **최소 step**(전체 회귀 없음)이다. 서버 API·DB와 DP-4(NOTES)는 건드리지 않았다. 계약은 [화면 계약 §8](명세/화면계약_FEED.md)이다.
+
+### 먼저 알 것: main CI 실패와 배포 누락
+- PR #177 머지 뒤 main CI [run 51763829008](https://github.com/choise-hun/doloop/actions/runs/51763829008)이 실패해 배포 run 51764480164가 건너뛰어졌다. **DP-2는 아직 운영에 없다.**
+- 원인은 제품이 아니라 테스트다. DP-2가 곡 삭제를 펼친 영역의 `⋯`로 옮겼는데 `community.spec.js`의 `S3b4-P10t` 4건이 옛 위치를 눌렀다. PR #177의 마지막 커밋은 문서만 바꿔 E2E가 생략됐다.
+- 이 브랜치에서 4건을 고쳤다. DP-3 PR이 머지되면 main CI와 배포(DP-2 포함)를 함께 확인한다.
+
+### 사용자 결정 (2026-12-25)
+- 범위에 `EpisodeLogCard.*`, `cardAudio.ts`, `takeAudio.ts`를 더한다.
+- 기록 카드는 시안대로 썸네일을 빼고, 진행률은 `⋯` 안에 글자로 옮긴다.
+
+### 변경 파일 (미커밋. `c4d761f5`·`02a2d973`·`b89600d3`은 별도 커밋됨)
+- 제품: `frontend/src/pages/CommunityPage.tsx`·`.module.css`, `frontend/src/components/community/`의 `CommunityParts.tsx`·`Community.module.css`·`EpisodeLogFeed.tsx`·`.module.css`·`EpisodeLogCard.tsx`·`.module.css`, `frontend/src/lib/cardAudio.ts`·`takeAudio.ts`, `frontend/src/lib/i18n/{ko,en,ja}.mts`(안 쓰는 문구 5개 삭제)
+- 테스트: `test/card_audio.test.js`, `test/e2e/community.spec.js`·`cm-ui.spec.js`·`ops.spec.js`, `test/e2e/layout/community.spec.js`·`ui-polish.spec.js`
+- 문서: `명세/화면계약_FEED.md` §8, 이 파일, 인수인계 메모
+- **다른 저장소(`~/config`):** `redo/docs/rules/frontend-design.md` 아이콘 대응표의 검색 줄. 미커밋이다. 그 저장소의 다른 변경(`*/AGENTS.md`·`*/CLAUDE.md` 등)은 이 작업 것이 아니므로 이 파일만 커밋한다
+- **제외:** `명세/YT_구현명세.md`는 다른 작업 것이다. `git add -A`를 쓰지 않는다
+- 범위에 적힌 `CurationRows.tsx`는 배치를 바꿀 것이 없었다(선반 순서가 이미 계약과 같다). 버튼 수정 커밋에만 들어 있다
+
+### 동작에서 알아 둘 것
+- 녹음 주소는 기존 API를 그대로 쓴다. 재생은 주소로 바로 시작하고, 파형은 같은 파일을 따로 한 번 더 받아 그린다. 그래서 재생이 늦어지지 않지만 처음 누른 카드는 파일(최대 10MB)을 두 번 받을 수 있다.
+- 파형은 화면을 새로 열기 전까지 남고, 계정이 바뀌면 지운다.
+- 신고 창을 `document.body`에 띄운다. 카드가 `container`라 일부 브라우저에서 창이 카드 안에 갇힐 수 있어서다.
+- 운영자 톱니가 돌아왔고(K15) 계정 메뉴 `운영자 관리`도 남아 있다.
+
+### 시안과 다른 곳
+| 곳 | 이유 |
+| --- | --- |
+| 390px 2열 카드에서 날짜가 이름 아래, 길이·좋아요가 파형 아래 | 안쪽 폭 약 145px에 한 줄로 들어가지 않는다(보정) |
+| 359px 이하 `LOGS`는 1열 | 같은 이유 |
+| 820px 이하라도 마우스가 있으면 좌우 버튼이 보인다 | 마우스로는 스와이프할 수 없다. 터치 기기는 시안대로 숨긴다 |
+| 이달의 곡에는 순위 숫자가 없고 구간이 보인다 | 서버가 순위를 주는 것은 `담기 Top 5`뿐이다 |
+| 폴더 표지에 마우스를 올리면 담기 원이 나온다 | 기존 기능 유지 |
+| 검색 안내 문구 | 기존 문구 유지 |
+| 톱니·크리에이터·팔로잉 선반·`⋯`·좋아요 | K13~K15 |
+
+### 흐름 점검 (결과 파일로 옮길 것)
+- F1 다음 행동: 머리에 검색과 보기 전환만 있고, 표지의 `+`와 카드 ▶가 각 선반의 행동이다.
+- F2 결과 표시: 재생 중인 카드만 원과 파형이 먹색이 된다. 담기는 시트 안에 결과가 나온다.
+- F3 되돌리기: ▶를 다시 누르면 멈춘다. 메뉴·신고 창은 Esc로 닫히고 `⋯`로, 운영 화면은 톱니로 포커스가 돌아간다.
+- F4 누름 수: 곡 담기 2번(터치는 전에 꾹 누르기로만 가능), 동료 녹음 1번, 공유 시작 1번, 신고 3번 + 입력. 진행률 확인은 0번에서 1번이 됐다.
+- F5 이상 상태: 녹음 없음, 파형 읽기 실패(재생 유지), 재생 실패, 사라진 글, 빈 검색·빈 피드.
+
+### 검증 (2026-12-25 Mac)
+- 최종 코드: `npm run build`(tsc 포함) 성공, `npm test` 통과 674·건너뜀 5·실패 0, `git diff --check` 통과, E2E 234 통과·실패 0(community, cm-ui, layout/community).
+- 메뉴 위치·표지 그림의 마지막 수정 직전 코드: ops, layout/ui-polish, trails-songs, trails-record, xss, i18n-lang, theme-footer, layout/home·log·share-dialog 통과.
+- 로컬 앱(`node server.js`, 가짜 API)에서 담기·재생·`⋯`·신고 창·검색을 조작했다. 390·1280을 시안과 견줘 보고 다크, 영어 320도 확인했다. 캡처는 Git 제외 경로 `test-results/dp3/`에 있다. 여기서 `⋯` 메뉴가 왼쪽 열에서 화면 밖으로 잘리는 결함을 찾아 고쳤다(`DP3-S4`).
+- 미실행: 전체 회귀(DP-4 끝에서 1회), 실제 서버와 실제 Supabase 녹음의 파형(CORS)·소리, 실기기, 커밋·push·PR·CI.
+- 버튼 수정(사용자 지시, **커밋 `c4d761f5`, push 전**): 신고 창과 피드의 `다시 시도`·`더 보기`·로그인이 없는 클래스 `ghost`·`cta`를 써서 브라우저 기본 모양이던 것을 공용 버튼으로 바꿨다. 이 커밋만 따로 빌드와 cm-ui 63건 통과, DP-3 변경까지 합친 코드는 `npm test` 674·E2E 235(community, cm-ui, layout/community) 통과. 이 커밋에 DP-3의 나머지 변경은 들어 있지 않다.
+- 기본 모양 전수조사(사용자 지시, **커밋 `02a2d973`, push 전**): 모든 `.tsx`의 클래스 정적 대조와, E2E 1,610건이 여는 화면의 계산 스타일 수집으로 찾았다. 세션 카드(TRAILS·PLAYER)·연습 세션 공유 창·Profile 84일 집계의 버튼과, 프리셋·구간 시트·악보 쪽 목록·노트 뷰어 입력칸의 기본 글꼴을 고쳤다. 다시 수집해 기본 모양 0건. 재발은 `test/design_rules.test.js` DR-12가 막는다. TRAILS 화면은 필 버튼 금지(TR-L1)라 세션 카드 버튼은 3px 사각이다.
+- `note-editor.spec.js` E3-① 해결(사용자 지시, **커밋 `b89600d3`, push 전**): Mac에서 `Control+End`가 커서를 옮기지 않던 테스트 문제다. Mac만 `Meta+ArrowDown`을 쓰게 했다. 10회 반복과 노트 편집 E2E 54건 통과. 이제 Mac에서도 통과해야 한다.
+
+### 4단계 (2026-12-25 Mac · Claude)
+[PR #178](https://github.com/choise-hun/doloop/pull/178)를 열었다. 결함 2건(톱니 뒤로가기 뒤 포커스, 노트 뷰어 버튼 글꼴)을 고쳤다. 시니어 기록의 "기본 모양 0건"에서 노트 뷰어 버튼 글꼴이 빠져 있었다. 검증·CI·리뷰는 [결과/DP-3](결과/DP-3.md).
+- 다음: 사용자 머지 → main CI와 배포(DP-2 포함) 확인 → `main`을 `git pull --ff-only` → DP-4(NOTES) 시니어 구현([구현 명세 §6.5](명세/DC_구현명세.md), K16~K19). 중간 step 끝이라 DP-4의 4단계에서 전체 회귀를 1회 돌린다.

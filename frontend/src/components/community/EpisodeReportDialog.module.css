@@ -40,12 +40,6 @@
   color: var(--ink);
 }
 
-.closeBtn {
-  font-size: 16px;
-  padding: 4px 8px;
-  color: var(--muted);
-}
-
 .form {
   display: flex;
   flex-direction: column;
@@ -132,17 +126,8 @@
 
 .actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 8px;
-}
-
-.cancelBtn {
-  min-height: 38px;
-  padding: 8px 16px;
-}
-
-.submitBtn {
-  min-height: 38px;
-  padding: 8px 20px;
 }

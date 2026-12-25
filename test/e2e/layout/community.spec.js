@@ -180,7 +180,7 @@ test('CM-UI CUI-01 커뮤니티 제목과 탭 렌더 검증', async ({ page }) =
   await expect(page.locator('#chipLog')).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveCount(1);
   await expect(page.locator('#communityIntro, #communityPostsAll')).toHaveCount(0);
-  // UR2-3: 밑줄 탭 — 선택 탭 아래 2px --ink, 비선택은 투명
+  // DP-3: 필 칩 — 고른 칩만 --ink 채움, 보이는 높이 36px
   const ink = await page.evaluate(() => {
     const probe = document.createElement('span');
     probe.style.color = 'var(--ink)';
@@ -189,31 +189,11 @@ test('CM-UI CUI-01 커뮤니티 제목과 탭 렌더 검증', async ({ page }) =
     probe.remove();
     return c;
   });
-  await expect(page.locator('#chipAll')).toHaveCSS('border-bottom-width', '2px');
-  await expect(page.locator('#chipAll')).toHaveCSS('border-bottom-color', ink);
-  await expect(page.locator('#chipLog')).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)');
-  await expect(page.locator('#chipAll')).toHaveCSS('border-top-left-radius', '0px');
-});
-
-// DS-3: 없는 토큰(--panel-bg)을 쓰던 진행 막대 바탕이 --surface2로 칠해진다 (명세 §6 T6)
-test('DS3-P1 진행 막대 바탕', async ({ page }) => {
-  const { mockApp } = require('../support/mock-app');
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await mockApp(page, COMMUNITY_PRO);
-  await page.goto('/community.html#logs', { waitUntil: 'load' });
-  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  const wrap = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"] [class*="coverageBarWrap"]`);
-  await wrap.waitFor({ state: 'visible' });
-  const got = await wrap.evaluate((el) => {
-    const probe = document.createElement('span');
-    probe.style.backgroundColor = 'var(--surface2)';
-    document.body.appendChild(probe);
-    const want = window.getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return { bg: window.getComputedStyle(el).backgroundColor, want };
-  });
-  expect(got.want).not.toBe('rgba(0, 0, 0, 0)');
-  expect(got.bg).toBe(got.want);
+  await expect(page.locator('#chipAll')).toHaveCSS('background-color', ink);
+  await expect(page.locator('#chipLog')).not.toHaveCSS('background-color', ink);
+  await expect(page.locator('#chipAll')).toHaveCSS('height', '36px');
+  await expect(page.locator('#chipAll')).toHaveCSS('border-top-left-radius', '9999px');
+  await expect(page.locator('#communitySearch')).toHaveCSS('height', '48px');
 });
 
 test('AS-3 커뮤니티 #folderReportReason .selectPill 3px 전환·접근이름·선택 계약', async ({ page }) => {
@@ -270,7 +250,8 @@ test('CV3-E3 overflowing curation uses directional 44px glass controls', async (
   await expect(next).toBeHidden();
   await expect(next.locator('svg')).toHaveAttribute('width', '22');
   await expect(row.locator('button[aria-expanded]')).toHaveCount(0);
-  await expect(row).toHaveCSS('border-left-width', '1px');
+  await expect(row).toHaveCSS('border-left-width', '0px');
+  await expect(row).toHaveCSS('border-top-width', '2px');
   await expect(row.locator('[data-cover-pattern]')).toHaveCount(8);
 });
 
@@ -293,9 +274,6 @@ layoutSuite({
     { name: 'communitySearchEmpty', mock: COMMUNITY_PRO },
   ],
   ready: async (page, stateName) => {
-    // SC-4: 검색 필은 머리 줄에 있고, 600px 이하에서는 돋보기를 눌러 펼친다
-    const toggle = page.locator('#communitySearchToggle');
-    if (await toggle.isVisible()) await toggle.click();
     await page.locator('#communitySearch').fill('Snow');
     await page.locator(stateName === 'communitySearch' ? '[data-match-tag]' : '#communitySearchEmpty').first().waitFor();
     await expect(page.locator('#communityMainSections')).toBeHidden();
@@ -386,12 +364,12 @@ test('CV4-L1 Top 5 레일: 스크롤바 숨김·< > 방향별 표시·카드 윗
     (els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
   expect(tops).toHaveLength(5);
   expect(new Set(tops).size).toBe(1);
-  // 탭 글자 크기는 줄 제목(.rowTitle 16px)과 같고, 선택 700 / 미선택 300
+  // 탭 글자 크기는 줄 제목과 같고 굵기는 둘 다 800(DP-3 시안)
   const fonts = await row.locator('[role="tab"]').evaluateAll((els) => els.map((el) => {
     const s = getComputedStyle(el);
     return [s.fontSize, s.fontWeight];
   }));
-  expect(fonts).toEqual([['18px', '300'], ['18px', '700']]);
+  expect(fonts).toEqual([['18px', '800'], ['18px', '800']]);
   const curatedTitle = await page.locator('[data-row="curated"] h3').evaluate((el) => getComputedStyle(el).fontSize);
   expect(curatedTitle).toBe('18px');
 });
@@ -416,7 +394,8 @@ test('UX2-1 recent records share dimensions and scroll direction', async ({ page
       return { width, height };
     }));
     expect(dimensions).toEqual(Array(5).fill(dimensions[0]));
-    await expect(shelf).toHaveCSS('border-left-width', '1px');
+    expect(dimensions[0].width).toBe(width <= 820 ? 260 : 300);
+    await expect(shelf).toHaveCSS('border-top-width', '2px');
   }
   const next = shelf.locator('[data-rail-next]');
   const prev = shelf.locator('[data-rail-prev]');
@@ -427,8 +406,8 @@ test('UX2-1 recent records share dimensions and scroll direction', async ({ page
   await expect(prev).toBeHidden();
 });
 
-// UR2-3 UR2F-01·04: FEED 밑줄 탭·키보드, 헤더에 공유·톱니 없음, UPLOAD 한 줄
-test('UR2F-01 밑줄 탭 키보드 ←/→와 해시', async ({ page }) => {
+// UR2F-01: FEED 보기 전환 키보드
+test('UR2F-01 필 칩 키보드 ←/→와 해시', async ({ page }) => {
   const { mockApp } = require('../support/mock-app');
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApp(page, COMMUNITY_PRO);
@@ -439,31 +418,55 @@ test('UR2F-01 밑줄 탭 키보드 ←/→와 해시', async ({ page }) => {
   await expect(page.locator('#chipLog')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#chipLog')).toBeFocused();
   await expect(page).toHaveURL(/#logs$/);
-  await expect(page.locator('#chipLog')).toHaveCSS('border-bottom-width', '2px');
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#chipAll')).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/#all$/);
   await expect(page.locator('#chipAll')).not.toHaveAttribute('aria-pressed', /.*/);
 });
 
-for (const width of [1280, 768, 390, 360]) {
-  test(`UR2F-04 헤더 정리·UPLOAD 한 줄 ${width}px`, async ({ page }) => {
+// DP-3: 머리 아이콘은 본문 오른쪽 끝, LOGS 열 수, 좁은 카드에서도 조작이 겹치지 않는다
+for (const [width, columns] of [[1280, 3], [768, 2], [390, 2], [360, 2], [320, 1]]) {
+  test(`DP3-L1 머리·LOGS 배치 ${width}px`, async ({ page }) => {
     const { mockApp } = require('../support/mock-app');
     await page.setViewportSize({ width, height: 844 });
-    await mockApp(page, COMMUNITY_PRO);
+    await mockApp(page, { ...COMMUNITY_PRO, me: { ...COMMUNITY_PRO_ME, role: 'owner' } });
     await page.goto('/community.html#logs', { waitUntil: 'load' });
-    const upload = page.locator('#communityLogsUpload');
-    await upload.waitFor();
-    await expect(page.locator('#communityHeader').locator('#communityShareCta, #communityPostsShareBtn, #communityLogsUpload, #communityOwnerEntry')).toHaveCount(0);
-    const box = await upload.boundingBox();
-    expect(box.height).toBeCloseTo(48, 0);
-    const lh = await upload.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 20);
-    expect(box.height).toBeLessThan(lh * 3);
-    // 범위 칩과 같은 줄(세로 가운데 ±1px), 오른쪽 끝
-    const chip = await page.locator('#episodeScopeAll').boundingBox();
-    expect(Math.abs((box.y + box.height / 2) - (chip.y + chip.height / 2))).toBeLessThanOrEqual(1);
-    const rowRight = await page.locator('#episodeFeed').evaluate((el) => el.getBoundingClientRect().right);
-    expect(Math.abs(rowRight - (box.x + box.width))).toBeLessThanOrEqual(1);
+    const card = page.locator(`[data-post-id="${EPISODE_POST_1.postId}"]`);
+    await card.waitFor();
+    const right = await page.locator('#episodeFeed').evaluate((el) => el.getBoundingClientRect().right);
+    const icon = await page.locator('#communityPostsShareBtn svg').boundingBox();
+    expect(Math.abs(icon.x + icon.width - right)).toBeLessThanOrEqual(1);
+    await expect(page.locator('[data-align-group^="logsColumns"]')).toHaveCount(columns);
+    const boxes = [];
+    for (const name of ['play', 'like', 'more']) {
+      const box = await card.locator(`[data-episode-${name}]`).boundingBox();
+      expect([Math.round(box.width), Math.round(box.height)], name).toEqual([44, 44]);
+      boxes.push(box);
+    }
+    const [play, like] = boxes;
+    expect(like.x >= play.x + play.width || like.y >= play.y + play.height).toBe(true);
+    expect((await card.locator('[data-wave]').boundingBox()).width).toBeGreaterThan(50);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+test('DP3-L2 데스크톱 좌우 버튼은 선반 끝에 22px 걸치고, 담기 원은 표지 오른쪽 아래 8px', async ({ page }) => {
+  const { mockApp } = require('../support/mock-app');
+  await mockApp(page, COMMUNITY_TOP_PICKS);
+  await page.goto('/community.html');
+  await page.locator('#topPicksTab').click();
+  const row = page.locator('[data-row="monthly"]');
+  for (const [width, cover] of [[1000, 200], [390, 148]]) {
+    await page.setViewportSize({ width, height: 900 });
+    const next = row.locator('[data-rail-next]');
+    await expect(next).toBeVisible();
+    const rowBox = await row.boundingBox();
+    const nextBox = await next.boundingBox();
+    expect(Math.round(nextBox.x + nextBox.width - (rowBox.x + rowBox.width))).toBe(width > 820 ? 22 : 0);
+    const art = await row.locator('a[data-rank="1"] > div').first().boundingBox();
+    const add = await row.locator('[data-quick-add]').first().boundingBox();
+    expect(Math.round(art.width)).toBe(cover);
+    expect(Math.round(art.x + art.width - (add.x + add.width))).toBe(8);
+    expect(Math.round(art.y + art.height - (add.y + add.height))).toBe(8);
+  }
+});

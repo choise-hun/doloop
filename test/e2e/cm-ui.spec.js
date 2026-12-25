@@ -448,6 +448,37 @@ test('CUI-10 공개 DTO Allowlist 검증: 개인 메모, 녹음 URL 미포함 �
   expect(cardHtml).not.toContain('<audio');
 });
 
+test('FEED 버튼은 브라우저 기본 모양이 아니다: 다시 시도·더 보기·신고 창', async ({ page }) => {
+  let failFeed = true;
+  await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({
+    onEpisodeLogs: (route, json) => failFeed
+      ? json(route, { code: 'INTERNAL', message: '오류' }, 500) : json(route, { posts: [EPISODE_POST_1], next: 'n2' }),
+  }) });
+  await page.goto('/community.html#logs', { waitUntil: 'load' });
+  const look = (locator) => locator.evaluate((el) => {
+    const c = getComputedStyle(el);
+    return [c.borderTopLeftRadius, c.borderTopStyle, c.height];
+  });
+  const retry = page.locator('#episodeError button');
+  expect(await look(retry)).toEqual(['9999px', 'solid', '44px']);
+  failFeed = false;
+  await retry.click();
+  await page.locator('#episodeMore').waitFor();
+  expect(await look(page.locator('#episodeMore'))).toEqual(['9999px', 'solid', '44px']);
+
+  await page.locator('[data-episode-more]').first().click();
+  await page.getByRole('menuitem', { name: '신고' }).click();
+  const dialog = page.locator('#episodeReportDialog');
+  const [close, cancel] = await dialog.getByRole('button', { name: '취소' }).all();
+  expect(await look(close)).toEqual(['50%', 'none', '44px']);
+  expect(await look(cancel)).toEqual(['9999px', 'solid', '44px']);
+  const submit = dialog.locator('button[type="submit"]');
+  expect(await look(submit)).toEqual(['9999px', 'none', '48px']);
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-episode-more]').first()).toBeFocused();
+});
+
 test('CUI-11 EpisodeReportDialog: 타인 게시물 신고 접수(201) 및 중복 신고(409) 처리', async ({ page }) => {
   let reportBody = null;
   let reportStatus = 201;
@@ -1020,13 +1051,13 @@ for (const hash of ['#log', '#logs']) {
 test('CMR1-9 LOGS masonry uses 1/2/3 columns with round-robin distribution', async ({ page }) => {
   const posts = cmrPosts(7);
   await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ onEpisodeLogs: (r, json) => json(r, { posts, next: null }) }) });
-  for (const [w, cols] of [[390, 1], [768, 2], [1150, 3]]) {
+  for (const [w, cols] of [[340, 1], [768, 2], [1150, 3]]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto('/community.html#logs');
-    await page.locator('.masonryCol, [data-align-group="logsColumns:top@768"]').first().waitFor();
-    await expect(page.locator('[data-align-group="logsColumns:top@768"]')).toHaveCount(cols);
+    await page.locator('.masonryCol, [data-align-group="logsColumns:top@360"]').first().waitFor();
+    await expect(page.locator('[data-align-group="logsColumns:top@360"]')).toHaveCount(cols);
     if (cols === 3) {
-      const ids = await page.locator('[data-align-group="logsColumns:top@768"]').first().locator('[data-post-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
+      const ids = await page.locator('[data-align-group="logsColumns:top@360"]').first().locator('[data-post-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
       expect(ids).toEqual([0, 3, 6].map((i) => posts[i].postId));
     }
   }
@@ -1043,7 +1074,7 @@ test(`CMR1-10 load more ${fail ? 'failure keeps existing cards' : 'keeps column 
       } }) });
     await page.setViewportSize({ width: 1150, height: 900 });
     await page.goto('/community.html#logs');
-    const col0 = page.locator('[data-align-group="logsColumns:top@768"]').first();
+    const col0 = page.locator('[data-align-group="logsColumns:top@360"]').first();
     await expect(col0.locator('[data-post-id]')).toHaveCount(1);
     await page.locator('#episodeMore').click();
     if (fail) {

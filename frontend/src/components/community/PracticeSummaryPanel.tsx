@@ -4,6 +4,7 @@ import { auth } from '../../lib/auth';
 import { communityErrorKey } from '../../lib/community.mts';
 import { t, type I18nKey } from '../../lib/i18n.mts';
 import { LogCard } from './CommunityParts';
+import controls from '../common/controls.module.css';
 import styles from './Community.module.css';
 
 type Scope = 'all' | 'following';
@@ -91,7 +92,7 @@ export function PracticeSummaryPanel({ identity }: { identity: string }) {
       {failure && (
         <div>
           <p role="alert" className="msg err">{t(failure.message.key as I18nKey, failure.message.vars)}</p>
-          <button type="button" className="ghost mini" onClick={() => void load(scope, failure.cursor)}>
+          <button type="button" className={controls.ghost} onClick={() => void load(scope, failure.cursor)}>
             {t('episode.retry')}
           </button>
         </div>
@@ -99,7 +100,7 @@ export function PracticeSummaryPanel({ identity }: { identity: string }) {
       {!loading && !failure && !logs.length && <p role="status">{t('community.logEmpty')}</p>}
       {next && (
         <div className={styles.summaryMore}>
-          <button type="button" className="ghost mini" aria-disabled={loading || Boolean(failure)}
+          <button type="button" className={controls.ghost} aria-disabled={loading || Boolean(failure)}
             onClick={() => { if (!failure) void load(scope, next); }}>
             {t('discover.more')}
           </button>

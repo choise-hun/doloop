@@ -41,9 +41,10 @@ function load() {
     require: (id) => {
       if (id === './auth') return { auth: { getUser: () => null, onChange: () => () => {} } };
       if (id === './apiClient') return { apiClient: { community: {} } };
+      if (id === './takeAudio') return { loadPeaks: async () => null };
       throw new Error('unexpected import: ' + id);
     },
-    AbortController, Promise, Error, Set, Number, String, console,
+    AbortController, Promise, Error, Map, Set, Number, String, console,
   };
   const out = ts.transpileModule(SRC, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -219,4 +220,47 @@ test('S3b4 play() 거절(자동 재생 차단 등) → failed', async () => {
   assert.equal(await p2, 'failed');
   assert.equal(h.player.getSnapshot().status, 'error');
   assert.equal(h.el().attrs.src, undefined);
+});
+
+test('DP3-W1 파형: 누른 녹음만 읽고, 멈춘 뒤에도 남고, 계정이 바뀌면 지운다', async () => {
+  const { createCardAudio } = load();
+  const loads = [];
+  let uid = 'user-A';
+  const player = createCardAudio({
+    fetchUrl: async (postId, attachmentId) => ({ url: 'https://x/' + attachmentId }),
+    createAudio: () => fakeAudio([]),
+    getUid: () => uid,
+    loadPeaks: (url, signal) => new Promise((resolve, reject) => loads.push({ url, signal, resolve, reject })),
+  });
+  let notified = 0;
+  assert.equal(await player.toggle('post-1', 'att-1'), 'playing', '파형을 기다리지 않고 재생한다');
+  assert.deepEqual(loads.map((it) => it.url), ['https://x/att-1']);
+  assert.equal(player.getPeaks('att-1'), null);
+  player.subscribe(() => { notified++; });
+  const before = player.getSnapshot();
+  loads[0].resolve([1, 0.5]);
+  await tick();
+  assert.deepEqual(player.getPeaks('att-1'), [1, 0.5]);
+  assert.ok(notified === 1 && player.getSnapshot() !== before, '구독자가 다시 그린다');
+  assert.equal(player.getSnapshot().status, 'playing');
+  player.stop();
+  assert.deepEqual(player.getPeaks('att-1'), [1, 0.5]);
+  await player.toggle('post-1', 'att-1');
+  assert.equal(loads.length, 1, '이미 읽은 파형은 다시 읽지 않는다');
+
+  // 읽는 중에 다른 카드로 넘어가면 취소하고, 늦은 결과는 버린다
+  await player.toggle('post-2', 'att-2');
+  await player.toggle('post-3', 'att-3');
+  assert.equal(loads[1].signal.aborted, true);
+  loads[1].resolve([1]);
+  await tick();
+  assert.equal(player.getPeaks('att-2'), null);
+
+  // 실패해도 재생은 그대로다
+  loads[2].reject(new Error('CORS'));
+  await tick();
+  assert.equal(player.getSnapshot().status, 'playing');
+  uid = 'user-B';
+  player.reset();
+  assert.equal(player.getPeaks('att-1'), null);
 });

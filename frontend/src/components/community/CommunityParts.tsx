@@ -11,6 +11,7 @@ import {
 } from '../../lib/community.mts';
 import { getLang, t } from '../../lib/i18n.mts';
 import { thumb } from '../../lib/security';
+import { NavIcon } from '../common/IconButton';
 import { useLongPress } from './QuickAddSheet';
 import styles from './Community.module.css';
 
@@ -54,15 +55,38 @@ export function CoverArt({
   );
 }
 
+/** DP-3: 표지 없는 카드의 무채색 동심원(시안 cover). 같은 폴더는 늘 같은 그림이다 */
+function RingCover({ seed }: { seed: string }) {
+  // 끝자리만 다른 ID도 그림이 갈리도록 마지막에 비트를 섞는다
+  let hash = Array.from(seed).reduce((sum, char) => Math.imul(sum ^ char.charCodeAt(0), 16777619), 2166136261);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  hash = (hash ^ (hash >>> 16)) >>> 0;
+  const cx = 20 + (hash % 61);
+  const cy = 20 + ((hash >>> 8) % 61);
+  const inverted = (hash >>> 16) % 2;
+  return (
+    <svg className={styles.ringCover} data-cover-pattern={`p${hash % 4}`} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) => 9 - i).map((ring) => (
+        <circle key={ring} cx={cx} cy={cy} r={ring * 10} className={ring % 2 === inverted ? styles.ringDark : styles.ringLight} />
+      ))}
+      <circle cx={cx} cy={cy} r="4" className={styles.ringCore} />
+    </svg>
+  );
+}
+
 /** CMR-3 D4·D6: quickAdd가 있을 때만 셸로 감싸고 형제로 + 버튼을 둔다(버튼 안 버튼 금지) */
 function QuickAddShell({
   title,
   onQuickAdd,
   appearance,
+  always = false,
   children,
 }: {
   title: string;
   onQuickAdd: () => void;
+  /** 곡 카드: 터치에서도 늘 보인다(DP-3) */
+  always?: boolean;
   appearance: 'feed' | 'home';
   children: React.ReactNode;
 }) {
@@ -73,13 +97,14 @@ function QuickAddShell({
         type="button"
         className={styles.quickAddBtn}
         data-quick-add=""
+        data-always={always || undefined}
         aria-label={t('folder.quickAddAria', { title })}
         onClick={(e) => {
           e.stopPropagation();
           onQuickAdd();
         }}
       >
-        +
+        <NavIcon icon="add" size={22} />
       </button>
     </div>
   );
@@ -101,7 +126,6 @@ export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd,
   const title = folderTitle(folder);
   const coverId = folder.coverVideoId?.trim() || coverIds(folder.coverVideoIds)[0];
   const patterned = appearance === 'feed' && (coverStyle === 'pattern' || !coverId);
-  const pattern = Array.from(folder.id).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 4;
   const sub = folderSubtitle(folder.artists, folder.itemCount);
   const isCreator = Boolean(folder.owner?.isCreator);
   const badgeText = folder.owner?.creatorBadge || t('folder.creator');
@@ -119,14 +143,7 @@ export function FolderCard({ folder, rowKey, match, onOpen, onQuickAdd,
       {...(onQuickAdd ? press : null)}
     >
       <div className={styles.cardCoverWrap}>
-        {patterned ? (
-          <div className={styles.patternCover} data-cover-pattern={`p${pattern}`} aria-hidden="true">
-            <span className={styles.coverBrand}>RE:DO</span>
-            <span className={styles.coverBig} data-layout-ignore={
-              'G3: cover title clamp' // i18n-keep: G3
-            }>{title}</span>
-          </div>
-        ) : <CoverArt coverVideoId={folder.coverVideoId} coverVideoIds={folder.coverVideoIds} label={title} />}
+        {patterned ? <RingCover seed={folder.id} /> : <CoverArt coverVideoId={folder.coverVideoId} coverVideoIds={folder.coverVideoIds} label={title} />}
       </div>
       <div className={styles.cardTitleBand}>
         <span className={styles.cardTitleText}
@@ -247,11 +264,11 @@ export function SongCard({ item, rowKey, folderId, sourceKind = 'monthly_pick', 
     </a>
   );
   if (!onQuickAdd) return card;
-  return <QuickAddShell title={title} onQuickAdd={fire} appearance={appearance}>{card}</QuickAddShell>;
+  return <QuickAddShell title={title} always onQuickAdd={fire} appearance={appearance}>{card}</QuickAddShell>;
 }
 
-export function RailScroller({ title, children, alignCards = false }: {
-  title: string; children: React.ReactNode; alignCards?: boolean;
+export function RailScroller({ title, children, alignCards = false, appearance = 'feed' }: {
+  title: string; children: React.ReactNode; alignCards?: boolean; appearance?: 'feed' | 'home';
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const [directions, setDirections] = useState({ prev: false, next: false });
@@ -283,7 +300,7 @@ export function RailScroller({ title, children, alignCards = false }: {
   }
 
   return (
-    <div className={styles.railWrap} data-equal-cards={alignCards || undefined}>
+    <div className={styles.railWrap} data-rail={appearance} data-equal-cards={alignCards || undefined}>
       <div ref={rail} className={styles.railScroller} data-rail-scroll>{children}</div>
       <button type="button" className={styles.railArrow} data-rail-prev hidden={!directions.prev}
         aria-label={t('community.railPrevAria', { section: title })} onClick={() => scroll(-1)}>
@@ -381,7 +398,7 @@ export function FolderRow({
 
   const body = showAllToggle && expanded
     ? <div className={styles.cardGrid}>{cards}</div>
-    : <RailScroller key={tabbed ? current!.key : undefined} title={railTitle}>{cards}</RailScroller>;
+    : <RailScroller key={tabbed ? current!.key : undefined} title={railTitle} appearance={appearance}>{cards}</RailScroller>;
 
   return (
     <section className={styles.rowSection} data-row={rowKey} data-row-appearance={appearance}>
@@ -404,6 +421,7 @@ export function FolderRow({
                   id={`${tab.key}Tab`}
                   className={styles.rowTab}
                   aria-selected={selected}
+                  title={selected ? subtitle : undefined}
                   aria-controls={panelId}
                   tabIndex={selected ? 0 : -1}
                   onClick={() => onTabChange?.(tab.key)}
@@ -418,12 +436,12 @@ export function FolderRow({
           <h3
             className={styles.rowTitle}
             data-align-group={`rowHead-${rowKey}:center-y`}
+            title={subtitle}
             data-layout-ignore="G3: 줄 제목 말줄임" // i18n-keep: G3 레이아웃 무시 속성(D5-3)
           >
             {title}
           </h3>
         )}
-        {subtitle && <p className={styles.rowSubtitle}>{subtitle}</p>}
         {showAllToggle && <button
           type="button"
           className={styles.rowToggle}

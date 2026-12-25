@@ -12,6 +12,7 @@
   border-radius: var(--radius-block);
   background: var(--surface);
   color: var(--ink);
+  font-family: inherit;
   font-size: 14px;
 }
 
@@ -186,6 +187,8 @@
 .memo textarea { width: 100%; min-height: 70px; display: block; }
 .actions { flex-wrap: wrap; }
 .actions input, .actions select, .pager input, .memo textarea {
+  font-family: inherit;
+  font-size: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-block);
   background: var(--surface);

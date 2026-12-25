@@ -1,7 +1,7 @@
 // frontend/src/pages/CommunityPage.tsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import styles from './CommunityPage.module.css';
+import controls from '../components/common/controls.module.css';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth, auth } from '../lib/auth';
 import { apiClient, type PublicFolderSearchResponse } from '../lib/apiClient';
@@ -48,9 +48,8 @@ function OwnedCommunityPage(): React.ReactElement | null {
   const currentUid = authState.user?.id || null;
 
   const [hashTab, setHashTab] = useState<CommunityTab>(parseTabFromHash);
-  // SC-4: 검색 필은 머리 아이콘 왼쪽에 둔다(600px 이하는 돋보기로 펼침). 검색 상태는 CommunitySearch가 갖고, 입력칸만 이 자리로 옮겨 그린다
-  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
+  // DP-3 K15: 톱니로 들어온 운영 화면은 닫을 때 톱니로, 계정 메뉴로 들어왔으면 계정 메뉴로 포커스를 돌린다
+  const opsFromGear = useRef(false);
   const [opsForbidden, setOpsForbidden] = useState(false);
   const redirect = hashTab === 'summary' ? 'profile.html#profileActivity84'
     : hashTab === 'my-shares' ? 'profile.html#profileFolders' : null;
@@ -80,6 +79,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
   const isOwner = readyMe?.role === 'owner';
   const activeTab = hashTab === 'ops' && !isOwner ? 'all' : hashTab;
   const ops = activeTab === 'ops';
+  useEffect(() => { if (!ops) opsFromGear.current = false; }, [ops]); // 브라우저 뒤로가기로 나간 경우
   const hasName = Boolean(readyMe?.publicName);
   const [gate, setGate] = useState<NameGate>(null);
   useEffect(() => {
@@ -139,20 +139,19 @@ function OwnedCommunityPage(): React.ReactElement | null {
           <h1 className={styles.title} id="communityTitle" data-align-group="communityHead:center-y">
             {t('episode.heading')}
           </h1>
-          <p className={`page-sub ${styles.sub}`}>{t('community.pageSub')}</p>
           {readyMe && !ops && (
-            <div className={styles.headerSearch} id="communitySearchSlot" ref={setSearchSlot} data-open={searchOpen || undefined} />
-          )}
-          {readyMe && !ops && (
-            <IconButton id="communitySearchToggle" icon="search" size={40} label={t('community.searchOpen')}
-              className={styles.searchToggle} aria-expanded={searchOpen} aria-controls="communitySearchSlot"
-              data-align-group="communityHead:center-y"
-              onClick={() => {
-                setSearchOpen((open) => {
-                  if (!open) window.setTimeout(() => document.getElementById('communitySearch')?.focus(), 0);
-                  return !open;
-                });
-              }} />
+            <div className={styles.headActions}>
+              {isOwner && (
+                <IconButton id="communityOwnerEntry" icon="settings" size={44} label={t('nav.menuOps')}
+                  data-align-group="communityHead:center-y"
+                  onClick={() => { opsFromGear.current = true; switchTab('ops'); }} />
+              )}
+              <a href={SHARE_HREF} id="communityPostsShareBtn" className={styles.shareBtn}
+                aria-label={shareLabel} title={shareLabel} data-align-group="communityHead:center-y"
+                onClick={onShareClick}>
+                <NavIcon icon="share" size={20} />
+              </a>
+            </div>
           )}
         </header>
 
@@ -162,8 +161,9 @@ function OwnedCommunityPage(): React.ReactElement | null {
               <IconButton id="communityOpsBack" icon="back" size={40} label={t('community.opsBackBtn')}
                 data-align-group="opsPaneHead: center-y" onClick={() => {
                   switchTab('all');
-                  // UR2-1: 운영 화면 진입점은 상단 계정 메뉴(#navAuth)다(FEED 계약 §7.3)
-                  document.getElementById('navAuth')?.focus();
+                  const returnTo = opsFromGear.current ? 'communityOwnerEntry' : 'navAuth';
+                  opsFromGear.current = false;
+                  window.setTimeout(() => document.getElementById(returnTo)?.focus(), 0); // 톱니가 다시 그려진 뒤
                 }} />
               <h2 className={styles.sectionTitle} id="communityOpsHeading" data-align-group="opsPaneHead: center-y">
                 {t('community.opsHeading')}
@@ -177,7 +177,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
             <h2 className={styles.guestTitle}>{t('nav.community')}</h2>
             <p className={styles.guestDesc}>{t('community.guestDesc')}</p>
             <div className={styles.guestActions}>
-              <a href="settings.html#account" className={`cta ${styles.guestLoginBtn}`}>
+              <a href="settings.html#account" className="pillBtn">
                 {t('nav.login')}
               </a>
             </div>
@@ -185,10 +185,10 @@ function OwnedCommunityPage(): React.ReactElement | null {
         ) : !readyMe ? (
           <div id={profilePending ? 'communityLoading' : 'communityError'} role={profilePending ? 'status' : 'alert'}>
             <p>{t(profilePending ? 'episode.loading' : 'episode.err.generic')}</p>
-            {!profilePending && <button type="button" className="ghost mini" onClick={() => setProfileAttempt((n) => n + 1)}>{t('episode.retry')}</button>}
+            {!profilePending && <button type="button" className={controls.ghost} onClick={() => setProfileAttempt((n) => n + 1)}>{t('episode.retry')}</button>}
           </div>
         ) : (
-          <CommunitySearch me={readyMe} slot={searchSlot} tabs={
+          <CommunitySearch me={readyMe} tabs={
             <div className={styles.feedTabs} role="tablist" aria-label={t('community.tabAria')}>
               {([['all', 'chipAll', 'community.chipAll'], ['logs', 'chipLog', 'community.chipLog']] as const).map(([tab, id, key], index, list) => (
                 <button
@@ -247,14 +247,7 @@ function OwnedCommunityPage(): React.ReactElement | null {
                     aria-label={t('community.recentLogsHeading')}
                   >
                     <div className={styles.postsHead}>
-                      <h3 className={styles.postsTitle} data-align-group="postsHead:center-y">
-                        {t('community.recentLogsHeading')}
-                      </h3>
-                      <a href={SHARE_HREF} id="communityPostsShareBtn" className={styles.postsShareBtn}
-                        aria-label={shareLabel} title={shareLabel} data-align-group="postsHead:center-y"
-                        onClick={onShareClick}>
-                        <NavIcon icon="add" size={20} />
-                      </a>
+                      <h3 className={styles.postsTitle}>{t('community.recentLogsHeading')}</h3>
                     </div>
                     <EpisodeLogFeed
                       key={`${currentUid}:all`}
@@ -271,13 +264,10 @@ function OwnedCommunityPage(): React.ReactElement | null {
             {/* [LOGS 탭] 개별 세션 피드 (범위 칩 + 마소니) */}
             {activeTab === 'logs' && (
               <div className={styles.tabContent}>
-                <EpisodeLogFeed key={`${currentUid}:logs`} initialScope="all" showScopeChips={true} layout="masonry"
-                  scopeEnd={
-                    <a href={SHARE_HREF} id="communityLogsUpload" className={`pillBtn ${styles.logsUpload}`}
-                      data-primary-cta="true" aria-label={shareLabel} title={shareLabel} onClick={onShareClick}>
-                      UPLOAD
-                    </a>
-                  } />
+                <a href={SHARE_HREF} id="communityLogsUpload" className={styles.logsUpload} onClick={onShareClick}>
+                  {shareLabel} <span aria-hidden="true">→</span>
+                </a>
+                <EpisodeLogFeed key={`${currentUid}:logs`} initialScope="all" showScopeChips={true} layout="masonry" />
               </div>
             )}
 
@@ -297,9 +287,8 @@ export default CommunityPage;
 type SearchState = PublicFolderSearchResponse & { loading: boolean; error: boolean };
 const EMPTY_SEARCH: SearchState = { results: [], next: null, loading: false, error: false };
 
-function CommunitySearch({ me, slot, tabs, children }: {
+function CommunitySearch({ me, tabs, children }: {
   me: React.ComponentProps<typeof FolderSheet>['me'];
-  slot: HTMLElement | null;
   tabs: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -387,7 +376,7 @@ function CommunitySearch({ me, slot, tabs, children }: {
   );
   return (
     <div className={styles.tabContent}>
-      {slot ? createPortal(searchBand, slot) : null}
+      {searchBand}
       {tabs}
       <div id="communityMainSections" hidden={Boolean(trimmed)}>{children}</div>
       {trimmed && (

@@ -3,6 +3,10 @@
 // 재생 주소(5분 서명)는 매번 새로 받고 캐시하지 않는다(명세 §8).
 import { auth } from './auth';
 import { apiClient } from './apiClient';
+import { loadPeaks } from './takeAudio';
+
+/** 카드 파형의 칸 수(시안 30칸) */
+export const CARD_WAVE_BARS = 30;
 
 export type CardAudioStatus = 'idle' | 'loading' | 'playing' | 'error';
 
@@ -20,6 +24,8 @@ export type CardAudioResult = 'playing' | 'stopped' | 'stale' | 'gone' | 'failed
 export interface CardAudioDeps {
   fetchUrl(postId: string, attachmentId: string, signal: AbortSignal): Promise<{ url: string }>;
   createAudio(): HTMLAudioElement;
+  /** DP-3: 재생을 누른 카드의 파형. 실패는 null이고 재생에 영향을 주지 않는다 */
+  loadPeaks?(url: string, signal: AbortSignal): Promise<number[] | null>;
   getUid(): string | null;
 }
 
@@ -30,6 +36,7 @@ export function createCardAudio(deps: CardAudioDeps) {
   let generation = 0;
   let controller: AbortController | null = null;
   let snapshot: CardAudioSnapshot = IDLE;
+  const peaks = new Map<string, number[]>();
   const listeners = new Set<(s: CardAudioSnapshot) => void>();
 
   function emit(next: CardAudioSnapshot): void {
@@ -101,6 +108,13 @@ export function createCardAudio(deps: CardAudioDeps) {
       if (!isCurrent()) return abandon();
       if (!res || typeof res.url !== 'string' || !res.url) throw new Error('invalid attachment url');
       const a = ensureElement();
+      if (deps.loadPeaks && !peaks.has(attachmentId)) {
+        void deps.loadPeaks(res.url, ctrl.signal).then((loaded) => {
+          if (!loaded || ctrl.signal.aborted || uid !== deps.getUid()) return;
+          peaks.set(attachmentId, loaded);
+          emit({ ...snapshot }); // 구독자가 다시 그리도록 새 객체로 알린다
+        }, () => { /* 평평한 선으로 둔다 */ });
+      }
       a.src = res.url;
       a.dataset.attachmentId = attachmentId;
       await a.play();
@@ -142,7 +156,9 @@ export function createCardAudio(deps: CardAudioDeps) {
     stop,
     stopPost,
     /** 로그아웃·계정 전환 */
-    reset: stop,
+    reset: () => { stop(); peaks.clear(); },
+    /** 재생을 누른 적 있는 녹음의 파형. 없으면 null */
+    getPeaks: (attachmentId: string): number[] | null => peaks.get(attachmentId) ?? null,
     subscribe,
     getSnapshot: (): CardAudioSnapshot => snapshot,
   };
@@ -153,6 +169,7 @@ export type CardAudio = ReturnType<typeof createCardAudio>;
 export const cardAudio: CardAudio = createCardAudio({
   fetchUrl: (postId, attachmentId, signal) => apiClient.community.attachmentUrl(postId, attachmentId, signal),
   createAudio: () => new Audio(),
+  loadPeaks: (url, signal) => loadPeaks(url, CARD_WAVE_BARS, signal),
   getUid: () => auth.getUser()?.id || null,
 });
 

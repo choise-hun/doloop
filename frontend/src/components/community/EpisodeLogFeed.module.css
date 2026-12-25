@@ -2,42 +2,41 @@
 .feedContainer {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   width: 100%;
-}
-
-.scopeRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .scopeGroup {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-self: flex-start;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
 }
 
+/* DP-3: 시안 .vtab */
 .scopeBtn {
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   cursor: pointer;
-  min-height: 36px;
-  display: inline-flex;
-  align-items: center;
 }
 
-.scopeBtnOn {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--bg);
+.scopeBtn[aria-pressed='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+
+.scopeBtn:focus-visible {
+  outline: 2px solid var(--fill1);
+  outline-offset: 2px;
 }
 
 .postsList {
@@ -79,17 +78,11 @@
   padding: 12px 0;
 }
 
-.moreBtn {
-  min-height: 40px;
-  padding: 8px 24px;
-  font-weight: 700;
-}
-
 /* 모두 탭 게시물 선반: 첫 페이지 가로 스크롤 한 줄 */
 .postsRowItem {
   display: flex;
   align-self: stretch;
-  flex: 0 0 400px;
+  flex: 0 0 300px;
   min-width: 0;
   scroll-snap-align: start;
 }
@@ -111,8 +104,11 @@
   gap: 12px;
 }
 
-@media (max-width: 480px) {
-  .postsRowItem {
-    flex-basis: min(92vw, 340px);
-  }
+@media (min-width: 821px) {
+  .postsMasonry,
+  .masonryCol { gap: 16px; }
+}
+
+@media (max-width: 820px) {
+  .postsRowItem { flex-basis: 260px; }
 }

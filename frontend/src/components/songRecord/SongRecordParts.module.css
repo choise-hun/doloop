@@ -51,6 +51,12 @@
   gap: 8px;
 }
 
+.timelineList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .takeRow {
   display: flex;
   align-items: center;

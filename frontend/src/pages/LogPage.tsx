@@ -849,7 +849,6 @@ function OwnedLogPage(): React.ReactElement {
             >
               <button
                 type="button"
-                className="tab"
                 role="tab"
                 id="tab-log"
                 aria-selected={activeTab === 'log'}
@@ -863,7 +862,6 @@ function OwnedLogPage(): React.ReactElement {
               </button>
               <button
                 type="button"
-                className="tab"
                 role="tab"
                 id="tab-songs"
                 aria-selected={activeTab === 'songs'}

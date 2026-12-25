@@ -4,6 +4,8 @@ import styles from './EpisodeReportDialog.module.css';
 import { auth, useAuth } from '../../lib/auth';
 import { apiClient } from '../../lib/apiClient';
 import { validateEpisodeText, countCodePoints, classifyEpisodeError } from '../../lib/episode.mts';
+import { DialogCloseButton } from '../common/IconButton';
+import controls from '../common/controls.module.css';
 import { t } from '../../lib/i18n.mts';
 
 export interface EpisodeReportDialogProps {
@@ -154,18 +156,15 @@ export function EpisodeReportDialog({
           <h2 id="episodeReportDialogTitle" className={styles.title}>
             {t('episode.report.title')}
           </h2>
-          <button
-            type="button"
-            className={`ghost mini ${styles.closeBtn}`}
+          <DialogCloseButton
+            size={44}
+            label={t('episode.share.cancel')}
             disabled={submitting}
             onClick={() => {
               onClose();
               triggerEl?.focus();
             }}
-            aria-label={t('episode.share.cancel')}
-          >
-            ✕
-          </button>
+          />
         </div>
 
         <form onSubmit={handleSubmit} className={styles.form}>
@@ -222,7 +221,7 @@ export function EpisodeReportDialog({
           <div className={styles.actions}>
             <button
               type="button"
-              className={`ghost ${styles.cancelBtn}`}
+              className={controls.ghost}
               disabled={submitting}
               onClick={() => {
                 onClose();
@@ -231,7 +230,7 @@ export function EpisodeReportDialog({
             >
               {t('episode.share.cancel')}
             </button>
-            <button type="submit" className={`cta ${styles.submitBtn}`} disabled={submitting || statusMsg?.type === 'success'}>
+            <button type="submit" className={controls.primary} disabled={submitting || statusMsg?.type === 'success'}>
               {submitting ? t('episode.submitting') : t('episode.report.submit')}
             </button>
           </div>
