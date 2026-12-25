@@ -24,8 +24,9 @@
 | **DC-1** 토대 | 토큰, 공통 요소, 전역 틀 | 명세 §3·§4·§6.1 | 전 화면이 라이트·다크에서 깨지지 않고 구간 막대·건반·빗금이 보인다 | high | **완료, [PR #169](https://github.com/choise-hun/doloop/pull/169) 머지됨** — [결과](결과/DC-1.md) |
 | **DC-2a** YOUTUBE | 머리·계기판·막대·조작줄, K1~5·K7 위치 | 명세 §4·§6.2·§6.7·§7, 화면 계약 §10.3 | 재생·속도·프리셋 이동·녹음 종료와 로컬 비교 | high | **완료, [PR #170](https://github.com/choise-hun/doloop/pull/170) 머지됨** · [결과](결과/DC-2a.md) |
 | **DC-2b** YOUTUBE | 구간·프리셋·녹음 시트, A·B 찍기, 테이크 줄, K6·K7 | 같은 명세와 계약, K7 결정 | 구간 찍기 → 프리셋 → 녹음 → 테이크를 시안대로 마친다 | high | **[PR #171](https://github.com/choise-hun/doloop/pull/171) 머지 완료** · [결과](결과/DC-2b.md) |
-| **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | [세부 명세](명세/DC-S_구현명세.md) 승인 · 서버 구현·중간 step 마감 검증 완료, PR 머지 대기 · [결과](결과/DC-S.md) |
-| **DC-3** SCORES | 명세 §6.3, K8·K9 | 명세 §6.3, DC-S 결과 | 두 방식 모두 한 마디씩 따라간다 | high | 대기 |
+| **DC-S** 서버 저장 칸 | Q4 | 명세 §5.2 | 별도 명세 승인 | high | [세부 명세](명세/DC-S_구현명세.md) 승인 · 서버 구현·중간 step 마감 검증 완료, **[PR #172](https://github.com/choise-hun/doloop/pull/172) 머지·운영 배포(V25) 완료** · [결과](결과/DC-S.md) |
+| **DC-3a** SCORES 본문 | 배치, 악보 카드, 계기판, 조작줄, `⋯` 시트·맞춤점 목록, 녹음 시트, 마디 구간 시트의 `곡 전체`·`지금 구간` (K8·K9) | 명세 §6.3, [화면 계약 §7](명세/화면계약_악보연습.md) | 두 방식 모두 한 마디씩 따라간다 | high | **4단계 검증 완료, PR 머지 대기**(`step/DC-3`) · [결과](결과/DC-3a.md) |
+| **DC-3b** SCORES 저장 구간 | 저장한 마디 구간 목록·`지금 마디로 새 구간`, `>\|` 다음 구간·`\|<` 두 번 이전 구간, 마디 고치기 창 모양, YOUTUBE 프리셋 `waitSec` | 명세 §5.2·§6.3, [DC-S 명세](명세/DC-S_구현명세.md) §2·§4, 화면 계약 §7 | 구간을 저장·선택·이동하고 프리셋 대기가 유지된다. **중간 step 끝: 전체 회귀 1회** | high | 대기(DC-3a 머지 뒤) |
 | **DP-1** PRACTICE | 명세 §6.4 | 명세 §6.4 | 8탭과 CORE·PRO의 모든 선택지를 쓸 수 있다 | high | 대기 |
 | **DP-2** TRAILS | 명세 §6.5, K11·K12 | 명세 §6.5 | 날짜 선택과 처음·최근 비교 | medium | 대기 |
 | **DP-3** FEED | 명세 §6.5, K13~K15 | 명세 §6.5 | 담기·재생·공유·신고 | medium | 대기 |
@@ -228,3 +229,35 @@ npx playwright test test/e2e/layout test/e2e/global-nav.spec.js test/e2e/instrum
 - 시니어 62건을 XML과 대조하고 중간 step 전체 회귀를 1회 실행했다. 제품·테스트 코드 수정 없음. 명령과 결과, E2E 실패 2건의 판단은 [결과/DC-S](결과/DC-S.md).
 - **main 머지는 자동 배포와 V25 운영 적용으로 이어진다.** 머지 전 확인 사항은 결과 파일에 적었다.
 - 다음: 사용자 머지 → `main`을 `git pull --ff-only` → 자동 배포 결과 확인 → DC-3. `waitSec` 프런트 연동은 배정 단계가 없어 DC-3 시작 때 사용자에게 묻는다.
+
+## DC-3a 시니어 구현 (2026-12-25 Mac · Claude)
+
+사용자가 DC-3을 **2개로 분할**하고 YOUTUBE 프리셋 `waitSec`은 **DC-3 마지막 단계(DC-3b)** 에 넣기로 골랐다. PR #172 머지 뒤 main `6504ec60`에서 `step/DC-3`를 만들었다. main CI run 51731878993과 배포 run 51732746355 성공, 운영 로그에서 V25 적용(05:36:20Z)을 확인했다. 마감 종류는 **최소 step**이다. 서버 API·DB와 DP-1 이후 화면은 건드리지 않았다.
+
+### 변경 파일
+- 제품: `components/score/ScoreConsole.tsx`(새 파일: 계기판·메트로놈 조작줄·마디 구간 시트), `ScoreCard.*`, `ScoreStrip.*`, `components/practice/PlayerConsole.*`(조작줄 틀 공유), `components/common/controls.module.css`, `pages/PracticePage.*`(옛 SCORES 조작 상자·탐색 막대·버튼 제거), `lib/score/scoreStrip.mts`·`scoreMetronome.ts`, `lib/i18n/{ko,en,ja}.mts`
+- 테스트: `test/sc4_score_metronome.test.js`, `test/sc5_score_strip.test.js`, `test/r3_practice_log.test.js`, `test/e2e/score-practice.spec.js`, `score.spec.js`, `score-align.spec.js`, `test/e2e/layout/score.spec.js`, `layout/practice.spec.js`
+- 문서: `명세/화면계약_악보연습.md` §7, `화면계약_악보띠.md`, `화면계약_내비_PLAYER.md`, 이 파일, 인수인계 메모
+
+### 흐름 점검 (결과 파일로 옮길 것)
+- F1 다음 행동: 메트로놈은 ▶, 영상 맞춤은 상태 줄이 `맞춤점 찍기`를 안내한다.
+- F2 결과 표시: 구간을 정하면 계기판 아래 줄이 `지금 구간 · 마디 2–3`으로 바뀌고 반복 횟수가 오른다.
+- F3 되돌리기: 맞춤점 삭제 `되돌리기`는 목록 창 안에 보인다(창에 가려지는 문제를 자체 검토에서 찾아 고침). 구간은 `구간 지우기`, 템포는 가운데 숫자.
+- F4 누름 수: 다음 마디 1번, BPM 1번, 반복 시작 3번(마디 → 시작 → 끝).
+- F5 이상 상태: 빈 상태·처리 중·오류·로그아웃은 YOUTUBE 조작줄로 돌아간다. 저장 실패는 상태 줄의 `다시 시도`.
+
+### 알아 둘 것
+- `#nextSectionBtn`은 DC-3b 전까지 비활성이다(`TODO(stub)`).
+- 합치기 뒤 지금 마디가 한 칸 뒤 마디를 가리키는 기존 동작은 바꾸지 않았다. DC-3b에서 마디 고치기 창을 다룰 때 함께 본다.
+- 미실행: 실제 마이크·YouTube·Drive·실기기, 전체 회귀(DC-3b 끝에서 1회), 커밋·push·PR·CI.
+
+### 최종 검증 (2026-12-25 Mac)
+- `npm run build`(tsc 포함) 성공, `npm test` 661건 중 통과 656·건너뜀 5·실패 0, `git diff --check` 통과.
+- E2E(`--fully-parallel`): score-practice·score·score-align·score-editor·practice-record 72 통과, layout/score 57 통과, layout/practice 125 통과.
+- 마지막 소규모 수정 전에 실행: i18n-lang·instrument-practice·player-category·remote-player·practice-record·trails-record 50 통과, layout의 practice-lb2·ui-polish·shell 120 통과.
+- 로컬 앱(node server.js, 가짜 API + 합성 악보)을 1280 라이트·다크, 1000 영어, 768, 390, 360 다크 일본어로 조작해 화면을 확인했다. 이때 찾아 고친 것: 360px 일본어 머리 넘침, `마디 1–1` 표기, 템포 창 줄바꿈.
+
+## DC-3a 주니어 4단계 (2026-12-25 Mac · Claude)
+
+- 변경 목록이 `git status`와 일치했고, 빌드·`npm test`(656 통과·5 스킵)·타깃 E2E 423/423을 다시 통과했다. 제품·테스트 코드는 고치지 않았다. [결과](결과/DC-3a.md)
+- 다음: 사용자 머지 → `main`을 `git pull --ff-only` → DC-3b 시니어 구현.

@@ -137,7 +137,8 @@
   border-left: 0;
 }
 
-.seg button[aria-pressed="true"] {
+.seg button[aria-pressed="true"],
+.seg button[aria-checked="true"] {
   background: var(--ink);
   color: var(--surface);
 }

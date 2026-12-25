@@ -123,7 +123,7 @@
   cursor: default;
 }
 
-/* 한 줄 배치가 기본. YOUTUBE 3구역은 아래 DC-2a 절, SCORES 배치는 SC-4 절 */
+/* 한 줄 배치가 기본. YOUTUBE 3구역은 아래 DC-2a 절, SCORES 배치는 DC-3a 절 */
 .ppMain {
   position: relative;
   display: grid;
@@ -217,88 +217,6 @@
   min-height: 44px;
 }
 
-/* 우측 조작 패널 */
-/* SCORES 영상 탐색 막대 */
-.ppSeek {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ppTime {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  min-width: 44px;
-  text-align: center;
-}
-
-.ppBar {
-  position: relative;
-  flex: 1;
-  height: 44px;
-}
-
-.ppBarSvg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-}
-
-.ppBarTrack {
-  fill: var(--line);
-}
-
-.ppBarLoop {
-  fill: var(--ink);
-  opacity: 0.35;
-}
-
-.ppBarFill {
-  fill: var(--accent);
-}
-
-.ppBarRange {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.barHandle {
-  position: absolute;
-  top: 10px;
-  width: 12px;
-  height: 24px;
-  cursor: ew-resize;
-  background: var(--accent);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  z-index: 2;
-}
-
-.ppCtl {
-  container-type: inline-size;
-  container-name: practice-controls;
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  box-shadow: var(--card-shadow);
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
 /* 재생·녹음·폴더 카드 공통 */
 .ppCard {
   min-width: 0;
@@ -312,12 +230,6 @@
   gap: 12px;
 }
 
-.ppGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 .ppLab {
   font-size: 13px;
   color: var(--muted);
@@ -326,52 +238,6 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-}
-
-.ppLoopInfo {
-  font-family: var(--font-mono);
-}
-
-.presetHint {
-  color: var(--ink);
-}
-
-.ppSeg {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.ppSegBtn {
-  font: inherit;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 18px;
-  min-height: 52px;
-  background: var(--bg);
-  color: var(--ink);
-  border: 0;
-  border-right: 1px solid var(--seam-hairline);
-  border-radius: 0;
-  cursor: pointer;
-}
-
-.ppSegBtn:last-child {
-  border-right: 0;
-}
-
-.ppSegBtn[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.ppSegBtn:disabled {
-  opacity: 0.35;
-  cursor: default;
 }
 
 .ppLeadBtn {
@@ -391,184 +257,6 @@
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
-}
-
-.ppAb {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.ppPt {
-  display: grid;
-  grid-template-columns: 36px 1fr 36px;
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.ppNudge {
-  font: inherit;
-  font-size: 18px;
-  min-height: 52px;
-  color: var(--muted);
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  cursor: pointer;
-}
-
-.ppNudge:first-child {
-  border-right: 1px solid var(--seam-hairline);
-}
-
-.ppNudge:last-child {
-  border-left: 1px solid var(--seam-hairline);
-}
-
-.ppNudgeDim {
-  opacity: 0.35;
-}
-
-.ppSetPt {
-  font: inherit;
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  min-height: 52px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.15;
-  cursor: pointer;
-}
-
-.ppSetPt small {
-  font-size: 12px;
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.ppSetPt span {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 15px;
-}
-
-.ppSetPtActive {
-  background: var(--surface);
-  color: var(--accent);
-}
-
-.ppLoopRow {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.loopTools {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.loopTools[data-selected-preset] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.presetTools {
-  display: contents;
-}
-
-.loopTools .framedPresetSave {
-  grid-column: 1;
-  width: 100%;
-  height: 44px;
-  color: var(--muted);
-  background: var(--bg);
-  border: 1px solid var(--seam-hairline);
-}
-
-.loopTools .framedPresetSave:hover {
-  border-color: var(--ink);
-  background: var(--surface);
-}
-
-.loopTools .framedPresetSave[aria-disabled="true"] {
-  opacity: 0.5;
-}
-
-.loopTools .deletePreset {
-  grid-column: 2;
-  width: 100%;
-  height: 44px;
-}
-
-.loopTools .btnWaitTimer {
-  grid-column: -3 / -2;
-  min-width: 0;
-  padding-inline: 2px;
-}
-
-.loopTools .ppIcon {
-  grid-column: -2 / -1;
-  min-width: 0;
-}
-
-/* YOUTUBE: 대기는 조작줄로 갔다 */
-.loopTools[data-no-wait] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.loopTools[data-no-wait][data-selected-preset] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-@media (max-width: 365px) {
-  .loopTools {
-    gap: 4px;
-  }
-}
-
-.ppToggle {
-  font: inherit;
-  font-size: 14px;
-  height: 44px;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  min-height: 44px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.ppToggle[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.ppToggle:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.ppIcon {
-  font: inherit;
-  color: var(--muted);
-  background: var(--bg);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  min-height: 44px;
-  min-width: 44px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .ppDriveBtn:disabled {
@@ -656,23 +344,6 @@
   gap: 6px;
 }
 
-.ppRecBtn {
-  font-family: var(--font-mono);
-  font-size: 16px;
-  white-space: nowrap;
-}
-
-.ppRecBtn[aria-pressed="true"] {
-  background: var(--bad);
-  border-color: var(--bad);
-  color: var(--root-ink);
-}
-
-.ppRecBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .ppRecAct {
   font: inherit;
   font-size: 13px;
@@ -708,22 +379,6 @@
   color: var(--bad);
 }
 
-/* 재생 줄 아래: 키보드 안내(왼쪽) + 녹음·Drive 상태(오른쪽) */
-.ppFoot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  min-height: 24px;
-}
-
-.ppFootStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 16px;
-  margin-left: auto;
-}
-
 /* 상태 글자: 점 + 짧은 글자. 누르면 팝오버 */
 .ppRecStatus {
   font: inherit;
@@ -744,7 +399,6 @@
   display: none;
 }
 
-.ppDriveOn::before,
 .ppDriveOff::before {
   content: "";
   width: 8px;
@@ -762,69 +416,6 @@
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.ppTransport {
-  display: grid;
-  /* PR-1: ⏮ · −5 · ▶ · +5 · 녹음 · 저장 (WF-2 C안의 ⏮ 자리만 맨 왼쪽으로) */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px;
-  align-items: stretch;
-}
-
-.ppTbtn {
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  min-height: 76px;
-  font-size: 18px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.ppPlayBtn {
-  font-size: 32px;
-}
-
-.ppStartBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.ppLoopTransportBtn {
-  font-size: 16px;
-  white-space: nowrap;
-}
-
-.ppLoopTransportBtn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.ppLoopTransportBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* 전화 폭: 다섯 칸이 좁아 문구가 꺾이지 않게 폰트·여백 축소 */
-@media (max-width: 600px) {
-  .ppLoopTransportBtn {
-    font-size: 12px;
-    padding: 0 2px;
-  }
-  /* WF-2: 여섯 칸은 좁다 → 녹음만 둘째 줄 전체 폭으로 내린다 */
-  .ppTransport {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .ppRecBtn {
-    order: 1;
-    grid-column: 1 / -1;
-    min-height: 48px;
-  }
 }
 
 .shortcuts {
@@ -1316,24 +907,6 @@
   min-width: 0;
 }
 
-/* UXN correction: preset actions directly follow the loop controls. */
-.presetSelect {
-  height: 44px;
-  padding: 0 6px; /* SL-1: AppSelect span.value G3(ja 91px) 여유 확보 */
-  background: var(--surface);
-  font-size: 13px;
-}
-
-.btnWaitTimer {
-  min-height: 44px;
-  height: 44px;
-  padding: 0 10px;
-  border-radius: var(--radius-block);
-  font-size: 14px;
-  font-family: var(--font-mono);
-  white-space: nowrap;
-}
-
 /* UXR-3: 선택 폴더 곡 목록 패널 */
 .ppFolderPanel {
   gap: 8px;
@@ -1485,14 +1058,12 @@
 
 /* DS2-3 D13: 공용 .ghostBtn/.pillBtn을 TSX 변경 없이 이 화면에서만 3px 사각으로 덮는다(명시도 0,2,0).
    글자 크기·높이·padding은 공용 값 유지 */
-.ppCtl :global(.ghostBtn),
 .ppFolderPanel :global(.ghostBtn) {
   border-radius: var(--radius-block);
   border-color: var(--seam-hairline);
   background: var(--cream);
 }
 
-.ppCtl :global(.ghostBtn):hover,
 .ppFolderPanel :global(.ghostBtn):hover {
   border-color: var(--ink);
 }
@@ -1705,35 +1276,6 @@
   color: var(--muted);
 }
 
-/* SC-4: SCORES 탭 배치. 영상(iframe)은 두 탭에서 같은 DOM 자리를 지키고 CSS 배치만 바뀐다 */
-.ppScore { min-width: 0; }
-@media (min-width: 961px) {
-  /* TAB 띠는 맨 위 가로 전체, 아래는 왼쪽 [플레이어 버튼]·[속도·구간]을 세로로, 오른쪽에 영상(두 행을 차지).
-     영상 열 폭으로 영상 세로를 정해 왼쪽 두 카드의 세로 합과 맞춘다(기본 보기는 영상을 키우고, 크게 보기는 더 키운다) */
-  .ppMain[data-view='score'] {
-    grid-template-columns: minmax(0, 1fr) min(670px, 56%);
-    grid-template-rows: auto auto 1fr;
-  }
-  .ppMain[data-view='score'][data-score-wide='true'] { grid-template-columns: minmax(0, 1fr) min(780px, 62%); }
-  .ppMain[data-view='score'] > .ppScore { grid-column: 1 / -1; grid-row: 1; }
-  .ppMain[data-view='score'] > .ppActions { grid-column: 1; grid-row: 2; }
-  .ppMain[data-view='score'] > .ppSide { grid-column: 1; grid-row: 3; align-self: stretch; }
-  .ppMain[data-view='score'] > .ppStage { grid-column: 2; grid-row: 2 / span 2; align-self: start; }
-  /* 왼쪽 열(크게 보기 458px)에서도 여섯 칸 전송 줄의 글자가 겹치지 않게 줄인다(영어 `Record`·`Loop`) */
-  .ppMain[data-view='score'] .ppRecBtn,
-  .ppMain[data-view='score'] .ppLoopTransportBtn {
-    font-size: 12px;
-    padding: 0 2px;
-  }
-  .ppMain[data-view='score'] > .ppSide .ppSeg,
-  .ppMain[data-view='score'] > .ppSide .ppAb { flex: 1 1 auto; }
-}
-@media (max-width: 960px) {
-  .ppMain[data-view='score'] > .ppStage { order: 1; }
-  .ppMain[data-view='score'] > .ppActions { order: 2; }
-  .ppMain[data-view='score'] > .ppScore { order: 3; }
-  .ppMain[data-view='score'] > .ppSide { order: 4; }
-}
 .ppMain[data-view='score'] :global(#ppFolderPanel) { display: none; }
 
 /* LB-2 Smart Paste 일괄 추가 모달 (시안 LB_시안.html §1: 가로 최대 520px, 미리보기 목록 세로 최대 148px, 본문 14px·칩 12px) */
@@ -2004,7 +1546,6 @@
     gap: 0;
   }
 
-  .ppMain[data-view='score'],
   .ppMain[data-wide='true'] {
     margin-top: 22px;
   }
@@ -2045,9 +1586,69 @@
   }
 }
 
-/* SC-6: SCORES 탭 속도(BPM)는 칸 하나를 가로 전체로 */
-.ppPtWide { grid-column: 1 / -1; }
-.ppScoreLoopInfo { display: inline-flex; align-items: center; gap: 4px; }
+/* DC-3a SCORES 배치 — 시안 .dk3 .scard. 영상(iframe)은 두 탭에서 같은 DOM 자리를 지키고 CSS 배치만 바뀐다.
+   좁은 폭: 영상 → 악보·계기판 → 조작줄. 3구역: 왼쪽 악보, 오른쪽 영상 → 조작줄 → 계기판 */
+.ppScore {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ppMain[data-view='score'] { gap: 14px; }
+
+@media (max-width: 999px) {
+  .ppMain[data-view='score'] > .ppStage { order: 1; }
+  .ppMain[data-view='score'] > .ppScore {
+    order: 2;
+    padding-top: 10px;
+    border-top: 2px solid var(--ink);
+  }
+  .ppMain[data-view='score'] > .ppActions { order: 3; }
+  .ppMain[data-view='score'] > .ppSide { display: none; }
+}
+
+@media (min-width: 1000px) {
+  .ppMain[data-view='score'] {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 0;
+  }
+
+  .ppMain[data-view='score'] > .ppScore {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    align-self: stretch;
+    padding: 22px 36px 32px 0;
+    border-right: 2px solid var(--ink);
+  }
+
+  .ppMain[data-view='score'] > .ppStage,
+  .ppMain[data-view='score'] > .ppActions,
+  .ppMain[data-view='score'] > .ppSide {
+    grid-column: 2;
+    padding: 18px 0 0 32px;
+  }
+
+  .ppMain[data-view='score'] > .ppStage { padding-top: 22px; }
+  .ppMain[data-view='score'] > .ppSide { gap: 14px; padding-bottom: 32px; }
+
+  /* 크게 보기: 악보가 위 전체 폭, 아래 왼쪽 영상 · 오른쪽 조작줄과 계기판 */
+  .ppMain[data-view='score'][data-score-wide='true'] > .ppScore {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-right: 0;
+    padding-bottom: 22px;
+    border-right: 0;
+    border-bottom: 2px solid var(--ink);
+  }
+
+  .ppMain[data-view='score'][data-score-wide='true'] > .ppStage {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+    padding: 22px 0 32px;
+  }
+}
 
 .presetTrigger {
   display: flex;
@@ -2064,6 +1665,8 @@
   text-align: left;
 }
 
+/* SCORES: 계기판의 2px 밑줄 바로 아래라 윗줄을 겹쳐 긋지 않는다 */
+.ppMain[data-view='score'] .presetTrigger { margin-top: -14px; border-top: 0; }
 .presetTrigger strong { font-size: 15px; overflow-wrap: anywhere; }
 .presetTrigger small { color: var(--muted); flex: none; font-size: 12px; }
 .markError { margin: 4px 0 0; color: var(--bad); }

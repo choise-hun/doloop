@@ -364,6 +364,21 @@ button.cell:hover:not(:disabled) b { color: var(--ink); }
   .rec { position: absolute; top: 10px; right: 0; }
 }
 
+/* SCORES 오른쪽 칸: 1280px에서 436px이라 버튼 간격을 줄이고, 더 좁으면 모바일 크기를 쓴다(명세 §6.3 보정) */
+@media (min-width: 1000px) {
+  .transport[data-side] { container: side-transport / inline-size; }
+  .transport[data-side] .mid { gap: 10px; }
+}
+
+@container side-transport (max-width: 435px) {
+  .transport[data-side] .mid { gap: 2px; }
+  .move { width: 46px; height: 46px; }
+  .play { width: 64px; height: 64px; }
+  .rec { width: 44px; height: 44px; }
+  .rec i { width: 30px; height: 30px; }
+  .presetText { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cell b,
   .rec i { transition: none; }
