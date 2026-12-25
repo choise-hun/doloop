@@ -155,7 +155,8 @@ test('CH-7b: 노션 바로가기·ZIP 가져오기는 설정 맨 아래 고급 �
   );
   const home = readText('frontend/src/pages/HomePage.tsx');
   assert.ok(!home.includes('노션 연결 →'));
-  assert.match(home, /id="notionBig"[\s\S]{0,120}hidden=\{!mainNotionUrl\}/, 'NOTION 큰 링크는 주소가 있을 때만');
+  // DCR 구현명세 §4 OUT: 세 링크를 늘 보이고 주소가 없으면 설정으로 보낸다
+  assert.match(home, /\[mainNotionUrl,'NOTION','notionBig'\][\s\S]{0,300}href=\{url \|\| 'settings\.html#links'\} external=\{!!url\}/);
   assert.ok(!readText('frontend/src/pages/PracticePage.tsx').includes('노션 연결 설정'));
   assert.ok(!readText('frontend/src/pages/NotesPage.tsx').includes('노션에 자동 정리'));
 });

@@ -10,10 +10,9 @@
   display: flex;
   align-self: flex-start;
   gap: 22px;
-  border-bottom: 1px solid var(--line);
 }
 
-/* DP-3: 시안 .vtab */
+/* DP-3: 시안 .vtab. 기준선은 두지 않는다 — 바로 아래 카드 윗선과 빈 두 줄이 된다(DCR G01) */
 .scopeBtn {
   min-width: 44px;
   height: 44px;

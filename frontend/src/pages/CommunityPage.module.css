@@ -160,6 +160,8 @@
   border-top: 2px solid var(--ink);
 }
 
+.postsRow { border-top: 0; }
+
 .postsRow[hidden] {
   display: none;
 }

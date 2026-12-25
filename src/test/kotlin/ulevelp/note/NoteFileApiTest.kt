@@ -256,6 +256,28 @@ class NoteFileApiTest {
     }
 
     @Test
+    fun `DCR-H03 블록 노트는 모든 지원 형식의 첨부를 본문에 연결해 저장하고 다시 돌려준다`() = testApplication {
+        configureApiTestApp(dbConfig, storageClient = fake)
+        val (_, token) = client.newUser("pro")
+        for (type in NoteFileType.entries) {
+            val docId = client.doc(token, "block")
+            val name = "연습 자료.${type.ext}"
+            val file = client.upload(token, docId, name, NoteFileValidatorTest.sample(type)).json(HttpStatusCode.Created)["file"]!!.jsonObject.str("id")
+            val body = """{"version":1,"blocks":[{"type":"paragraph","text":"한글 메모 https://example.org/?q=a&b=1"},{"type":"file","fileId":"$file","name":"$name"}]}"""
+            suspend fun link(rev: Int) = client.patch("/api/v1/note-docs/$docId") {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody("""{"body":$body,"rev":$rev}""")
+            }
+            link(1).json(HttpStatusCode.OK)
+            assertStandardError(link(1).bodyAsText(), 409, "NOTE_REV_CONFLICT") // 늦은 재전송은 덮어쓰지 않는다
+            val doc = client.get("/api/v1/note-docs/$docId") { bearerAuth(token) }.json(HttpStatusCode.OK)["doc"]!!.jsonObject
+            assertEquals(Json.parseToJsonElement(body), doc["body"], type.ext)
+            assertEquals(listOf(file), doc["files"]!!.jsonArray.map { it.jsonObject.str("id") })
+        }
+    }
+
+    @Test
     fun `NT1-U2 형식·크기·개수 거부는 업로드와 행이 0`() = testApplication {
         configureApiTestApp(dbConfig, storageClient = fake)
         val (uid, token) = client.newUser("pro")

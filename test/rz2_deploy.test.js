@@ -68,8 +68,8 @@ describe('RZ2-3: frontend/index.html SDK 스크립트 및 main.tsx 전역 초기
     assert.match(mainTsx, /import\s+['"]\.\/lib\/drive['"]/);
   });
 
-  test('HomePage.tsx가 #goUrl에 native input 이벤트 리스너를 등록한다', () => {
-    const homeTsx = read('frontend/src/pages/HomePage.tsx');
+  test('HomeLoad.tsx가 #goUrl에 native input 이벤트 리스너를 등록한다', () => {
+    const homeTsx = read('frontend/src/pages/HomeLoad.tsx');
     assert.match(homeTsx, /addEventListener\(\s*['"]input['"]/);
   });
 });

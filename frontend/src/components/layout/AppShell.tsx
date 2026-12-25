@@ -37,6 +37,7 @@ export interface AppShellProps {
   showThemeToggle?: boolean;
   /** UX0-2: 아래 꼬리의 라이트|다크 오른쪽에 붙일 화면 전용 보기 옵션(플레이어 '크게 보기') */
   footExtra?: React.ReactNode;
+  homeAction?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -46,6 +47,7 @@ export function AppShell({
   showThemeToggle = true,
   footExtra,
   children,
+  homeAction,
 }: AppShellProps): React.ReactElement {
   const authState = useAuth();
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
@@ -171,6 +173,7 @@ export function AppShell({
           ))}
         </span>
         <span className={`links ${styles.navLinks}`}>
+          {variant === 'home' && homeAction}
           {signedInUser ? (
             <>
               <GlobalSearch

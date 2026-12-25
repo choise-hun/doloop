@@ -39,7 +39,7 @@ import { applyAnnotationOps, PEN_COLORS, type PenColor } from '../../lib/annotat
 import { t, type I18nKey } from '../../lib/i18n.mts';
 import { useNativeNavigationBlock } from '../../lib/nativeNavigation';
 import { evictNoteDoc, evictNoteFile, fetchNoteFileBytes, NoteFileError } from '../../lib/noteFiles';
-import { NOTE_FILES_PER_DOC, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts';
+import { formatBytes, noteFileLabel, NOTE_FILES_PER_DOC, NOTE_TITLE_MAX } from '../../lib/noteWorkspace.mts';
 import { clearPageCanvas, openImage, type DocumentSurface } from '../../lib/pdfDoc';
 import { ChordBoxSvg } from '../chords/ChordDiagrams';
 import { SafeLink } from '../common/SafeLink';
@@ -82,6 +82,7 @@ const TYPE_LABEL: Record<BlockType, I18nKey> = {
   timestamp: 'notes.block.typeTimestamp',
   chord: 'notes.block.typeChord',
   image: 'notes.block.typeImage',
+  file: 'notes.viewer.genericFile',
   drawing: 'notes.block.typeDrawing',
   code: 'notes.block.typeCode',
 };
@@ -176,6 +177,8 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   const [meta, setMeta] = useState({ title: initialDoc.title, folderId: initialDoc.folderId });
   const [files, setFilesState] = useState<NoteFileDto[]>(initialDoc.files);
   const filesRef = useRef(files);
+  // 본문에 한 번이라도 연결됐던 첨부. 연결된 적 없는 파일은 저장 뒤 자동 정리로 지우지 않는다
+  const linkedRef = useRef(referencedFileIds(initial.ok ? initial.doc.blocks : []));
   const [inFlight, setInFlightState] = useState(false);
   const inFlightRef = useRef(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -436,7 +439,9 @@ export function BlockEditor({ uid, initialDoc, folders, me }: BlockEditorProps):
   /** 저장 200 확정 뒤: 저장본과 지금 초안 양쪽 모두가 참조하지 않는 첨부만 지운다(D4 (3)). 전송 시점 목록만 대상 */
   const prune = async (savedBlocks: ReadonlyArray<BlockItemV1>, candidates: ReadonlyArray<string>) => {
     const keep = referencedFileIds(savedBlocks, entriesRef.current.map((entry) => entry.block));
-    const targets = candidates.filter((id) => !keep.has(id) && filesRef.current.some((file) => file.id === id));
+    const targets = candidates.filter((id) => !keep.has(id) &&
+      filesRef.current.some((file) => file.id === id && (isImage(file) || linkedRef.current.has(id))));
+    for (const id of keep) linkedRef.current.add(id);
     if (!targets.length) {
       setCleanupFailed([]);
       return;
@@ -992,6 +997,9 @@ function BlockItem(props: BlockItemProps) {
       body = <ImageBody block={block} uid={props.uid} docId={props.docId} files={props.files} readonly={readonly}
         onChange={onChange} onChangeImage={props.onChangeImage} onComposing={props.onComposing} />;
       break;
+    case 'file':
+      body = <FileBody block={block} docId={props.docId} files={props.files} />;
+      break;
     case 'drawing':
       body = <DrawingBody block={block} readonly={readonly} onChange={onChange} onComposing={props.onComposing} onContinue={props.onContinue} />;
       break;
@@ -1298,6 +1306,21 @@ function ImageBody({ block, uid, docId, files, readonly, onChange, onChangeImage
   </div>;
 }
 
+/** 이미지가 아닌 첨부: 이름을 누르면 같은 노트의 자료 보기로 열고, 거기서 미리보기·내려받기를 한다 */
+function FileBody({ block, docId, files }: {
+  block: Extract<BlockItemV1, { type: 'file' }>;
+  docId: string;
+  files: ReadonlyArray<NoteFileDto>;
+}) {
+  const file = files.find((item) => item.id === block.fileId && item.docId === docId);
+  if (!file) return <div className={styles.imageState} role="alert">{block.name} · {t('notes.viewer.missing')}</div>;
+  return <Link className={styles.fileLink} data-file-link={file.id}
+    to={'/note.html?doc=' + encodeURIComponent(docId) + '&file=' + encodeURIComponent(file.id)}>
+    <b>{file.fileName}</b>
+    <span className={styles.meta}>{noteFileLabel(file.mime)} · {formatBytes(file.sizeBytes)}</span>
+  </Link>;
+}
+
 function ImageCanvas({ uid, file, label, readonly, onChangeImage }: {
   uid: string;
   file: NoteFileDto;
@@ -1392,6 +1415,7 @@ function BlockPreview({ blocks }: { blocks: ReadonlyArray<BlockItemV1> }) {
       case 'timestamp': return `${block.source === 'tab' ? 'TAB' : 'YouTube'} · ${formatClock(block.sec)}${block.label ? ' · ' + block.label : ''}`;
       case 'chord': return block.label + ' · ' + notesToFrets(block.notes).map((v) => v || '×').join(' ');
       case 'image': return block.alt || block.fileId;
+      case 'file': return block.name || block.fileId;
       case 'code': return block.text;
       case 'drawing': return t('notes.block.typeDrawing');
     }

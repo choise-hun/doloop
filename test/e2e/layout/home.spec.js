@@ -40,7 +40,7 @@ layoutSuite({
   ready: async (page, state) => {
     await page.locator('#weeklyStreakCard').waitFor();
     if (state === 'userData' || state === 'curation') {
-      await expect(page.locator('#songs li a')).toHaveCount(5);
+      await expect(page.locator('#songs li a')).toHaveCount(3);
       await page.locator('#recentNoteBody').waitFor();
     }
     if (state === 'recentTake') {
@@ -57,7 +57,7 @@ layoutSuite({
 
 // WP2-L1 ▶ 버튼이 있어도 RECENT 카드 높이·카드 밖 넘침이 없다(4폭)
 for (const width of [390, 768, 1280, 1920]) {
-  test(`WP2-L1 RECENT ▶ 있음/없음 카드 높이 같음 ${width}px`, async ({ page }) => {
+  test(`WP2-L1 RECENT ▶ 있음/없음 재생부가 카드 안에 배치됨 ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const cardHeight = () => page.locator('#recentSongCard').evaluate((el) => el.getBoundingClientRect().height);
     const DETAIL_RE = /\/api\/v1\/songs\/[a-f0-9-]+$/;
@@ -71,14 +71,15 @@ for (const width of [390, 768, 1280, 1920]) {
     await expect(page.locator('#recentTakePlay')).toHaveCount(0);
     const withoutTake = await cardHeight();
 
-    // 녹음 있음: ▶가 보여도 카드 높이는 같다
+    // 녹음 있음: 독립 재생 줄과 시간만 추가
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await mockApp(page, HOME_RECENT_TAKE);
     await page.goto('/index.html', { waitUntil: 'load' });
     const btn = page.locator('#recentTakePlay');
     await expect(btn).toBeVisible();
     const withTake = await cardHeight();
-    expect(Math.abs(withTake - withoutTake)).toBeLessThanOrEqual(1);
+    expect(withTake).toBeGreaterThanOrEqual(withoutTake - 1);
+    expect(withTake - withoutTake).toBeLessThanOrEqual(100);
     // 버튼·시간은 카드 안쪽에 있다
     const card = await page.locator('#recentSongCard').boundingBox();
     for (const sel of ['#recentTakePlay', '#recentTakeTime']) {
@@ -87,8 +88,8 @@ for (const width of [390, 768, 1280, 1920]) {
       expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
     }
     const bb = await btn.boundingBox();
-    expect(Math.round(bb.width)).toBe(40);
-    expect(Math.round(bb.height)).toBe(40);
+    expect(Math.round(bb.width)).toBe(48);
+    expect(Math.round(bb.height)).toBe(48);
   });
 }
 
@@ -120,35 +121,18 @@ test('UI-1 T3 버튼 폭 일치 검증: #betterChordsBtn의 너비가 상위 #mo
   expect(Math.abs(btnBox.width - listBox.width)).toBeLessThanOrEqual(1);
 });
 
-test('UIUX-R T1 홈 분할 대시보드 검증: splitFrames 그리드 16px 간격 및 개별 카드 스타일 적용', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+test('DCR 4채널 24px 간격·각 제목 위 한 선', async ({ page }) => {
   await mockApp(page, STATES.guest);
-  await page.goto('/index.html', { waitUntil: 'load' });
-  await page.locator('#betterFrame').waitFor();
-  await page.locator('#vaultFrame').waitFor();
-
-  const better = page.locator('#betterFrame');
-  const vault = page.locator('#vaultFrame');
-  const betterBox = await better.boundingBox();
-  const vaultBox = await vault.boundingBox();
-
-  expect(betterBox).not.toBeNull();
-  expect(vaultBox).not.toBeNull();
-  // 데스크톱 2열 배치에서 좌우 카드 사이 간격이 16px (오차 1px 이내)
-  const horizontalGap = vaultBox.x - (betterBox.x + betterBox.width);
-  expect(Math.abs(horizontalGap - 16)).toBeLessThanOrEqual(1);
-
-  // 개별 프레임 카드의 테두리 독립 분리 검증 (SB-1: 네 변 1px)
-  const betterSides = await better.evaluate((el) => {
-    const s = window.getComputedStyle(el);
-    return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
-  });
-  const vaultSides = await vault.evaluate((el) => {
-    const s = window.getComputedStyle(el);
-    return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
-  });
-  expect(betterSides).toEqual(['1px', '1px', '1px', '1px']);
-  expect(vaultSides).toEqual(['1px', '1px', '1px', '1px']);
+  await page.goto('/index.html');
+  const cards = page.locator('#betterFrame > div');
+  await expect(cards).toHaveCount(4);
+  const links = await cards.evaluateAll(els => els.map(el => el.firstElementChild.getAttribute('href')));
+  expect(links).toEqual(['practice.html','chords.html','notes.html','community.html']);
+  for (const card of await cards.all()) {
+    await expect(card).toHaveCSS('border-width','2px 0px 0px');
+    await expect(card.locator('i')).toHaveCount(20);
+  }
+  await expect(page.locator('#betterFrame')).toHaveCSS('column-gap','24px');
 });
 
 async function resolveTokenColors(page) {
@@ -185,28 +169,14 @@ async function resolveTokenColors(page) {
 // SB-1: 네 변 1px 줄눈 + 3px 블록 + 그림자 1겹(UF-1, 두께 릴리프 없음)
 const rgbOf = (c) => (c.match(/\d+(?:\.\d+)?/g) || []).slice(0, 3).map(Number).join(',');
 
-test('DS22-1 네 변 1px 카드·블록 (1280)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, STATES.guest);
-  await page.goto('/index.html', { waitUntil: 'load' });
-  await page.locator('#weeklyStreakCard').waitFor();
-
-  const colors = await resolveTokenColors(page);
-  for (const sel of ['#weeklyStreakCard', '#recentSongCard', '#betterFrame', '#vaultFrame']) {
-    const b = await page.locator(sel).evaluate((el) => {
-      const s = window.getComputedStyle(el);
-      return {
-        widths: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth],
-        colors: [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor],
-        radius: s.borderTopLeftRadius, shadow: s.boxShadow,
-      };
-    });
-    expect(b.widths, `${sel} 네 변 굵기`).toEqual(Array(4).fill('1px'));
-    expect(b.colors, `${sel} 네 변 색`).toEqual(Array(4).fill(colors.seamHairline));
-    expect(b.radius, `${sel} radius`).toBe('3px');
-    const shadowRgbs = (b.shadow.match(/rgba?\([^)]*\)|color\([^)]*\)/g) || []).map(rgbOf);
-    expect(shadowRgbs, `${sel} box-shadow 그림자`).toContain(rgbOf(colors.shadowAmbient));
-    expect(shadowRgbs, `${sel} 두께 릴리프 없음`).not.toContain(rgbOf(colors.reliefBottomMid));
+test('DS22-1 D 구역 외곽 대신 제목 윗선', async ({ page }) => {
+  await mockApp(page, STATES.userData);
+  await page.goto('/index.html');
+  const panels = page.locator('#weeklyStreakCard,#recentSongCard,#vaultFrame > div');
+  await expect(panels).toHaveCount(5);
+  for (const panel of await panels.all()) {
+    await expect(panel).toHaveCSS('border-width','2px 0px 0px');
+    await expect(panel).toHaveCSS('box-shadow','none');
   }
 });
 
@@ -234,72 +204,33 @@ test('DS2-2 카드 제목', async ({ page }) => {
   await page.goto('/index.html', { waitUntil: 'load' });
   await page.locator('#weeklyStreakCard').waitFor();
 
-  await expect(page.locator('#weeklyStreakCard h2')).toHaveText('WEEKLY');
-  await expect(page.locator('#recentSongCard h2')).toHaveText('RECENT');
+  await expect(page.locator('#weeklyStreakCard h2')).toHaveText(/^TODAY · \d{2}\.\d{2} ›$/);
+  await expect(page.locator('#recentSongCard h2')).toHaveText('RESUME ›');
 });
 
-test('DS22-3 오늘 칸', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, STATES.guest);
-  await page.goto('/index.html', { waitUntil: 'load' });
-  await page.locator('#streakDays').waitFor();
-
-  const colors = await resolveTokenColors(page);
-  const todayCell = page.locator('#streakDays [data-today="1"]');
-  await expect(todayCell).toHaveCount(1);
-
-  const nonTodayBg = await page
-    .locator('#streakDays > div:not([data-today="1"])')
-    .first()
-    .evaluate((el) => window.getComputedStyle(el).backgroundColor);
-
-  const todayStyle = await todayCell.evaluate((el) => {
-    const s = window.getComputedStyle(el);
-    const dow = el.querySelector('span');
-    return {
-      topC: s.borderTopColor,
-      bg: s.backgroundColor,
-      dowC: dow ? window.getComputedStyle(dow).color : null,
-    };
+for (const seconds of [0,1,1199,1200,2399,2400]) {
+  test('DS22-3/4 H04 월말 오늘 마지막 활성 칸 '+seconds, async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T03:00:00Z'));
+    await mockApp(page, {...STATES.userData, sessions:{
+      calendar:[{date:'2026-12-31',totalSeconds:seconds},{date:'2027-01-01',totalSeconds:2400}],
+      sessions:[{date:'2026-12-31',seconds:2400},{date:'2026-12-31',seconds:1000}]
+    }});
+    await page.goto('/index.html');
+    await expect(page.locator('#weeklyStreakCard strong')).toHaveText([String(Math.floor(seconds/60)),seconds?'1':'0',seconds?'1':'0']);
+    const cell=page.locator('[data-today="1"]');
+    await expect(cell).toHaveAttribute('data-date','2026-12-31');
+    const count=seconds===0 ? 0 : seconds<1200 ? 1 : seconds<2400 ? 2 : 3;
+    await expect(cell.locator('i[data-lit=true]')).toHaveCount(count);
+    await expect(page.locator('#streakDays i[data-now=true]')).toHaveCount(seconds?1:0);
+    if(count) {
+      const last=cell.locator('i').nth(count-1);
+      await expect(last).toHaveAttribute('data-now','true');
+      await expect(last).toHaveCSS('background-color','rgb(230, 77, 1)');
+    }
+    await expect(page.locator('[data-date="2027-01-01"] i[data-lit=true]')).toHaveCount(0);
   });
+}
 
-  // 오늘 칸은 테두리(--now-ring)로만 구별하고 배경은 다른 칸과 같은 --panel-frosted
-  expect(todayStyle.topC).toBe(colors.nowRing);
-  expect(todayStyle.bg).toBe(colors.panelFrosted);
-  expect(nonTodayBg).toBe(colors.panelFrosted);
-  expect(todayStyle.dowC).toBe(colors.ink);
-});
-
-test('DS22-4 오늘 연습을 마친 칸', async ({ page }) => {
-  const todayLocal = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await mockApp(page, {
-    ...STATES.user,
-    sessions: { calendar: [{ date: todayLocal, totalSeconds: 600 }], sessions: [] },
-  });
-  await page.goto('/index.html', { waitUntil: 'load' });
-
-  const doneToday = page.locator('#streakDays [data-today="1"][data-practiced="1"]');
-  await expect(doneToday).toHaveCount(1);
-
-  const colors = await resolveTokenColors(page);
-  const style = await doneToday.evaluate((el) => {
-    const s = window.getComputedStyle(el);
-    const dow = el.querySelector('span');
-    return {
-      bg: s.backgroundColor,
-      topC: s.borderTopColor,
-      dowC: dow ? window.getComputedStyle(dow).color : null,
-    };
-  });
-
-  expect(style.bg).toBe(colors.streakDone);
-  expect(style.topC).toBe(colors.nowRing);
-  expect(style.dowC).toBe(colors.ink);
-});
-
-// RC-1(2026-11-15 사용자 결정): RECENT 구간 표시는 배지(주황 테두리·틴트) 없이 회색 글자다.
-// 헤더 링크와 메모 유지. 2026-11-16 사용자 승인으로 썸네일·제목에도 동일한 이동 링크를 제공한다.
 test('RC-1 RECENT 구간은 배지 없음·기존 헤더와 썸네일/제목 이동', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.userData);
@@ -316,11 +247,8 @@ test('RC-1 RECENT 구간은 배지 없음·기존 헤더와 썸네일/제목 이
   expect(seg.bg).toBe('rgba(0, 0, 0, 0)');
   expect(seg.color).toBe(colors.muted);
 
-  await expect(page.locator('#recentSongGo')).toHaveText('이어서 연습 →');
-  await expect(page.locator('#recentSongBody a')).toHaveCount(2);
-  for (const id of ['recentSongThumbLink', 'recentSongTitle']) {
-    await expect(page.locator('#' + id)).toHaveAttribute('href', await page.locator('#recentSongGo').getAttribute('href'));
-  }
+  await expect(page.locator('#recentSongCard a')).toHaveCount(1);
+  await expect(page.locator('#recentSongGo #recentSongThumbLink, #recentSongGo #recentSongTitle')).toHaveCount(2);
   // 메모가 빈 곡이면 메모 줄이 없다
   await expect(page.locator('#recentSongMemo')).toHaveCount(0);
 });
@@ -449,11 +377,11 @@ test('DS2-8 배너 링크 포커스와 빈 썸네일', async ({ page }) => {
   expect(focusInfo.outlineStyle).not.toBe('none');
 
   const songPlaceholderColor = await page
-    .locator('#recentSongEmpty > div')
+    .locator('#recentSongEmpty')
     .first()
     .evaluate((el) => window.getComputedStyle(el).color);
   const notePlaceholderColor = await page
-    .locator('#recentNoteEmpty > div')
+    .locator('#recentNoteEmpty')
     .first()
     .evaluate((el) => window.getComputedStyle(el).color);
 
@@ -470,18 +398,17 @@ for (const width of [390, 768, 1150, 1280]) {
     const title = page.locator('#recentNoteTitle');
     const action = page.locator('#recentNoteLink');
     const thumbnail = page.locator('#recentNoteThumbLink');
-    await expect(title).toHaveAttribute('href', `note.html?id=${STATES.userData.notes[0].id}`);
-    const href = await action.getAttribute('href');
-    await expect(thumbnail).toHaveAttribute('href', href);
-    await expect(title).toHaveAttribute('href', href);
-    await expect(action).toHaveText('이동');
-    const textColumn = await page.locator('#recentNoteBody > div').boundingBox();
+    await expect(action).toHaveAttribute('href', `note.html?id=${STATES.userData.notes[0].id}`);
+    await expect(thumbnail).toBeVisible();
+    await expect(title).toBeVisible();
+    await expect(action).not.toHaveText('이동');
+    const textColumn = await page.locator('#recentNoteBody').boundingBox();
     const actionBox = await action.boundingBox();
     expect(Math.abs(actionBox.x + actionBox.width - textColumn.x - textColumn.width)).toBeLessThanOrEqual(1);
     if (width <= 768) expect(actionBox.height).toBeGreaterThanOrEqual(44);
     for (const id of ['recentNoteThumbLink', 'recentNoteTitle', 'recentNoteLink']) {
       const link = page.locator('#' + id);
-      if (id === 'recentNoteTitle') { await link.focus(); await page.keyboard.press('Enter'); }
+      if (id === 'recentNoteTitle') { await action.focus(); await page.keyboard.press('Enter'); }
       else await link.click();
       await expect(page).toHaveURL(new RegExp('/note\\.html\\?id=' + STATES.userData.notes[0].id + '$'));
       await page.goBack();
@@ -495,10 +422,10 @@ for (const [name, state, videoId] of [['user', STATES.userData, STATES.userData.
     await mockApp(page, state);
     await page.goto('/index.html');
     const href = await page.locator('#recentSongGo').getAttribute('href');
-    for (const id of ['recentSongThumbLink', 'recentSongTitle']) await expect(page.locator('#' + id)).toHaveAttribute('href', href);
+    await expect(page.locator('#recentSongGo #recentSongThumbLink, #recentSongGo #recentSongTitle')).toHaveCount(2);
     const query = new URL(href, 'https://example.test').searchParams;
     expect(Object.fromEntries(query)).toEqual({ v: videoId, t: '30', a: '12', b: '48', r: '0.75' });
-    await page.locator('#recentSongTitle').focus(); await page.keyboard.press('Enter');
+    await page.locator('#recentSongGo').focus(); await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp('/practice\\.html\\?'));
     expect(new URL(page.url()).search).toBe(new URL(href, 'https://example.test').search);
     await page.goBack();
@@ -520,16 +447,17 @@ test('DS22-6 버튼 3단계 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/index.html', { waitUntil: 'load' });
+  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   await expect(page.locator('#goPick')).toBeVisible();
 
-  // 대표 주 행동 필은 #goPlay 하나다(히어로 폼 #go와 카드 4개 안)
+  // D의 주 행동은 각진 버튼, 보조 링크는 평면
   const pills = await page
     .locator('#go a, #go button, #weeklyStreakCard a, #weeklyStreakCard button, #recentSongCard a, #recentSongCard button, #betterFrame a, #betterFrame button, #vaultFrame a, #vaultFrame button')
     .evaluateAll((els) => els.filter((el) => window.getComputedStyle(el).borderTopLeftRadius === '9999px').map((el) => el.id || el.textContent.trim()));
-  expect(pills).toEqual(['goPlay']);
+  expect(pills).toEqual([]);
 
-  for (const id of ['goUrl', 'goNote', 'betterChordsBtn', 'betterPlayerBtn']) {
+  for (const id of ['goUrl', 'goPlay']) {
     expect(await page.locator('#' + id).evaluate((el) => window.getComputedStyle(el).borderTopLeftRadius), id).toBe('3px');
   }
   const rand = await page.locator('#btnRandRef').evaluate((el) => {
@@ -567,10 +495,10 @@ test('DS22-8 다크 (1280)', async ({ page }) => {
   await page.locator('#weeklyStreakCard').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
 
-  // SB-1: 다크도 띠 없이 네 변 --seam-hairline
-  for (const sel of ['#weeklyStreakCard', '#vaultFrame', '#betterFrame']) {
-    await expect(page.locator(sel)).toHaveCSS('border-color', 'rgb(38, 40, 45)');
-    await expect(page.locator(sel)).toHaveCSS('border-width', '1px');
+  const colors = await resolveTokenColors(page);
+  for (const sel of ['#weeklyStreakCard','#recentSongCard','#progressionPickerSection']) {
+    await expect(page.locator(sel)).toHaveCSS('border-top-color', colors.ink);
+    await expect(page.locator(sel)).toHaveCSS('border-width', '2px 0px 0px');
   }
   expect(await page.locator('#progScope [data-scope="all"]').evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(26, 27, 31)');
 });
@@ -592,13 +520,13 @@ test('UF1-1 홈 틀은 넓은 창에서 1760px까지, 1280에선 창 폭을 따�
   }
 });
 
-test('UF1-2 취향 코드 진행: 취향 칸이 왼쪽, 뽑힌 진행 칸이 오른쪽 (1280)', async ({ page }) => {
+test('UF1-2 취향 코드 진행: 취향 다음 진행을 CUE 안에 적층 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/index.html', { waitUntil: 'load' });
   await page.locator('#progScope').waitFor();
   const arch = await page.locator('#progArchBox').boundingBox();
   const ref = await page.locator('#progRefBox').boundingBox();
-  expect(arch.x).toBeLessThan(ref.x);
-  expect(Math.abs(arch.y - ref.y)).toBeLessThanOrEqual(1);
+  expect(arch.x).toBe(ref.x);
+  expect(arch.y + arch.height).toBeLessThanOrEqual(ref.y);
 });

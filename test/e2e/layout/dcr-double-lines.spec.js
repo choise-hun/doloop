@@ -1,0 +1,52 @@
+// DCR-1 G01: 내용 없이 빈 배경만 사이에 둔 구분선 두 줄이 어느 화면에도 없어야 한다
+const { test, expect } = require('@playwright/test');
+const { mockApp, STATES } = require('../support/mock-app');
+const { COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixtures');
+const { blankDoubleLines } = require('../support/line-scan');
+
+const PAGES = [
+  ['HOME', 'index.html', '#discover [data-row]'],
+  ['TRAILS', 'log.html', '#daySessions textarea'],
+  ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord textarea'],
+  ['PRACTICE', 'chords.html', '[data-testid=practice-laps]'],
+  ['FEED', 'community.html', '#communityPostsRow'],
+  ['LOGS', 'community.html#logs', '#episodeFeed article'],
+  ['NOTES', 'notes.html', '#notesList'],
+  ['진행 모음', 'progressions.html', '#progList'],
+];
+
+async function open(page, [name, path, ready], width) {
+  await page.setViewportSize({ width, height: 900 });
+  const date = '2026-12-10';
+  await page.clock.setFixedTime(new Date(date + 'T03:00:00Z'));
+  const song = { ...STATES.userData.songs[0], title: 'Sunny' };
+  const session = { date, id: 'sun', songId: song.id, videoId: song.videoId, songTitle: 'Sunny', seconds: 1500, minutes: 25, loops: 13, takes: [], memo: '' };
+  await mockApp(page, name === '진행 모음' ? STATES.guest : { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes(),
+    songDetail: { song, sessions: [session], takes: [] },
+    sessions: { summary: { thisWeekSeconds: 1500, thisMonthSeconds: 1500 }, calendar: [{ date, totalSeconds: 1500, level: 2 }], sessions: [session] } });
+  await page.goto('/' + path);
+  if (name === 'PRACTICE') await page.getByRole('button', { name: /^CORE/ }).click();
+  await expect(page.locator(ready).first()).toBeVisible();
+}
+
+for (const target of PAGES) for (const width of [390, 1280]) {
+  test(`G01 ${target[0]} ${width} 빈 두 줄 없음`, async ({ page }) => {
+    await open(page, target, width);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      expect(await blankDoubleLines(page), theme).toEqual([]);
+    }
+  });
+}
+
+test('G01 반례: 밑선·가상 요소·그림자·그라디언트로 만든 두 번째 줄을 모두 찾는다', async ({ page }) => {
+  await open(page, PAGES[5], 390);
+  const group = page.locator('[role=group]:has(> #episodeScopeAll)');
+  for (const css of ['border-bottom:1px solid var(--line)', 'box-shadow:inset 0 -1px 0 var(--line)',
+    'background:linear-gradient(var(--line),var(--line)) bottom/100% 1px no-repeat']) {
+    await group.evaluate((el, value) => { el.style.cssText = value; }, css);
+    expect((await blankDoubleLines(page)).length, css).toBeGreaterThan(0);
+  }
+  await group.evaluate((el) => el.removeAttribute('style'));
+  expect(await blankDoubleLines(page)).toEqual([]);
+});

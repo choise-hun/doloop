@@ -251,7 +251,7 @@ test('CV3-E3 overflowing curation uses directional 44px glass controls', async (
   await expect(next.locator('svg')).toHaveAttribute('width', '22');
   await expect(row.locator('button[aria-expanded]')).toHaveCount(0);
   await expect(row).toHaveCSS('border-left-width', '0px');
-  await expect(row).toHaveCSS('border-top-width', '2px');
+  await expect(row).toHaveCSS('border-top-width', '0px'); // DCR F01: 선반 사이 선 없음
   await expect(row.locator('[data-cover-pattern]')).toHaveCount(8);
 });
 
@@ -395,7 +395,7 @@ test('UX2-1 recent records share dimensions and scroll direction', async ({ page
     }));
     expect(dimensions).toEqual(Array(5).fill(dimensions[0]));
     expect(dimensions[0].width).toBe(width <= 820 ? 260 : 300);
-    await expect(shelf).toHaveCSS('border-top-width', '2px');
+    await expect(shelf).toHaveCSS('border-top-width', '0px'); // DCR F01: 선반 사이 선 없음
   }
   const next = shelf.locator('[data-rail-next]');
   const prev = shelf.locator('[data-rail-prev]');

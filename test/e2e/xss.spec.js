@@ -264,9 +264,8 @@ test('E1 첫 화면(index.html) 곡 목록 및 노션 바로가기', async ({ pa
   const songsList = page.locator('#songs');
   await expect(songsList).toContainText('<img src=x onerror="window.__xss=1">');
 
-  // #nlPractice 숨김 확인
-  const nlPractice = page.locator('#nlPractice');
-  await expect(nlPractice).toBeHidden();
+  // 위험한 주소는 버리고 미설정과 같이 설정으로 보낸다(DCR 구현명세 §4 OUT)
+  await expect(page.locator('#nlPractice')).toHaveAttribute('href', 'settings.html#links');
 
   // 안전 단언
   await assertNoXssOrCsp(page);

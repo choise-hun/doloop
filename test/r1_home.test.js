@@ -175,6 +175,7 @@ test('R1-H6: HomePage.tsx, App.tsx 핵심 위젯 ID 및 7개 모드 구성 검�
   const homeTsx = readText('frontend/src/pages/HomePage.tsx');
   const appTsx = readText('frontend/src/App.tsx');
 
+  assert.match(homeTsx, /'NOTES',\s*'notes.html',\s*'recentNoteCard'/);
   assert.ok(appTsx.includes('<HomePage />'), 'App.tsx가 <HomePage />를 렌더링해야 함');
   for (const id of [
     'weeklyStreakCard',
@@ -185,7 +186,7 @@ test('R1-H6: HomePage.tsx, App.tsx 핵심 위젯 ID 및 7개 모드 구성 검�
     'vaultFrame',
     'modes',
     'songs',
-    'recentNoteCard',
+    'progressionPickerSection',
     'progRefBox',
     'progArchBox',
     'btnRandRef',

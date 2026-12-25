@@ -7,6 +7,8 @@ export const NOTE_FILE_MAX_BYTES = 20_971_520; // RE:DO 저장공간 한 파일 
 export const NOTE_DRIVE_MAX_BYTES = 2_147_483_648; // Drive 참조 자기 신고 상한 2GB
 export const NOTE_FILES_PER_DOC = 20;
 export const NOTE_TITLE_MAX = 300;
+/** 글에서 만드는 제목. 서버는 UTF-16 길이를 재므로 그 단위로 자르되 서로게이트 쌍은 쪼개지 않는다 */
+export const clipNoteTitle = (text: string): string => text.trim().slice(0, NOTE_TITLE_MAX).replace(/[\uD800-\uDBFF]$/, '');
 export const NOTE_FOLDER_NAME_MAX = 60;
 /** NT-3: 블록 노트 이미지 첨부(PDF 제외) */
 export const NOTE_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp';

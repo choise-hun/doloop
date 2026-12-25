@@ -88,4 +88,4 @@ async function mockViewer(page, options = {}) {
   return doc;
 }
 
-module.exports = { fixture, mockViewer, viewerMock, path, storage };
+module.exports = { fixture, mockViewer, viewerMock, path, storage, pdf, png };
