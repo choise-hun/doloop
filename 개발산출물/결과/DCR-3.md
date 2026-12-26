@@ -76,4 +76,8 @@ RemoteBuild, 실계정·실서버/격리 DB 통합, 실제 Supabase/Drive 저장
 
 ## PR · CI · 리뷰
 
-- PR 생성 및 `bash ~/config/bin/pr-wait.sh <PR 번호>` 확인 예정.
+PR [#182](https://github.com/choise-hun/doloop/pull/182), `full-e2e` 라벨.
+
+- 첫 head `083fffe8`: CI run `51870720119`에서 `UX2-1`(`test/e2e/layout/community.spec.js:414`) 1건 실패(`next.click()`의 smooth scroll 완료 전 `hover()`가 개입해 스냅백). Codex 자동 리뷰 지적 0건(`has_any_findings: false`).
+- 수정 head `53c41b4a`: `test/e2e/layout/community.spec.js:412`에 `await expect(next).toBeHidden()` 대기 보강 후 로컬 10/10 통과 확인.
+- 최신 CI(`53c41b4a`): [run 51871442772](https://github.com/choise-hun/doloop/actions/runs/51871442772) **21개 체크 전부 통과**(대기 0 · 실패 0, Node · E2E 16분할 · Docker · `CI ok`). `bash ~/config/bin/pr-wait.sh 182` 종료 0, 미해결 리뷰 스레드·리뷰 본문·지적 0건.

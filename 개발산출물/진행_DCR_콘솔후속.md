@@ -1,6 +1,6 @@
 # DCR · 녹음 콘솔 후속 이식 진행
 
-2026-12-26 · DCR-1 PR #180 머지, DCR-2 PR #181 머지(`c19596ab`). DCR-3(PRACTICE·FEED, G01~G04·P01~P04·F01~F06) 4단계 전체 회귀 통과·PR/CI 검증 진행. H05·H06은 미충족 상태로 DCR-4에 분리했다(계약 결정 전 착수 금지). 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
+2026-12-26 · DCR-1 PR #180 머지, DCR-2 PR #181 머지(`c19596ab`). DCR-3(PRACTICE·FEED, G01~G04·P01~P04·F01~F06) [PR #182](https://github.com/choise-hun/doloop/pull/182) CI·리뷰 검증 완료, 머지 대기. H05·H06은 미충족 상태로 DCR-4에 분리했다(계약 결정 전 착수 금지). 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
 
 - 목표는 HOME 현재+D, PLAYER·TRAILS 공통 테이크, PRACTICE 정렬, FEED 두 목록 ③과 hover, 전 화면 연속 구분선 제거다. 제품에는 비교 스위치를 넣지 않는다.
 
@@ -118,7 +118,7 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 | --- | --- | --- | --- | --- |
 | DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 머지([#180](https://github.com/choise-hun/doloop/pull/180)) | 구현명세 §4.1, 검증명세 → [결과](결과/DCR-1.md) | 결과 파일의 판정표 |
 | DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 `c19596ab`([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
-| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 4단계 전체 회귀 통과 · PR 검증 중 | 구현명세 §6, 검증명세 → [결과](결과/DCR-3.md) | P·F·공통 G |
+| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 리뷰 대기 — [PR #182](https://github.com/choise-hun/doloop/pull/182), CI `51871442772` 통과; 머지 시 완료 | 구현명세 §6, 검증명세 → [결과](결과/DCR-3.md) | P·F·공통 G |
 | DCR-4 | HOME 지표 H05·H06 | **미충족.** 계약 결정 대기 | 위 ‘H05·H06 계약 결정 필요사항’ 표 | 서버 계약 확정·구현 뒤 검증명세 H05·H06 |
 
 - DCR-4로 옮긴 잔여: H05 최근 연습 시각(지금은 날짜만 표시), H06 채널별 주간 활동량·미터 분모·새 공유 수(지금은 미점등과 —). H05·H06 행의 링크·재생·관리 진입점은 DCR-1에 구현돼 있으나 ID 전체 판정은 DCR-4에서 한다. H06의 채널별 0/1/3건 전 조합과 실제 소리 확인도 DCR-4에 포함한다.
@@ -244,5 +244,5 @@ git diff --check
 
 **미실행·인계** — 실계정·실서버/격리 DB 통합, 실제 저장소·실제 소리·실기기, 전체 회귀를 포함하는 RemoteBuild verify, 전체 회귀, 결과 파일, 커밋·push·PR·CI/리뷰·머지·배포 미실행. 서버·DB·API 및 DCR-4 구현 변경 없음. 다음은 주니어 4단계(중간 step 끝)에서 25개 변경 파일과 사용자 변경을 구분하고 전체 회귀 1회 및 게시·리뷰를 진행한다. H05·H06은 별도 계약 대기다.
 
-- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** 시니어 변경 25개 검토 완료(체크리스트·명세 §6·§7 대조 이상 없음, 미추적 `YT_구현명세.md` 커밋 제외). `npm run build` 성공(2525 modules), `npm test` 675 통과·5 건너뜀·0 실패(총 680건, 4.74s), `npm run test:e2e` **1,791 통과·0 실패**(3.3m, `test-results/dcr3/e2e-full.log`), `git diff --check` 오류 0. 결과 파일: [결과/DCR-3.md](결과/DCR-3.md). PR 생성 및 CI·에이전트 리뷰 대기 진행.
-- **재개:** DCR-3 PR 머지 뒤 H05·H06 계약 결정 전까지 DCR-4 착수 금지.
+- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** 시니어 변경 25개 검토 완료(체크리스트·명세 §6·§7 대조 이상 없음, 미추적 `YT_구현명세.md` 커밋 제외). `npm run build` 성공(2525 modules), `npm test` 675 통과·5 건너뜀·0 실패(총 680건, 4.74s), `npm run test:e2e` **1,791 통과·0 실패**(3.3m, `test-results/dcr3/e2e-full.log`), `git diff --check` 오류 0. [PR #182](https://github.com/choise-hun/doloop/pull/182)(`53c41b4a`)에서 `UX2-1` 레일 smooth scroll 경합 보강(로컬 10/10 통과), [CI run 51871442772](https://github.com/choise-hun/doloop/actions/runs/51871442772) 21/21 통과, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-3.md](결과/DCR-3.md).
+- **재개:** PR #182 머지 뒤 H05·H06 계약 결정 전까지 DCR-4 착수 금지.
