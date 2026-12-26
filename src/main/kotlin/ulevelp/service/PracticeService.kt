@@ -15,6 +15,8 @@ import ulevelp.db.SessionsTable
 import ulevelp.db.SongsTable
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 
 @Serializable
@@ -54,7 +56,8 @@ class PracticeService(private val db: Database?) {
     private fun Transaction.updateSessionInTransaction(
         userId: UUID,
         input: SaveProgressInput,
-        durationSec: Int
+        durationSec: Int,
+        receivedAt: OffsetDateTime
     ): Pair<Int, Int> {
         val existingSession = SessionsTable.selectAll()
             .where {
@@ -62,6 +65,7 @@ class PracticeService(private val db: Database?) {
                 (SessionsTable.songId eq input.songId) and
                 (SessionsTable.date eq input.date)
             }
+            .forUpdate(ForUpdateOption.ForUpdate)
             .singleOrNull() ?: return 0 to 0
 
         val (newPartStats, coverage) = mergePartStats(
@@ -92,12 +96,17 @@ class PracticeService(private val db: Database?) {
             it[b] = input.b
             it[partStats] = newPartStats
             it[coveragePct] = coverage
+            val previous = existingSession[SessionsTable.lastPracticedAt]
+            if (previous == null || receivedAt.isAfter(previous)) {
+                it[lastPracticedAt] = receivedAt
+            }
         }
 
         return updatedCount to coverage
     }
 
     suspend fun saveProgress(userId: UUID, input: SaveProgressInput): SaveProgressResponse {
+        val receivedAt = OffsetDateTime.now(ZoneOffset.UTC)
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
             // 1. 곡 존재 확인 및 배타적 행 잠금 (FOR UPDATE)
@@ -151,7 +160,7 @@ class PracticeService(private val db: Database?) {
             }
 
             // 4. 당일 세션 합산 UPDATE 시도
-            val (updatedSessionCount, coverageFromUpdate) = updateSessionInTransaction(userId, input, finalDuration)
+            val (updatedSessionCount, coverageFromUpdate) = updateSessionInTransaction(userId, input, finalDuration, receivedAt)
             var finalCoverage = coverageFromUpdate
 
             // 5. 합산 대상 행이 없는 경우 (당일 첫 연습 기록)
@@ -187,6 +196,7 @@ class PracticeService(private val db: Database?) {
                     it[SessionsTable.userId] = userId
                     it[SessionsTable.songId] = input.songId
                     it[date] = input.date
+                    it[lastPracticedAt] = receivedAt
                     it[seconds] = input.addSeconds
                     it[loops] = input.addLoops
                     if (input.rate != null) {
@@ -200,7 +210,7 @@ class PracticeService(private val db: Database?) {
 
                 if (insCount == 0) {
                     // 동시 요청으로 다른 트랜잭션이 이미 INSERT한 경우 다시 UPDATE
-                    val (_, cov) = updateSessionInTransaction(userId, input, finalDuration)
+                    val (_, cov) = updateSessionInTransaction(userId, input, finalDuration, receivedAt)
                     finalCoverage = cov
                 }
             }

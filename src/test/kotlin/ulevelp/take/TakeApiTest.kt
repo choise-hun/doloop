@@ -213,6 +213,7 @@ class TakeApiTest {
         }
         assertEquals(1, sessionRows.size)
         val sess = sessionRows.first()
+        assertNull(sess[SessionsTable.lastPracticedAt])
         assertEquals(0, sess[SessionsTable.seconds])
         assertEquals(0, sess[SessionsTable.loops])
         assertEquals(0.75, sess[SessionsTable.rate]?.toDouble())
@@ -250,6 +251,9 @@ class TakeApiTest {
         assertEquals(HttpStatusCode.OK, saveRes.status)
         val existingSessionId = Json.parseToJsonElement(saveRes.bodyAsText()).jsonObject["sessionId"]!!.jsonPrimitive.content
 
+        val practiced = transaction(db) {
+            assertNotNull(SessionsTable.selectAll().single()[SessionsTable.lastPracticedAt])
+        }
         // 녹음 업로드 (rate: 0.5)
         val uploadRes = client.uploadTake(tokenA, defaultMetadata(songId, rate = 0.5), ByteArray(1000))
         assertEquals(HttpStatusCode.Created, uploadRes.status)
@@ -262,6 +266,7 @@ class TakeApiTest {
         val sessionRow = transaction(db) {
             SessionsTable.selectAll().where { SessionsTable.id eq UUID.fromString(existingSessionId) }.single()
         }
+        assertEquals(practiced, sessionRow[SessionsTable.lastPracticedAt])
         assertEquals(60, sessionRow[SessionsTable.seconds])
         assertEquals(1.00, sessionRow[SessionsTable.rate]?.toDouble())
     }

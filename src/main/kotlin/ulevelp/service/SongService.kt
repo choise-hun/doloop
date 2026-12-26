@@ -103,7 +103,8 @@ data class SongSessionDto(
     val rate: Double?,
     val memo: String,
     val partStats: kotlinx.serialization.json.JsonElement? = null,
-    val coveragePct: Int = 0
+    val coveragePct: Int = 0,
+    val lastPracticedAt: String? = null
 )
 
 @Serializable
@@ -348,7 +349,8 @@ class SongService(
                     rate = row[SessionsTable.rate]?.toDouble(),
                     memo = row[SessionsTable.memo],
                     partStats = row[SessionsTable.partStats],
-                    coveragePct = row[SessionsTable.coveragePct]
+                    coveragePct = row[SessionsTable.coveragePct],
+                    lastPracticedAt = row[SessionsTable.lastPracticedAt]?.let(::formatTimestamp)
                 )
             }
 

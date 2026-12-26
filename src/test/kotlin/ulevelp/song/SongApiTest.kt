@@ -869,6 +869,7 @@ class SongApiTest {
                 it[SessionsTable.date] = LocalDate.of(2026, 10, 30)
                 it[SessionsTable.seconds] = 960
                 it[SessionsTable.loops] = 24
+                it[SessionsTable.lastPracticedAt] = OffsetDateTime.parse("2026-10-30T14:32:00+09:00")
                 it[SessionsTable.a] = BigDecimal("38.0")
                 it[SessionsTable.b] = BigDecimal("55.2")
                 it[SessionsTable.rate] = BigDecimal("0.75")
@@ -928,11 +929,13 @@ class SongApiTest {
         assertEquals(24, s0["loops"]!!.jsonPrimitive.int)
         assertEquals(0.75, s0["rate"]!!.jsonPrimitive.double)
         assertEquals("좋음", s0["memo"]!!.jsonPrimitive.content)
-        assertEquals(12, s0.keys.size)
+        assertEquals(13, s0.keys.size)
+        assertEquals("2026-10-30T05:32:00Z", s0["lastPracticedAt"]!!.jsonPrimitive.content)
 
         val s1 = sessionsArr[1].jsonObject
         assertEquals("2026-10-28", s1["date"]!!.jsonPrimitive.content)
-        assertEquals(12, s1.keys.size)
+        assertEquals(13, s1.keys.size)
+        assertEquals(JsonNull, s1["lastPracticedAt"])
 
         val takesArr = json["takes"]!!.jsonArray
         assertEquals(2, takesArr.size)
