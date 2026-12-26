@@ -131,8 +131,8 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 | Step | 입력 | 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- |
 | YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | PR #187 머지·운영 배포 완료 |
-| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | 4단계 게시·머지 대기([결과](결과/YT-3b.md)) |
-| YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 결정 승인·미착수 |
+| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | PR #188 머지·운영 배포 완료([결과](결과/YT-3b.md)) |
+| YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 4단계 전체 회귀 통과·게시([결과](결과/YT-3c.md)) |
 
 ## YT-3a 연결 만료 · 2026-12-26 Mac 시니어(Codex)
 
@@ -281,3 +281,41 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 - 시니어 시험 사본 `/tmp/yt3b-target.U37gVL`의 `src`·Gradle 입력이 작업 트리와 같고(`diff -rq`) XML 11개 139 통과·실패 0이라 다시 실행하지 않았다. `git diff --check` 통과. 제품 diff를 명세 §4와 대조했고 고친 코드는 없다.
 - [결과/YT-3b.md](결과/YT-3b.md) 작성, 인수인계 갱신(#187 머지·V29 반영). PR·CI·리뷰는 결과 파일에 적는다.
 - [PR #188](https://github.com/choise-hun/doloop/pull/188) head `6d44f14`: CI 6/6 통과, Codex 지적 0건. 다음: 사용자 머지 → 배포·V30·트래픽·정기 cron 확인 → `main` 동기화 → YT-3c.
+
+## YT-3c — 2026-12-26 Mac 시니어(Codex) 곡 정보 화면
+
+- #188 MERGED, choise-hun 확인. git switch main → git pull --ff-only → git switch -c step/YT-3c (ad6a02eb). main CI 51910404070 CMR2-14 community.spec.js:1079 요청 1/2로 실패, 배포 51910975131 skipped. 사용자 별도 승인으로 gh run rerun 51910404070 --failed, attempt 2 성공, 자동 배포 51911397587 SHA 일치·성공. gcloud run services describe 및 logging read 결과 ulevelp-00078-vd5 100%, 06:51:43 UTC public v30 적용 성공. scheduler jobs describe ulevelp-video-titles-refresh 마지막 12/26 00:15 KST는 구 리비전 00070 HTTP 200. 다음 12/27 00:15 KST, 배포 후 200·links 미확인, 수동 실행 없음.
+- YT-3_구현명세 §1 D5~7·§4.5·§6, 화면계약_곡정보_연결만료 §2~6 및 YT-3_시안 A 승인 확인. 서버 SongService.kt:39-40,459,941-942, 기존 PracticePage.tsx:1884,2383,3142,4078,4238 기준.
+
+| 상태 | 390·768·1150·1280 폭별 열 구성 | 맞춤 그룹 |
+| --- | --- | --- |
+| 로그인, 사용자 값·채널·빈 값, 수정·저장·실패 | PLAYER 제목 아래 한 열, 곡 수정 제목→아티스트→채널 한 열, 기존 폴더 선택 유지 | songEditFields:left,right (제목·아티스트 입력), PLAYER 기존 제목 글자 왼쪽선 |
+
+### 변경 범위와 자체 검토
+
+- frontend/src/pages/PracticePage.tsx — 제목 편집기를 EditableSongField로 공용화. 제목의 빈 값 취소 유지. PLAYER 제목 아래 사용자 값 우선·없으면 채널·둘 다 없으면 숨김. 줄 또는 ⋯ → 아티스트 수정. 사용자 값만 200자 입력, trim, Enter·바깥 저장, 조합 Enter 무시, Esc 취소, 저장 중 읽기 전용·중복 방지, 실패 입력 유지, 초점 복귀(줄이 사라지면 ⋯). 곡 수정 창 제목 아래 입력과 읽기 전용 채널, 양쪽 선 정렬. 저장 버튼만 시안 3px 토큰·대표 행동 표시(G9a). 변경분만 1회 PATCH, 빈 문자열 삭제. 목록·현재 곡 반영, uid·세션 세대·선택 확인, 위치 저장 지연 시 최신 곡 유지. 채널 가상 폴더 인식, 사라진 묶음 전체 복귀 및 선택 부활 방지.
+- frontend/src/lib/smartPaste.mts — ArtistGroupSong.channel, 공통 songCredit, CHANNEL_FOLDER_PREFIX 추가. 사용자 아티스트 → 채널 → 미지정, 동명 출처 분리. 기존 대소문자 병합·정렬 유지.
+- frontend/src/components/layout/GlobalSearch.tsx — 제목·아티스트와 함께 채널 검색, songCredit 보조 표시. frontend/src/pages/LogPage.tsx — TRAILS 펼친 곡·상세도 같은 표시. 서버 제목 그대로.
+- frontend/src/lib/apiClient.ts — 이미 배포된 SongDto.channel 및 PATCH artist 타입·전송(빈 문자열 포함). POST·세션 계약 유지.
+- frontend/src/lib/i18n/{ko,en,ja}.mts — practice.artistLabel / artistEdit / channelLabel / channelGroup 순으로 ko 아티스트 / 아티스트 수정 / 채널 · {name} / {name} · 채널, en Artist / Edit artist / Channel · {name} / {name} · Channel, ja アーティスト / アーティストを編集 / チャンネル · {name} / {name} · チャンネル.
+- test/lb2_smart_paste.test.js 동명·미지정·대소문자 1건, test/e2e/layout/yt3c.spec.js 신규 11건(배치 4폭, 묶음·IME, 빈 값·재시도, 검색·TRAILS, 낮은 창·403, 늦은 계정 응답 2건, 위치 저장 경합). 문서 변경은 이 진행 파일뿐.
+
+### 명령과 실제 결과
+
+- Red: node --test test/lb2_smart_paste.test.js 미지정 3곡으로 합쳐짐. npm run build 후 npx playwright test test/e2e/layout/yt3c.spec.js -g '저장 390'에서 #songArtist 없음. 구현 중 1차 4/10 통과, G9a 혼용 4건은 위 버튼 수정, 계정 전환 대기 2건은 모의 GET이 PATCH를 덮지 않도록 요청 구분. 10/10 통과 후 추가 -g '연습 위치'에서 새 연주자 대신 채널로 돌아감 재현, 최신 곡에 위치만 병합해 복구.
+- npm run build 종료 0 (tsc --noEmit && vite build), dist/index.html 및 dist/assets/index-BDZULYxE.js 안 songArtistInput 확인. Vite CJS·config.js·큰 청크 경고. 타입 선언 위치 정리 후 재빌드도 동일 JS 파일명. /tmp/yt3c-build-reviewed.log
+- node --test test/lb2_smart_paste.test.js test/i18n.test.js 종료 0, 19/19, skip 0. /tmp/yt3c-node-reviewed.log
+- LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/yt3c.spec.js test/e2e/layout/practice.spec.js test/e2e/layout/practice-lb2.spec.js test/e2e/global-nav.spec.js test/e2e/trails-songs.spec.js -g 'YT-3c|SL1-0[12]|PX1-T1|아티스트|UR2S-0[345789]|DP2-(S1|S7|L1)' --workers=4 종료 0, 25/25 (신규 11·기존 14), /tmp/yt3c-finalpw.log. 13상태 합산 배치 실패 0, 중복 포함 경고 247 (G5b 다크 시간·반복 수 색 2, G7b 기존 작은 컨트롤·푸터 등 권장 높이 44, G8 간격 201). 새 예외·known 없음.
+- PORT=3127 node server.js + node /tmp/yt3c-local.cjs 종료 0. 로컬 Chromium·모의 인증/API, 실제 제품 조작. 메뉴→입력→Enter, EDIT→곡→비움→저장, 요청 {artist:'Jimi Hendrix'}와 {artist:''}, 채널 복귀 확인. 서버 종료. node /tmp/yt3c-review.cjs로 [4폭 시안 대조판](../test-results/layout-shots/yt3c-review.html) 생성. test-results/layout-shots/yt3c-{390,768,1150,1280}-{player,dialog,groups}[-ref].png, yt3c-390-dialog-dark.png, yt3c-local-{menu,input,saved,dialog}.png는 로컬 Git 제외. 좁은 폭 채널 묶음 두 줄, 제목 아래 줄·입력 양끝·수정 창 채널·푸터 확인. 선택 목록은 전체 페이지 촬영 시 닫혀 뷰포트로 촬영.
+- F1 줄과 ⋯ 메뉴, EDIT에서 곡 선택 확인. F2 읽기 전용→성공 갱신·실패 문구와 입력 보존. F3 Esc 요청 없음, 비우면 채널 복귀. F4 직접 줄→Enter 2회, ⋯→수정→Enter 3회, EDIT→곡→저장 3회(입력 제외). F5 채널·아티스트 없음, 지연·중복, 500 재시도, 403 입력 유지, 768×600 저장 노출, A→B 지연 성공·실패 무시, 위치 저장 경합 확인. Q1~Q13·F1~F5 최종 사용자 판정은 대기.
+- git diff --check 통과. step/YT-3c 기준 ad6a02eb, 제품 8·시험 2·진행 1 전부 미커밋, 신규 spec 미추적, staged 없음. 서버·DB·API 변경, YT-4·일괄 변경·제목 되돌리기 없음. 실기기·실서비스 조작·전체 회귀·YT-3c 커밋·push·PR·머지·배포 미실행. RemoteBuild project doloop verify는 Node 전체를 포함하여 이번 타깃 전용 범위에서 제외.
+
+### 다음 행동 — YT-3c 주니어 4단계 (중간 step 끝)
+
+- 위 11개 파일 충돌·누락과 신규 spec 확인, 통과한 타깃 중복 없이 중간 step 마감 전체 회귀 1회. 결과/YT-3c.md·인수인계·진행 기록에 Q/F 증거와 정기 cron 200·links 확인 가능 여부 반영. 사용자 주니어 4단계 지시 후 choise-hun으로 해당 범위 커밋·push·main PR, bash ~/config/bin/pr-wait.sh <PR 번호> 최신 CI·리뷰 대기와 지적별 판정. 단순 결함 수정·검증·재게시, 계약·광범위·경합·보안 판단은 시니어 3-P. 사용자 머지, 직접 배포 금지.
+
+### 4단계 — 2026-12-26 Mac 주니어(Claude)
+
+- 첫 전체 회귀에서 Node 4건(인라인 `style={{`)·E2E 3건(1920 폭 첫 화면 넘침)이 실패해 `PracticePage.tsx`·`PracticePage.module.css`를 고쳤다(계약·문구 변경 없음).
+- 최종: Node 678 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,856 통과. 상세와 PR·CI·리뷰는 [결과/YT-3c.md](결과/YT-3c.md).
+- 다음: 사용자 머지 → 배포·트래픽·정기 cron(12/27 00:15 KST) 확인 → YT-4 별도 명세(시니어).

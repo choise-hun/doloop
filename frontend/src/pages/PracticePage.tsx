@@ -17,7 +17,7 @@ import { takeOpenCategory } from '../lib/categories';
 import { i18nPick, playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
 import { applySubsetOrder, moveId, sortSongs, type SongSortMode } from '../lib/songOrder.mts';
-import { ARTIST_FOLDER_PREFIX, buildArtistGroups, isMultiYoutubeInput, type ArtistGroup } from '../lib/smartPaste.mts';
+import { ARTIST_FOLDER_PREFIX, CHANNEL_FOLDER_PREFIX, buildArtistGroups, songCredit, isMultiYoutubeInput, type ArtistGroup } from '../lib/smartPaste.mts';
 import {
   DEFAULT_BULK_TITLE_OPTIONS,
   detectCommonPhrases,
@@ -156,6 +156,8 @@ const ALL_FOLDER = '__all';
 // LB-3 참조 폴더(커뮤니티 핀) 선택 값 접두사 — 분류 UUID·아티스트 키와 겹치지 않는다
 const PINNED_FOLDER_PREFIX = '__pinned:';
 
+type SongEditPatch = Partial<Pick<SongDto, 'title' | 'artist' | 'categoryIds'>>;
+
 type ResumeParams = { a: number | null; b: number | null; rate: number; t: number | null };
 
 type ListStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -226,6 +228,7 @@ export function PracticePage(): React.ReactElement {
   };
   // DC-2a: 1000px부터 3구역. 계기판은 오른쪽 칸, 그보다 좁으면 영상 바로 아래에 그린다(보이는 순서 = DOM 순서)
   const threeZone = useMedia('(min-width: 1000px)');
+  const [artistEditSeq, setArtistEditSeq] = useState(0);
   const [titleEditSeq, setTitleEditSeq] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -640,8 +643,11 @@ export function PracticePage(): React.ReactElement {
       if (!current()) return;
       stRef.current.dirty = false;
       setDirty(false);
+      // 위치 저장을 기다리는 동안 수정된 제목·아티스트를 이전 값으로 덮지 않는다.
+      const latest = stRef.current.song;
+      if (latest?.id !== targetSong.id) return;
       const updatedSong: SongDto = {
-        ...targetSong,
+        ...latest,
         a: cur.a,
         b: cur.b,
         rate: cur.rate,
@@ -1800,6 +1806,7 @@ export function PracticePage(): React.ReactElement {
           sel !== ALL_FOLDER &&
           sel !== UNCATEGORIZED_FOLDER &&
           !sel.startsWith(ARTIST_FOLDER_PREFIX) &&
+          !sel.startsWith(CHANNEL_FOLDER_PREFIX) &&
           !sel.startsWith(PINNED_FOLDER_PREFIX) &&
           !known(sel)
         ) {
@@ -1871,7 +1878,7 @@ export function PracticePage(): React.ReactElement {
   const sameUid = (uid: string | null) => (auth.getUser()?.id ?? null) === uid;
 
   // 곡 하나의 바뀐 칸을 목록과 현재 곡에 함께 반영한다
-  const applySongPatch = (id: string, patch: Partial<Pick<SongDto, 'title' | 'categoryIds' | 'status' | 'statusCode' | 'memo'>>) => {
+  const applySongPatch = (id: string, patch: Partial<Pick<SongDto, 'title' | 'artist' | 'categoryIds' | 'status' | 'statusCode' | 'memo'>>) => {
     if (stRef.current.song && stRef.current.song.id === id) {
       const merged = { ...stRef.current.song, ...patch };
       stRef.current.song = merged;
@@ -1880,25 +1887,37 @@ export function PracticePage(): React.ReactElement {
     setSongsList((prev) => (prev ? prev.map((x) => (x.id === id ? { ...x, ...patch } : x)) : prev));
   };
 
-  /** 제목·분류 저장. 실패 문구를 돌려주고, 성공·계정 변경이면 null */
+  /** 제목·아티스트·분류 저장. 실패 문구를 돌려주고, 성공·계정 변경이면 null */
   const saveSongEdit = async (
     id: string,
-    patch: { title?: string; categoryIds?: string[] }
+    patch: SongEditPatch
   ): Promise<string | null> => {
     const myUid = auth.getUser()?.id ?? null;
+    const generation = auth.getSessionGeneration();
+    const current = () => sameUid(myUid) && generation === auth.getSessionGeneration();
+    if (!myUid || myUid !== activeUid) return null;
     try {
       const updated = await apiClient.songs.update(id, patch);
-      if (!sameUid(myUid)) return null;
+      if (!current()) return null;
       const next: Partial<SongDto> = {};
       if (patch.title !== undefined) next.title = updated?.title || patch.title;
+      if (patch.artist !== undefined) next.artist = updated?.artist ?? patch.artist;
       if (patch.categoryIds !== undefined) {
         next.categoryIds = updated && Array.isArray(updated.categoryIds) ? updated.categoryIds : patch.categoryIds;
       }
       applySongPatch(id, next);
       return null;
     } catch (e: any) {
+      if (!current()) return null;
       return (e && e.message) || t('practice.songSaveFailed');
     }
+  };
+
+  const savePlayerField = async (id: string, patch: SongEditPatch) => {
+    const current = selectionGuard();
+    const err = await saveSongEdit(id, patch);
+    if (current() && stRef.current.song?.id === id) setSyncMsg({ text: err || '', err: Boolean(err) });
+    return !err;
   };
 
   /** 곡 삭제(기록 화면과 같은 확인 문구). 취소 = '', 실패 = 문구, 성공·계정 변경 = null */
@@ -2379,7 +2398,7 @@ export function PracticePage(): React.ReactElement {
   const listState: ListStatus | 'guest' =
     !activeUid || !apiClient.isLoggedIn() ? 'guest' : listUid !== activeUid ? 'loading' : listStatus;
   const allSongs = listState === 'success' && songsList ? songsList : [];
-  // LB-2 아티스트별 뷰: 내 곡 artist 기반 가상 폴더(DB 저장 없음)
+  // LB-2 아티스트별 뷰: 내 곡 artist·channel 기반 가상 폴더(DB 저장 없음)
   const artistGroups = buildArtistGroups(allSongs, t('practice.artistUnknown'));
   const artistGroupByKey = new Map(artistGroups.map((g) => [g.key, g] as const));
   // LB-3 참조 폴더: 목록에 없는 핀(해제·계정 전환)은 렌더 시점에 전체로 정규화한다
@@ -2394,6 +2413,13 @@ export function PracticePage(): React.ReactElement {
     pinnedByKey.has(selectedFolderId)
       ? selectedFolderId
       : ALL_FOLDER;
+  // 마지막 곡을 옮긴 뒤 같은 묶음이 다시 생겨도 이전 선택을 되살리지 않는다.
+  useEffect(() => {
+    if (listState === 'success' && folderId === ALL_FOLDER &&
+        (selectedFolderId.startsWith(ARTIST_FOLDER_PREFIX) || selectedFolderId.startsWith(CHANNEL_FOLDER_PREFIX))) {
+      setSelectedFolderId(ALL_FOLDER);
+    }
+  }, [listState, folderId, selectedFolderId]);
   const [reconnectCategory, setReconnectCategory] = useState<string | null>(null);
   const playlist = usePlaylistLinks(
     listState === 'success' ? activeUid : null,
@@ -3031,6 +3057,7 @@ export function PracticePage(): React.ReactElement {
                       onSelect: () => void saveProgressNow('manual'),
                     },
                     song && { key: 'title', label: t('practice.titleEdit'), onSelect: () => setTitleEditSeq((n) => n + 1) },
+                    song && { key: 'artist', label: t('practice.artistEdit'), onSelect: () => setArtistEditSeq((n) => n + 1) },
                     song && {
                       key: 'category', id: 'songCatBtn', onSelect: () => setCatPopOpen(true),
                       label: songCategoryIds.length > 0 ? t('practice.categoryCount', { count: songCategoryIds.length }) : t('practice.categoryLabel'),
@@ -3125,21 +3152,29 @@ export function PracticePage(): React.ReactElement {
             </div>
           </div>
           {song ? (
-            <EditableTitle
-              key={song.id}
-              title={song.title}
-              editSeq={titleEditSeq}
-              onSave={async (title) => {
-                const err = await saveSongEdit(song.id, { title });
-                setSyncMsg({ text: err || '', err: Boolean(err) });
-                return !err;
-              }}
-            />
+            <h1 id="songTitle" className={styles.headTitle}>
+              <EditableSongField
+                key={song.id}
+                field="title"
+                value={song.title}
+                editSeq={titleEditSeq}
+                onSave={(title) => savePlayerField(song.id, { title })}
+              />
+            </h1>
           ) : (
             <h1 id="songTitle" className={styles.headTitle}><span className={styles.titleText} title={displayTitle} data-layout-ignore="G3: long titles are cut after two lines">{displayTitle}</span></h1>
           )}
           <div className={styles.headSub}>
-            {song?.artist && <span id="songArtist">{song.artist}</span>}
+            {song && (
+              <EditableSongField
+                key={song.id}
+                field="artist"
+                value={song.artist || ''}
+                display={songCredit(song)}
+                editSeq={artistEditSeq}
+                onSave={(artist) => savePlayerField(song.id, { artist })}
+              />
+            )}
             {/* 실패만 눈에 보인다. 나머지는 화면 읽기 프로그램에만 알린다(K4) */}
             <span id="syncState" className={syncMsg.err ? styles.ppSyncErr : 'srOnly'} role="status" aria-live="polite">{displaySync}</span>
           </div>
@@ -3778,8 +3813,9 @@ export function PracticePage(): React.ReactElement {
           categories={sortedCategories}
           onCancel={() => setEditSongId(null)}
           onSubmit={async (patch) => {
+            const generation = auth.getSessionGeneration();
             const err = Object.keys(patch).length > 0 ? await saveSongEdit(editSong.id, patch) : null;
-            if (!err) setEditSongId(null);
+            if (!err && generation === auth.getSessionGeneration() && sameUid(activeUid)) setEditSongId(null);
             return err;
           }}
           onDelete={async () => {
@@ -4074,17 +4110,17 @@ function useDialogRun(): [boolean, string, (fn: () => Promise<string | null>) =>
   return [busy, err, run, setErr];
 }
 
-/** PX-1 곡 제목: 제목을 누르면 그 자리에서 고친다. Enter·바깥 누름 = 저장, Esc = 취소, 빈 값 = 원래 제목. 실패하면 입력을 유지한다 */
-function EditableTitle({
-  title,
-  editSeq,
-  onSave,
+/** 제목은 빈 입력을 취소하고, 아티스트는 빈 입력을 저장한다. 채널 표시값은 편집하지 않는다. */
+function EditableSongField({
+  field, value, display = value, editSeq, onSave,
 }: {
-  title: string;
-  /** 바뀔 때마다 고치기를 연다(`⋯`의 제목 수정) */
+  field: 'title' | 'artist';
+  value: string;
+  display?: string;
   editSeq: number;
-  onSave: (title: string) => Promise<boolean>;
-}): React.ReactElement {
+  onSave: (value: string) => Promise<boolean>;
+}): React.ReactElement | null {
+  const artist = field === 'artist';
   // null = 보기, 문자열 = 고치는 중
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -4096,15 +4132,15 @@ function EditableTitle({
   useEffect(() => {
     if (editing || !refocusRef.current) return;
     refocusRef.current = false;
-    btnRef.current?.focus();
+    (btnRef.current ?? document.getElementById('playerMoreBtn'))?.focus();
   }, [editing]);
 
   const seenSeq = useRef(editSeq);
   useEffect(() => {
     if (seenSeq.current === editSeq) return;
     seenSeq.current = editSeq;
-    setDraft(title);
-  }, [editSeq, title]);
+    if (!busyRef.current && !editing) setDraft(value);
+  }, [editSeq, editing, value]);
 
   const close = (refocus: boolean) => {
     refocusRef.current = refocus;
@@ -4113,7 +4149,7 @@ function EditableTitle({
   const commit = async (input: HTMLInputElement) => {
     if (busyRef.current) return;
     const next = input.value.trim();
-    if (!next || next === title) {
+    if ((!artist && !next) || next === value) {
       close(document.activeElement === input);
       return;
     }
@@ -4126,53 +4162,51 @@ function EditableTitle({
     if (ok) close(document.activeElement === input);
   };
 
+  if (editing) return (
+    <input
+      id={artist ? 'songArtistInput' : 'songTitleInput'}
+      className={artist ? `${styles.titleInput} ${styles.artistInput}` : styles.titleInput}
+      type="text"
+      maxLength={artist ? 200 : 300}
+      autoComplete="off"
+      autoFocus
+      aria-label={t(artist ? 'practice.artistLabel' : 'practice.titleLabel')}
+      aria-busy={busy || undefined}
+      readOnly={busy}
+      value={draft}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => void commit(e.currentTarget)}
+      onKeyDown={(e) => {
+        // 한글·일본어 조합을 끝내는 Enter는 저장으로 보지 않는다
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void commit(e.currentTarget);
+        } else if (e.key === 'Escape' && !busy) {
+          e.preventDefault();
+          close(true);
+        }
+      }}
+    />
+  );
+  if (artist && !display) return null;
   return (
-    <h1 id="songTitle" className={styles.headTitle}>
-      {editing ? (
-        <input
-          id="songTitleInput"
-          className={styles.titleInput}
-          type="text"
-          maxLength={300}
-          autoComplete="off"
-          autoFocus
-          aria-label={t('practice.titleLabel')}
-          aria-busy={busy || undefined}
-          readOnly={busy}
-          value={draft}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={(e) => void commit(e.currentTarget)}
-          onKeyDown={(e) => {
-            // 한글·일본어 조합을 끝내는 Enter는 저장으로 보지 않는다
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void commit(e.currentTarget);
-            } else if (e.key === 'Escape' && !busy) {
-              e.preventDefault();
-              close(true);
-            }
-          }}
-        />
-      ) : (
-        <button
-          ref={btnRef}
-          type="button"
-          id="songTitleBtn"
-          className={styles.titleBtn}
-          title={`${title} — ${t('practice.titleEdit')}`}
-          data-layout-ignore="G3: long titles are cut after two lines"
-          onClick={() => setDraft(title)}
-        >
-          <span className={styles.titleText}>{title}</span>
-        </button>
-      )}
-    </h1>
+    <button
+      ref={btnRef}
+      type="button"
+      id={artist ? 'songArtist' : 'songTitleBtn'}
+      className={artist ? `${styles.titleBtn} ${styles.artistBtn}` : styles.titleBtn}
+      title={`${display} — ${t(artist ? 'practice.artistEdit' : 'practice.titleEdit')}`}
+      data-layout-ignore={artist ? undefined : 'G3: long titles are cut after two lines'}
+      onClick={() => setDraft(value)}
+    >
+      {artist ? display : <span className={styles.titleText}>{display}</span>}
+    </button>
   );
 }
 
-/** ⑧ 곡 수정(제목·분류·삭제). 드래그 순서는 SL-2 */
+/** ⑧ 곡 수정(제목·아티스트·분류·삭제). 드래그 순서는 SL-2 */
 function SongEditDialog({
   song,
   categories,
@@ -4183,10 +4217,12 @@ function SongEditDialog({
   song: SongDto;
   categories: CategoryDto[];
   onCancel: () => void;
-  onSubmit: (patch: { title?: string; categoryIds?: string[] }) => Promise<string | null>;
+  onSubmit: (patch: SongEditPatch) => Promise<string | null>;
   onDelete: () => Promise<string | null>;
 }): React.ReactElement {
   const [title, setTitle] = useState(song.title);
+  const [initialArtist] = useState(song.artist || '');
+  const [artist, setArtist] = useState(initialArtist);
   const [catIds, setCatIds] = useState<string[]>(song.categoryIds || []);
   const [busy, err, run, setErr] = useDialogRun();
   const toggle = (id: string) =>
@@ -4197,8 +4233,9 @@ function SongEditDialog({
       setErr(t('practice.titleRequired'));
       return;
     }
-    const patch: { title?: string; categoryIds?: string[] } = {};
+    const patch: SongEditPatch = {};
     if (v !== song.title) patch.title = v;
+    if (artist.trim() !== initialArtist.trim()) patch.artist = artist.trim();
     const before = [...(song.categoryIds || [])].sort().join(',');
     if ([...catIds].sort().join(',') !== before) patch.categoryIds = catIds;
     void run(() => onSubmit(patch));
@@ -4225,7 +4262,7 @@ function SongEditDialog({
           <button type="button" className="ghostBtn" id="songEditCancel" disabled={busy} onClick={onCancel}>
             {t('practice.dlgCancel')}
           </button>
-          <button type="submit" className="pillBtn" id="songEditSave" disabled={busy}>
+          <button type="submit" className={`pillBtn ${styles.dlgSave}`} id="songEditSave" data-primary-cta="true" disabled={busy}>
             {t('practice.dlgSave')}
           </button>
         </>
@@ -4236,6 +4273,7 @@ function SongEditDialog({
       </label>
       <input
         id="songEditTitleInput"
+        data-align-group="songEditFields:left,right"
         className="inpField"
         type="text"
         maxLength={300}
@@ -4247,6 +4285,28 @@ function SongEditDialog({
           setErr('');
         }}
       />
+      <label className={styles.presetDialogLabel} htmlFor="songEditArtistInput">
+        {t('practice.artistLabel')}
+      </label>
+      <input
+        id="songEditArtistInput"
+        data-align-group="songEditFields:left,right"
+        className="inpField"
+        type="text"
+        maxLength={200}
+        autoComplete="off"
+        value={artist}
+        disabled={busy}
+        onChange={(e) => {
+          setArtist(e.target.value);
+          setErr('');
+        }}
+      />
+      {song.channel?.trim() && (
+        <span className={`meta ${styles.channelMeta}`}>
+          {t('practice.channelLabel', { name: song.channel.trim() })}
+        </span>
+      )}
       {categories.length > 0 && (
         <>
           <span className={styles.presetDialogLabel} id="songEditCatsLabel">
