@@ -64,7 +64,7 @@ Git 제외 증거: `test-results/layout-shots/yt3c-review.html`(시안·제품 �
 
 ## PR · CI · 리뷰
 
-(게시 뒤 기록)
+[PR #189](https://github.com/choise-hun/doloop/pull/189) (`full-e2e` 라벨). 제품 head `2d697ef2`, [run 51914513407](https://github.com/choise-hun/doloop/actions/runs/51914513407) 성공(Kotlin job은 서버 무변경이라 건너뜀). PR에 남은 실패 표시는 라벨 때문에 취소된 [run 51914512087](https://github.com/choise-hun/doloop/actions/runs/51914512087)의 것이다. Codex 코드 리뷰 지적 0건([코멘트](https://github.com/choise-hun/doloop/pull/189#issuecomment-8087448156)). 이 문서 커밋 뒤의 CI는 PR에서 확인한다.
 
 ## 머지 뒤 할 일
 
