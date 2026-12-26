@@ -704,6 +704,29 @@ class PlaylistLinkApiTest {
     }
 
     @Test
+    fun `E11 예산으로 시작하지 못한 연결은 다음 날 먼저 읽는다`() = scenario {
+        val ids = listOf("PL1", "PL2", "PL3")
+        for (id in ids) {
+            set(item(1), id = id)
+            connect(id)
+            time = time.plusMinutes(1)
+        }
+        time = time.plusDays(21)
+        fake.beforeReturn = { awaitCancellation() }
+        val results = List(3) {
+            expiry.refreshExpiring(1000).also { time = time.plusDays(1) }
+        }
+        assertEquals(ids, fake.walks)
+        assertEquals(listOf(3, 3, 3), results.map { it.due })
+        assertEquals(listOf(1, 1, 1), results.map { it.failed })
+        // 개수 확인이 실패하면 배치 전체를 시도한 것으로 남겨 앞자리를 독점하지 않는다.
+        fake.error = YoutubeDataPlaylistClient.youtubeApiError()
+        assertEquals(3, expiry.refreshExpiring().failed)
+        assertEquals(0, expiry.refreshExpiring().due)
+        assertEquals(ids, fake.walks)
+    }
+
+    @Test
     fun `E12 만료 안내와 제한 및 다시 연결 롤백`() = scenario {
         TestTier.setRole(db, user, "owner")
         set(item(1))

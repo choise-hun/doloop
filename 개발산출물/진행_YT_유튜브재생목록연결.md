@@ -116,7 +116,7 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 | --- | --- | --- |
 | D: YT-1·YT-2 운영 배포 | **2026-12-26 13:43 KST** | 확인. `f2df67b7`, `ulevelp-00076-lnh` 트래픽 100%, [배포 run](https://github.com/choise-hun/doloop/actions/runs/51898007173) 성공, `/api/health` 정상 |
 | 배포 가능 여부 판단 (D+18) | 2027-01-13 | 대기 |
-| **YT-3a 배포 기한 (D+21)** | **2027-01-16** | 4단계 게시, PR 머지 대기·미배포. 못 지키면 이날까지 [명세 §5](명세/YT-3_구현명세.md) 끄기 절차 완료 |
+| **YT-3a 배포 기한 (D+21)** | **2027-01-16** | PR #187 P2 반영·머지 대기·미배포. 못 지키면 이날까지 [명세 §5](명세/YT-3_구현명세.md) 끄기 절차 완료 |
 
 PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #186 머지 때 V28 서버와 화면이 함께 나갔다. main CI가 성공하면 자동 배포되므로 머지가 곧 배포다.
 
@@ -130,7 +130,7 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 
 | Step | 입력 | 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | 4단계 게시·PR 머지 대기 |
+| YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | PR #187, P2 반영·머지 대기 |
 | YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | 결정 승인·미착수 |
 | YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 결정 승인·미착수 |
 
@@ -196,4 +196,30 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 
 - 문서 6개와 시니어 변경 18개(총 24개), staged 없음을 확인했다. 백엔드 소스·시험은 Kotlin 174건 결과보다 뒤에 바뀌지 않았다.
 - 버튼 글자색 변경 뒤 `layout/playlist-links` 전체를 다시 실행해 32/32, `design_rules` 12/12, `npm run build` 성공. 제품·시험 수정 없음. 전체 회귀 미실행(YT-3c 끝).
-- [결과](결과/YT-3a.md). 다음: PR 머지 → 배포 확인 → YT-3b 시니어 구현(V30).
+- [결과](결과/YT-3a.md). PR #187 head `ab91245` CI 성공. Codex P2 1건 타당·미반영(스레드에 답글, 미해결).
+- 다음: **시니어 3-P** — `PlaylistLinkService.refreshExpiring`·`claimRefresh`에서 시작 못 한 연결이 다음 실행에 우선되도록 수정. 회귀 시험: 같은 배치의 첫 연결이 예산을 다 써도 다음 날 나머지가 먼저 읽힌다. E6(중복 실행 시 misses 1회)·E11(probe 실패 연결이 앞자리 독점 금지) 유지. 그 뒤 주니어 4단계 재게시.
+
+## YT-3a 3-P · 2026-12-26 Mac 시니어(Claude)
+
+대상: PR #187 head `ab91245`, [Codex P2](https://github.com/choise-hun/doloop/pull/187#discussion_r5058939596). 판정 **타당·반영**.
+
+- 원인: `claimRefresh`가 배치 50개의 `last_refresh_at`을 한꺼번에 같은 값으로 바꿨다. 예산이 끝나 시작하지 못한 연결도 시도한 것으로 남아, 다음 날 순서가 그대로 반복됐다.
+- 수정(`PlaylistLinkService.kt`): `probe`를 먼저 부르고, 각 연결은 `fetchItems` 직전에 하나씩 잡는다(명세 §3.3-2). 예산이 끝나면 남은 연결은 잡지 않는다. `probe`가 실패하면 배치 전체를 잡는다(E11).
+- 따라 바뀐 것: 시작하지 못한 연결은 cron 응답의 `links.failed`가 아니라 로그의 `deferred`로 센다. 응답 필드는 그대로다. 정기 작업이 겹치면 `probe`는 중복될 수 있으나 `fetchItems`와 `misses`는 연결마다 한 번이다(E6).
+- 회귀 시험(`PlaylistLinkApiTest.kt`): `E11 예산으로 시작하지 못한 연결은 다음 날 먼저 읽는다`. 3일 동안 매번 첫 연결이 예산을 다 쓰는 상황과 `probe` 실패 시 배치 전체 선점을 확인한다.
+
+| 실행 | 결과 |
+| --- | --- |
+| Red: 기존 서비스 코드 + 새 시험 | 실패. 기대 `[PL1, PL2, PL3]`, 실제 `[PL1, PL1, PL1]` |
+| Green: `./gradlew test --tests 'ulevelp.song.Playlist*' --tests ulevelp.song.YoutubeDataPlaylistClientTest --tests ulevelp.community.CommunityRevivalApiTest` | 52 통과, 실패·건너뜀 0(Link 25·Import 7·Client 4·Community 16) |
+| 위 실행 뒤 새 시험의 단언 순서만 정리하고 `PlaylistLinkApiTest.E*` 재실행 | 15 통과 |
+
+- 실행 환경: 격리 복제본, JDK 21, Docker PostgreSQL 16. 원래 폴더의 `build/`는 다른 컴파일과 겹쳐 `compileTestKotlin`이 한 번 실패해 쓰지 않았다.
+- 미실행: 전체 회귀(YT-3c 끝), 화면 시험(화면 변경 없음), 실제 YouTube 호출. 위 함수·호출부·관련 시험 밖은 읽지 않았으므로 미검증이다.
+- 남은 위험: 예산이 조금 남은 상태에서 시작했다가 잘린 연결은 시도한 것으로 센다. 앞 연결이 날마다 예산 대부분을 쓰고 실패하면 바로 뒤 연결이 계속 잘릴 수 있다. 이번 지적 범위 밖이라 고치지 않았다.
+
+### YT-3a 주니어 4단계 (재게시) · 2026-12-26 Mac
+
+- 3-P diff를 명세 §3.3과 대조, 추가 수정 없음. 코드·시험이 시니어 실행 뒤 바뀌지 않아 타깃은 다시 돌리지 않았다. 전체 회귀 미실행(YT-3c 끝).
+- 한 커밋으로 PR #187 갱신. CI·리뷰 결과와 커밋 해시는 PR 스레드 답글에 남긴다.
+- 다음: 사용자 머지 → 운영 배포 확인 → main 동기화 → YT-3b 시니어 구현(V30).

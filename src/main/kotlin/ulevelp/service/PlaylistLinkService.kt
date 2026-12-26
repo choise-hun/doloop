@@ -294,14 +294,12 @@ class PlaylistLinkService(
         Items.select(Items.linkId).where { (Items.linkId eq Links.id) and (Items.lastSeenAt lessEq cutoff) }
     )
 
-    private suspend fun claimRefresh(batch: List<Due>, time: OffsetDateTime) = dbQuery(database()) {
-        batch.filter { candidate ->
-            Links.update({
-                (Links.id eq candidate.id) and Links.expiredAt.isNull() and
-                    (Links.lastRefreshAt.isNull() or (Links.lastRefreshAt lessEq time.minusHours(REFRESH_GAP))) and
-                    stale(time.minusDays(REFRESH_AFTER))
-            }) { it[lastRefreshAt] = time } == 1
-        }
+    private suspend fun claimRefresh(link: UUID, time: OffsetDateTime) = dbQuery(database()) {
+        Links.update({
+            (Links.id eq link) and Links.expiredAt.isNull() and
+                (Links.lastRefreshAt.isNull() or (Links.lastRefreshAt lessEq time.minusHours(REFRESH_GAP))) and
+                stale(time.minusDays(REFRESH_AFTER))
+        }) { it[lastRefreshAt] = time } == 1
     }
 
     private suspend fun applyRefresh(id: UUID, started: OffsetDateTime, count: Int, page: PlaylistItems) =
@@ -341,13 +339,14 @@ class PlaylistLinkService(
         var refreshed = 0
         for (batch in candidates.chunked(50)) {
             if (remaining() <= 0) break
-            val claimed = claimRefresh(batch, now())
-            if (claimed.isEmpty()) continue
-            attempted += claimed.size
-            val counts = read { client.probe(claimed.map { it.playlist }.distinct()) } ?: continue
-            for (candidate in claimed) {
-                if (remaining() <= 0) break
-                val count = counts[candidate.playlist] ?: continue
+            val counts = read { client.probe(batch.map { it.playlist }.distinct()) }
+            for (candidate in batch) {
+                // 예산이 끝나 시작하지 못한 연결은 잡지 않아야 다음 실행에서 먼저 읽힌다.
+                // probe 실패는 배치 전체의 시도이므로 예산과 무관하게 모두 잡는다.
+                if (counts != null && remaining() <= 0) break
+                if (!claimRefresh(candidate.id, now())) continue
+                attempted++
+                val count = counts?.get(candidate.playlist) ?: continue
                 if (count > PlaylistImportService.MAX_FETCH_ITEMS) continue
                 val started = now()
                 val page = read { client.fetchItems(candidate.playlist, PlaylistImportService.MAX_FETCH_ITEMS) }
