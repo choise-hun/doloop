@@ -93,3 +93,8 @@ YT-1 서버(V28)가 먼저 배포돼야 한다. **YT-1 운영 배포 후 21일 �
 | `npm run build` 후 `npx playwright test` | 종료 0 — 1,838 통과, 실패 0 (`score-practice` SC4-E7 재현 없음, 원인은 미확정) |
 
 Kotlin은 서버 무변경이라 다시 돌리지 않았다. 실서버·실제 YouTube는 미실행이다.
+
+### 재게시 (2026-12-26)
+
+- 커밋 `25185694`(3-P 수정). CI([run 51896469437](https://github.com/choise-hun/doloop/actions/runs/51896469437)) 첫 시도 성공: `full-e2e` 16개 샤드·Node 22·Docker 스모크·`CI ok` 통과, Kotlin job은 서버 무변경이라 건너뜀.
+- 리뷰: Codex P2 스레드에 반영 [답글](https://github.com/choise-hun/doloop/pull/186#discussion_r5058798588) 후 resolve. 새 커밋에는 Codex 자동 리뷰가 달리지 않았다(마지막 리뷰 대상 `f9c1a963`, 수정분의 봇 재리뷰 없음).
