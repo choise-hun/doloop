@@ -16,6 +16,7 @@ import styles from './Community.module.css';
 
 export interface PlaylistImportModalProps {
   url: string | null;
+  reconnectCategory?: string | null;
   me: MeProfile | null;
   onClose: () => void;
   onImported: (result: PlaylistImportResultDto) => void;
@@ -49,6 +50,7 @@ function extractVideoIdFromPlaylistUrl(rawUrl: string | null): string | null {
 
 export function PlaylistImportModal({
   url,
+  reconnectCategory,
   me,
   onClose,
   onImported,
@@ -104,7 +106,7 @@ export function PlaylistImportModal({
     setResult(null);
     setErr(null);
     setTouched(false);
-    setKeepLinked(false);
+    setKeepLinked(Boolean(reconnectCategory));
     if (!url) {
       setLoading(false);
       return;
@@ -117,13 +119,18 @@ export function PlaylistImportModal({
       .then(([pv, catList]) => {
         if (my !== pvSeq.current) return;
         const cats = Array.isArray(catList) ? catList : [];
+        if (reconnectCategory && !cats.some(c => c.id === reconnectCategory)) {
+          setErr({ key: 'playlist.error' });
+          setLoading(false);
+          return;
+        }
         setPreview(pv);
         setCategories(cats);
         setCategoryName((pv.title || '').slice(0, 20));
         if (cats.length > 0) {
-          setCategoryId(cats[0].id);
+          setCategoryId(reconnectCategory ?? cats[0].id);
         }
-        if (pv.remainingCategorySlots === 0 && cats.length > 0) {
+        if (reconnectCategory || (pv.remainingCategorySlots === 0 && cats.length > 0)) {
           setChoice('existing');
         } else {
           setChoice('new');
@@ -135,7 +142,7 @@ export function PlaylistImportModal({
         setLoading(false);
         setErr(communityErrorKey(e));
       });
-  }, [url]);
+  }, [url, reconnectCategory]);
 
   function cancel() {
     if (!busyRef.current && !result && (touched || keepLinked) && !window.confirm(t('notes.ws.discard'))) return false;
@@ -239,11 +246,11 @@ export function PlaylistImportModal({
           ? name ? { url, keepLinked, newCategory: true, categoryName: name } : { url, keepLinked, newCategory: true }
           : { url, keepLinked, categoryId },
       );
-      if (my !== pvSeq.current) return;
+      if (my !== pvSeq.current || auth.getSessionGeneration() !== generation) return;
       setResult(r);
       onImported(r);
     } catch (eObj) {
-      if (my === pvSeq.current) setErr(communityErrorKey(eObj));
+      if (my === pvSeq.current && auth.getSessionGeneration() === generation) setErr(communityErrorKey(eObj));
     } finally {
       if (my === pvSeq.current) {
         busyRef.current = false;
@@ -287,6 +294,7 @@ export function PlaylistImportModal({
               })}
             </p>
 
+            {reconnectCategory && <p className={styles.sheetMeta}>{t('playlist.reconnectWarning')}</p>}
             <fieldset disabled={busy} className={styles.radioGroup}>
               {categories.length > 0 ? (
                 <div className={styles.radioRow}>

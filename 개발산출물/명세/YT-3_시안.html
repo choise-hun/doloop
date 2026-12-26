@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT-3 · 아티스트와 채널, 끊긴 연결</title>
+<style>
+:root{--bg:#eceef0;--surface:#f1f4f7;--surface2:#dce0e5;--ink:#1d1d1f;--muted:#61656c;--line:#c7ccd3;--fill1:#e64d01;--on-fill:#121212}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0e10;--surface:#16171a;--surface2:#2a2c31;--ink:#eceef0;--muted:#a9aeb6;--line:#3a3d43;--fill1:#ff6b2b;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;padding:28px 16px 60px;max-width:1100px;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1{font-size:clamp(23px,4vw,32px);letter-spacing:-.03em;margin:8px 0}h2{font-size:17px;margin:0}
+.meta{color:var(--muted);font-size:13px}.tag{color:var(--muted);font-size:13px;font-weight:700}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;align-items:start;margin-top:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px}.bar .tag{margin-right:auto}
+.panel{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:3px;padding:14px 18px 16px}
+button,input,select,a{font:inherit;color:inherit;min-height:44px}
+button,a.btn{background:none;border:0;border-radius:3px;padding:0 10px;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:hover,a.btn:hover{background:var(--surface2)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.seg button{border:1px solid var(--line)}.seg button[aria-pressed=true]{background:var(--surface2)}
+.primary{background:var(--fill1);color:var(--on-fill)}.primary:hover{background:var(--fill1);outline:2px solid var(--ink)}
+input,select{width:100%;font-size:16px;border:1px solid var(--line);background:var(--bg);border-radius:3px;padding:6px 10px}
+label{display:block;font-size:13px;font-weight:650;color:var(--muted);margin:12px 0 4px}
+.row{display:flex;align-items:center;gap:10px}.row .grow{flex:1;min-width:0}
+.icon{width:44px;padding:0;justify-content:center;font-size:20px}
+.menu{position:absolute;right:14px;top:58px;z-index:1;width:200px;padding:5px;border:1px solid var(--line);background:var(--surface);border-radius:3px;box-shadow:0 10px 26px #0003}
+.menu>*{width:100%;text-align:left}
+.title{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0}
+.sub{padding:0;color:var(--muted);font-size:14px;font-weight:600;text-align:left}
+.list{list-style:none;margin:8px 0 0;padding:0}.list li{display:flex;gap:10px;justify-content:space-between;min-height:48px;padding:6px 0;align-items:center;border-top:1px solid var(--line)}
+.group{font-size:12px;font-weight:700;color:var(--muted);padding-top:14px}
+.reason{font-size:14px;font-weight:600;margin:8px 0 0}
+footer{display:flex;gap:8px;margin-top:16px;align-items:center}footer .grow{flex:1}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}.panel{padding:12px}}
+</style>
+<h1>아티스트와 채널, 끊긴 연결</h1>
+<p class="meta">바뀌는 부분만 모은 검토용 시안입니다. 각 칸 위의 A·B 버튼과 ‘처음 상태로’는 제품에 들어가지 않습니다. 크기·글자·배치는 지금 화면을 그대로 씁니다.</p>
+<main>
+<article>
+ <div class="bar"><span class="tag">01 PLAYER 제목 아래</span>
+  <span class="seg"><button id="vA" aria-pressed="true" onclick="variant('A')">A 여기서 수정</button> <button id="vB" aria-pressed="false" onclick="variant('B')">B 창에서만</button></span></div>
+ <div class="panel">
+  <div class="row"><p class="title grow">Little Wing Lesson</p><button class="icon" id="more" aria-label="더 보기" aria-haspopup="menu" aria-expanded="false" onclick="menu()">⋯</button></div>
+  <div class="menu" id="menu" role="menu" hidden><button role="menuitem" onclick="menu()">제목 수정</button><button role="menuitem" id="mArtist" onclick="menu();edit()">아티스트 수정</button><button role="menuitem" onclick="menu()">분류</button></div>
+  <button class="sub" id="line" onclick="edit()"></button>
+  <span class="sub" id="lineB" hidden></span>
+  <input id="field" aria-label="아티스트" maxlength="200" hidden>
+  <p class="meta" id="note" role="status"></p>
+ </div>
+ <p class="meta">아티스트가 없으면 영상 채널을 ‘채널’ 표시와 함께 보여 줍니다. A는 줄을 누르면 제목처럼 그 자리에서 고칩니다. Enter·바깥 누름은 저장, Esc는 취소, 비우면 채널 표시로 돌아갑니다.</p>
+</article>
+<article>
+ <div class="bar"><span class="tag">02 곡 수정 창 (A·B 공통)</span></div>
+ <div class="panel"><h2>곡 수정</h2>
+  <label for="t">제목</label><input id="t" value="Little Wing Lesson">
+  <label for="a">아티스트</label><input id="a" maxlength="200" oninput="sync(this.value)">
+  <p class="meta">채널 · Guitar Room</p>
+  <footer><button>곡 삭제</button><span class="grow"></span><button>취소</button><button class="primary" onclick="sync($('a').value.trim());$('done').textContent='저장했어요 · 예시'">저장</button></footer><p class="meta" id="done" role="status"></p>
+ </div>
+ <p class="meta">제목 아래 입력칸 하나를 더합니다. 채널은 유튜브에서 온 값이라 고칠 수 없습니다.</p>
+</article>
+<article>
+ <div class="bar"><span class="tag">03 폴더 선택 · 아티스트별</span>
+  <span class="seg"><button id="gA" aria-pressed="true" onclick="group('A')">A 채널로 묶기</button> <button id="gB" aria-pressed="false" onclick="group('B')">B 모두 미지정</button></span></div>
+ <div class="panel"><div class="group">아티스트별</div><ul class="list" id="groups"></ul></div>
+ <p class="meta">지금 채널명으로 묶인 곡은 A에서 ‘채널’ 표시만 붙고 묶음은 그대로입니다.</p>
+</article>
+<article>
+ <div class="bar"><span class="tag">04 끊긴 재생목록 연결</span><button onclick="relink(false)">처음 상태로</button></div>
+ <div class="panel">
+  <div class="row"><h2 class="grow">폴더 선택</h2><b>EDIT</b><button class="icon" id="more2" aria-label="재생목록 관리" aria-haspopup="menu" aria-expanded="false" onclick="menu2()">⋯</button></div>
+  <div class="menu" id="menu2" role="menu" hidden><button role="menuitem" onclick="menu2();relink(true)">다시 연결</button><button role="menuitem" onclick="menu2()">유튜브에서 열기 ↗</button><button role="menuitem" onclick="menu2();$('reason').hidden=true;$('more2').hidden=true;$('st').textContent=''">안내 지우기</button></div>
+  <p>어쿠스틱 기타 · 18곡</p>
+  <p class="reason" id="reason">오래 확인하지 못해 연결이 끊겼어요. 곡은 그대로 있어요.</p>
+  <div id="form" hidden><h2 style="margin-top:12px">유튜브 재생목록 가져오기</h2><p>Fingerstyle TAB · 24곡 → 어쿠스틱 기타</p><p class="meta">지웠던 곡도 다시 들어올 수 있어요.</p><footer><span class="grow"></span><button onclick="relink(false)">취소</button><button class="primary" onclick="$('form').hidden=true;$('reason').hidden=true;$('st').textContent='2곡을 가져왔어요 · 연결했어요'">가져오기</button></footer></div>
+  <p class="meta" id="st" role="status"></p>
+ </div>
+ <p class="meta">‘다시 연결’은 기존 가져오기 창을 주소·분류·자동 가져오기 선택이 채워진 상태로 엽니다. 목록이 비공개로 바뀌는 등 4주 동안 확인하지 못했을 때만 나옵니다. ⋯를 눌러 메뉴를 여세요.</p>
+</article>
+<article>
+ <div class="bar"><span class="tag">05 비공개·삭제된 영상</span></div>
+ <div class="panel"><ul class="list" style="margin:0"><li style="border:0"><span><b>(비공개 또는 삭제된 영상)</b><br><span class="meta">연습 중 · 12/22 · 1시간 40분</span></span></li><li><span><b>Blue Hour 솔로</b><br><span class="meta">내가 고친 제목 · 같은 상황에서도 유지</span></span></li></ul></div>
+ <p class="meta">고치지 않은 유튜브 제목만 바뀝니다. 메모와 연습 기록은 남고, 영상이 다시 공개되면 제목도 돌아옵니다.</p>
+</article>
+</main>
+<script>
+const $=i=>document.getElementById(i);let artist='',mode='A';const CH='채널 · Guitar Room'
+function draw(){const v=artist||CH;$('line').textContent=v;$('lineB').textContent=v;$('line').hidden=mode==='B';$('lineB').hidden=mode==='A';$('mArtist').hidden=mode==='B';$('field').hidden=true}
+function variant(m){mode=m;$('vA').setAttribute('aria-pressed',m==='A');$('vB').setAttribute('aria-pressed',m==='B');$('note').textContent='';draw()}
+function menu(){const h=$('menu').hidden;$('menu').hidden=!h;$('more').setAttribute('aria-expanded',h)}
+function menu2(){const h=$('menu2').hidden;$('menu2').hidden=!h;$('more2').setAttribute('aria-expanded',h)}
+function sync(v){artist=v;draw()}
+let cancel=false
+function edit(){cancel=false;$('line').hidden=true;const f=$('field');f.hidden=false;f.value=artist;f.focus();f.select()}
+$('field').onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter')e.target.blur();if(e.key==='Escape'){cancel=true;e.target.blur()}}
+$('field').onblur=e=>{if(!cancel){artist=e.target.value.trim();$('a').value=artist;$('note').textContent='저장 예시'}draw()}
+function group(m){$('gA').setAttribute('aria-pressed',m==='A');$('gB').setAttribute('aria-pressed',m==='B')
+ const g=m==='A'?[['Guitar Room · 채널',9],['John Mayer',6],['Riff Lab · 채널',3]]:[['John Mayer',6],['아티스트 미지정',12]]
+ $('groups').innerHTML=g.map(x=>`<li><span>${x[0]}</span><span class="meta">${x[1]}곡</span></li>`).join('')}
+function relink(v){$('form').hidden=!v;$('reason').hidden=false;$('more2').hidden=false;$('st').textContent=''}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('menu').hidden=true;$('menu2').hidden=true;$('more').setAttribute('aria-expanded',false);$('more2').setAttribute('aria-expanded',false)}})
+variant('A');group('A')
+</script></html>

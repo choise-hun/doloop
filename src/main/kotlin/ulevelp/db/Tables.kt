@@ -805,6 +805,8 @@ object PlaylistLinksTable : Table("playlist_links") {
     val claimId = uuid("claim_id").nullable()
     val lastStartedAt = timestampWithTimeZone("last_started_at").nullable()
     val lastWalkedAt = timestampWithTimeZone("last_walked_at")
+    val lastRefreshAt = timestampWithTimeZone("last_refresh_at").nullable()
+    val expiredAt = timestampWithTimeZone("expired_at").nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
     val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
     override val primaryKey = PrimaryKey(id)

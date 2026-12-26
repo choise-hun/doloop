@@ -1748,6 +1748,13 @@ div.linkWarning p {
 .linkWarning .modalFoot :global(.pillBtn) {
   background: var(--fill1);
   border-color: var(--fill1);
+}
+
+:global(#playlistImportModal) .modalFoot :global(.pillBtn) {
+  color: var(--media-ink);
+}
+
+.linkWarning .modalFoot :global(.pillBtn) {
   color: var(--now-ink);
 }
 

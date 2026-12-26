@@ -12,6 +12,7 @@ import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import kotlinx.coroutines.*
 import java.time.OffsetDateTime
+import ulevelp.service.CategoryService.Companion.insertCategory
 import ulevelp.service.PlaylistLinkService
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.junit.jupiter.api.AfterAll
@@ -498,5 +499,287 @@ class PlaylistLinkApiTest {
         assertFailsWith<CancellationException> { PlaylistLinkService(db, fake, { time }).sync(user, null, true) }
         assertEquals("ok", api(path).state())
         assertEquals(2, fake.walks.size)
+    }
+
+    private val expiry get() = PlaylistLinkService(db, fake, { time })
+    private fun misses() = transaction(db) {
+        PlaylistLinkItemsTable.selectAll().single()[PlaylistLinkItemsTable.misses].toInt()
+    }
+
+    private suspend fun day() {
+        time = time.plusDays(1)
+        expiry.refreshExpiring()
+        expiry.expireStale()
+    }
+
+    @Test
+    fun `E1 마지막 관측 후 28일에 누락 기록만 삭제`() = scenario {
+        set(item(1), item(2))
+        connect()
+        val before = songs()
+        time = time.plusDays(20)
+        walk(1, 2)
+        set(item(2, false))
+        repeat(27) { day() }
+        assertTrue(vid(1) in records())
+        day()
+        assertEquals(9, fake.walks.size)
+        assertEquals(mapOf(vid(2) to time), records())
+        assertEquals(before, songs())
+        assertEquals("ok", api(path).state())
+    }
+
+    @Test
+    fun `E2 일시 누락 후 돌아와도 지운 곡은 복원하지 않는다`() = scenario {
+        set(item(1))
+        connect()
+        remove(1)
+        set()
+        repeat(21) { day() }
+        assertEquals(1, misses())
+        set(item(1))
+        day()
+        assertEquals(2, fake.walks.size)
+        assertEquals(0, misses())
+        assertEquals(time, records()[vid(1)])
+        walk(1)
+        assertTrue(songs().isEmpty())
+    }
+
+    @Test
+    fun `E3 27일째부터 두 번 누락되면 연결 전체 만료`() = scenario {
+        set(item(1), item(2))
+        connect()
+        set(item(2), complete = false)
+        repeat(26) { day() }
+        set(item(2))
+        day()
+        assertEquals(7, fake.walks.size)
+        assertEquals(2, records().size)
+        day()
+        assertEquals("true", api(path).links().single().value("expired"))
+        assertTrue(records().isEmpty())
+    }
+
+    @Test
+    fun `E4 28일 실패하면 곡과 분류만 유지`() = scenario {
+        set(item(1))
+        val cat = connect().value("categoryId")
+        val before = songs()
+        fake.playlists.clear()
+        repeat(27) { day() }
+        assertEquals("ok", api(path).state())
+        day()
+        assertEquals(8, fake.probes.size)
+        assertEquals("not_found", api(path).state())
+        assertTrue(records().isEmpty())
+        assertEquals(before, songs())
+        assertEquals(listOf(cat), categories(1))
+        transaction(db) {
+            val row = PlaylistLinksTable.selectAll().single()
+            assertEquals(time, row[PlaylistLinksTable.expiredAt])
+            assertEquals(0, row[PlaylistLinksTable.lastItemCount])
+            assertEquals(0, row[PlaylistLinksTable.pendingCount])
+            assertFalse(row[PlaylistLinksTable.needsWalk])
+            assertNull(row[PlaylistLinksTable.lastProbedAt])
+            assertNull(row[PlaylistLinksTable.claimId])
+        }
+    }
+
+    @Test
+    fun `E5 40일 공개 중에도 연결 기록만 갱신`() = scenario {
+        TestTier.set(db, user, "pro")
+        api("/me", """{"shareAutosync":true}""", HttpMethod.Patch)
+        api("/community/me/public-name", """{"publicName":"u${user.toString().take(8)}"}""", HttpMethod.Put)
+        set(item(1))
+        val cat = connect().value("categoryId")
+        api("/categories/$cat/share", """{"isPublic":true,"autoSync":true}""", HttpMethod.Put)
+        assertEquals("shared", sync().state())
+        val start = time
+        set(item(1), item(2))
+        repeat(40) { day() }
+        assertEquals(listOf(PL), fake.walks)
+        assertEquals(mapOf(vid(1) to start.plusDays(21)), records())
+        assertEquals("shared", api(path).state())
+        assertEquals(setOf(vid(1)), songs().keys)
+        assertEquals(listOf(vid(1)), transaction(db) {
+            SharedFolderItemsTable.selectAll().map { it[SharedFolderItemsTable.videoId] }
+        })
+    }
+
+    @Test
+    fun `E6 동시 실행 및 같은 날 재실행에서 누락 한 번만 반영`() = scenario {
+        set(item(1))
+        connect()
+        set()
+        time = time.plusDays(21)
+        coroutineScope { List(2) { async { expiry.refreshExpiring() } }.awaitAll() }
+        assertEquals(0, expiry.refreshExpiring().due)
+        assertEquals(1, misses())
+        assertEquals(1, fake.walks.size)
+    }
+
+    @Test
+    fun `E7 새 영상은 다음 앱 확인에서만 추가`() = scenario {
+        set(item(1))
+        connect()
+        set(item(1), item(2))
+        repeat(21) { day() }
+        assertEquals(listOf(PL), fake.walks)
+        assertEquals(setOf(vid(1)), songs().keys)
+        assertEquals(2, transaction(db) { PlaylistLinksTable.selectAll().single()[PlaylistLinksTable.lastItemCount] })
+        assertEquals("1", sync().value("imported"))
+        assertEquals(setOf(vid(1), vid(2)), songs().keys)
+    }
+
+    @Test
+    fun `E8 읽는 중 앱에서 관측한 영상은 누락 제외`() = scenario {
+        set(item(1))
+        connect()
+        set()
+        time = time.plusDays(21)
+        fake.beforeReturn = {
+            fake.beforeReturn = {}
+            set(item(1))
+            walk(1)
+        }
+        assertEquals(1, expiry.refreshExpiring().refreshed)
+        assertEquals(2, fake.walks.size)
+        assertEquals(0, misses())
+        assertEquals(time, records()[vid(1)])
+    }
+
+    @Test
+    fun `E9 앱 조회 중 만료되면 결과 폐기`() = scenario {
+        set(item(1))
+        connect()
+        time = time.plusDays(28)
+        set(item(2))
+        fake.beforeReturn = { assertEquals(1, expiry.expireStale().expired) }
+        assertEquals("0", sync().value("imported"))
+        assertEquals(setOf(vid(1)), songs().keys)
+        assertTrue(records().isEmpty())
+    }
+
+    @Test
+    fun `E10 키 없음과 502 및 시간 초과 모두 삭제 실행`() = scenario {
+        TestTier.setRole(db, user, "owner")
+        for (i in 1..3) {
+            val id = "PL$i"
+            set(item(i), id = id)
+            connect(id)
+            time = time.plusDays(28)
+            val service = if (i == 1) PlaylistLinkService(db, YoutubeDataPlaylistClient(apiKey = null), { time }) else expiry
+            if (i == 2) fake.error = YoutubeDataPlaylistClient.youtubeApiError()
+            if (i == 3) fake.beforeReturn = { awaitCancellation() }
+            assertEquals(1, service.refreshExpiring(if (i == 3) 1000 else 80000).failed)
+            fake.error = null
+            assertEquals(1, service.expireStale().expired)
+            assertTrue(records().isEmpty())
+        }
+        assertEquals(listOf("PL3"), fake.walks)
+    }
+
+    @Test
+    fun `E11 100개 상한 뒤 미시도 연결 우선`() = scenario {
+        transaction(db) {
+            for (i in 1..101) {
+                val category = insertCategory(user, "c$i")
+                PlaylistLinksTable.insert {
+                    it[userId] = user
+                    it[playlistId] = "PL$i"
+                    it[categoryId] = category
+                    it[lastWalkedAt] = time.minusDays(21).plusSeconds(i.toLong() - 101)
+                    it[lastItemCount] = 1
+                }
+            }
+        }
+        val result = expiry.refreshExpiring()
+        assertEquals(101, result.due)
+        assertEquals(100, result.failed)
+        assertEquals(listOf(50, 50), fake.probes.map { it.size })
+        assertFalse("PL101" in fake.probes.flatten())
+        day()
+        assertEquals("PL101", fake.probes[2].first())
+    }
+
+    @Test
+    fun `E11 예산으로 시작하지 못한 연결은 다음 날 먼저 읽는다`() = scenario {
+        val ids = listOf("PL1", "PL2", "PL3")
+        for (id in ids) {
+            set(item(1), id = id)
+            connect(id)
+            time = time.plusMinutes(1)
+        }
+        time = time.plusDays(21)
+        fake.beforeReturn = { awaitCancellation() }
+        val results = List(3) {
+            expiry.refreshExpiring(1000).also { time = time.plusDays(1) }
+        }
+        assertEquals(ids, fake.walks)
+        assertEquals(listOf(3, 3, 3), results.map { it.due })
+        assertEquals(listOf(1, 1, 1), results.map { it.failed })
+        // 개수 확인이 실패하면 배치 전체를 시도한 것으로 남겨 앞자리를 독점하지 않는다.
+        fake.error = YoutubeDataPlaylistClient.youtubeApiError()
+        assertEquals(3, expiry.refreshExpiring().failed)
+        assertEquals(0, expiry.refreshExpiring().due)
+        assertEquals(ids, fake.walks)
+    }
+
+    @Test
+    fun `E12 만료 안내와 제한 및 다시 연결 롤백`() = scenario {
+        TestTier.setRole(db, user, "owner")
+        set(item(1))
+        val old = connect()
+        val id = old.value("id")
+        time = time.plusDays(28)
+        expiry.expireStale()
+        assertEquals("not_found", sync().state())
+        assertEquals("not_found", api("$path/sync", """{"linkId":"$id"}""").state())
+        assertTrue(fake.probes.isEmpty() && fake.walks.isEmpty())
+        connect(status = 409, code = "CONFLICT")
+        assertEquals(id, api(path).links().single().value("id"))
+        for (i in 2..11) {
+            set(item(1), id = "PL$i")
+            connect("PL$i")
+        }
+        assertEquals(11, api(path).links().size)
+        api("$path/" + api(path).links().first { it.value("playlistId") == "PL2" }.value("id"),
+            method = HttpMethod.Delete, status = 204)
+        remove(1)
+        val linked = connect(category = old.value("categoryId"))
+        assertNotEquals(id, linked.value("id"))
+        assertEquals("false", linked.value("expired"))
+        assertEquals(10, api(path).links().size)
+        assertEquals(setOf(vid(1)), songs().keys)
+        time = time.plusDays(28)
+        expiry.expireStale()
+        api("$path/" + linked.value("id"), method = HttpMethod.Delete, status = 204)
+        assertEquals(9, api(path).links().size)
+    }
+
+    @Test
+    fun `E13 외부 취소 전파`() = scenario {
+        set(item(1))
+        connect()
+        time = time.plusDays(21)
+        fake.beforeReturn = { throw CancellationException("cancelled upstream") }
+        assertFailsWith<CancellationException> { expiry.refreshExpiring() }
+        assertEquals(1, fake.walks.size)
+        assertEquals(time.minusDays(21), records()[vid(1)])
+    }
+
+    @Test
+    fun `E14 매일 앱이 확인하면 다시 읽지 않음`() = scenario {
+        set(item(1))
+        connect()
+        repeat(30) {
+            time = time.plusDays(1)
+            sync()
+            assertEquals(0, expiry.refreshExpiring().due)
+            assertEquals(0, expiry.expireStale().expired)
+        }
+        assertEquals(30, fake.walks.size)
+        assertEquals(time, records()[vid(1)])
     }
 }

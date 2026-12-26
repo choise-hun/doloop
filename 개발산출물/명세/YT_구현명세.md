@@ -346,6 +346,8 @@ data class PlaylistItems(val items: List<PlaylistItem>, val complete: Boolean)
 
 ## 7. YT-3 경계 (유튜브 값과 사용자 값)
 
+> 세부와 보정(지우는 기준 28일 등)은 [YT-3 구현명세](YT-3_구현명세.md)가 대신한다(2026-12-26 D1~D9 승인).
+
 - `PATCH /songs/{songId}`에 `artist`를 더한다.
 - 새로 가져온 곡은 채널명을 아티스트로 넣지 않는다. 채널명은 출처로 따로 보인다. 기존 곡의 채널명 처리, 노션 동기화·내보내기 영향은 이 Step 명세에서 정한다.
 - 곡마다 제목이 유튜브 값인지 사용자가 고친 값인지 구분하고, 유튜브 값만 30일 안에 갱신한다.

@@ -2394,10 +2394,12 @@ export function PracticePage(): React.ReactElement {
     pinnedByKey.has(selectedFolderId)
       ? selectedFolderId
       : ALL_FOLDER;
+  const [reconnectCategory, setReconnectCategory] = useState<string | null>(null);
   const playlist = usePlaylistLinks(
     listState === 'success' ? activeUid : null,
     knownCategoryIds.has(folderId) ? folderId : null,
     () => void loadSongList({ silent: true }),
+    (url, id) => { setReconnectCategory(id); setImportModalUrl(url); },
   );
   const artistFolder = artistGroupByKey.get(folderId) || null;
   const pinnedFolder = pinnedByKey.get(folderId) || null;
@@ -3887,7 +3889,8 @@ export function PracticePage(): React.ReactElement {
       <PlaylistImportModal
         url={importModalUrl}
         me={authState.me}
-        onClose={() => setImportModalUrl(null)}
+        reconnectCategory={reconnectCategory}
+        onClose={() => { setReconnectCategory(null); setImportModalUrl(null); }}
         onImported={result => {
           void loadSongList({ silent: true });
           if (result.link) void playlist.refresh();

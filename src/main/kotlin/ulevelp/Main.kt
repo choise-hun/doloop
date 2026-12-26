@@ -424,7 +424,7 @@ fun Application.module(
             }
         }
 
-        registerInternalCronRoutes(cronOidcVerifier, notionPushWorker, tierService, creditService, shareAttachmentService, storageTrashService, verifiedChannels)
+        registerInternalCronRoutes(cronOidcVerifier, notionPushWorker, tierService, creditService, shareAttachmentService, storageTrashService, verifiedChannels, playlistLinkService)
 
         route("{path...}") {
             handle {

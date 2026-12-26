@@ -354,6 +354,8 @@ class CommunityRevivalApiTest {
 
         val result = client.call(HttpMethod.Post, CRON, TestCronJwt.token()).expect(HttpStatusCode.OK)
         assertEquals(listOf(listOf(ok, privateVideo)), source.batches)
+        assertEquals(mapOf("due" to 0, "refreshed" to 0, "failed" to 0, "expired" to 0, "removedItems" to 0),
+            result.getValue("links").jsonObject.mapValues { it.value.jsonPrimitive.int })
         assertEquals(2, result["scanned"]!!.jsonPrimitive.int)
         assertEquals(1, result["updated"]!!.jsonPrimitive.int)
         assertEquals(1, result["markedUnavailable"]!!.jsonPrimitive.int)
@@ -531,6 +533,33 @@ class CommunityRevivalApiTest {
             batches += videoIds
             if (batches.size == failBatch) throw YoutubeDataPlaylistClient.youtubeApiError()
             return videoMetadata
+        }
+    }
+
+    @Test
+    fun `E13 연결 갱신 DB 예외에도 정리와 제목 갱신 후 500`() = testApplication {
+        val source = FakeChannelClient()
+        configureRevivalApp(source)
+        val owner = client.user()
+        val old = OffsetDateTime.now().minusDays(29)
+        seedVideo(videoId(21), "Old title", "Old artist", checked = old)
+        transaction(db) {
+            val category = insertCategory(owner.id, "expiry")
+            PlaylistLinksTable.insert {
+                it[userId] = owner.id
+                it[playlistId] = "PLtest"
+                it[categoryId] = category
+                it[lastWalkedAt] = old
+                it[lastItemCount] = 1
+            }
+            exec("ALTER TABLE playlist_links ADD CONSTRAINT fail_refresh CHECK (last_refresh_at IS NULL)")
+        }
+        try {
+            client.call(HttpMethod.Post, CRON, TestCronJwt.token()).error(500, "INTERNAL_ERROR")
+            assertEquals(listOf(listOf(videoId(21))), source.batches)
+            assertNotNull(transaction(db) { PlaylistLinksTable.selectAll().single()[PlaylistLinksTable.expiredAt] })
+        } finally {
+            transaction(db) { exec("ALTER TABLE playlist_links DROP CONSTRAINT fail_refresh") }
         }
     }
 

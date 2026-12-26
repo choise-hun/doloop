@@ -74,13 +74,44 @@ fun Route.registerInternalCronRoutes(
     creditService: CreditService,
     shareAttachments: ulevelp.service.ShareAttachmentService,
     storageTrash: ulevelp.service.StorageTrashService,
-    verifiedChannels: ulevelp.service.VerifiedChannelService
+    verifiedChannels: ulevelp.service.VerifiedChannelService,
+    playlistLinks: ulevelp.service.PlaylistLinkService
 ) {
     post("/internal/cron/video-titles-refresh") {
         val verifier = cronOidcVerifier ?: throw UnauthorizedException("유효한 크론 OIDC 토큰이 아닙니다.")
         verifier.verifyBearerHeader(call.request.header(HttpHeaders.Authorization))
         call.response.headers.append(HttpHeaders.CacheControl, "no-store")
-        call.respond(HttpStatusCode.OK, verifiedChannels.refreshVideoTitles())
+        val log = call.application.log
+        suspend fun <T> stage(name: String, run: suspend () -> T): T? = try {
+            run()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.error("video-titles-refresh {} failed: {}", name, e.javaClass.simpleName)
+            null
+        }
+        val read = stage("read") { playlistLinks.refreshExpiring() }
+        val cleanup = stage("cleanup") { playlistLinks.expireStale() }
+        if (cleanup != null && cleanup.expired > 0) log.warn("Expired {} playlist links", cleanup.expired)
+        val titles = stage("titles") { verifiedChannels.refreshVideoTitles() }
+        val deferred = read?.let { (it.due - it.refreshed - it.failed).coerceAtLeast(0) }
+        log.info("video-titles-refresh links={} deferred={} cleanup={} titles={}", read, deferred, cleanup, titles)
+        if (read == null || cleanup == null || titles == null) {
+            throw ulevelp.api.ApiException(HttpStatusCode.InternalServerError, "INTERNAL_ERROR", "정기 작업에 실패했습니다.")
+        }
+        call.respond(HttpStatusCode.OK, buildJsonObject {
+            put("scanned", titles.scanned)
+            put("updated", titles.updated)
+            put("markedUnavailable", titles.markedUnavailable)
+            put("failedBatches", titles.failedBatches)
+            put("links", buildJsonObject {
+                put("due", read.due)
+                put("refreshed", read.refreshed)
+                put("failed", read.failed)
+                put("expired", cleanup.expired)
+                put("removedItems", cleanup.removedItems)
+            })
+        })
     }
 
     post("/internal/cron/storage-trash") {
