@@ -41,3 +41,9 @@
 ## 배포 조건
 
 V28·서버를 배포해도 현재 웹은 그대로 동작한다. **YT-1 운영 배포 후 21일 이내에 YT-3 만료 처리를 배포해야 한다**(명세 §4). 배포일은 진행 파일에 적는다. 화면이 연결 요청을 보내는 것은 YT-2부터다.
+
+## PR · CI · 리뷰
+
+- PR: [#185](https://github.com/choise-hun/doloop/pull/185) (`step/YT-1` → `main`, 제품·시험 커밋 `17d5967a`).
+- CI(`17d5967a`): 체크 6개 통과. PR CI의 E2E는 스모크이며 전체 E2E는 위 로컬 결과가 근거다.
+- 리뷰: `bash ~/config/bin/pr-wait.sh 185` 종료 0, `chatgpt-codex-connector` 코드 리뷰 완료·지적 0건, 미해결 스레드 없음.
