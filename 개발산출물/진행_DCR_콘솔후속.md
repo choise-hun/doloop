@@ -121,7 +121,7 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 | DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 머지([#180](https://github.com/choise-hun/doloop/pull/180)) | 구현명세 §4.1, 검증명세 → [결과](결과/DCR-1.md) | 결과 파일의 판정표 |
 | DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 `c19596ab`([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
 | DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 머지 `1963fb44`([#182](https://github.com/choise-hun/doloop/pull/182), CI `51871442772` 통과) | 구현명세 §6, 검증명세 → [결과](결과/DCR-3.md) | P·F·공통 G |
-| DCR-4a | H05 최근 연습 시각, H06 PLAYER·NOTES·FEED 지표 | 4단계 PR 게시·검증 진행 중 | [DCR-4 명세](명세/DCR-4_구현명세.md) §3.1 → [결과](결과/DCR-4a.md) | 명세 §4 H05-1~3, H06-1~3 |
+| DCR-4a | H05 최근 연습 시각, H06 PLAYER·NOTES·FEED 지표 | 리뷰 대기 — [PR #183](https://github.com/choise-hun/doloop/pull/183), CI `51876475067` 6/6 통과·리뷰 지적 0건; 머지 시 완료 | [DCR-4 명세](명세/DCR-4_구현명세.md) §3.1 → [결과](결과/DCR-4a.md) | 명세 §4 H05-1~3, H06-1~3 |
 | DCR-4b | H06 PRACTICE 시간 기록과 4채널 마감 | **미충족.** 계약 확정, DCR-4a 머지 뒤 | DCR-4 명세 §3.2 → 결과/DCR-4b.md | 명세 §4 H06-4·5, 검증명세 H05·H06 전체 |
 
 - DCR-4로 옮긴 잔여: H05 최근 연습 시각(지금은 날짜만 표시), H06 채널별 주간 활동량·미터 분모·새 공유 수(지금은 미점등과 —). H05·H06 행의 링크·재생·관리 진입점은 DCR-1에 구현돼 있으나 ID 전체 판정은 DCR-4에서 한다. H06의 채널별 0/1/3건 전 조합과 실제 소리 확인도 DCR-4에 포함한다.
@@ -311,4 +311,5 @@ LAYOUT_SHOTS=1 npx playwright test layout/home.spec.js home-states.spec.js home-
 
 - H05-1~3·H06-1~3 타깃 통과. 충돌 재UPDATE는 동일 함수 호출 대조, insertIgnore 충돌 강제 주입 미실행. 전체 회귀·실기기·배포·커밋·push·PR·CI·결과 파일 미실행. H05·H06 전체 판정 및 PRACTICE 기록은 4b에서 진행.
 - 다음은 주니어 4단계(최소 step). 위 제품·시험 20개와 DCR 문서 4개만 인계, YT 제외. 사용자 4단계 지시 후 main 대상 PR과 최신 CI·리뷰 확인. 전체 회귀는 DCR-4b 끝 한 번. 머지는 사용자, 배포 순서는 DB·서버 후 웹.
-- **4단계 검증 및 PR 게시(2026-12-26, Gemini 주니어, 최소 step):** 시니어 변경 20개 + 기존 DCR 문서 4개 검토 및 주니어 체크리스트(공통·Kotlin·React) 대조 완료(제품 코드 무수정, `YT_구현명세.md` 커밋 제외). 누락 타깃 Node 검사 `node --test test/r1_home.test.js test/design_rules.test.js test/security.test.js test/i18n*.test.js` **60/60 통과**(0.52s), `git diff --check` 및 UTF-8/LF 검증 통과. 전체 회귀 미실행 — DCR-4b 끝에서 일괄 실행. 결과 파일: [결과/DCR-4a.md](결과/DCR-4a.md).
+- **4단계 검증 및 PR 게시(2026-12-26, Gemini 주니어, 최소 step):** 시니어 변경 20개 + 기존 DCR 문서 4개 검토 및 주니어 체크리스트(공통·Kotlin·React) 대조 완료(제품 코드 무수정, `YT_구현명세.md` 커밋 제외). 누락 타깃 Node 검사 `node --test test/r1_home.test.js test/design_rules.test.js test/security.test.js test/i18n*.test.js` **60/60 통과**(0.52s), `git diff --check` 및 UTF-8/LF 검증 통과. 전체 회귀 미실행 — DCR-4b 끝에서 일괄 실행. [PR #183](https://github.com/choise-hun/doloop/pull/183)(제품·테스트 head `202b7a0b`) [CI run 51876475067](https://github.com/choise-hun/doloop/actions/runs/51876475067) **6/6 통과**(Node·Kotlin·E2E 스모크·Docker·`CI ok`), `bash ~/config/bin/pr-wait.sh 183` 종료 0, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-4a.md](결과/DCR-4a.md).
+- **재개:** 사용자 PR #183 머지 확인 및 `main` 안전 동기화 뒤 DCR-4b 시니어 구현 시작.

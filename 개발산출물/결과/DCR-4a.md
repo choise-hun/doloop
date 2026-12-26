@@ -80,4 +80,6 @@ $ git diff --check
 
 ## PR · CI · 리뷰
 
-- PR 게시 및 `pr-wait.sh` 확인 진행 중.
+- PR: [#183](https://github.com/choise-hun/doloop/pull/183) (`step/DCR-4a` → `main`, 제품·테스트 커밋 `202b7a0b`).
+- CI(`202b7a0b`): [run 51876475067](https://github.com/choise-hun/doloop/actions/runs/51876475067) **6개 체크 전부 통과**(대기 0 · 실패 0 — `Detect code changes`, `Test (Node 22)`, `Kotlin test (JDK 21)`, `E2E XSS & CSP (Playwright, spa) (1)`, `Docker build & smoke test`, `CI ok`).
+- 리뷰: `bash ~/config/bin/pr-wait.sh 183` 종료 0, `chatgpt-codex-connector[bot]` 자동 리뷰 완료(`has_any_findings: false`, 미해결 스레드·지적 0건).
