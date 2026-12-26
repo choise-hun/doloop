@@ -368,14 +368,7 @@ test('YT-2 계정 A → B 이후 늦은 확인 폐기', async ({ page }) => {
     return route.fulfill(response([]));
   });
   await expect(page.locator('#playlistMore')).toBeVisible();
-  const id = '00000000-0000-4000-8000-000000000099';
-  await page.route(path, route => route.fulfill(response([])));
-  await page.route('**/api/v1/me', route => route.fulfill({ json: { ...COMMUNITY_PRO_ME, id } }));
-  await page.evaluate(id => {
-    const session = { access_token: 'test-b', user: { id } };
-    window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
-    return window.__supabaseAuthListener('SIGNED_IN', session);
-  }, id);
+  await switchAccount(page);
   await expect(page.locator('#playlistMore')).toHaveCount(0);
   await expect(page.locator('#folderEditBtn')).toBeVisible();
   await page.waitForLoadState('networkidle');
@@ -490,4 +483,116 @@ test('YT-2 이 곡만 열기는 자동 가져오기 선택과 무관, 늦은 imp
   await page.locator('#playlistOnlyThis').click();
   await expect(page).toHaveURL(/practice.html\?v=abcdefghij1/);
   expect(calls).toBe(1);
+});
+
+const expired = { ...link, status: 'not_found', expired: true };
+for (const width of [390, 768, 1150, 1280]) {
+  test('YT-3a E15 만료 안내와 다시 연결 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await player(page, r => r.fulfill(response([expired])), r => r.fulfill(response([expired])));
+    const reason = page.locator('#playlistReason');
+    await expect(reason).toHaveText('오래 확인하지 못해 연결이 끊겼어요. 곡은 그대로 있어요.');
+    await page.reload();
+    await expect(page.locator('#folderEditBtn')).toBeVisible();
+    if (!await page.locator('#playlistMore').count()) await pick(page, 'cat-2');
+    await expect(reason).toContainText('끊겼어요');
+    await reason.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await shot(page, 'notice');
+    await openMenu(page);
+    const entries = page.getByRole('menuitem');
+    await expect(entries).toHaveText(['다시 연결', '유튜브에서 열기 ↗', '안내 지우기']);
+    expect((await checkLayout(page, { width })).fails).toEqual([]);
+    await shot(page, 'expired');
+    await entries.first().click();
+    await expect(page.locator('#playlistKeepLinked')).toBeChecked();
+    await expect(page.locator('#playlistChoiceExisting')).toBeChecked();
+    await expect(page.locator('#playlistCatSelect')).toContainText('블루스');
+    await expect(page.getByText('지웠던 곡도 다시 들어올 수 있어요.')).toBeVisible();
+    expect((await checkLayout(page, { width })).fails).toEqual([]);
+    await expect(page.locator('#playlistSubmit')).toHaveCSS('color', 'rgb(241, 244, 247)');
+    await shot(page, 'reconnect');
+    if (width === 390) {
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await expect(page.locator('#playlistSubmit')).toHaveCSS('color', 'rgb(241, 244, 247)');
+      await shot(page, 'reconnect-dark');
+    }
+    page.on('dialog', dialog => dialog.accept());
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#playlistMore')).toBeFocused();
+    await expect(reason).toBeVisible();
+    await page.route(path + '/link1', r => {
+      expect(r.request().method()).toBe('DELETE');
+      return r.fulfill({ status: 204 });
+    });
+    await openMenu(page);
+    if (width === 390) await shot(page, 'expired-dark');
+    await entries.last().click();
+    await expect(page.locator('#playlistReason,#playlistMore')).toHaveCount(0);
+    await expect(page.locator('#folderSelect')).toBeFocused();
+  });
+}
+
+async function switchAccount(page) {
+  const id = '00000000-0000-4000-8000-000000000099';
+  await page.route(path, route => route.fulfill(response([])));
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { ...COMMUNITY_PRO_ME, id } }));
+  await page.evaluate(id => {
+    const session = { access_token: 'test-b', user: { id } };
+    window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
+    return window.__supabaseAuthListener('SIGNED_IN', session);
+  }, id);
+}
+
+for (const switchUser of [false, true]) {
+  test('YT-3a E15 다시 연결 저장 ' + (switchUser ? '계정 변경 후 폐기' : '성공'), async ({ page }) => {
+    let held;
+    let current = expired;
+    await player(page, r => r.fulfill(response([current])), r => r.fulfill(response([current])));
+    await page.route('**/api/v1/songs/import-playlist', r => { held = r; });
+    await openMenu(page);
+    await page.getByRole('menuitem').first().click();
+    await page.locator('#playlistSubmit').click();
+    await expect.poll(() => Boolean(held)).toBe(true);
+    expect(held.request().postDataJSON()).toEqual({
+      url: 'https://www.youtube.com/playlist?list=PL%2B1', categoryId: 'cat-2', keepLinked: true,
+    });
+    if (switchUser) {
+      await page.route(path + '/sync', r => r.fulfill(response([])));
+      const nextSync = page.waitForResponse(path + '/sync');
+      await switchAccount(page);
+      await nextSync;
+      await expect(page.locator('#playlistImportModal')).toHaveCount(0);
+      await expect(page.locator('#folderEditBtn')).toBeVisible();
+    }
+    let reads = 0;
+    page.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/songs') reads++; });
+    current = { ...link, id: 'link2', expired: false, status: 'ok', pendingCount: 0 };
+    await held.fulfill({ json: { link: current, imported: 1, alreadyInLibrary: 0,
+      skippedUnavailable: 0, skippedLimit: 0, notRead: 0 } });
+    if (switchUser) {
+      await pick(page, 'cat-2');
+      await expect(page.locator('#playlistMore,#playlistReason,#playlistDoneMsg')).toHaveCount(0);
+      expect(reads).toBe(0);
+    } else {
+      await expect(page.locator('#playlistDoneMsg')).toBeVisible();
+      await page.locator('#playlistClose').click();
+      await expect(page.locator('#playlistReason')).toHaveCount(0);
+      await openMenu(page);
+      await expect(page.getByRole('menuitem').first()).toHaveText('지금 확인');
+    }
+  });
+}
+
+test('YT-3a E15 안내 삭제 실패 후 유지와 중복 방지', async ({ page }) => {
+  let held, calls = 0;
+  await player(page, r => r.fulfill(response([expired])), r => r.fulfill(response([expired])));
+  await page.route(path + '/link1', r => { held = r; calls++; });
+  await openMenu(page);
+  await page.getByRole('menuitem').last().click();
+  await expect(page.locator('#playlistMore')).toBeDisabled();
+  await expect.poll(() => calls).toBe(1);
+  await held.fulfill({ status: 500, json: {} });
+  await expect(page.locator('#playlistReason')).toContainText('끊겼어요');
+  await expect(page.locator('#playlistStatus')).toContainText('연결 해제에 실패');
+  await expect(page.locator('#playlistMore')).toBeFocused();
 });

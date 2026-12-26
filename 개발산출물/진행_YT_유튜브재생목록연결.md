@@ -109,3 +109,91 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 
 - 3-P 수정 검토(추가 수정 없음). 전체 회귀 Node 677·E2E 1,838 통과(Kotlin 제외). PR #186 갱신, CI·리뷰 결과는 [결과](결과/YT-2.md).
 - 다음: PR #186 머지·main 동기화 → YT-3 명세(시니어). YT-1 운영 배포 후 21일 기한 확인.
+
+## 배포 기한 (YT-3a 연결 만료)
+
+| 항목 | 날짜 | 상태 |
+| --- | --- | --- |
+| D: YT-1·YT-2 운영 배포 | **2026-12-26 13:43 KST** | 확인. `f2df67b7`, `ulevelp-00076-lnh` 트래픽 100%, [배포 run](https://github.com/choise-hun/doloop/actions/runs/51898007173) 성공, `/api/health` 정상 |
+| 배포 가능 여부 판단 (D+18) | 2027-01-13 | 대기 |
+| **YT-3a 배포 기한 (D+21)** | **2027-01-16** | 4단계 게시, PR 머지 대기·미배포. 못 지키면 이날까지 [명세 §5](명세/YT-3_구현명세.md) 끄기 절차 완료 |
+
+PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #186 머지 때 V28 서버와 화면이 함께 나갔다. main CI가 성공하면 자동 배포되므로 머지가 곧 배포다.
+
+## YT-3 명세 · 2026-12-26 Mac 시니어(Claude)
+
+- `gh pr view 186` MERGED(`f2df67b7`) 확인 → `git switch main` → `git pull --ff-only` → `git switch -c step/YT-3`. gh 계정 choise-hun.
+- [구현 명세](명세/YT-3_구현명세.md), [화면계약](명세/화면계약_곡정보_연결만료.md), [시안](명세/YT-3_시안.html) 작성. 상위 명세 §7에 연결 한 줄 추가. **명세 작성 당시 모두 승인 대기·미커밋이었다.** 제품 코드·테스트·운영 데이터는 바꾸지 않았다.
+- 공식 문서로 30일 규정을 확인했다(명세 §2.1). 재생목록의 영상 수도 대상이라 `last_item_count`를 함께 다룬다. 다음 마이그레이션은 V29(3a), V30(3b)이다.
+- 상위 명세 §7과 다르게 제안한 것: 지우는 기준 29일 → 28일, 읽기 시도 시각 추가, 만료된 연결을 지우지 않고 안내로 남김(명세 D2·D3).
+- 시안은 Chromium 1150·390px·다크에서 열어 입력·취소·비우기·A/B 전환·다시 연결을 조작했다. 가로 넘침·스크립트 오류 없음. 제품 화면 검증이 아니다.
+
+| Step | 입력 | 결과 | 완료 기준 | 권장 effort | 상태 |
+| --- | --- | --- | --- | --- | --- |
+| YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | 4단계 게시·PR 머지 대기 |
+| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | 결정 승인·미착수 |
+| YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 결정 승인·미착수 |
+
+## YT-3a 연결 만료 · 2026-12-26 Mac 시니어(Codex)
+
+- 사용자 지시로 D1~D9 추천안 전부 승인. [구현 명세 §1](명세/YT-3_구현명세.md)과 [화면계약 §5](명세/화면계약_곡정보_연결만료.md)에 먼저 반영했다. 범위는 §3과 끊긴 연결 화면뿐이다. 목표는 21일 재조회, 28일 기록 정리, 안내 유지와 재연결이다.
+- 착수 시 `step/YT-3` HEAD `f2df67b7`, gh 활성 계정 `choise-hun`, 미커밋 문서 6개. V28이 마지막임을 실제 경로에서 확인했다. `gcloud scheduler jobs describe ulevelp-video-titles-refresh --project ulevelp --location asia-northeast3 --format='value(attemptDeadline,state)'` 결과 `180s ENABLED`. 운영 변경 없음.
+- 기존 6개 중 위 두 문서와 이 진행 파일만 갱신했다. `명세/YT-3_시안.html`, `명세/YT_구현명세.md`, `인수인계_메모.md`의 기존 변경은 그대로다. 이전 승인 대기 표기는 명세 작성 시점 기록이다.
+
+### 변경 파일과 동작 (제품 13개, 시험 5개)
+
+- `src/main/resources/db/migration/V29__playlist_link_expiry.sql`, `src/main/kotlin/ulevelp/db/Tables.kt` — nullable TIMESTAMPTZ `last_refresh_at`, `expired_at` 추가. 상태 CHECK와 기존 행 유지.
+- `src/main/kotlin/ulevelp/service/PlaylistLinkService.kt` — 만료 DTO는 `expired=true`, `status=not_found`. 만료된 자기 연결에 대한 sync는 유튜브 호출 없이 200, 타인·없는 ID는 기존 404. 만료 행을 10개 제한·중복 판정에서 제외한다. keepLinked 가져오기 트랜잭션에서 같은 사용자의 재생목록 또는 분류가 겹치는 만료 행을 지우고 실패하면 롤백한다. 기존 DELETE 204 유지.
+- 같은 서비스에서 마지막 전체 조회나 개별 관측이 21일 지난 대상을 시도 시각(NULL 우선)·가장 오래된 시각·ID 순으로 100개까지 읽는다. 20시간 간격과 대상 조건을 UPDATE 때 재확인한다. 50개씩 probe 직전 시도를 기록하고 트랜잭션 밖에서 남은 80초 예산으로 조회한다. 2,000개 초과·불완전·오류·시간 초과는 반영하지 않고 취소는 전파한다. 완료 응답은 잠금 후 재확인해 기존 기록만 갱신한다. 비공개 포함 관측 시 misses=0, 읽기 시작보다 이전 관측만 누락 가산. 개수·전체 조회 시각·needs_walk=true 반영, 공유 상태·대기 수·앱 확인 토큰·곡은 유지한다.
+- 같은 서비스에서 외부 조회 없이 28일 조건을 잠금 후 재판정한다. 전체 조회가 오래됐거나 28일 지난 기록 중 누락 3회 미만이 있으면 모든 연결 항목 삭제, 만료 시각 기록, 수치·needs_walk·last_probed_at·claim_id 초기화. 나머지는 28일 지난 항목만 삭제한다. 곡·분류·연습 기록 삭제 없음.
+- `src/main/kotlin/ulevelp/Main.kt`, `routes/NotionSyncRoutes.kt` — 기존 OIDC cron에 서비스 주입. 재조회 → 정리 → 제목 갱신을 분리해 예외 시 뒤 작업까지 실행 후 500 INTERNAL_ERROR ‘정기 작업에 실패했습니다.’, 취소는 전파. 기존 응답에 links(due, refreshed, failed, expired, removedItems) 추가. INFO 결과·밀린 수, WARN 만료 수, ERROR 단계명·예외 종류만 기록하고 사용자·재생목록 ID는 남기지 않는다.
+- `frontend/src/lib/apiClient.ts`, `components/practice/usePlaylistLinks.tsx` — expired 우선 표시, 기존 ⋯에서 지금 확인·연결 해제를 다시 연결·안내 지우기로 교체하고 유튜브에서 열기는 유지한다. 메뉴 이력이 닫힌 뒤 계정·분류 재확인. 안내 삭제는 확인 없이 중복 차단, 성공 시 폴더에 초점, 실패 시 기존 실패 문구와 안내 유지.
+- `frontend/src/pages/PracticePage.tsx`, `components/community/PlaylistImportModal.tsx` — 기존 창에 주소·분류·자동 가져오기 체크와 경고를 채운다. 기존 분류를 불러오지 못하면 다른 분류에 저장하지 않고 기존 확인 실패 표시. 닫을 때 초기화하고 계정 세대가 다른 저장 결과는 폐기한다.
+- `frontend/src/lib/i18n/{ko,en,ja}.mts` — 각 언어에 playlist.expired / reconnect / dismiss / reconnectWarning 추가.
+  - ko ‘오래 확인하지 못해 연결이 끊겼어요. 곡은 그대로 있어요.’ / ‘다시 연결’ / ‘안내 지우기’ / ‘지웠던 곡도 다시 들어올 수 있어요.’
+  - en ‘The connection expired after a long time without a check. Your songs are still here.’ / ‘Reconnect’ / ‘Dismiss notice’ / ‘Songs you deleted may be imported again.’
+  - ja ‘長期間確認できなかったため、接続が切れました。曲はそのまま残っています。’ / ‘再接続’ / ‘お知らせを消す’ / ‘削除した曲も再び取り込まれることがあります。’
+- `src/test/kotlin/ulevelp/` 아래 `db/DatabaseMigrationAndIntegrityTest.kt`, `practicesettings/InstrumentPracticeSettingsTest.kt` — 목표 V29와 V16·21·24·22 이후 적용 수 13·8·5·7. `song/PlaylistLinkApiTest.kt` E1~E14, `community/CommunityRevivalApiTest.kt` cron 응답과 E13 실패 격리. `test/e2e/layout/playlist-links.spec.js` 계정 전환 헬퍼 공용화와 E15 추가.
+
+### 검증 결과
+
+- RemoteBuild verify/backend는 전체 테스트를 포함하므로 시니어 타깃 범위에 맞춰 Mac에서 실행했다. JDK 21, Docker 격리 PostgreSQL 16, Ktor testApplication, 가짜 YouTube 사용. 초기 Exposed import 컴파일 오류 수정, Gradle 시험 출력 디렉터리 삭제 오류는 재실행으로 해소했다.
+- `export JAVA_HOME=$(/usr/libexec/java_home -v 21); ./gradlew -Pkotlin.incremental=false cleanTest assemble test --tests 'ulevelp.song.Playlist*' --tests 'ulevelp.community.*' --tests 'ulevelp.db.DatabaseMigrationAndIntegrityTest' --tests 'ulevelp.practicesettings.InstrumentPracticeSettingsTest'` 종료 0, 5분 28초. `/tmp/yt3-target.log`, `build/test-results/test` XML 20개, 174 통과·실패/오류/건너뜀 0. `build/libs/ulevelp-server-0.1.0.jar` V29 원문·클래스 확인, 배포 ZIP·TAR 안의 JAR 바이트 일치.
+- `npm run build` 종료 0, tsc·Vite 2530 modules, `/tmp/yt3-build2.log`. Vite CJS·config.js·큰 청크 경고. dist/index.html에 연결된 index-CoNG95ng.js에 3개 언어 12문구 확인.
+- 구현 전 390px 기존 not_found 문구로 E15 실패 확인(`/tmp/yt3-red.log`). 초기 계정 전환 시험의 보류 중인 요청 때문에 networkidle 시간 초과가 나서 B 계정 sync 응답으로 대기 조건을 바로잡았다. E15 단독 7/7 후 `LAYOUT_SHOTS=1 npx playwright test layout/playlist-links` 종료 0, 32/32 통과(42.3초, `/tmp/yt3-playwright-final.log`).
+- 로컬 server.js + Chromium, 모의 API로 제품 화면 직접 조작. `test-results/layout-shots/yt2-{390,768,1150,1280}-{notice,expired,reconnect}.png`와 `yt2-390-{expired,reconnect}-dark.png` 검토. 기존 상태 줄과 ⋯ 위치 유지, 390px에서 안내 두 줄, 나머지 한 줄. 메뉴와 창에서 잘림·가로 넘침 없음. 기존 분류 블루스, 체크 상태, 경고 확인. Q1~Q13·F1~F5 사용자 판정은 대신하지 않았다.
+
+| 시험 | 결과 |
+| --- | --- |
+| E1 | 통과. 20일째 관측 후 28일에 빠진 항목만 제거, 비공개로 남은 영상 관측 갱신·곡 유지 |
+| E2 | 통과. 누락 1→0, 지운 곡 미복원 |
+| E3 | 통과. 21~26일 불완전 조회, 27~28일 누락 2회면 연결 전체 만료 |
+| E4 | 통과. 28일째 기록 0, 토큰·수치 초기화, 곡·분류 유지 |
+| E5 | 통과. 40일 shared 중 실제 재조회 1회, 공개본·곡·상태 유지 |
+| E6 | 통과. 동시 2회와 당일 재실행에도 누락 1회 |
+| E7 | 통과. 새 영상은 정기 작업에서 추가 0, 다음 앱 확인 1 |
+| E8 | 통과. 재조회 중 앱이 본 영상 누락 0 |
+| E9 | 통과. 앱 조회 도중 만료 시 늦은 결과 추가 0 |
+| E10 | 통과. 키 없음·probe 502·조회 시간 초과 각 실패 1, 정리 실행 시 만료 1 |
+| E11 | 통과. 101개 중 첫날 50+50 실패, 다음 날 101번째 우선 |
+| E12 | 통과. sync 전체·지정 호출 200과 외부 조회 0, 10개 제한 제외, 중복 분류명 실패 롤백, 같은 목록·분류 재연결 및 지운 곡 복원, 안내 DELETE 204 |
+| E13 | 통과. 격리 DB에서 갱신만 실패시켜 정리 1건·제목 조회 1건 뒤 500 확인, 외부 취소 전파 별도 통과 |
+| E14 | 통과. 30일 앱 조회 30회, 정기 재조회 대상 0 |
+| E15 | 통과. 4폭 새로고침 유지, 메뉴·경고·취소·포커스·안내 삭제, 재연결 요청과 성공, 전환 뒤 늦은 응답 폐기, 삭제 실패·중복 방지 |
+
+### 2026-12-26 사용자 후속 요청 — 주황 버튼 글자색
+
+- `frontend/src/components/community/Community.module.css`에서 일반·재연결 가져오기 창의 주황 버튼 글자만 `--now-ink`에서 `--media-ink`(#F1F4F7, DR-3 순백 금지)로 변경. 배경·공유 경고창·크기·문구 유지.
+- `test/e2e/layout/playlist-links.spec.js` E15에 4폭 라이트·390px 다크 글자색 단언 추가. 변경 전 rgb(17, 18, 20) 실패 확인 후 `npm run build` 성공, dist/assets/index-C32WSTVO.css 확인. `node --test test/design_rules.test.js` 12/12, `LAYOUT_SHOTS=1 npx playwright test layout/playlist-links -g 'E15|01·04'` 11/11 통과. 390px 라이트·다크 캡처 직접 확인. 로그 `/tmp/yt3-color-{red,build,design,pw}.log`. 앞의 32건은 색상 변경 전 결과다.
+
+### 다음 행동 — 주니어 4단계
+
+- 사용자 지정 Git 담당은 주니어다. 같은 Mac의 `step/YT-3`에서 원래 문서 6개와 위 18개(총 24개) 및 staged/unstaged 상태를 대조한다. 시니어 검증 이후 바뀐 부분과 빠진 타깃만 보완한다. 기존 상위 명세와 인수인계의 승인 대기 표기를 최신화하고 `개발산출물/결과/YT-3a.md` 작성, 진행·인수인계 갱신. `choise-hun`으로 해당 범위만 커밋·push·main PR 생성/갱신, 화면 변경 full-e2e 라벨, `bash ~/config/bin/pr-wait.sh <PR 번호>`로 최신 CI와 리뷰를 확인하고 개별 판정한다. 단순 결함은 직접 수정·재검증, 계약 변경·넓은 수정·경합/트랜잭션/보안 설계는 시니어 3-P로 인계한다.
+- 미실행은 전체 회귀(YT-3c 끝 1회), 실제 YouTube·할당량·실기기·운영 DB/cron 실행·배포, Git 게시·CI·결과 파일이다. 범위 밖 공유 설정 화면은 기존대로 분류에 연결 행이 있으면 만료 여부와 관계없이 공개 전 확인을 띄울 수 있다. YT-3b·3c·YT-4는 진행하지 않았다.
+- 사용자 머지 후 main CI 성공 시 자동 배포되므로 실제 배포 상태를 확인한다. 2027-01-13 판단, **2027-01-16까지 운영 배포**. 불가 시 명세 §5, 운영 데이터 삭제 직전 별도 사용자 승인 필요.
+
+## YT-3a 주니어 4단계 · 2026-12-26 Mac 주니어(Claude)
+
+- 문서 6개와 시니어 변경 18개(총 24개), staged 없음을 확인했다. 백엔드 소스·시험은 Kotlin 174건 결과보다 뒤에 바뀌지 않았다.
+- 버튼 글자색 변경 뒤 `layout/playlist-links` 전체를 다시 실행해 32/32, `design_rules` 12/12, `npm run build` 성공. 제품·시험 수정 없음. 전체 회귀 미실행(YT-3c 끝).
+- [결과](결과/YT-3a.md). 다음: PR 머지 → 배포 확인 → YT-3b 시니어 구현(V30).

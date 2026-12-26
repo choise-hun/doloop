@@ -14,7 +14,8 @@ const reasonKeys = {
 
 type Action = 'first' | 'auto' | 'check' | 'delete' | 'list';
 
-export function usePlaylistLinks(uid: string | null, category: string | null, reload: () => void) {
+export function usePlaylistLinks(uid: string | null, category: string | null, reload: () => void,
+  reconnect: (url: string, categoryId: string) => void) {
   const generation = auth.getSessionGeneration();
   const [links, setLinks] = useState<PlaylistLinkDto[]>([]);
   const [message, setMessage] = useState('');
@@ -72,7 +73,7 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
         await apiClient.songs.unlinkPlaylist(target.id, signal);
         if (!current()) return;
         setLinks(prev => prev.filter(l => l.id !== target.id));
-        notify(t('playlist.removed'));
+        if (!target.expired) notify(t('playlist.removed'));
         if (selected.current === target.categoryId) document.getElementById('folderSelect')?.focus();
         return;
       }
@@ -141,14 +142,14 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
     selected.current = category;
     setMessage('');
   }, [category]);
-  useLayoutEffect(() => { setPanel(null); }, [category, link?.id]);
+  useLayoutEffect(() => { setPanel(null); }, [category, link?.id, link?.expired]);
 
   function close() {
     setPanel(null);
     trigger.current?.focus({ preventScroll: true });
     return true;
   }
-  usePlaylistDismiss(panel !== null, close);
+  const afterClose = usePlaylistDismiss(panel !== null, close);
   usePopoverDismiss(panel === 'menu', anchor, trigger, close);
   useLayoutEffect(() => {
     const el = menu.current;
@@ -170,6 +171,7 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
     };
   }, [panel]);
 
+  const url = link ? 'https://www.youtube.com/playlist?list=' + encodeURIComponent(link.playlistId) : '';
   const controls = link && (
     <div ref={anchor} className={styles.anchor}>
       <button type="button" id="playlistMore" className={styles.more} ref={trigger}
@@ -178,17 +180,33 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
       {panel === 'menu' && <div ref={menu} role="menu" className={styles.menu}
         aria-label={t('playlist.manage')} onKeyDown={moveMenuFocus}>
         <button type="button" role="menuitem" disabled={!!busy}
-          onClick={() => { close(); void run('check', link); }}>{t('playlist.check')}</button>
-        <a role="menuitem" href={'https://www.youtube.com/playlist?list=' + encodeURIComponent(link.playlistId)}
+          onClick={() => {
+            if (link.expired) {
+              // 메뉴의 history.back()이 끝난 뒤 가져오기 창의 이력을 쌓는다.
+              const owner = session.current;
+              afterClose.current = () => {
+                if (owner && !owner.signal.aborted && selected.current === link.categoryId &&
+                  auth.getUser()?.id === uid && auth.getSessionGeneration() === generation) {
+                  reconnect(url, link.categoryId);
+                }
+              };
+            } else void run('check', link);
+            close();
+          }}>{t(link.expired ? 'playlist.reconnect' : 'playlist.check')}</button>
+        <a role="menuitem" href={url}
           target="_blank" rel="noopener noreferrer" onClick={close}>{t('playlist.external')}</a>
         <button type="button" role="menuitem" disabled={!!busy}
-          onClick={() => { setMessage(''); setPanel('confirm'); }}>{t('playlist.unlink')}</button>
+          onClick={() => {
+            setMessage('');
+            if (link.expired) { setPanel(null); void run('delete', link); }
+            else setPanel('confirm');
+          }}>{t(link.expired ? 'playlist.dismiss' : 'playlist.unlink')}</button>
       </div>}
     </div>
   );
   const status = <>
-    {link && link.status !== 'ok' && <p className={styles.reason} id="playlistReason">
-      {t(reasonKeys[link.status], { n: link.pendingCount })}
+    {link && (link.expired || link.status !== 'ok') && <p className={styles.reason} id="playlistReason">
+      {link.expired ? t('playlist.expired') : link.status !== 'ok' && t(reasonKeys[link.status], { n: link.pendingCount })}
     </p>}
     {link && panel === 'confirm' && <div className={styles.confirm} role="group" aria-labelledby="playlistUnlinkAsk">
       <strong id="playlistUnlinkAsk">{t('playlist.ask')}</strong>
@@ -201,7 +219,7 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
         }}>{t('playlist.unlink')}</button>
       </div>
     </div>}
-    {busy && busy.id === link?.id && <p role="status" className={styles.reason}>
+    {busy && busy.id === link?.id && !link?.expired && <p role="status" className={styles.reason}>
       {t(busy.kind === 'check' ? 'playlist.checking' : 'playlist.removing')}
     </p>}
     {message && <p id="playlistStatus" className={styles.reason} role="status">{message}</p>}

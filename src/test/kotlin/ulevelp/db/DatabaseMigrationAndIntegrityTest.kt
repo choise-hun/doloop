@@ -126,7 +126,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(12, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V28
+            assertEquals(13, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V29
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -152,7 +152,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(7, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V28
+            assertEquals(8, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V29
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -184,9 +184,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V28__playlist_links migrations apply cleanly and create all domain tables`() {
-        assertEquals("28", targetSchemaVersion)
-        assertTrue(migrationsExecutedCount >= 28, "V1__init.sql ~ V28__playlist_links.sql migrations must have executed")
+    fun `Flyway V1__init to V29__playlist_link_expiry migrations apply cleanly and create all domain tables`() {
+        assertEquals("29", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 29, "V1__init.sql ~ V29__playlist_link_expiry.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -1022,7 +1022,7 @@ class DatabaseMigrationAndIntegrityTest {
                 conn.commit()
             }
             val before = snapshot()
-            assertEquals(4, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(5, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(0, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(before, snapshot())
             source.connection.use { conn ->

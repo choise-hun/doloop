@@ -756,6 +756,7 @@ export interface PlaylistPreviewDto {
 }
 
 export interface PlaylistLinkDto {
+  expired: boolean;
   id: string;
   categoryId: string;
   playlistId: string;

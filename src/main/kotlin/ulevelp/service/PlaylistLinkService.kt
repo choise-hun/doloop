@@ -7,6 +7,10 @@ import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.plus
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import ulevelp.api.ApiException
 import ulevelp.api.NotFoundException
 import ulevelp.db.DatabaseFactory.dbQuery
@@ -20,7 +24,7 @@ import kotlin.time.TimeSource
 @Serializable
 data class PlaylistLinkDto(
     val id: String, val playlistId: String, val categoryId: String,
-    val status: String, val pendingCount: Int, val lastCheckedAt: String?
+    val status: String, val pendingCount: Int, val lastCheckedAt: String?, val expired: Boolean
 )
 
 @Serializable
@@ -29,6 +33,15 @@ data class PlaylistLinksResponse(val links: List<PlaylistLinkDto>)
 @Serializable
 data class PlaylistSyncResponse(val imported: Int, val linked: Int, val links: List<PlaylistLinkDto>)
 
+internal data class LinkRefresh(val due: Int, val refreshed: Int, val failed: Int)
+internal data class LinkCleanup(val expired: Int, val removedItems: Int)
+
+private const val REFRESH_AFTER = 21L
+private const val EXPIRE_AFTER = 28L
+private const val MIN_MISSES: Short = 3
+private const val REFRESH_LIMIT = 100
+private const val REFRESH_GAP = 20L
+private const val LINK_BUDGET = 80_000L
 private const val MAX_LINKS = 10
 private const val PROBE_INTERVAL = 120L
 private const val FORCE_INTERVAL = 30L
@@ -37,7 +50,8 @@ private const val SYNC_BUDGET_MS = 25_000L
 
 private fun ResultRow.dto() = PlaylistLinkDto(
     this[Links.id].toString(), this[Links.playlistId], this[Links.categoryId].toString(),
-    this[Links.status], this[Links.pendingCount], this[Links.lastWalkedAt].toInstant().toString()
+    if (this[Links.expiredAt] != null) "not_found" else this[Links.status],
+    this[Links.pendingCount], this[Links.lastWalkedAt].toInstant().toString(), this[Links.expiredAt] != null
 )
 
 private fun autoShared(user: UUID, category: UUID) = Folders.selectAll().where {
@@ -46,7 +60,12 @@ private fun autoShared(user: UUID, category: UUID) = Folders.selectAll().where {
 }.any()
 
 internal fun Transaction.validateLink(user: UUID, playlist: String, category: UUID?) {
-    val own = Links.selectAll().where { Links.userId eq user }.forUpdate().toList()
+    val own = Links.selectAll().where { Links.userId eq user }.forUpdate().filter { it[Links.expiredAt] == null }
+    // 가져오기 트랜잭션 안에서만 이전 안내를 치운다. 이후 실패하면 함께 롤백된다.
+    Links.deleteWhere {
+        (userId eq user) and expiredAt.isNotNull() and
+            ((playlistId eq playlist) or (if (category == null) Op.FALSE else categoryId eq category))
+    }
     when {
         category != null && autoShared(user, category) -> throw ApiException(HttpStatusCode.Conflict,
             "CATEGORY_AUTO_SHARED", "자동 연동으로 공개 중인 분류에는 연결할 수 없습니다.")
@@ -132,6 +151,7 @@ class PlaylistLinkService(
             { it[Links.lastStartedAt] }, { it[Links.createdAt] }, { it[Links.id] }))
         if (target != null && ordered.isEmpty()) throw missing()
         val claims = ordered.mapNotNull { row ->
+            if (row[Links.expiredAt] != null) return@mapNotNull null
             val link = row[Links.id]
             if (autoShared(user, row[Links.categoryId])) {
                 pause(link)
@@ -245,5 +265,129 @@ class PlaylistLinkService(
             }
         }
         return response()
+    }
+
+    // 한 번에 100개만 전달하되 전체 대기 수는 같은 스냅샷에서 집계한다.
+    private data class Due(val id: UUID, val playlist: String, val total: Int)
+
+    private suspend fun due(time: OffsetDateTime) = dbQuery(database()) {
+        exec("""
+            SELECT l.id, l.playlist_id, count(*) OVER () AS total
+            FROM playlist_links l
+            LEFT JOIN (SELECT link_id, min(last_seen_at) AS oldest FROM playlist_link_items GROUP BY link_id) i
+              ON i.link_id = l.id
+            WHERE l.expired_at IS NULL AND (l.last_refresh_at IS NULL OR l.last_refresh_at <= ?)
+              AND least(l.last_walked_at, i.oldest) <= ?
+            ORDER BY l.last_refresh_at NULLS FIRST, least(l.last_walked_at, i.oldest), l.id
+            LIMIT $REFRESH_LIMIT
+        """.trimIndent(), listOf(
+            Links.lastWalkedAt.columnType to time.minusHours(REFRESH_GAP),
+            Links.lastWalkedAt.columnType to time.minusDays(REFRESH_AFTER)
+        )) { rs ->
+            buildList {
+                while (rs.next()) add(Due(rs.getObject(1, UUID::class.java), rs.getString(2), rs.getInt(3)))
+            }
+        }.orEmpty()
+    }
+
+    private fun stale(cutoff: OffsetDateTime) = (Links.lastWalkedAt lessEq cutoff) or exists(
+        Items.select(Items.linkId).where { (Items.linkId eq Links.id) and (Items.lastSeenAt lessEq cutoff) }
+    )
+
+    private suspend fun claimRefresh(batch: List<Due>, time: OffsetDateTime) = dbQuery(database()) {
+        batch.filter { candidate ->
+            Links.update({
+                (Links.id eq candidate.id) and Links.expiredAt.isNull() and
+                    (Links.lastRefreshAt.isNull() or (Links.lastRefreshAt lessEq time.minusHours(REFRESH_GAP))) and
+                    stale(time.minusDays(REFRESH_AFTER))
+            }) { it[lastRefreshAt] = time } == 1
+        }
+    }
+
+    private suspend fun applyRefresh(id: UUID, started: OffsetDateTime, count: Int, page: PlaylistItems) =
+        dbQuery(database()) {
+            Links.selectAll().where { (Links.id eq id) and Links.expiredAt.isNull() }
+                .forUpdate().singleOrNull() ?: return@dbQuery false
+            val time = now()
+            val videos = page.items.map { it.videoId }.distinct()
+            Items.update({ (Items.linkId eq id) and (Items.videoId inList videos) }) {
+                it[lastSeenAt] = time
+                it[misses] = 0
+            }
+            Items.update({
+                (Items.linkId eq id) and (Items.videoId notInList videos) and (Items.lastSeenAt less started)
+            }) { it[misses] = misses + 1.toShort() }
+            Links.update({ Links.id eq id }) {
+                it[lastWalkedAt] = time
+                it[lastItemCount] = count
+                it[needsWalk] = true
+            }
+            true
+        }
+
+    internal suspend fun refreshExpiring(budget: Long = LINK_BUDGET): LinkRefresh {
+        val start = TimeSource.Monotonic.markNow()
+        fun remaining() = budget - start.elapsedNow().inWholeMilliseconds
+        suspend fun <T> read(block: suspend () -> T): T? = try {
+            withTimeoutOrNull(remaining()) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // 외부 조회 실패는 failed로 집계한다. DB 예외는 cron까지 전파한다.
+        }
+
+        val candidates = due(now())
+        var attempted = 0
+        var refreshed = 0
+        for (batch in candidates.chunked(50)) {
+            if (remaining() <= 0) break
+            val claimed = claimRefresh(batch, now())
+            if (claimed.isEmpty()) continue
+            attempted += claimed.size
+            val counts = read { client.probe(claimed.map { it.playlist }.distinct()) } ?: continue
+            for (candidate in claimed) {
+                if (remaining() <= 0) break
+                val count = counts[candidate.playlist] ?: continue
+                if (count > PlaylistImportService.MAX_FETCH_ITEMS) continue
+                val started = now()
+                val page = read { client.fetchItems(candidate.playlist, PlaylistImportService.MAX_FETCH_ITEMS) }
+                if (page?.complete == true && applyRefresh(candidate.id, started, count, page)) refreshed++
+            }
+        }
+        return LinkRefresh(candidates.firstOrNull()?.total ?: 0, refreshed, attempted - refreshed)
+    }
+
+    internal suspend fun expireStale(): LinkCleanup {
+        val time = now()
+        val cutoff = time.minusDays(EXPIRE_AFTER)
+        val ids = dbQuery(database()) {
+            Links.select(Links.id).where { Links.expiredAt.isNull() and stale(cutoff) }.map { it[Links.id] }
+        }
+        var expired = 0
+        var removed = 0
+        for (id in ids) {
+            val result = dbQuery(database()) {
+                val row = Links.selectAll().where { (Links.id eq id) and Links.expiredAt.isNull() }
+                    .forUpdate().singleOrNull() ?: return@dbQuery LinkCleanup(0, 0)
+                val old = (Items.linkId eq id) and (Items.lastSeenAt lessEq cutoff)
+                val expire = !row[Links.lastWalkedAt].isAfter(cutoff) ||
+                    Items.select(Items.linkId).where { old and (Items.misses less MIN_MISSES) }.any()
+                if (expire) {
+                    Links.update({ Links.id eq id }) {
+                        it[expiredAt] = time
+                        it[lastItemCount] = 0
+                        it[pendingCount] = 0
+                        it[needsWalk] = false
+                        it[lastProbedAt] = null
+                        it[claimId] = null
+                    }
+                }
+                val deleted = Items.deleteWhere { if (expire) Items.linkId eq id else old }
+                LinkCleanup(if (expire) 1 else 0, deleted)
+            }
+            expired += result.expired
+            removed += result.removedItems
+        }
+        return LinkCleanup(expired, removed)
     }
 }
