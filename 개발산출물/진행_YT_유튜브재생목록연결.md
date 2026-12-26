@@ -319,3 +319,75 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 - 첫 전체 회귀에서 Node 4건(인라인 `style={{`)·E2E 3건(1920 폭 첫 화면 넘침)이 실패해 `PracticePage.tsx`·`PracticePage.module.css`를 고쳤다(계약·문구 변경 없음).
 - 최종: Node 678 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,856 통과. 상세와 PR·CI·리뷰는 [결과/YT-3c.md](결과/YT-3c.md).
 - 다음: 사용자 머지 → 배포·트래픽·정기 cron(12/27 00:15 KST) 확인 → YT-4 별도 명세(시니어).
+
+## YT-4 명세 — 2026-12-26 Mac 시니어(Claude), D1~D6 승인
+
+- `gh pr view 189` MERGED(16:28 KST, `98108e4d`), gh 활성 계정 choise-hun. `git switch main` → `git pull --ff-only` → `git switch -c step/YT-4`. 열린 PR 0건.
+- #189 main CI [51915596851](https://github.com/choise-hun/doloop/actions/runs/51915596851)·[자동 배포 51916338276](https://github.com/choise-hun/doloop/actions/runs/51916338276) 성공(SHA 일치), `ulevelp-00079-zc6` 트래픽 100%. 정기 cron은 12/27 00:15 KST라 아직 시각 전.
+- 산출물: [구현 명세](명세/YT-4_구현명세.md) · [화면계약](명세/화면계약_곡목록정렬.md) · [시안](명세/YT-4_시안.html). 모두 미커밋.
+- 판정: `SongDto.lastDate`·`totalSeconds`로 서버·DB·API 변경 없이 된다. 단 `lastDate`는 곡 추가만 해도(0초 저장) 오늘로 바뀌므로 "아직 안 한 곡"은 `totalSeconds` 0으로 가린다(명세 §2.2).
+- 시안 확인: Chromium 390·1150px 라이트, 390px 다크에서 정렬·거르기·폴더별 기억·빈 상태·A/B 전환 조작, 가로 넘침·스크립트 오류 0. 제품 코드·시험·빌드·커밋·push·PR 없음.
+
+### 다음 행동 — YT-4
+
+- 2026-12-26 사용자가 D1~D6 추천안을 전부 승인했다. 명세 §1·화면계약 §5에 반영함.
+- 같은 Mac의 `step/YT-4`에서 미커밋 문서를 보존하고, 명세 §3 구현 → §4 타깃 시험 → 로컬 조작 확인 → 주니어 4단계 인계(하위 분할이 없어 그 4단계에서 전체 회귀 1회).
+- 12/27 00:15 KST 이후 `video-titles-refresh`의 200과 `links` 응답을 확인해 여기에 적는다.
+
+## YT-4 구현 — 2026-12-26 Mac Codex 시니어
+
+- 착수 확인: step/YT-4 HEAD·origin/main·git ls-remote 모두 98108e4d, gh choise-hun 유지. 열린 PR·PracticePage.tsx 변경·열린 파일 없음, 기존 문서 5개 보존. 12/27 00:15 KST 전으로 정기 cron 미확인.
+- 배치 약속(A안): 폴더·정렬 상자 중심선 일치, 기존 치수·글자 유지. 카드와 서랍의 기존 4항목 아래 최근·오래·아직 순, 3개 언어 잘림 없이 768×600에서도 끝 항목 도달. 걸러서 빈 카드의 안내 아래에만 글자 버튼, 서랍에는 안내만. E7에서 390·768·1150·1280 및 다크 확인.
+
+| 상태 | 폭별 열 구성 | 맞춤 그룹 |
+| --- | --- | --- |
+| 로그인·곡 있음, 원래 빈 분류, 거른 결과 0곡, EDIT, 서랍·다크 | 390·768 한 열 아래 카드, 1150·1280 두 열 오른쪽 카드. 선택기 한 줄, 서랍 한 열 | `folderSelectors:center-y` (두 상자), 기존 126×44px·13px 카드 정렬 유지 |
+
+### 인계 파일과 자체 diff 검토 (마감 종류: 중간 step 끝)
+
+기준 98108e4d, 같은 Mac의 step/YT-4, staged 없음. 인계는 아래 14개만. 제품 6개·시험 3개·기존 미커밋 문서 5개다.
+
+- `frontend/src/lib/songOrder.mts` — SongSortMode recent·stale 및 sortSongs의 선택적 lastDate, 복사본 날짜 정렬(양쪽 모두 무날짜 뒤, 동률 안정), isUnpracticed는 !(totalSeconds > 0). 기존 네 순서 유지.
+- `frontend/src/lib/songSortMemory.mts` 신규 — readSongSort·writeSongSort. ulp:song-sort:<uid> 형식 검사, 재독 후 대상 폴더만 변경, custom 삭제, 목록 성공 시 사라진 분류 정리, 읽기·쓰기 불가 시 화면 기억 유지.
+- `frontend/src/pages/PracticePage.tsx` — uid 대조 후 첫 렌더부터 계정별 모드·단일 임시 필터 사용. 분류·전체·미분류 저장, 아티스트·채널은 메모리에만 유지. 서랍은 __all 공유. 폴더 선택기로 전환하면 해제, 서랍의 곡 선택은 유지. 선택기 7개, 정렬·빈 상태 복귀 시 드러나는 순서와 포커스, 참조 선택기 비활성 유지. 아래 §3.4·3.5 대조 포함.
+- `frontend/src/lib/i18n/ko.mts`, `frontend/src/lib/i18n/en.mts`, `frontend/src/lib/i18n/ja.mts` — 화면계약 §4.2의 세 언어 원문 그대로 practice.sortRecent, sortStale, unpracticed, emptyUnpracticedFolder, emptyUnpracticedAll, showAllSongs 각 6개 추가.
+- `test/sl2_song_order.test.js` U1·U2, 신규 `test/yt4_sort_memory.test.js` U3, 신규 `test/e2e/layout/yt4.spec.js` E1~E7 및 저장소 실패·가상 폴더·지연 조회. 기존 시험 단언 변경 없음.
+- `개발산출물/명세/YT-4_구현명세.md`, `개발산출물/명세/화면계약_곡목록정렬.md`, `개발산출물/명세/YT-4_시안.html`은 이전 세션 원본 그대로. `개발산출물/진행_YT_유튜브재생목록연결.md`에 이 절 추가, `개발산출물/인수인계_메모.md` 최상단 상태 갱신.
+
+### 구현 명세 대조
+
+- §3.4 PracticePage.tsx:322~337, 650~694, 960, 1803~1873, 2262, 2507, 3470, 3599. 보낸 날짜를 캡처하고 uid·세대 일치 성공만 대기열에 넣는다. 기존 날짜와 최댓값, keep이면 0초, 아니면 보낸 초를 합산한다. 재생 중 카드 목록은 고정하고 곡 전환 저장 완료·정렬/거르기·폴더 선택·서랍 열기 때 반영한다. GET 시작 당시의 저장 번호까지는 성공 응답으로 대체하고 그 뒤 반영분만 새 목록에도 적용한다. 계정 전환은 대기·요청 상태 폐기, 서랍 목록도 uid 대조. 추가 GET 없음. E5에서 keep 양쪽, 지연 GET 중 저장·정렬과 후속 조회, E6에서 동일 곡 ID로 계정 교체 확인.
+- §3.5 ① :2596 currentNotInFolder는 원본 소속으로 판정. ② :2589~2592 카드·서랍 각각 custom·미필터이고 기존 편집 조건일 때만 곡 핸들. ③ :2420~2436, 2553, 3499 폴더 선택 목록은 원래 수, 상자·서랍은 거른 수. ④ :3595~3607, 3747~3761 원래 빈 상태와 거른 빈 상태 구분, 전체 전용 안내, 카드만 복귀 버튼. ⑤ EDIT 수정 진입·삭제 버튼·폴더 끌기 유지. ⑥ 미분류 포함 서랍 폴더 구성 후 필터, 0곡 줄 유지. E2~E4와 기존 practice·lb3-pinned 대조.
+
+### 실행과 실제 결과
+
+- Red: `npx playwright test yt4.spec.js -g '390 ko'` 1 실패(기대 7, 실제 4, /tmp/yt4-red.log). 중간 편집 스크립트 중단으로 카드 반영 전 재실행도 실패. 겹쳐 실행된 앞 검사의 서버 종료로 E7 9건 접속 실패, 이후 분리. E5·E6 초기 모의 재생과 저장 키 포커스 문제로 3건 시간 초과, 재생 API 대역·곡별 조회·재생 버튼과 단축키 포커스 수정 후 통과.
+- `npm run build` exit 0 (tsc --noEmit + vite build, /tmp/yt4-final-build.log). dist/index.html → dist/assets/index-DVMJbTjM.js 및 저장 키 확인. Vite CJS·config.js·큰 청크 경고. RemoteBuild verify는 Node 전체를 포함하므로 이번 타깃 한정에서는 제외.
+- `node --test test/sl2_song_order.test.js test/yt4_sort_memory.test.js` exit 0, 7/7, skip 0 (/tmp/yt4-unit.log).
+- `npx playwright test 'layout/yt4.spec.js' 'layout/practice.spec.js' 'lb3-pinned.spec.js' --fully-parallel --workers=5` exit 0, Chromium 158/158 (YT4 21, practice 126, lb3-pinned 11), 34.1초 (/tmp/yt4-target.log).
+- `bash /tmp/yt4check.sh` (PORT=3194 node server.js, LAYOUT_SHOTS=1 node /tmp/yt4-check.cjs) 로컬 빌드·모의 API 직접 조작. `test-results/layout-shots/yt4-{390,768,1150,1280}-{menu,empty,drawer,dark}.png` 16장 육안 대조. A안의 기존 상자·7항목과 마지막 항목 노출, 카드 안내 아래 글자 버튼, 서랍의 0곡 줄·일반 빈 상태와 거른 안내 구분, 다크 확인. 768×600에서 목록 끝이 하단 탭 위에 겹쳐 열리며 마지막 항목 클릭 가능. 빈 상태 checkLayout 실패 0, 폭 순서대로 경고 19·19·15·15 (G7b 14, G8 54, /tmp/yt4-check.log). 기존 컨트롤 높이·간격 외 새 글자 버튼도 390·768에서 기존 uBtn 32px로 권장 44px 미달. 승인 범위대로 CSS 변경 없음.
+- `git diff --check` 통과. 초기 문서 5개 외 지정 제품·시험만 추가/수정. 커밋·push·PR·CI 대기·결과 파일·전체 회귀·배포, 실기기·실계정·운영 저장·서버 시험 미실행.
+
+### 흐름 점검 (구현자 관찰, Q1~Q13·F1~F5 최종 사용자 판정 대기)
+
+- F1 기존 폴더 옆 정렬과 서랍의 정렬에서 마지막 항목 확인. 걸러서 비었을 때 카드의 모든 곡 보기 노출.
+- F2 Jazz 3곡 → 2곡, Blue 선택 시 해당 영상 URL로 전환. Pop 0곡, Empty와 다른 안내. 저장 중 목록 고정 확인.
+- F3 End → Esc 취소, 모든 곡 보기 → 오래 안 한 순 복원 및 folderSortSelect 포커스(4폭). 순서를 다시 선택해 필터 해제.
+- F4 분류 지정 후 아직 안 한 곡 열기 5회(폴더 2 + 거르기 2 + 곡 1), 오래 안 한 순 2회 후 곡 1회, 기억 후 곡 1회. 전체 복귀 2회, 빈 카드 버튼 1회.
+- F5 원래 빈 분류·필터 0곡·저장소 쓰기 실패·지연 응답·계정 전환·참조 제한·768×600 끝 항목 확인. 삭제 버튼 노출과 수정 진입은 E4, 실제 운영 데이터 삭제 없음.
+
+### 다음 행동 — 주니어 4단계
+
+같은 브랜치에서 위 인계 파일만 검토하고 하위 분할 없는 중간 step 끝으로 전체 회귀 1회. 시니어 세션의 게시 실행은 금지됐으며 다음 주니어 4단계에서 공통 완료 규칙과 사용자 지시를 따른다. main PR·CI·리뷰·결과 기록 후 사용자 머지 대기. 12/27 00:15 KST 이후 video-titles-refresh 200과 links 응답 확인, 만료 기한과 함께 진행 파일 완료 이동 판단.
+
+## YT-4 4단계 — 2026-12-26 Mac 주니어(Claude)
+
+- 시작 확인: 인계 14개·HEAD·origin/main `98108e4d`·gh choise-hun 일치, 열린 PR 0건. 승인 D1~D6과 §3.4·§3.5를 코드·시험과 대조했고 제품 수정은 없다.
+- 전체 회귀 1회: Node 682 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,877 통과. 로컬 390·1280px 조작 확인. 상세와 PR·CI·리뷰는 [결과/YT-4.md](결과/YT-4.md).
+- **완료 이동 보류:** 구현 Step은 모두 끝났지만 첫 정기 cron(12/27 00:15 KST)의 200·`links`를 아직 볼 수 없다. 만료 처리(YT-3a)가 운영에서 도는 증거이므로 확인 전에는 이 파일을 `완료/`로 옮기지 않는다.
+
+### 다음 행동 — YT 마감 확인
+
+1. 사용자 PR 머지 → main CI·자동 배포 성공, 새 리비전 트래픽 100% 확인.
+2. 12/27 00:15 KST 이후 `video-titles-refresh` 200과 `links` 응답을 확인해 여기에 적는다.
+3. 둘 다 정상이면 `git mv`로 이 파일을 `완료/`로 옮기고 완료 줄과 인수인계 메모를 맞춘다. cron이 실패하면 원인 판정을 시니어에게 인계한다.

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT-4 · 곡 정렬과 아직 안 한 곡</title>
+<style>
+:root{--bg:#eceef0;--paper:#f1f4f7;--surface2:#dce0e5;--cream:#edf0f3;--ink:#1d1d1f;--muted:#61656c;--line:#cbcdcf;--sel:#7f93a81f;--selline:#61656c80}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0e10;--paper:#16171a;--surface2:#202226;--cream:#202226;--ink:#eceef0;--muted:#a0a4aa;--line:#2e3035;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;padding:28px 20px 60px;max-width:1100px;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+h1{font-size:clamp(23px,4vw,32px);letter-spacing:-.03em;margin:8px 0}
+.meta{color:var(--muted);font-size:13px}.tag{color:var(--muted);font-size:13px;font-weight:700;margin-right:auto}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;align-items:start;margin-top:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:3px;min-height:44px;padding:0 10px;cursor:pointer}
+.bar button{border:1px solid var(--line);font-size:13px;font-weight:650}.bar button[aria-pressed=true]{background:var(--surface2)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.panel{border:1px solid var(--line);background:var(--paper);border-radius:3px;padding:12px 18px 18px;min-height:470px}
+.head{display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:13px;color:var(--muted)}
+.head b{color:var(--ink);border-bottom:1px solid;font-size:13px}
+.row{display:flex;gap:6px}
+.sel{position:relative;flex:1 1 auto;min-width:0}.sel.s{flex:0 0 126px}
+.box{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:44px;padding:0 12px;border:1px solid var(--line);background:var(--bg);font-size:14px;text-align:left}
+.s .box{padding:0 8px;font-size:13px}
+.box span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.box i{flex:none;width:10px;height:10px;border:solid var(--ink);border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}
+.pop{position:absolute;z-index:2;top:48px;left:0;width:100%;max-height:320px;overflow-y:auto;margin:0;padding:0;list-style:none;background:var(--paper);border:1px solid var(--line);border-radius:3px;box-shadow:0 6px 18px #181c361c}
+.pop button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:0 12px;border-bottom:1px solid var(--line);border-radius:0;font-size:14px;text-align:left}
+.pop li:last-child button{border-bottom:0}.pop button:hover{background:var(--cream)}.pop button[aria-selected=true]{background:var(--sel);font-weight:700}
+.cnt{font:500 12px ui-monospace,Menlo,monospace;color:var(--muted);white-space:nowrap}
+.songs{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.songs li{border:1px solid var(--line);background:var(--bg);border-radius:3px;padding:5px 12px;min-height:56px;display:flex;flex-direction:column;justify-content:center}
+.songs li.now{background:var(--sel);border-color:var(--selline)}.songs b{line-height:1.35;font-size:15px}
+.empty{color:var(--muted);font-size:14px;margin:14px 0 0}.link{padding:0;font-weight:650;text-decoration:underline;text-underline-offset:4px;font-size:14px}
+.fold{display:flex;gap:8px;align-items:center;min-height:44px;margin-top:8px;font-weight:700;font-size:14px}.fold .cnt{margin-left:auto}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}.panel{min-height:0}}
+</style>
+<h1>곡 정렬과 아직 안 한 곡</h1>
+<p class="meta">PLAYER의 곡 목록에서 바뀌는 부분만 모았습니다. 각 칸 위의 버튼은 검토용이며 제품에 들어가지 않습니다. 상자의 가로·세로·글자 크기는 지금 화면 그대로입니다.</p>
+<main>
+<article>
+ <div class="bar"><span class="tag">01 폴더 카드</span>
+  <button id="mA" onclick="mode('A')">A 정렬 목록에</button><button id="mB" onclick="mode('B')">B 폴더 목록에</button><button onclick="reopen()">다시 열기</button></div>
+ <div class="panel"><div class="head"><span>폴더 선택</span><b>EDIT</b></div>
+  <div class="row"><div class="sel" id="f1"></div><div class="sel s" id="s1"></div></div>
+  <div id="list1"></div></div>
+ <p class="meta" id="noteAB"></p>
+ <p class="meta">폴더를 바꾸면 그 폴더에서 마지막에 고른 순서로 보입니다. ‘다시 열기’는 앱을 닫았다가 다시 연 상황입니다. 순서는 남고 ‘아직 안 한 곡’만 풀립니다.</p>
+</article>
+<article>
+ <div class="bar"><span class="tag">02 곡 목록 서랍</span></div>
+ <div class="panel"><div class="head"><b style="border:0;font-size:15px">곡 목록</b><b>EDIT</b></div>
+  <div class="row"><div class="sel" id="s2"></div></div>
+  <div id="list2"></div></div>
+ <p class="meta">서랍은 모든 폴더를 한 번에 펼쳐 보이므로 정렬도 하나입니다. ‘전체 곡’에서 고른 순서와 같이 움직입니다.</p>
+</article>
+</main>
+<script>
+const $=i=>document.getElementById(i)
+// d=마지막 연습일, m=누적 분. 배열 순서 = 사용자 순서, n = 추가한 순서
+const S=[{t:'Little Wing',f:'g',d:'12-24',m:100,n:2},{t:'Neon',f:'g',d:null,m:0,n:5},{t:'Blackbird',f:'g',d:'11-02',m:35,n:1},{t:'Cliffs of Dover',f:'g',d:'12-26',m:0,n:7,now:1},{t:'Autumn Leaves',f:'j',d:'10-18',m:62,n:3},{t:'Blue Bossa',f:'j',d:'12-20',m:15,n:4}]
+const F={all:'전체 곡',g:'어쿠스틱 기타',j:'재즈'}
+const O={custom:'사용자 순서',title:'이름순',old:'추가순',new:'추가 역순',recent:'최근 연습순',stale:'오래 안 한 순'},U='아직 안 한 곡'
+let v='A',fol='all',filt=null,open=null,mem={g:'recent'}
+const by=k=>mem[k]||'custom'
+function sort(a,k){a=a.slice();const e=(x,y,s)=>!x.d&&!y.d?0:!x.d?1:!y.d?-1:s*(x.d<y.d?-1:x.d>y.d?1:0)
+ return k==='custom'?a:k==='title'?a.sort((x,y)=>x.t.localeCompare(y.t)):k==='old'?a.sort((x,y)=>x.n-y.n):k==='new'?a.sort((x,y)=>y.n-x.n):a.sort((x,y)=>e(x,y,k==='recent'?-1:1))}
+const inF=k=>S.filter(s=>k==='all'||k==='todo'||s.f===k), todo=s=>s.m===0
+function view(k,ff){let a=inF(k);if(k==='todo'||ff)a=a.filter(todo);return sort(a,by(k))}
+const card=s=>`<li class="${s.now?'now':''}"><b>${s.t}</b><span class="cnt">${['연습 중',s.d&&s.d.replace('-','/')].filter(Boolean).join(' · ')}</span></li>`
+function drop(id,label,cnt,items,cur,name){$(id).innerHTML=`<button class="box" aria-haspopup="listbox" aria-expanded="${open===id}" aria-label="${name} ${label}" onclick="tog('${id}')"><span>${label}${cnt?` <span class="cnt">· ${cnt}</span>`:''}</span><i></i></button>`+(open===id?`<ul class="pop" role="listbox">${items.map(([k,l,c])=>`<li><button role="option" aria-selected="${k===cur}" onclick="pick('${id}','${k}')"><span>${l}</span>${c?`<span class="cnt">${c}</span>`:''}</button></li>`).join('')}</ul>`:'')}
+function draw(){const a=view(fol,filt===fol)
+ const fs=Object.entries(F).map(([k,l])=>[k,l,inF(k).length+'곡']);if(v==='B')fs.splice(1,0,['todo',U,S.filter(todo).length+'곡'])
+ const os=Object.entries(O);if(v==='A')os.push(['todo',U])
+ drop('f1',fol==='todo'?U:F[fol],a.length+'곡',fs,fol,'폴더')
+ drop('s1',filt===fol?U:O[by(fol)],'',os,filt===fol?'todo':by(fol),'정렬')
+ $('list1').innerHTML=a.length?`<ul class="songs">${a.map(card).join('')}</ul>`:`<p class="empty">이 폴더에는 아직 안 한 곡이 없어요.</p><button class="link" onclick="filt=null;draw()">모든 곡 보기</button>`
+ const fa=filt==='all';drop('s2',fa?U:O[by('all')],'',os,fa?'todo':by('all'),'정렬')
+ $('list2').innerHTML=['g','j'].map(k=>{let x=sort(inF(k),by('all'));if(fa)x=x.filter(todo);return `<div class="fold">⌄ ${F[k]}<span class="cnt">${x.length}</span></div>`+(x.length?`<ul class="songs" style="margin:0">${x.map(card).join('')}</ul>`:`<p class="empty" style="margin:0">이 폴더에는 아직 안 한 곡이 없어요.</p>`)}).join('')
+ $('mA').setAttribute('aria-pressed',v==='A');$('mB').setAttribute('aria-pressed',v==='B')
+ $('noteAB').textContent=v==='A'?'A. 정렬 목록 맨 아래에 ‘아직 안 한 곡’을 둡니다. 어느 폴더에서든 그 폴더 안에서 고릅니다.':'B. 폴더 목록에 ‘아직 안 한 곡’ 묶음을 둡니다. 다른 정렬과 함께 쓸 수 있지만 전체에서만 고를 수 있습니다.'}
+function tog(id){open=open===id?null:id;draw();$(id).querySelector('.box').focus()}
+function pick(id,k){open=null;if(id==='f1'){fol=k;filt=null}else{const sc=id==='s2'?'all':fol;if(k==='todo')filt=sc;else{if(filt===sc)filt=null;mem[sc]=k}}draw();$(id).querySelector('.box').focus()}
+function mode(m){v=m;fol='all';filt=null;open=null;draw()}
+function reopen(){fol='all';filt=null;open=null;draw()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){const i=open;open=null;draw();$(i).querySelector('.box').focus()}})
+document.addEventListener('pointerdown',e=>{if(open&&!e.target.closest('.sel')){open=null;draw()}})
+draw()
+</script></html>

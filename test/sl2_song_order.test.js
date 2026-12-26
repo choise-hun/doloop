@@ -29,3 +29,20 @@ test('SL2-U1 moveId: 한 칸·끝으로 옮기기, 범위 밖은 그대로', asy
   assert.deepEqual(moveId(['A', 'B', 'C'], 0, 3), ['A', 'B', 'C']);
   assert.deepEqual(moveId(['A', 'B', 'C'], -1, 0), ['A', 'B', 'C']);
 });
+
+test('YT4 U1 날짜 없는 곡은 뒤로, 동률·원본 순서 유지', async () => {
+  const { sortSongs } = await import('../frontend/src/lib/songOrder.mts');
+  const list = songs('a','z','b','c','d').map((song,i) => ({
+    ...song, lastDate: [null,'2026-01-02','2026-01-02',null,'2025-12-31'][i],
+  }));
+  Object.freeze(list);
+  assert.deepEqual(ids(sortSongs(list, 'recent')), ['z','b','d','a','c']);
+  assert.deepEqual(ids(sortSongs(list, 'stale')), ['d','z','b','a','c']);
+  assert.deepEqual(ids(list), ['a','z','b','c','d']);
+});
+
+test('YT4 U2 0초는 날짜가 있어도 포함, 1초는 제외', async () => {
+  const { isUnpracticed } = await import('../frontend/src/lib/songOrder.mts');
+  assert.equal(isUnpracticed({ totalSeconds: 0, lastDate: '2026-12-26' }), true);
+  assert.equal(isUnpracticed({ totalSeconds: 1, lastDate: null }), false);
+});

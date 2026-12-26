@@ -16,7 +16,8 @@ import { startListDrag } from '../lib/listDrag';
 import { takeOpenCategory } from '../lib/categories';
 import { i18nPick, playlistUrlFrom } from '../lib/community.mts';
 import { deleteConfirmText } from '../lib/episode.mts';
-import { applySubsetOrder, moveId, sortSongs, type SongSortMode } from '../lib/songOrder.mts';
+import { readSongSort, writeSongSort } from '../lib/songSortMemory.mts';
+import { applySubsetOrder, moveId, isUnpracticed, sortSongs, type SongSortMode } from '../lib/songOrder.mts';
 import { ARTIST_FOLDER_PREFIX, CHANNEL_FOLDER_PREFIX, buildArtistGroups, songCredit, isMultiYoutubeInput, type ArtistGroup } from '../lib/smartPaste.mts';
 import {
   DEFAULT_BULK_TITLE_OPTIONS,
@@ -153,6 +154,25 @@ export interface PendingTakeState {
 const UNCATEGORIZED_FOLDER = '__uncategorized';
 // 인라인 곡 목록의 "전체 곡" 가상 선택지(서버 분류 ID와 겹치지 않는다)
 const ALL_FOLDER = '__all';
+
+type SavedPractice = { seq: number; id: string; date: string; seconds: number };
+
+function applyPractice(list: SongDto[], changes: SavedPractice[]) {
+  if (!changes.length) return list;
+  return list.map(song => {
+    let next = song;
+    for (const change of changes) {
+      if (change.id !== song.id) continue;
+      next = { ...next, totalSeconds: next.totalSeconds + change.seconds,
+        lastDate: next.lastDate && next.lastDate > change.date ? next.lastDate : change.date };
+    }
+    return next;
+  });
+}
+
+function initialSort(uid: string | null) {
+  return { uid, modes: readSongSort(uid), filter: null as string | null };
+}
 // LB-3 참조 폴더(커뮤니티 핀) 선택 값 접두사 — 분류 UUID·아티스트 키와 겹치지 않는다
 const PINNED_FOLDER_PREFIX = '__pinned:';
 
@@ -299,7 +319,22 @@ export function PracticePage(): React.ReactElement {
   const [editSongId, setEditSongId] = useState<string | null>(null);
   const [switchingSong, setSwitchingSong] = useState(false);
   // UXP: 정렬(방식 A), 서랍 EDIT·인라인 제목 수정, 이름 일괄 정리, 디자인 통일 확인 모달
-  const [sortMode, setSortMode] = useState<SongSortMode>('custom');
+  const [sortState, setSortState] = useState(() => initialSort(activeUid));
+  const sorting = sortState.uid === activeUid ? sortState : initialSort(activeUid);
+  if (sorting !== sortState) setSortState(sorting);
+
+  // 요청을 보낸 뒤 저장된 값은 응답이 와도 유지한다. 이미 화면에 반영했다면 새 목록에도 적용한다.
+  const saveSeq = useRef(0);
+  const pendingPractice = useRef<SavedPractice[]>([]);
+  const listRead = useRef<{ since: number; applied: SavedPractice[] } | null>(null);
+  const flushPractice = () => {
+    const changes = pendingPractice.current;
+    if (!changes.length) return;
+    pendingPractice.current = [];
+    const read = listRead.current;
+    if (read) read.applied.push(...changes.filter(x => x.seq > read.since));
+    setSongsList(prev => prev && applyPractice(prev, changes));
+  };
   const [drawerEditing, setDrawerEditing] = useState(false);
   const [inlineEditKey, setInlineEditKey] = useState<string | null>(null);
   const [inlineEditVal, setInlineEditVal] = useState('');
@@ -613,6 +648,7 @@ export function PracticePage(): React.ReactElement {
     const current = selectionGuard();
     const pos = cur.ready ? computeCurrentPos() : startAtRef.current;
     const saveUid = auth.getUser()?.id ?? null;
+    const saveGeneration = auth.getSessionGeneration();
     const adding = !cur.song;
     if (adding) setAddingSong({ videoId: cur.videoId, uid: saveUid });
     savingRef.current = true;
@@ -622,6 +658,7 @@ export function PracticePage(): React.ReactElement {
     try {
       const targetSong = cur.song || (await ensureAccountSong());
       if (!current()) return;
+      const date = getTodayStr();
       const r = await apiClient.saveProgress(
         {
           songId: targetSong.id,
@@ -629,14 +666,15 @@ export function PracticePage(): React.ReactElement {
           a: cur.a,
           b: cur.b,
           rate: cur.rate,
-          date: getTodayStr(),
+          date,
           addSeconds: addSec,
           addLoops,
         },
         opts
       );
-      if (!r.keep && (auth.getUser()?.id ?? null) === saveUid &&
-          (cur.song?.id === stRef.current.song?.id && cur.videoId === stRef.current.videoId)) {
+      if (saveUid !== (auth.getUser()?.id ?? null) || saveGeneration !== auth.getSessionGeneration()) return;
+      pendingPractice.current.push({ seq: ++saveSeq.current, id: targetSong.id, date, seconds: r.keep ? 0 : addSec });
+      if (!r.keep && cur.song?.id === stRef.current.song?.id && cur.videoId === stRef.current.videoId) {
         unsavedSecRef.current = Math.max(0, unsavedSecRef.current - addSec);
         unsavedLoopsRef.current = Math.max(0, unsavedLoopsRef.current - addLoops);
       }
@@ -652,7 +690,7 @@ export function PracticePage(): React.ReactElement {
         b: cur.b,
         rate: cur.rate,
         pos,
-        lastDate: getTodayStr(),
+        lastDate: latest.lastDate && latest.lastDate > date ? latest.lastDate : date,
       };
       stRef.current.song = updatedSong;
       setSong(updatedSong);
@@ -919,6 +957,7 @@ export function PracticePage(): React.ReactElement {
     } finally {
       setSwitchingSong(false);
     }
+    flushPractice();
     const canCue = keepYoutube && Boolean(playerRef.current?.cueVideoById) && stRef.current.ready;
     if (!keepYoutube) disposeYoutube();
     const next = {
@@ -1762,6 +1801,8 @@ export function PracticePage(): React.ReactElement {
       return;
     }
     const mySeq = ++songsListReqSeqRef.current;
+    const read = { since: saveSeq.current, applied: [] as SavedPractice[] };
+    listRead.current = read;
     const generation = auth.getSessionGeneration();
     const currentList = () => mySeq === songsListReqSeqRef.current &&
       auth.getUser()?.id === myUid && generation === auth.getSessionGeneration();
@@ -1781,7 +1822,8 @@ export function PracticePage(): React.ReactElement {
       ]);
       if (!currentList()) return;
       if (!categoryOrderPending.current && categoryEpoch === categoryOrderEpoch.current) setCategories(cats);
-      setSongsList(list);
+      pendingPractice.current = pendingPractice.current.filter(x => x.seq > read.since);
+      setSongsList(applyPractice(list, read.applied));
       if (pinned) setPinnedFolders(pinned);
       else if (!opts?.silent || listStatusRef.current !== 'success') setPinnedFolders([]);
       setSongsErr('');
@@ -1821,10 +1863,13 @@ export function PracticePage(): React.ReactElement {
       setSongsErr((e && e.message) || t('practice.songsLoadFailed'));
       setListStatus('error');
       setListUid(myUid);
+    } finally {
+      if (listRead.current === read) listRead.current = null;
     }
   };
 
   const openDrawer = () => {
+    flushPractice();
     setLibOpen(true);
     void loadSongList({ silent: true });
   };
@@ -2214,6 +2259,8 @@ export function PracticePage(): React.ReactElement {
   useEffect(() => {
     if (activeUid === lastUidRef.current) return;
     lastUidRef.current = activeUid;
+    pendingPractice.current = [];
+    listRead.current = null;
     setSmartPasteRaw(null);
     songReqSeqRef.current++;
     songsListReqSeqRef.current++;
@@ -2370,7 +2417,10 @@ export function PracticePage(): React.ReactElement {
     ? orderDraft : null;
   const drawerCategories = categoryDraft ? applySubsetOrder(sortedCategories, categoryDraft.ids) : sortedCategories;
   const songCategoryIds = song?.categoryIds || [];
-  const sortedDrawerSongs = songsList ? sortSongs(songsList, sortMode) : null;
+  const drawerFiltered = sorting.filter === ALL_FOLDER;
+  const drawerMode = sorting.modes.get(ALL_FOLDER) ?? 'custom';
+  const sortedDrawerSongs = songsList && listUid === activeUid ? sortSongs(songsList, drawerMode) : null;
+  const drawerSongs = (list: SongDto[]) => drawerFiltered ? list.filter(isUnpracticed) : list;
   const folders =
     sortedDrawerSongs && listUid === activeUid && drawerCategories.length > 0
       ? (() => {
@@ -2382,7 +2432,7 @@ export function PracticePage(): React.ReactElement {
           }));
           const rest = sortedDrawerSongs.filter((x) => !(x.categoryIds || []).some((id) => known.has(id)));
           if (rest.length > 0) out.push({ id: UNCATEGORIZED_FOLDER, name: t('practice.uncategorized'), songs: rest });
-          return out;
+          return out.map(f => ({ ...f, total: f.songs.length, songs: drawerSongs(f.songs) }));
         })()
       : null;
   const folderIds = folders ? folders.map((f) => f.id) : [];
@@ -2449,12 +2499,34 @@ export function PracticePage(): React.ReactElement {
         : folderId === UNCATEGORIZED_FOLDER
           ? allSongs.filter((x) => !(x.categoryIds || []).some((id) => knownCategoryIds.has(id)))
           : allSongs.filter((x) => (x.categoryIds || []).includes(folderId));
-  const visibleSongs = sortSongs(rawVisibleSongs, sortMode);
-  const sortOptions: Array<{ value: SongSortMode; label: string }> = [
+  const filtered = sorting.filter === folderId;
+  const sortMode = sorting.modes.get(folderId) ?? 'custom';
+  const visibleSongs = sortSongs(filtered ? rawVisibleSongs.filter(isUnpracticed) : rawVisibleSongs, sortMode);
+  const changeSort = (id: string, value: string) => {
+    if (!activeUid || !sameUid(activeUid)) return;
+    flushPractice();
+    cancelDrag();
+    if (value === 'unpracticed') {
+      setSortState({ ...sorting, filter: id });
+      return;
+    }
+    const mode = value as SongSortMode;
+    const modes = new Map(sorting.modes);
+    if (mode === 'custom') modes.delete(id);
+    else modes.set(id, mode);
+    setSortState({ ...sorting, modes, filter: sorting.filter === id ? null : sorting.filter });
+    if (!artistGroupByKey.has(id)) {
+      writeSongSort(activeUid, id, mode, listState === 'success' ? knownCategoryIds : null);
+    }
+  };
+  const sortOptions = [
     { value: 'custom', label: t('practice.sortCustom') },
     { value: 'title', label: t('practice.sortTitle') },
     { value: 'added_asc', label: t('practice.sortAddedAsc') },
     { value: 'added_desc', label: t('practice.sortAddedDesc') },
+    { value: 'recent', label: t('practice.sortRecent') },
+    { value: 'stale', label: t('practice.sortStale') },
+    { value: 'unpracticed', label: t('practice.unpracticed') },
   ];
   const folderName =
     folderId === ALL_FOLDER
@@ -2510,19 +2582,19 @@ export function PracticePage(): React.ReactElement {
         : null;
     return {
       songs: draft ? applySubsetOrder(list, draft.ids) : list,
-      order: editing && sortMode === 'custom' && list.length >= 2 ? { scope, base, draggingId: draft?.id ?? null } : null,
+      order: editing && list.length >= 2 ? { scope, base, draggingId: draft?.id ?? null } : null,
     };
   };
   // 아티스트별 가상 폴더는 저장할 순서가 없어 드래그 핸들을 숨긴다
-  const inlineRows = orderedRows('inline', visibleSongs, editingList && !artistFolder);
+  const inlineRows = orderedRows('inline', visibleSongs, editingList && !artistFolder && !filtered && sortMode === 'custom');
   const renderDrawerSongs = (list: SongDto[], fid: string) => {
-    const rows = orderedRows(`drawer:${fid}`, list, drawerEditing);
+    const rows = orderedRows(`drawer:${fid}`, list, drawerEditing && !drawerFiltered && drawerMode === 'custom');
     return rows.songs.map((x) => renderSongItem(x, fid, false, rows.order));
   };
   const editSong = editingList && editSongId ? allSongs.find((x) => x.id === editSongId) || null : null;
   const catEditTarget = catPopOpen && catEditing && catEditId ? sortedCategories.find((c) => c.id === catEditId) || null : null;
   const currentNotInFolder =
-    listState === 'success' && !pinnedFolder && song != null && !visibleSongs.some((x) => x.id === song.id);
+    listState === 'success' && !pinnedFolder && song != null && !rawVisibleSongs.some((x) => x.id === song.id);
 
   // LB-3 참조 폴더 상세: 고른 폴더·계정이 바뀌면 이전 요청을 버린다(pinnedDetailSeqRef + uid 대조)
   const pinnedSelId = pinnedFolder?.folderId ?? null;
@@ -3388,12 +3460,15 @@ export function PracticePage(): React.ReactElement {
                 <div className={styles.folderSelectRow}>
                   <AppSelect
                     id="folderSelect"
+                    data-align-group="folderSelectors:center-y"
                     className={styles.folderSelect}
                     value={folderId}
                     disabled={listState !== 'success'}
                     ariaLabelledBy="folderSelectLabel folderSelect"
                     options={folderOptions}
                     onChange={(v) => {
+                      flushPractice();
+                      setSortState({ ...sorting, filter: null });
                       setSelectedFolderId(v);
                       setFolderNotice('');
                       cancelDrag();
@@ -3428,15 +3503,13 @@ export function PracticePage(): React.ReactElement {
                   </AppSelect>
                   <AppSelect
                     id="folderSortSelect"
+                    data-align-group="folderSelectors:center-y"
                     className={styles.sortSelect}
-                    value={sortMode}
+                    value={filtered ? 'unpracticed' : sortMode}
                     disabled={listState !== 'success' || Boolean(pinnedFolder)}
                     ariaLabel={t('practice.sortLabel')}
                     options={sortOptions}
-                    onChange={(v) => {
-                      setSortMode(v as SongSortMode);
-                      cancelDrag();
-                    }}
+                    onChange={(v) => changeSort(folderId, v)}
                   />
                 </div>
               </div>
@@ -3519,6 +3592,15 @@ export function PracticePage(): React.ReactElement {
                   ) : (
                     <p className="note">{t('practice.folderLoading')}</p>
                   )
+                ) : filtered && rawVisibleSongs.length > 0 && !visibleSongs.length ? (
+                  <>
+                    <p className="note">{folderId === ALL_FOLDER ? t('practice.emptyUnpracticedAll') : t('practice.emptyUnpracticedFolder')}</p>
+                    <button type="button" className={styles.uBtn} onClick={() => {
+                      flushPractice();
+                      setSortState({ ...sorting, filter: null });
+                      document.getElementById('folderSortSelect')?.focus();
+                    }}>{t('practice.showAllSongs')}</button>
+                  </>
                 ) : visibleSongs.length === 0 ? (
                   <p className="note">
                     {folderId === ALL_FOLDER ? t('practice.folderEmptyAll') : t('practice.folderEmptyFolder')}
@@ -3592,18 +3674,15 @@ export function PracticePage(): React.ReactElement {
           </button>
           {urlError && <span className={styles.ppSyncErr} id="urlError" role="alert">{t('practice.ytUrlReadFailed')}</span>}
         </form>
-        {apiClient.isLoggedIn() && songsList && songsList.length > 0 && (
+        {listState === 'success' && songsList && songsList.length > 0 && (
           <div className={styles.drawerSortRow}>
             <AppSelect
               id="drawerSortSelect"
               className={styles.drawerSortSelect}
-              value={sortMode}
+              value={drawerFiltered ? 'unpracticed' : drawerMode}
               ariaLabel={t('practice.sortLabel')}
               options={sortOptions}
-              onChange={(v) => {
-                setSortMode(v as SongSortMode);
-                cancelDrag();
-              }}
+              onChange={(v) => changeSort(ALL_FOLDER, v)}
             />
             {/* 편집 중에만 쓰는 이름 정리는 정렬 줄에 둔다: 머리줄이 제목·수정 중·완료·닫기로 한 줄에 들어가게 */}
             {drawerEditing && (
@@ -3626,7 +3705,7 @@ export function PracticePage(): React.ReactElement {
         <ul className={`pp-songs ${styles.ppSongs}`} id="songs">
           {!apiClient.isLoggedIn() ? (
             <li className={`note ${styles.ppSongNote}`}>{t('practice.drawerLoginPrompt')}</li>
-          ) : songsList === null ? (
+          ) : listUid !== activeUid || songsList === null ? (
             <li className={`note ${styles.ppSongNote}`}>{t('practice.loading')}</li>
           ) : songsErr ? (
             <li className={`note ${styles.ppSongNote}`}>{songsErr}</li>
@@ -3665,7 +3744,7 @@ export function PracticePage(): React.ReactElement {
                   {isOpen && (
                     <ul className={`${styles.ppSongs} ${styles.ppFolderSongs}`}>
                       {f.songs.length === 0 ? (
-                        <li className={`note ${styles.ppSongNote}`}>{t('practice.drawerEmptyCategory')}</li>
+                        <li className={`note ${styles.ppSongNote}`}>{f.total ? t('practice.emptyUnpracticedFolder') : t('practice.drawerEmptyCategory')}</li>
                       ) : (
                         renderDrawerSongs(f.songs, f.id)
                       )}
@@ -3676,8 +3755,10 @@ export function PracticePage(): React.ReactElement {
             })
           ) : songsList.length === 0 ? (
             <li className={`note ${styles.ppSongNote}`}>{t('practice.drawerEmptySongs')}</li>
+          ) : drawerFiltered && !songsList.some(isUnpracticed) ? (
+            <li className={`note ${styles.ppSongNote}`}>{t('practice.emptyUnpracticedAll')}</li>
           ) : (
-            renderDrawerSongs(sortedDrawerSongs || songsList, ALL_FOLDER)
+            renderDrawerSongs(drawerSongs(sortedDrawerSongs || songsList), ALL_FOLDER)
           )}
         </ul>
       </aside>
