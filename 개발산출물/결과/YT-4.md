@@ -58,7 +58,7 @@ Q1~Q13·F1~F5의 **사용자 판정은 대기**다.
 
 ## PR · CI · 리뷰
 
-PR을 연 뒤 이 절에 적는다.
+[PR #190](https://github.com/choise-hun/doloop/pull/190) (`full-e2e` 라벨). 제품 head `13a61277`, [run 51918889565](https://github.com/choise-hun/doloop/actions/runs/51918889565) 성공(E2E 16조각 포함, Kotlin job은 서버 무변경이라 건너뜀). 같은 커밋의 실패 표시는 라벨 때문에 취소된 [run 51918888849](https://github.com/choise-hun/doloop/actions/runs/51918888849)의 것이다. Codex 코드 리뷰 지적 0건([코멘트](https://github.com/choise-hun/doloop/pull/190#issuecomment-8088179787)). 이 문서 커밋 뒤의 CI는 PR에서 확인한다.
 
 ## 머지 뒤 할 일
 

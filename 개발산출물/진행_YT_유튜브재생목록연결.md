@@ -383,7 +383,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ## YT-4 4단계 — 2026-12-26 Mac 주니어(Claude)
 
 - 시작 확인: 인계 14개·HEAD·origin/main `98108e4d`·gh choise-hun 일치, 열린 PR 0건. 승인 D1~D6과 §3.4·§3.5를 코드·시험과 대조했고 제품 수정은 없다.
-- 전체 회귀 1회: Node 682 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,877 통과. 로컬 390·1280px 조작 확인. 상세와 PR·CI·리뷰는 [결과/YT-4.md](결과/YT-4.md).
+- 전체 회귀 1회: Node 682 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,877 통과. 로컬 390·1280px 조작 확인. 상세와 PR·CI·리뷰는 [결과/YT-4.md](결과/YT-4.md). [PR #190](https://github.com/choise-hun/doloop/pull/190) 제품 head `13a61277` CI 통과, Codex 지적 0건.
 - **완료 이동 보류:** 구현 Step은 모두 끝났지만 첫 정기 cron(12/27 00:15 KST)의 200·`links`를 아직 볼 수 없다. 만료 처리(YT-3a)가 운영에서 도는 증거이므로 확인 전에는 이 파일을 `완료/`로 옮기지 않는다.
 
 ### 다음 행동 — YT 마감 확인
