@@ -28,7 +28,7 @@
 
 ## PR·CI·리뷰
 
-게시 뒤 기록.
+[PR #188](https://github.com/choise-hun/doloop/pull/188), head `6d44f14`(제품 코드). [run 51909009197](https://github.com/choise-hun/doloop/actions/runs/51909009197) 6/6 통과(Node·Kotlin·Docker·E2E 스모크). 화면 변경이 없어 `full-e2e`는 붙이지 않았다. Codex 코드 리뷰 지적 0건. 이 문서 커밋 뒤의 CI는 PR에서 확인한다.
 
 ## 미실행
 
