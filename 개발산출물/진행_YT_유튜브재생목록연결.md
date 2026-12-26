@@ -36,9 +36,61 @@
 export JAVA_HOME=$(/usr/libexec/java_home -v 21); ./gradlew -Pkotlin.incremental=false cleanTest assemble test --tests 'ulevelp.song.Playlist*' --tests 'ulevelp.song.YoutubeDataPlaylistClientTest' --tests 'ulevelp.db.DatabaseMigrationAndIntegrityTest' --tests 'ulevelp.practicesettings.InstrumentPracticeSettingsTest' --tests 'ulevelp.community.*'
 ```
 
-## 다음 행동
+## YT-1 종료 시점
 
 - 2026-12-26 Mac Claude 주니어 4단계: 검토(수정 없음), 전체 회귀 Node 677·Kotlin 534·E2E 1,813 통과. 상세는 [결과](결과/YT-1.md). [PR #185](https://github.com/choise-hun/doloop/pull/185) CI 6개 통과·리뷰 지적 0건. 명세 원본은 내용 변경 없이 커밋.
-- 다음: 사용자 PR 머지 → `YT-2` 화면 시안·화면계약 확정(명세 §6) 뒤 구현. 머지는 사용자 담당이다.
+- PR #185 머지 확인은 아래 YT-2 기록 참조.
 - 실제 YouTube 계정의 항목 수 반영 지연·운영 할당량·실제 노션 전송·운영 DB 미검증. YT-2 화면과 YT-3 값 구분·만료 작업은 미구현이다. 확인 사이에 자동 공개를 켰다 꺼서 서버가 관찰하지 못한 경우에는 §5.3대로 비공개 상태에서 반영될 수 있다.
 - YT-1 운영 배포일 미정. 배포 시 여기에 일자를 기록하고 **배포 후 21일 이내 YT-3 만료 처리 배포**를 확인한다. 기한을 못 지키면 명세 §4의 연결 중지·기록 정리 조건을 적용해야 한다. 이번 세션에는 실행하지 않았다.
+
+## YT-2 시안 검토 · 2026-12-26 Mac 시니어
+
+- 사용자 지정 선행 절차 완료. 작업 전 `step/YT-1` 깨끗함. `gh api user` choise-hun, `gh pr view 185 --json state,mergedAt,baseRefName,mergeCommit` main MERGED(03:20:32 UTC). `git switch main` → `git pull --ff-only`(e53b65d6 → 78758615) → `git merge-base --is-ancestor 78758615525a7160e32a2ea01b6fd516bb7d9d36 HEAD` → `git switch -c step/YT-2` 성공. 게시 없음.
+- 인수인계 §2와 루트 진행 파일 3건 대조. CD에는 PracticePage 언급이 없고 DC의 수정 기록은 완료한 DC-3a·3b 등 과거 작업이다. 열린 PR 없음. 문서상 동시 수정 없음. 구현 전 다시 확인한다.
+- [YouTube 공식 도움말 Android](https://support.google.com/youtube/answer/3127309?co=GENIE.Platform%3DAndroid&hl=ko)와 [iOS](https://support.google.com/youtube/answer/3127309?co=GENIE.Platform%3DiOS&hl=ko) 확인. 소유자가 프로필 사진 → 재생목록 → 모두 보기 → 대상 → 수정 → 공개 범위 → 일부 공개 → 저장. PC의 Studio 경로와 링크 소지자의 열람·재공유 가능성도 반영했다. 실제 계정 설정 변경 없음.
+- [HTML 시안](명세/YT-2_시안.html) 01 기존 가져오기 선택·안내·오류, 02 분류 상태 6종·메뉴·해제, 03 공개 전 안내, 04 한도와 미조회 수 분리, 05 검색 위치 A/B. 새 탭 동작은 시안에서 모의 처리한다. 근거는 명세 §1·§2.2·§3.4·§5.4·§6, frontend/src 기준 components/community/PlaylistImportModal.tsx:189–356, pages/HomePage.tsx:919, pages/PracticePage.tsx:3314–3392,3872, components/community/MySharesPanel.tsx:105–122,196–227, components/layout/GlobalSearch.tsx:223–245.
+- 사용자 답변 “확정”으로 01~04 배치·문구와 05 추천 A안 확정. 기본 해제, 찾지 못하면 안내 펼침, 폴더 머리 ⋯ 및 비정상 상태만 표시, 공개·자동 연동 켜기와 해제 전 확인, 한도·미조회 분리. 검색어가 있으면 앱 결과와 무관하게 입력 아래 외부 링크를 둔다. B는 비교용이다.
+- [화면계약](명세/화면계약_유튜브재생목록연결.md) §1~6 작성. 승인된 HTML은 원형 유지. 서버 응답상 간격 내 200은 전체 확인 증거가 아니며 linked만 늘면 새 곡 알림 없이 갱신한다. 문서 상대 링크·근거 ID·UTF-8/LF·공백 및 git 범위 확인. 제품·테스트·서버 변경, 빌드·회귀·배포, YT-3·4 미실행.
+
+## 다음 행동 — YT-2 시니어 구현
+
+- 같은 Mac `step/YT-2`의 미커밋 시안·계약·진행 기록을 보존한다. #185 머지와 main 동기화는 완료했다. 현 브랜치·변경과 활성 진행 파일의 PracticePage.tsx 충돌을 재확인한다.
+- 화면계약 §6에 따라 배치 spec 실패 확인 → 승인 화면 및 YT-1 호출 구현 → 타깃 테스트·웹 빌드 산출물·로컬 조작과 캡처 검토 → 진행 기록·주니어 4단계 인계. 전체 회귀·커밋·push·PR·CI·결과 파일은 주니어 범위다. 서버 계약 변경·배포·YT-3·4 제외.
+
+## YT-2 시니어 구현 · 2026-12-26 Mac
+
+- 사용자 지시로 위 다음 행동을 실행했다. 시작과 종료 모두 `step/YT-2`, HEAD `78758615525a7160e32a2ea01b6fd516bb7d9d36`. 기존 진행 기록에 이어 썼고 미추적 시안·화면계약은 그대로다. 인수인계의 YT-1 머지 대기 표시는 위 머지 확인 기록으로 대체한다. 활성 CD·DC·YT 기록, `git worktree list`, `gh pr list --state open`(0건), `lsof` 및 편집 직전 PracticePage.tsx SHA-1 `420fed8b2b86c9ecb73e5095502e4074a94f0895` 재확인. 동시 변경 징후 없음.
+- 입력은 [구현명세 §5.4·6](명세/YT_구현명세.md), [시안 01~04·05 A](명세/YT-2_시안.html), [화면계약 §1~6](명세/화면계약_유튜브재생목록연결.md). 서버 SongRoutes.kt:134–181, PlaylistLinkService.kt:22–30,192–198과 대조. 소스는 아래 frontend/src 기준 15개, 테스트는 4개다. 서버·DB·의존성 변경 없음.
+
+### 파일별 변경과 문자열
+
+- `lib/apiClient.ts` PlaylistLinkDto 및 결과 link·notRead, 기존 분류/새 분류 두 요청에 keepLinked 전달. 로그인 GET playlist-links, POST sync(자동 {}, 직접 linkId·force:true), DELETE ID와 200/204·AbortSignal 처리. links 배열이 아닌 응답은 Invalid playlist links / Invalid playlist sync 오류로 처리한다. `lib/community.mts` CATEGORY_AUTO_SHARED, PLAYLIST_ALREADY_LINKED, CATEGORY_ALREADY_LINKED, PLAYLIST_LINK_LIMIT_EXCEEDED, PLAYLIST_TOO_LARGE 개별 매핑.
+- `components/community/PlaylistImportModal.tsx` URL마다 체크 해제, 단일 곡의 분류 변경 여부와 체크 분리, 미제출 변경 폐기 확인, 계정 변경·닫기·재개방 뒤 응답 및 busy 해제 차단, 입력·오류·완료 초점. 자동 가져오기·한도와 일부 공개 방법 독립 펼침, Free 문구 이동, 404 자동 펼침. 결과 본문 전환, 연결 성공만 표기, 0곡 포함, skippedLimit에서 notRead 제외 후 양수일 때만 미조회 행. 단일 곡·취소·제출 순서, 완료 시 닫기만 표시. HOME 기존 분류 갱신 유지.
+- `components/community/usePlaylistDismiss.ts` 신규. 같은 URL의 뒤로가기와 Esc를 현재 확인·메뉴·창에서 처리하고 분류 선택기 Esc는 그대로 둔다. 닫힘 이력 정리 후 단일 곡을 연다. `components/community/MySharesPanel.tsx` 기존 권한·이름 검사 후 공개/자동 연동을 켤 때만 선조회. 실패·취소 시 쓰기 0, 제목과 스위치 보존, 연결되면 행 아래 두 결과를 알리고 확정 후 해당 요청만 수행한다. 취소 시 스위치, 이름 요구 시 기존 입력으로 복귀. 한글 받침에 따라 을/를을 선택한다. `components/community/Community.module.css` 행 정렬, 경고, 체크·안내 44px, 짧은 창 스크롤, 버튼 곡률·강조·포커스, 결과 수치 오른쪽 정렬.
+- `pages/PracticePage.tsx`, `pages/PracticePage.module.css` 소유 분류만 매칭, EDIT 옆 관리와 선택기 아래 상태 배치, 가져온 뒤 조용한 갱신 및 연결 재조회. 목록 응답에 세션 세대 검사, 조용한 조회 실패 시 기존 곡·참조 목록 유지. `components/practice/usePlaylistLinks.tsx`, `components/practice/PlaylistLinks.module.css` 신규. 첫 성공 뒤 GET·sync와 visible 복귀 확인, sync 전체 links 우선, 변경분이 있으면 목록 재조회, 새 곡만 알림. 6개 상태, 직접 확인과 중복 차단, 키보드 메뉴·짧은 창 위쪽 배치, 해제 확인·취소·204, 404 재조회, 요청 중단·세션·연결·선택 분류 검사. `components/layout/GlobalSearch.tsx`, `components/layout/NavPopover.module.css` 공백 제거한 입력이 있을 때 앱 결과 위에 44px 링크. 두 외부 링크 모두 값만 encodeURIComponent, 새 탭·noopener noreferrer, 클릭 전 전송 없음.
+- `lib/i18n/ko.mts`, `lib/i18n/en.mts`, `lib/i18n/ja.mts` 동일 키 3개 언어. 기존 단문 playlist.done 제거, notFound 주소·공개 범위 안내 변경. **문자열 전수 범위**는 각 사전 playlist.keep부터 playlist.auto까지다. keep/limits/timing/conditions(앱 종료 중 미확인 포함), help/mobile/desktop/privacy/later, err.notFound/autoShared/duplicate/occupied/max/large, total/connected/existing/unavailable/skipped/unread, manage/check/checking/checked/external/search/removing/unlink/ask/consequence/removed/missing/failed/added, limit/shared/notFound/tooLarge/error, publishAsk/publishAskVowel/autoAsk/warning/publish/auto. 기본 문구는 화면계약 §4와 시안, 처리 중·요청 종료·실패·해제 후 안내 포함. 기존 취소·닫기·폐기 문구 재사용.
+- `test/e2e/layout/playlist-links.spec.js` 신규 19건. `test/e2e/community.spec.js` CM-6 요청 false와 0 미조회 시 결과 세 행·순서 검증. `test/e2e/support/community-fixtures.js` 결과 필드, `test/e2e/support/mock-app.js` 미연결 GET·sync 기본 응답 추가.
+
+### 실행 결과와 화면 검토
+
+- 배치 먼저 `npx playwright test layout/playlist-links -g 390` 종료 1, 기존 미리보기 표시 후 #playlistKeepLinked 없음 확인(`/tmp/yt2-red.log`). 첫 구현 G9a 곡률 혼용·CM-8 단일 곡 이동, 공유 초점과 409 복구, 다국어 키/변수·동적 참조, DR-6 불필요한 20px 선언을 수정했다. 검증 기준 변경·skip 없음.
+- RemoteBuild verify는 Node 전체를 포함하므로 이번 제한에 따라 Mac 로컬 표준 웹 빌드와 명시 필터만 사용했다. 아래 최종 3개 명령 종료 0. 각각 `/tmp/yt2-build-final.log`, `/tmp/yt2-node-final.log`, `/tmp/yt2-e2e-final.log`. Node **34/34**, Chromium **42/42**, 실패·건너뜀 0. Vite CJS·config.js·500kB 초과 청크 경고. dist/index.html 참조와 실파일, 번들 내 신규 UI 식별자 확인. index-CWuBLb5q.js SHA-256 `145903466071fe9bcc05e53aa8374258be970deb74f3cdcfe47b6801f769b1a6`, index-ilUbW-1K.css `ecfe2a1e746e0bf2364ce23a80a8d5e39869e202f85008a5f7b218ab3d413e37`.
+
+```sh
+npm run build >/tmp/yt2-build-final.log 2>&1
+node --test test/i18n.test.js test/m223_community.test.js test/design_rules.test.js >/tmp/yt2-node-final.log 2>&1
+LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js community.spec.js global-nav.spec.js home-states.spec.js -g 'YT-2|PF3-| CM-(6|7|8|11)\b|WF-1|UR2S-|CMR2-15|G04 가져오기' --fully-parallel --workers=4 >/tmp/yt2-e2e-final.log 2>&1
+```
+
+- 로컬 server.js가 제공한 dist를 Playwright Chromium에서 실제 클릭·키 입력으로 확인했다. 앱 API·계정·외부 이동은 모의 응답이다. 390·768·1150·1280px 공통 검사와 01~05, 390×420 다크·404, 768×360 메뉴, 한도 20−12=8, 0곡·중복 제출·늦은 응답, 취소·뒤로가기·하위 Esc, linked만 증가·실패 보존, 6종 상태·간격 내 200·404, A→B 및 해제 후 응답, 공유 취소·실패와 두 확정, 검색 공백·한글·특수문자·결과 있음/없음/부분 실패·새 탭 검사. 별도 `node /tmp/yt2-local.cjs` 종료 0(`/tmp/yt2-local.log`). 390px Pro PLAYER에서 기존 재즈 선택·체크·제출·닫기·폴더 선택·목록 외부 열기 조작. Free 안내와 영상 없는 단일 곡 버튼 없음, cat-1·keepLinked:true 1회, 클릭한 뒤 PL1 외부 요청 1회, pageerror 0.
+- [시안·로컬 같은 폭 대조판](../test-results/layout-shots/yt2-review.html)과 `test-results/layout-shots/yt2-{폭}-{01,02,02-confirm,03,04,05}[-ref].png` 및 404·dark·short·pro는 Mac 로컬 증거이며 Git 제외다. `node /tmp/yt2-review.cjs`로 시안 캡처와 비교판 생성, 이미지 52개 누락 0. 구현자 육안 검토에서 폴더 EDIT 옆 ⋯와 메뉴, 선택기 아래 사유·해제, 공개 행 아래 두 문장, 결과 숫자 열, 검색 입력 바로 아래 링크 확인. 시안은 검토용 모음, 제품은 기존 창·분류 기본값과 실제 화면 맥락을 유지하고 테스트 데이터가 다르다. 짧은 창의 긴 안내는 본문 스크롤로 제출까지 도달한다. 미리보기 후 연결 3회, 폴더 확인 2회·해제 3회, 공개 확정 2회. Q1~Q13·F1~F5 사용자 판정 대기, 자체 채점하지 않았다.
+- 미실행 범위는 실계정 YouTube·실서버·실기기·전체 회귀·Git 게시·CI·배포·YT-3·4. YT-1 서버 선행 필요. 서버 확인 사이 공개 경합과 운영 기한은 위 YT-1 제한을 따른다.
+
+## 다음 행동 — YT-2 주니어 4단계 (중간 step 끝)
+
+- 현재 브랜치의 기존 시안·화면계약·진행 파일 및 위 변경 19개, 총 22개를 보존·검토한다. 기존 시안 재승인은 필요 없다. 화면 비교판을 사용자 판정에 제공하고 결과에 기록한다. 전체 회귀는 이 단계에서 1회, 결과 파일과 진행·인수인계 갱신, 해당 작업만 커밋·push·main PR 후 `bash ~/config/bin/pr-wait.sh <PR 번호>`로 최신 CI와 리뷰 판정까지 수행한다. 머지·배포·서버 계약 변경·YT-3·4는 제외한다.
+
+## YT-2 주니어 4단계 · 2026-12-26 Mac
+
+- 03 공개 경고의 줄바꿈·글자색·단어 끊김 3건만 수정(ko·en·ja 문자열, `Community.module.css`). 전체 회귀 Node 677·Kotlin 성공·E2E 1,832 통과, 수정 뒤 영향 E2E 294 통과. 상세·PR·CI는 [결과](결과/YT-2.md).
+- 다음: PR 머지 → YT-3 명세(시니어). YT-1 운영 배포 전후 21일 기한을 확인한다. Q1~Q13·F1~F5 사용자 판정 대기.

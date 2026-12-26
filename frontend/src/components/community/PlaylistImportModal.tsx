@@ -1,12 +1,13 @@
 // frontend/src/components/community/PlaylistImportModal.tsx
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   apiClient,
   type CategoryDto,
   type PlaylistImportResultDto,
   type PlaylistPreviewDto,
 } from '../../lib/apiClient';
-import type { MeProfile } from '../../lib/auth';
+import { usePlaylistDismiss } from './usePlaylistDismiss';
+import { auth, type MeProfile } from '../../lib/auth';
 import { communityErrorKey } from '../../lib/community.mts';
 import { json } from '../../lib/security';
 import { t } from '../../lib/i18n.mts';
@@ -68,8 +69,34 @@ export function PlaylistImportModal({
   // WF-1: 사용자가 분류 선택·이름을 직접 바꿨는지. 바꿨으면 바깥 클릭으로 닫지 않고, "이 곡만 열기"도 그 분류를 따른다
   const [touched, setTouched] = useState(false);
 
+  const [keepLinked, setKeepLinked] = useState(false);
+  const help = useRef<HTMLDetailsElement>(null);
+  const card = useRef<HTMLFormElement>(null);
+  const generation = auth.getSessionGeneration();
+  const afterClose = usePlaylistDismiss(Boolean(url), cancel);
+  useLayoutEffect(() => {
+    if (!url) return;
+    const caller = document.activeElement;
+    const off = auth.onChange(() => {
+      if (auth.getSessionGeneration() !== generation) close();
+    });
+    return () => {
+      off();
+      ++pvSeq.current;
+      if (caller instanceof HTMLElement) caller.focus({ preventScroll: true });
+      if (document.activeElement === document.body) document.getElementById('libBtn')?.focus();
+    };
+  }, [url]);
+
+  useLayoutEffect(() => {
+    if (!url || busyRef.current) return;
+    if (err?.key === 'playlist.err.notFound' && help.current) help.current.open = true;
+    const selector = err ? '#playlistErrMsg' : preview && !result ? 'input:not(:disabled)' : '#playlistClose';
+    card.current?.querySelector<HTMLElement>(selector)?.focus();
+  }, [url, preview, result, err]);
+
   // S4 가져오기 모달 — 미리보기는 url별 seq, 가져오기는 busy 가드, 닫으면 둘 다 무효
-  useEffect(() => {
+  useLayoutEffect(() => {
     const my = ++pvSeq.current;
     busyRef.current = false;
     setBusy(false);
@@ -77,6 +104,7 @@ export function PlaylistImportModal({
     setResult(null);
     setErr(null);
     setTouched(false);
+    setKeepLinked(false);
     if (!url) {
       setLoading(false);
       return;
@@ -109,6 +137,12 @@ export function PlaylistImportModal({
       });
   }, [url]);
 
+  function cancel() {
+    if (!busyRef.current && !result && (touched || keepLinked) && !window.confirm(t('notes.ws.discard'))) return false;
+    close();
+    return true;
+  }
+
   function close() {
     ++pvSeq.current;
     busyRef.current = false;
@@ -118,6 +152,7 @@ export function PlaylistImportModal({
     setErr(null);
     setLoading(false);
     setTouched(false);
+    setKeepLinked(false);
     onClose();
   }
 
@@ -126,8 +161,10 @@ export function PlaylistImportModal({
     if (busyRef.current) return;
     // 가져오기를 이미 끝냈으면 분류는 그때 만들어졌다 — 다시 만들지 않고 열기만 한다
     if (!touched || !preview || result) {
+      afterClose.current = () => {
+        if (auth.getSessionGeneration() === generation) onOnlyThis?.(vid);
+      };
       close();
-      onOnlyThis?.(vid);
       return;
     }
     busyRef.current = true;
@@ -173,8 +210,10 @@ export function PlaylistImportModal({
         await apiClient.songs.update(song.id, { categoryIds: [...ids, catId] });
         if (!alive()) return;
       }
+      afterClose.current = () => {
+        if (auth.getSessionGeneration() === generation) onOnlyThis?.(vid, restore);
+      };
       close();
-      onOnlyThis?.(vid, restore);
     } catch (eObj) {
       if (alive()) setErr(communityErrorKey(eObj));
     } finally {
@@ -188,7 +227,7 @@ export function PlaylistImportModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busyRef.current || !preview || !url) return;
+    if (busyRef.current || !preview || !url || result) return;
     busyRef.current = true;
     setBusy(true);
     setErr(null);
@@ -197,8 +236,8 @@ export function PlaylistImportModal({
       const name = categoryName.trim();   // 비우면 서버 기본 이름(재생목록 제목 앞 20자) — 빈 문자열은 400
       const r = await apiClient.songs.importPlaylist(
         choice === 'new'
-          ? name ? { url, newCategory: true, categoryName: name } : { url, newCategory: true }
-          : { url, categoryId },
+          ? name ? { url, keepLinked, newCategory: true, categoryName: name } : { url, keepLinked, newCategory: true }
+          : { url, keepLinked, categoryId },
       );
       if (my !== pvSeq.current) return;
       setResult(r);
@@ -206,8 +245,10 @@ export function PlaylistImportModal({
     } catch (eObj) {
       if (my === pvSeq.current) setErr(communityErrorKey(eObj));
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      if (my === pvSeq.current) {
+        busyRef.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -226,17 +267,17 @@ export function PlaylistImportModal({
       aria-labelledby="playlistModalTitle"
       onClick={(e) => {
         // WF-1: 입력을 바꿨거나 처리 중이면 바깥 클릭으로 닫지 않는다(취소 버튼으로만 닫힘)
-        if (e.target === e.currentTarget && !touched && !busy) close();
+        if (e.target === e.currentTarget && !touched && !keepLinked && !busy) close();
       }}
     >
-      <form className={styles.sheetCard} onSubmit={(e) => void submit(e)}>
+      <form key={url} ref={card} className={styles.sheetCard} onSubmit={(e) => void submit(e)}>
         <h3 id="playlistModalTitle" className={styles.sheetTitle}>
           {t('playlist.title')}
         </h3>
 
         {loading ? <p className={styles.sheetMeta}>{t('playlist.loading')}</p> : null}
 
-        {preview ? (
+        {preview && !result ? (
           <>
             <p id="playlistSummary" className={styles.sheetDesc}>
               {t('playlist.summary', {
@@ -246,16 +287,10 @@ export function PlaylistImportModal({
               })}
             </p>
 
-            {isFree ? (
-              <p id="playlistFreeNotice" className={styles.freeNotice}>
-                {t('playlist.freeNotice')}
-              </p>
-            ) : null}
-
-            <div className={styles.radioGroup}>
+            <fieldset disabled={busy} className={styles.radioGroup}>
               {categories.length > 0 ? (
                 <div className={styles.radioRow}>
-                  <label className={styles.radioLabel} htmlFor="playlistChoiceExisting">
+                  <label data-align-group="playlist:left" className={styles.radioLabel} htmlFor="playlistChoiceExisting">
                     <input
                       id="playlistChoiceExisting"
                       type="radio"
@@ -279,7 +314,7 @@ export function PlaylistImportModal({
               ) : null}
 
               <div className={styles.radioRow}>
-                <label className={styles.radioLabel} htmlFor="playlistChoiceNew">
+                <label data-align-group="playlist:left" className={styles.radioLabel} htmlFor="playlistChoiceNew">
                   <input
                     id="playlistChoiceNew"
                     type="radio"
@@ -309,29 +344,46 @@ export function PlaylistImportModal({
                   </p>
                 ) : null}
               </div>
-            </div>
+              <label className={styles.keep} data-align-group="playlist:left">
+                <input id="playlistKeepLinked" type="checkbox" checked={keepLinked}
+                  onChange={e => setKeepLinked(e.target.checked)} />
+                {t('playlist.keep')}
+              </label>
+            </fieldset>
+            <details>
+              <summary>{t('playlist.limits')}</summary>
+              <p>{t('playlist.timing')}</p>
+              <p>{t('playlist.conditions')}</p>
+              {isFree && <p id="playlistFreeNotice" className={styles.freeNotice}>{t('playlist.freeNotice')}</p>}
+            </details>
           </>
         ) : null}
 
-        {err ? (
-          <p id="playlistErrMsg" role="alert" className="msg err">
-            {t(err.key as any, err.vars)}
+        {err && <p id="playlistErrMsg" tabIndex={-1} role="alert" className="msg err">
+          {t(err.key as any, err.vars)}
+        </p>}
+        {!result && (preview || err?.key === 'playlist.err.notFound') && (
+          <details ref={help}>
+            <summary>{t('playlist.help')}</summary>
+            <p>{t('playlist.mobile')}</p>
+            <p>{t('playlist.desktop')}</p>
+            <p><strong>{t('playlist.privacy')}</strong> {t('playlist.later')}</p>
+          </details>
+        )}
+        {result && <>
+          <p id="playlistDoneMsg" role="status" className={styles.total}>
+            {t('playlist.total', { n: result.imported })}{result.link && ' · ' + t('playlist.connected')}
           </p>
-        ) : null}
-
-        {result ? (
-          <p id="playlistDoneMsg" role="status" className="msg ok">
-            {t('playlist.done', {
-              imported: result.imported,
-              have: result.alreadyInLibrary,
-              skip: result.skippedLimit,
-              gone: result.skippedUnavailable,
-            })}
-          </p>
-        ) : null}
+          <dl className={styles.counts}>
+            <dt>{t('playlist.existing')}</dt><dd>{result.alreadyInLibrary.toLocaleString()}</dd>
+            <dt>{t('playlist.unavailable')}</dt><dd>{result.skippedUnavailable.toLocaleString()}</dd>
+            <dt>{t('playlist.skipped')}</dt><dd>{(result.skippedLimit - result.notRead).toLocaleString()}</dd>
+            {result.notRead > 0 && <><dt>{t('playlist.unread')}</dt><dd>{result.notRead.toLocaleString()}</dd></>}
+          </dl>
+        </>}
 
         <div className={styles.modalFoot}>
-          {singleVideoId && onOnlyThis ? (
+          {!result && singleVideoId && onOnlyThis ? (
             <button
               type="button"
               id="playlistOnlyThis"
@@ -342,6 +394,9 @@ export function PlaylistImportModal({
               {t('playlist.onlyThis')}
             </button>
           ) : null}
+          <button type="button" id="playlistClose" className={result ? 'pillBtn' : 'ghostBtn'} onClick={cancel}>
+            {t(result ? 'folder.close' : 'playlist.cancel')}
+          </button>
           {preview && !result ? (
             <button
               type="submit"
@@ -352,9 +407,6 @@ export function PlaylistImportModal({
               {t('playlist.submit')}
             </button>
           ) : null}
-          <button type="button" id="playlistClose" className="ghostBtn" onClick={close}>
-            {t('playlist.cancel')}
-          </button>
         </div>
       </form>
     </div>

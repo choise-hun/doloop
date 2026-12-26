@@ -245,6 +245,8 @@ async function mockApp(page, opts = {}) {
       return json(route, { songs });
     });
   }
+  await page.route('**/api/v1/songs/playlist-links', route => json(route, { links: [] }));
+  await page.route('**/api/v1/songs/playlist-links/sync', route => json(route, { links: [], imported: 0, linked: 0 }));
   if (opts.sessions !== undefined) {
     await page.route((url) => url.pathname === '/api/v1/sessions' || url.pathname === '/api/v1/sessions/', (route) => json(route, opts.sessions));
   }

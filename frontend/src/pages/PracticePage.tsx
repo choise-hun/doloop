@@ -37,6 +37,7 @@ import { Sheet } from '../components/common/Sheet';
 import controls from '../components/common/controls.module.css';
 import { DIALOG_FOCUSABLE, PlayerDialog } from '../components/practice/PlayerDialog';
 import { DialogCloseButton, IconButton, NavIcon } from '../components/common/IconButton';
+import { usePlaylistLinks } from '../components/practice/usePlaylistLinks';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
 import { getLang, t } from '../lib/i18n.mts';
 import styles from './PracticePage.module.css';
@@ -1755,6 +1756,9 @@ export function PracticePage(): React.ReactElement {
       return;
     }
     const mySeq = ++songsListReqSeqRef.current;
+    const generation = auth.getSessionGeneration();
+    const currentList = () => mySeq === songsListReqSeqRef.current &&
+      auth.getUser()?.id === myUid && generation === auth.getSessionGeneration();
     const categoryEpoch = categoryOrderEpoch.current;
     if (!opts?.silent || listStatusRef.current !== 'success') {
       setSongsList(null);
@@ -1767,12 +1771,13 @@ export function PracticePage(): React.ReactElement {
       const [list, cats, pinned] = await Promise.all([
         apiClient.songs.list(),
         apiClient.categories.list(),
-        apiClient.pinnedFolders.list().catch((): PinnedFolderDto[] => []),
+        apiClient.pinnedFolders.list().catch((): PinnedFolderDto[] | null => null),
       ]);
-      if (mySeq !== songsListReqSeqRef.current || (auth.getUser()?.id ?? null) !== myUid) return;
+      if (!currentList()) return;
       if (!categoryOrderPending.current && categoryEpoch === categoryOrderEpoch.current) setCategories(cats);
       setSongsList(list);
-      setPinnedFolders(pinned);
+      if (pinned) setPinnedFolders(pinned);
+      else if (!opts?.silent || listStatusRef.current !== 'success') setPinnedFolders([]);
       setSongsErr('');
       setListStatus('success');
       setListUid(myUid);
@@ -1803,7 +1808,8 @@ export function PracticePage(): React.ReactElement {
         }
       }
     } catch (e: any) {
-      if (mySeq !== songsListReqSeqRef.current || (auth.getUser()?.id ?? null) !== myUid) return;
+      if (!currentList()) return;
+      if (opts?.silent && listStatusRef.current === 'success') return;
       setSongsList([]);
       setSongsErr((e && e.message) || t('practice.songsLoadFailed'));
       setListStatus('error');
@@ -2388,6 +2394,11 @@ export function PracticePage(): React.ReactElement {
     pinnedByKey.has(selectedFolderId)
       ? selectedFolderId
       : ALL_FOLDER;
+  const playlist = usePlaylistLinks(
+    listState === 'success' ? activeUid : null,
+    knownCategoryIds.has(folderId) ? folderId : null,
+    () => void loadSongList({ silent: true }),
+  );
   const artistFolder = artistGroupByKey.get(folderId) || null;
   const pinnedFolder = pinnedByKey.get(folderId) || null;
   const pinnedName = (p: PinnedFolderDto) => i18nPick(p.titleI18n, getLang(), p.title) || p.title;
@@ -3321,17 +3332,20 @@ export function PracticePage(): React.ReactElement {
                   {t('practice.folderChange')}
                   {editingList && <span className={styles.editTag}> · {t('practice.editingTag')}</span>}
                 </span>
-                {listState === 'success' && allSongs.length > 0 && !pinnedFolder && (
-                  <button
-                    type="button"
-                    id="folderEditBtn"
-                    className={styles.uBtn}
-                    aria-pressed={editingList}
-                    onClick={() => setListEditing((v) => !v)}
-                  >
-                    {editingList ? t('practice.editDone') : t('practice.editToggle')}
-                  </button>
-                )}
+                <div className={styles.folderActions}>
+                  {listState === 'success' && allSongs.length > 0 && !pinnedFolder && (
+                    <button
+                      type="button"
+                      id="folderEditBtn"
+                      className={styles.uBtn}
+                      aria-pressed={editingList}
+                      onClick={() => setListEditing((v) => !v)}
+                    >
+                      {editingList ? t('practice.editDone') : t('practice.editToggle')}
+                    </button>
+                  )}
+                  {playlist.controls}
+                </div>
               </div>
               <div className={styles.folderSelectWrap}>
                 <div className={styles.folderSelectRow}>
@@ -3389,6 +3403,7 @@ export function PracticePage(): React.ReactElement {
                   />
                 </div>
               </div>
+              {playlist.status}
               {pinnedFolder && (
                 <div id="refHeader" className={styles.refHeader}>
                   {!refUnavailable && <p className={`note ${styles.refHint}`}>{t('practice.refReadOnlyHint')}</p>}
@@ -3873,7 +3888,10 @@ export function PracticePage(): React.ReactElement {
         url={importModalUrl}
         me={authState.me}
         onClose={() => setImportModalUrl(null)}
-        onImported={() => void loadSongList({ silent: true })}
+        onImported={result => {
+          void loadSongList({ silent: true });
+          if (result.link) void playlist.refresh();
+        }}
         onOnlyThis={(vid, restore) => {
           // WF-1: 모달이 곡을 분류에 담았을 수 있어 곡·분류 목록도 다시 읽는다. restore = 이 기기에 남아 있던 구간·배속·위치
           void openSongById(vid, restore ? { params: restore } : undefined);
