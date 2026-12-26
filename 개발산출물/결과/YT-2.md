@@ -60,3 +60,36 @@ YT-1 서버(V28)가 먼저 배포돼야 한다. **YT-1 운영 배포 후 21일 �
 
 ## PR · CI · 리뷰
 
+- PR: [#186](https://github.com/choise-hun/doloop/pull/186) (`step/YT-2` → `main`, 커밋 `f9c1a963`, `full-e2e` 라벨).
+- CI([run 51894010900](https://github.com/choise-hun/doloop/actions/runs/51894010900)): 첫 시도에서 E2E 16번 샤드 `score-practice.spec.js:875`(SC4-R5) 1건 실패. 이번에 바꾸지 않은 영역이고 로컬 전체 E2E는 통과했다. 실패 job 재실행(2차 시도) 성공, Kotlin job은 서버 무변경이라 건너뜀. PR 화면에 남은 실패 표시는 라벨 때문에 취소된 [run 51894010548](https://github.com/choise-hun/doloop/actions/runs/51894010548)의 것이다.
+- 리뷰: `chatgpt-codex-connector` 지적 1건(P2) — **타당, 시니어 3-P에서 수정, 주니어 재게시**([스레드](https://github.com/choise-hun/doloop/pull/186#discussion_r5058711284)). 새 head의 CI·리뷰 결과는 아래 "재게시"에 적는다.
+
+### 결함 (P2) — 3-P 수정, 주니어 재게시
+
+`frontend/src/components/practice/usePlaylistLinks.tsx`의 `run`/`begin`은 새 요청을 시작할 때 진행 중 요청을 abort하고 늦은 응답을 통째로 버린다. 첫 자동 sync 중 `visibilitychange`(직접 확인·해제·가져오기 뒤 목록 갱신도 같음)가 겹치면, 서버가 이미 저장한 곡의 `imported`·`linked`를 잃는다. 뒤 요청은 간격 제한으로 0을 받을 수 있어 새 곡이 목록을 다시 읽기 전까지 보이지 않는다. 데이터는 유실되지 않는다.
+
+**수정(3-P, 2026-12-26 시니어 Claude).** 서버 계약·문구·배치는 그대로다.
+
+- sync는 계정·화면 수명의 신호로만 중단한다. 뒤 요청이 시작돼도 응답을 받고, `imported + linked > 0`이면 곡 목록을 조용히 다시 읽는다.
+- 겹친 요청의 새 곡 수는 합쳐서 알린다. 뒤 요청의 0곡 결과가 알림을 지우지 않는다.
+- 늦은 응답의 `links`는 그 사이 해제나 가져오기 뒤 목록 갱신이 없었을 때만 반영한다. 해제 뒤에는 곡 목록만 갱신하고 연결·메뉴·알림은 바꾸지 않는다.
+- 계정 전환·화면 이탈 뒤 응답은 전부 폐기한다. 직접 확인 중복 차단도 유지한다.
+
+| 검증 (Mac 로컬, 모의 API) | 결과 |
+| --- | --- |
+| 수정 전 코드 | 겹침 4건(응답 순서 2 × imported/linked)·직접 확인 겹침·가져오기 겹침·해제 뒤 곡 목록 갱신, 7건 실패 |
+| 수정 후 `layout/playlist-links` | 25/25 통과 |
+| 폴더 패널을 쓰는 E2E 11개 파일 | 542건 중 540 통과, 2 실패. 1건은 새 시험의 준비 단계 누락(수정 후 통과), 1건은 `score-practice.spec.js:340`(SC4-E7) |
+| SC4-E7 단독 10회 반복 | 10/10 통과. 재현되지 않았고 원인은 확정하지 않았다 |
+| `npm run build`, Node 타깃(`i18n`·`design_rules`·`m223_community`) | 종료 0, 34/34 |
+
+시니어 3-P 시점에는 전체 회귀를 돌리지 않았다. 위 "전체 회귀" 표는 수정 전 코드의 결과이고, 수정 후 결과는 아래다.
+
+#### 수정 후 전체 회귀 (주니어, 2026-12-26)
+
+| 명령 | 결과 |
+| --- | --- |
+| `~/Documents/RemoteBuild/project doloop verify` | 종료 0 — 682개 중 677 통과, 5 건너뜀, 실패 0 |
+| `npm run build` 후 `npx playwright test` | 종료 0 — 1,838 통과, 실패 0 (`score-practice` SC4-E7 재현 없음, 원인은 미확정) |
+
+Kotlin은 서버 무변경이라 다시 돌리지 않았다. 실서버·실제 YouTube는 미실행이다.

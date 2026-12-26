@@ -272,11 +272,93 @@ test('YT-2 낮은 창 메뉴, 해제 취소·확정 후 늦은 확인 폐기', a
   await page.getByRole('menuitem').last().click();
   await page.getByRole('button', { name: '연결 해제', exact: true }).click();
   await expect(page.locator('#playlistStatus')).toHaveText('연결을 해제했어요.');
+  const songs = page.waitForRequest(req => new URL(req.url()).pathname === '/api/v1/songs');
   await held.fulfill(response([link], 2));
+  await songs;
   await expect(page.locator('#folderSelect')).toBeFocused();
   await expect(page.locator('#playlistMore,#playlistReason')).toHaveCount(0);
   await expect(page.locator('#playlistStatus')).toHaveText('연결을 해제했어요.');
   expect(deletes).toBe(1);
+});
+
+for (const order of ['앞 응답 먼저', '뒤 응답 먼저']) {
+  for (const kind of ['imported', 'linked']) {
+    test('YT-2 겹친 자동 확인 ' + kind + ' 보존, ' + order, async ({ page }) => {
+      const held = [];
+      let reads = 0;
+      page.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/songs') reads++; });
+      await player(page, route => { held.push(route); });
+      await expect.poll(() => held.length).toBe(1);
+      await visible(page);
+      await expect.poll(() => held.length).toBe(2);
+      const initial = reads;
+      const reason = page.locator('#playlistReason');
+      const first = () => held[0].fulfill(response([{ ...link, pendingCount: 7 }],
+        kind === 'imported' ? 2 : 0, kind === 'linked' ? 1 : 0));
+      const second = () => held[1].fulfill(response([{ ...link, pendingCount: 5 }]));
+      if (order === '앞 응답 먼저') {
+        await first();
+        await expect(reason).toContainText('7곡');
+        await second();
+        await expect(reason).toContainText('5곡');
+      } else {
+        await second();
+        await expect(reason).toContainText('5곡');
+        await first();
+        await expect(reason).toContainText('7곡');
+      }
+      await expect.poll(() => reads).toBe(initial + 1);
+      const note = page.locator('#playlistStatus');
+      if (kind === 'imported') await expect(note).toHaveText('재생목록에서 2곡을 가져왔어요');
+      else await expect(note).toHaveCount(0);
+    });
+  }
+}
+
+test('YT-2 직접 확인과 겹친 자동 확인의 새 곡 합산, 중복 차단 유지', async ({ page }) => {
+  const held = [];
+  let reads = 0;
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/songs') reads++; });
+  await player(page, route => { held.push(route); });
+  await openMenu(page);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => held.length).toBe(2);
+  const initial = reads;
+  await held[0].fulfill(response([link], 2));
+  await expect(page.locator('#playlistStatus')).toHaveText('재생목록에서 2곡을 가져왔어요');
+  await expect(page.locator('#ppFolderPanel')).toContainText('확인 중');
+  await visible(page);
+  await page.locator('#playlistMore').click();
+  await expect(page.getByRole('menuitem').first()).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await held[1].fulfill(response([link], 1));
+  await expect(page.locator('#playlistStatus')).toHaveText('재생목록에서 3곡을 가져왔어요');
+  await expect(page.locator('#ppFolderPanel')).not.toContainText('확인 중');
+  await expect.poll(() => reads).toBe(initial + 2);
+  expect(held).toHaveLength(2);
+});
+
+test('YT-2 가져오기로 새 연결을 읽은 뒤 늦은 확인은 곡만 갱신', async ({ page }) => {
+  let held, gets = 0, reads = 0;
+  const added = { ...link, id: 'link2', categoryId: 'cat-1', pendingCount: 4 };
+  await player(page, route => { held = route; }, route => route.fulfill(response(++gets === 1 ? [link] : [link, added])));
+  await page.route('**/api/v1/songs/import-playlist', route => route.fulfill({ json: {
+    link: added, imported: 1, alreadyInLibrary: 0, skippedUnavailable: 0, skippedLimit: 0, notRead: 0 } }));
+  await page.locator('#libBtn').click();
+  await page.locator('#urlInput').fill(url);
+  await page.locator('#urlInput').press('Enter');
+  await page.locator('#playlistKeepLinked').check();
+  await page.locator('#playlistSubmit').click();
+  await page.locator('#playlistClose').click();
+  await expect.poll(() => gets).toBe(2);
+  await pick(page, 'cat-1');
+  const reason = page.locator('#playlistReason');
+  await expect(reason).toContainText('4곡');
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/songs') reads++; });
+  await held.fulfill(response([link], 2));
+  await expect(page.locator('#playlistStatus')).toHaveText('재생목록에서 2곡을 가져왔어요');
+  await expect.poll(() => reads).toBe(1);
+  await expect(reason).toContainText('4곡');
 });
 
 test('YT-2 계정 A → B 이후 늦은 확인 폐기', async ({ page }) => {
@@ -295,10 +377,14 @@ test('YT-2 계정 A → B 이후 늦은 확인 폐기', async ({ page }) => {
     return window.__supabaseAuthListener('SIGNED_IN', session);
   }, id);
   await expect(page.locator('#playlistMore')).toHaveCount(0);
-  await held.fulfill(response([link], 9));
   await expect(page.locator('#folderEditBtn')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  let reads = 0;
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/v1/songs') reads++; });
+  await held.fulfill(response([link], 9));
   await pick(page, 'cat-2');
   await expect(page.locator('#playlistMore,#playlistReason,#playlistStatus')).toHaveCount(0);
+  expect(reads).toBe(0);
 });
 
 test('YT-2 공유 확인 실패 시 저장 차단, 재시도·뒤로가기 제목 보존', async ({ page }) => {

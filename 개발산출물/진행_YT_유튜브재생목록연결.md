@@ -94,3 +94,18 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 
 - 03 공개 경고의 줄바꿈·글자색·단어 끊김 3건만 수정(ko·en·ja 문자열, `Community.module.css`). 전체 회귀 Node 677·Kotlin 성공·E2E 1,832 통과, 수정 뒤 영향 E2E 294 통과. 상세·PR·CI는 [결과](결과/YT-2.md).
 - 다음: PR 머지 → YT-3 명세(시니어). YT-1 운영 배포 전후 21일 기한을 확인한다. Q1~Q13·F1~F5 사용자 판정 대기.
+
+## YT-2 3-P · 2026-12-26 Mac 시니어(Claude)
+
+- PR #186 Codex P2 타당, 수정 완료(미커밋, 기준 head `f9c1a963`). 변경: `frontend/src/components/practice/usePlaylistLinks.tsx`, `test/e2e/layout/playlist-links.spec.js`(6건 추가, 해제·계정 전환 시험의 단언 보강). 내용·검증은 [결과 §결함](결과/YT-2.md).
+
+### 다음 행동 — YT-2 주니어 4단계 (재게시)
+
+- 위 2개와 문서 3개(결과·진행·인수인계)를 한 커밋으로 `step/YT-2`에 push해 PR #186을 갱신한다. 제품 코드가 바뀌었으므로 전체 회귀를 다시 1회 실행한다(서버 무변경이라 Kotlin 제외).
+- `bash ~/config/bin/pr-wait.sh 186` → [Codex 스레드](https://github.com/choise-hun/doloop/pull/186#discussion_r5058711284)에 판정·커밋·시험을 답글로 달고 resolve. 머지는 사용자.
+- 그 뒤 YT-3 명세(시니어). YT-1 운영 배포 후 21일 기한 확인.
+
+## YT-2 주니어 4단계 (재게시) · 2026-12-26 Mac
+
+- 3-P 수정 검토(추가 수정 없음). 전체 회귀 Node 677·E2E 1,838 통과(Kotlin 제외). PR #186 갱신, CI·리뷰 결과는 [결과](결과/YT-2.md).
+- 다음: PR #186 머지·main 동기화 → YT-3 명세(시니어). YT-1 운영 배포 후 21일 기한 확인.

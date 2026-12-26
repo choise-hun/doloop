@@ -12,6 +12,8 @@ const reasonKeys = {
   too_large: 'playlist.tooLarge', error: 'playlist.error',
 } as const;
 
+type Action = 'first' | 'auto' | 'check' | 'delete' | 'list';
+
 export function usePlaylistLinks(uid: string | null, category: string | null, reload: () => void) {
   const generation = auth.getSessionGeneration();
   const [links, setLinks] = useState<PlaylistLinkDto[]>([]);
@@ -19,6 +21,10 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
   const [panel, setPanel] = useState<'menu' | 'confirm' | null>(null);
   const [busy, setBusy] = useState<{ id: string; kind: 'check' | 'delete' } | null>(null);
   const request = useRef<AbortController | null>(null);
+  const session = useRef<AbortController | null>(null);
+  const linksEpoch = useRef(0);
+  const gained = useRef(0);
+  const lastAction = useRef<Action>('list');
   const selected = useRef(category);
   const anchor = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -27,19 +33,25 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
   const latestReload = useRef(reload);
   latestReload.current = reload;
 
-  function begin() {
+  // current는 가장 최근 요청, alive는 같은 계정·화면인지만 본다.
+  function begin(action: Action, owner: AbortController) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    const current = () => !controller.signal.aborted && auth.getUser()?.id === uid &&
+    lastAction.current = action;
+    gained.current = 0;
+    if (action === 'delete' || action === 'list') linksEpoch.current++;
+    const alive = () => !owner.signal.aborted && auth.getUser()?.id === uid &&
       auth.getSessionGeneration() === generation;
-    return { signal: controller.signal, current };
+    const current = () => !controller.signal.aborted && alive();
+    return { signal: controller.signal, current, alive, epoch: linksEpoch.current };
   }
 
   // 로컬 연결 생성·해제 뒤에는 이전 GET과 sync가 같은 목록을 덮어쓰지 못하게 한다.
-  async function run(action: 'first' | 'auto' | 'check' | 'delete' | 'list', target?: PlaylistLinkDto) {
-    if (!uid || (busy && action !== 'first' && action !== 'list')) return;
-    const { signal, current } = begin();
+  async function run(action: Action, target?: PlaylistLinkDto) {
+    const owner = session.current;
+    if (!uid || !owner || (busy && action !== 'first' && action !== 'list')) return;
+    const { signal, current, alive, epoch } = begin(action, owner);
     const notify = (text: string) => {
       if (!target || selected.current === target.categoryId) setMessage(text);
     };
@@ -64,8 +76,17 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
         if (selected.current === target.categoryId) document.getElementById('folderSelect')?.focus();
         return;
       }
-      const result = await apiClient.songs.syncPlaylistLinks(signal, target?.id);
-      if (!current()) return;
+      const result = await apiClient.songs.syncPlaylistLinks(owner.signal, target?.id);
+      if (!alive()) return;
+      // 서버는 이미 저장했으므로 뒤 요청에 밀린 응답이라도 변경분은 반영한다.
+      if (result.imported + result.linked > 0) latestReload.current();
+      gained.current += result.imported;
+      const added = () => notify(t('playlist.added', { n: gained.current }));
+      if (!current()) {
+        if (epoch === linksEpoch.current) setLinks(result.links);
+        if (result.imported > 0 && lastAction.current !== 'delete') added();
+        return;
+      }
       // sync의 전체 links가 초기 GET보다 우선한다.
       request.current?.abort();
       setLinks(result.links);
@@ -74,8 +95,7 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
         notify(t('playlist.missing'));
         return;
       }
-      if (result.imported + result.linked > 0) latestReload.current();
-      if (result.imported > 0) notify(t('playlist.added', { n: result.imported }));
+      if (gained.current > 0) added();
       else if (target) notify(t('playlist.checked'));
       else setMessage('');
     } catch (error) {
@@ -102,6 +122,8 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
     setBusy(null);
     setMessage('');
     if (!uid) return;
+    const owner = new AbortController();
+    session.current = owner;
     void latestRun.current('first');
     const visible = () => {
       if (document.visibilityState === 'visible') void latestRun.current('auto');
@@ -109,6 +131,8 @@ export function usePlaylistLinks(uid: string | null, category: string | null, re
     document.addEventListener('visibilitychange', visible);
     return () => {
       document.removeEventListener('visibilitychange', visible);
+      owner.abort();
+      session.current = null;
       request.current?.abort();
     };
   }, [uid, generation]);
