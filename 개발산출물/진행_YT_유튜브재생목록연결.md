@@ -115,8 +115,8 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 | 항목 | 날짜 | 상태 |
 | --- | --- | --- |
 | D: YT-1·YT-2 운영 배포 | **2026-12-26 13:43 KST** | 확인. `f2df67b7`, `ulevelp-00076-lnh` 트래픽 100%, [배포 run](https://github.com/choise-hun/doloop/actions/runs/51898007173) 성공, `/api/health` 정상 |
-| 배포 가능 여부 판단 (D+18) | 2027-01-13 | 대기 |
-| **YT-3a 배포 기한 (D+21)** | **2027-01-16** | PR #187 P2 반영·머지 대기·미배포. 못 지키면 이날까지 [명세 §5](명세/YT-3_구현명세.md) 끄기 절차 완료 |
+| 배포 가능 여부 판단 (D+18) | 2027-01-13 | 기한 전 배포 완료 |
+| **YT-3a 배포 기한 (D+21)** | **2027-01-16** | PR #187 머지·운영 배포 완료(2026-12-26 14:59 KST, V29) |
 
 PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #186 머지 때 V28 서버와 화면이 함께 나갔다. main CI가 성공하면 자동 배포되므로 머지가 곧 배포다.
 
@@ -130,8 +130,8 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 
 | Step | 입력 | 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- |
-| YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | PR #187, P2 반영·머지 대기 |
-| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | 결정 승인·미착수 |
+| YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | PR #187 머지·운영 배포 완료 |
+| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | 4단계 게시·머지 대기([결과](결과/YT-3b.md)) |
 | YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 결정 승인·미착수 |
 
 ## YT-3a 연결 만료 · 2026-12-26 Mac 시니어(Codex)
@@ -223,3 +223,60 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 - 3-P diff를 명세 §3.3과 대조, 추가 수정 없음. 코드·시험이 시니어 실행 뒤 바뀌지 않아 타깃은 다시 돌리지 않았다. 전체 회귀 미실행(YT-3c 끝).
 - 한 커밋으로 PR #187 갱신. CI·리뷰 결과와 커밋 해시는 PR 스레드 답글에 남긴다.
 - 다음: 사용자 머지 → 운영 배포 확인 → main 동기화 → YT-3b 시니어 구현(V30).
+
+## YT-3b 유튜브 값·사용자 값 구분(서버) · 2026-12-26 Mac 시니어(Codex)
+
+### 착수 근거와 범위
+
+- 사용자 지시 및 [명세 §4.1~§4.6](명세/YT-3_구현명세.md)·[YT-3a 결과](결과/YT-3a.md). 최초 `step/YT-3` clean, `gh api user` choise-hun. [PR #187](https://github.com/choise-hun/doloop/pull/187) MERGED, main CI 51905353349·[배포 51905908048](https://github.com/choise-hun/doloop/actions/runs/51905908048) 성공. Cloud Run 서비스 조회로 `ulevelp-00077-z8x` 트래픽 100%, 해당 리비전 로그로 Flyway V29 성공 확인. 다음 정기 cron 200·links는 아직 미확인. `git switch main` → `git pull --ff-only` → `git switch -c step/YT-3b` 기준 `410efaef`.
+- 착수 전 [YouTube 정책 III.E.4.c~f](https://developers.google.com/youtube/terms/developer-policies)에서 해당 메타데이터의 보관 한도 30일·갱신 또는 삭제, [공식 비용표](https://developers.google.com/youtube/v3/determine_quota_cost)에서 videos.list 1회 1 unit 확인. oEmbed 적용 여부는 미확인, 같은 경로로 관리. 일일 2,000개 / 50개 = 최대 40 units(제목 작업만).
+- 운영 DB 읽기 전용 JDBC 트랜잭션 `SELECT count(DISTINCT video_id) FROM songs` 결과 **191**. 3b 배포 전 기준으로 곡 영상 전체가 대상이면 4회·4 units·1일 분량. 실제 대상은 캐시 누락·경과 시점, 곡 밖 캐시, 조회 실패·시간 제한에 따라 다르다. 운영 변경 없음.
+
+### 변경 파일과 동작
+
+- `src/main/resources/db/migration/V30__song_value_source.sql` 신규, `src/main/kotlin/ulevelp/db/Tables.kt` — songs에 nullable title_source(youtube/user), artist_confirmed(default false), DB에 songs_video_idx 추가. 사용 가능한 영상 제목이 일치할 때만 youtube로 이관. 공백 제거 후 비어 있지 않은 채널명과 같은 아티스트만 비우고 확정.
+- 이하 `src/main/kotlin/ulevelp/`. `service/SongService.kt` — SongDto.channel 신규, 단건·상세·목록·일괄 응답은 video_titles LEFT JOIN, 채널 없으면 빈 문자열. POST는 기존 곡 우선, 캐시 누락 시 트랜잭션 밖 oEmbed 최대 3초. 서버 응답만 충돌 무시로 캐시하고 저장 제목 → 요청 제목 → `(제목 없음)` 순. 로컬 이관도 캐시 저장. 단건·로컬·일괄 등록은 youtube·빈 아티스트·확정. 단건과 일괄 PATCH는 잠금 후 제목이 달라진 경우만 user로 저장, 동일 제목만으로는 outbox 적재 안 함. 아티스트 명시값은 공백 제거·빈 값 포함 확정하고 동기화 대상에 포함.
+- `routes/SongRoutes.kt` — PATCH artist 문자열 200자, null 무시, 비우기 허용. 기존 optString의 형식·길이 400 INVALID_INPUT 재사용. 빈 수정 요청 문구는 `수정할 값(status, memo, title, artist, categoryIds)이 없습니다.`. POST artist는 검증만 한다.
+- `service/PlaylistImportService.kt`, `service/CommunityService.kt` — 재생목록·폴더 복제·곡 담기 신규 행에 youtube·빈 아티스트·확정. 담기 신규·기존 응답에 채널 포함. 공개 폴더는 계속 유튜브 값만 조회.
+- `service/ExportImportService.kt`, `notion/NotionSyncService.kt` — CSV 병합·외부 초기/증분 저장에서 기존 행 잠금, SongService.kt의 externalSongValues로 필드별 변경만 비교. 캐시가 없으면 미판정, 있으면 공개 가능 여부와 일치 여부로 즉시 분류. 세션·CSV 형식과 열 순서 유지.
+- `service/VerifiedChannelService.kt` — 누락 영상 우선, 이후 21일 이상 된 캐시부터 50건씩 최대 2,000건·60초. 실패·시간 초과 시 더 읽지 않고 failedBatches 증가, 상위 취소는 전파. 묶음별 매개변수화 SQL로 checked_at 경합 방지, 이전/새 값 비교 및 캐시·곡 동시 반영. 사용자 제목과 확정 아티스트 보호, 비공개·삭제는 `(비공개 또는 삭제된 영상)`. 조회 실패 때도 28일 경과 행 삭제와 youtube 제목 `(제목 없음)` 처리를 한 문장으로 실행. 다음 성공에서 복구. outbox·공개본 재동기화 호출 없음.
+- `docs/03-api-spec.md`, `docs/04-db-design.md` — 곡 응답·POST·PATCH·세션·CSV·공개 값 규칙, V30 열·인덱스·정기 처리 조건 반영.
+
+### 시험 변경과 확인 항목
+
+`src/test/kotlin/ulevelp/` 기준. 타깃은 실제 PostgreSQL 16 격리 컨테이너, Ktor testApplication 및 가짜 YouTube·외부 클라이언트로 검증한다.
+
+| ID | 파일과 단언 |
+| --- | --- |
+| V1 | `db/DatabaseMigrationAndIntegrityTest.kt` V29→V30 일치·불일치·누락·비공개와 채널명 정리, 최종 버전 30. V16·21·24 이후 14·9·6개, `practicesettings/InstrumentPracticeSettingsTest.kt` V22 이후 8개 |
+| V2~V5 | `community/CommunityRevivalApiTest.kt:534` 같은 영상 5명, 옛·새 제목과 채널 비교, 불일치 보존, 비공개·복구, 메모·세션 및 미판정 값 보호 |
+| V6~V8 | 같은 파일 :601~. 조회 도중 실제 PATCH, 20/21일 경계와 28일 만료·복구, 2,000건 40묶음 우선 처리와 다음 날 잔여 1건. 조회 진입 후 가상 시계 59,999ms 대기와 60,000ms 취소·정리 검증. 기존 2번째 묶음 실패 시 보존 시험은 28일 삭제 전인 24일로 분리 |
+| V9 | `song/SongApiTest.kt` 단건·로컬, `song/SongBatchApiTest.kt` 일괄·서버 캐시, `song/PlaylistImportApiTest.kt` 재생목록, `community/CommunityRevivalApiTest.kt` 복제·담기와 중복 담기 채널. `notion/NotionPullAndEnableApiTest.kt` 초기 미판정과 증분 캐시 비교, outbox 0 |
+| V10~V12 | `song/SongApiTest.kt` S1·S2·S13, V10~12. 서버 응답 우선, 실패 시 요청 제목 사용과 캐시 오염 방지, 19개 응답 키, 공백·지우기·null·형식·201자·타인 404, 단건과 일괄 동일 제목 유지·변경 시 user. V6에서 채널과 같은 직접 입력 유지 |
+| V13 | `nx/ExportImportApiTest.kt` NX3 동일 계정 ZIP 왕복 시 사용자 표시 보존, 타 계정 캐시 누락 시 미판정, NX5 캐시 일치 즉시 분류 |
+| V14 | `community/CommunityApiTest.kt` G1 실제 사용자 제목·아티스트 PATCH 후 공개 응답의 유튜브 제목·채널과 비공개 값 미노출 |
+| V15 | `song/SongApiTest.kt` Exposed SqlLogger로 1,000곡 목록의 video_titles SQL 1회·LEFT JOIN, 채널 있음 1곡·없음 999곡 |
+
+### 검증 결과와 재현
+
+- RemoteBuild backend는 전체 회귀가 포함되어 이번 범위에서 제외. Mac JDK 21·Gradle·격리 PostgreSQL 16 사용. 초기 시험 import 누락 수정. 같은 프로젝트에서 빌드 중 클래스 디렉터리가 사라지면서 NoClassDefFoundError 및 일부 500이 발생해 출력 경로만 분리한 실행도 폐기했다. 소스와 Gradle 입력을 별도 임시 경로에 복사해 검증했다. 상세 S13의 옛 18개 필드 단언 실패는 19개와 channel·artist 값 단언으로 고쳐 재통과했다.
+- **최종** `/tmp/yt3b-target.U37gVL`에서 아래 명령 종료 0(4분 44초). `/tmp/yt3b-target.log`, `build/test-results/test` XML 11개, **139 통과·실패/오류/건너뜀 0**, V1~V15 충족. 작업 트리의 src·gradle 전체와 gradlew·settings.gradle.kts·build.gradle.kts를 diff/cmp로 대조했다. `build/libs/ulevelp-server-0.1.0.jar` SHA-256 `c080f1e04bb59a78508faa7e7f36c2a67c7e81e5fdb236dc204b3b51781bf6d7`. V30 원문·SongService·SongDto·VerifiedChannelService 클래스, distZip·distTar 내부 JAR 바이트 일치 확인. 기존 Ktor deprecated 경고. `git diff --check` 통과.
+
+```sh
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+./gradlew -Pkotlin.incremental=false cleanTest assemble test --tests 'ulevelp.song.SongApiTest' --tests 'ulevelp.song.SongBatchApiTest' --tests 'ulevelp.song.Playlist*' --tests 'ulevelp.community.CommunityApiTest' --tests 'ulevelp.community.CommunityRevivalApiTest' --tests 'ulevelp.db.DatabaseMigrationAndIntegrityTest' --tests 'ulevelp.practicesettings.InstrumentPracticeSettingsTest' --tests 'ulevelp.nx.ExportImportApiTest' --tests 'ulevelp.notion.NotionPullAndEnableApiTest' --tests 'ulevelp.session.SessionApiTest.L3*'
+```
+
+- 추가 `./gradlew -Pkotlin.incremental=false cleanTest test --tests 'ulevelp.song.SongPresetAndPartApiTest'` 종료 0, 4/4 통과(`/tmp/yt3b-preset.log`).
+- S13 수정 전 사본 `/tmp/yt3b-mac.ZsLUZo`에서 위 최종 명령 중 community 두 필터를 `--tests 'ulevelp.community.*'`로 바꾸고 SessionApiTest.L3 필터를 제외한 실행은 종료 1. `/tmp/yt3b-final.log` XML 24개 239건 중 **S13 옛 필드 수만 실패**. 최종 사본과 비교해 S13 단언 외 소스 차이가 없고 JAR SHA-256도 동일하다. 최종 139건에 없는 추가 101건은 모두 통과했다. XML 클래스·시험명으로 대조한 세 실행의 중복 제외 통과 근거는 244건(139+101+4). 한 번의 실행에서 244건이 통과한 것은 아니다.
+- 미실행은 YT-3c 화면, verified_channels.title 갱신, 실제 외부 API·할당량, 운영 cron 수동 실행·V30 배포, 전체 회귀, 커밋·push·PR·CI·머지·결과 파일. 옛 유튜브 제목이 캐시와 달라 사용자 값으로 남을 수 있는 §8 위험은 유지된다.
+
+### 다음 행동 — YT-3b 주니어 4단계(최소 step)
+
+- `step/YT-3b` 기준 `410efaef`, 변경 21개(서버 8·신규 SQL 1·시험 9·계약 문서 2·이 진행 파일 1) 미커밋. 신규 V30 포함 여부와 다른 변경·충돌 확인. 검증 후 바뀐 부분과 누락 타깃만 보완한다. `개발산출물/결과/YT-3b.md` 작성, 인수인계·진행 파일 갱신. YT-3a의 운영 V29 및 #187 머지 상태도 인수인계에 반영한다.
+- 사용자 지정 시니어는 브랜치 생성까지만 수행했다. 주니어 4단계에서 choise-hun으로 해당 범위만 커밋·push·main PR 생성/갱신, `bash ~/config/bin/pr-wait.sh <PR 번호>` 최신 CI·리뷰 대기 및 지적별 판정. 단순 결함은 직접 수정·타깃 검증·재게시하고 계약 변경·넓은 수정·경합·트랜잭션·보안 판단은 시니어 3-P에 인계한다. 전체 회귀는 YT-3c 끝 1회. 사용자 머지 뒤 자동 배포와 V30·트래픽·정기 cron 확인, main 안전 동기화 후 YT-3c로 넘긴다.
+
+### 4단계 — 2026-12-26 Mac 주니어(Claude)
+
+- 시니어 시험 사본 `/tmp/yt3b-target.U37gVL`의 `src`·Gradle 입력이 작업 트리와 같고(`diff -rq`) XML 11개 139 통과·실패 0이라 다시 실행하지 않았다. `git diff --check` 통과. 제품 diff를 명세 §4와 대조했고 고친 코드는 없다.
+- [결과/YT-3b.md](결과/YT-3b.md) 작성, 인수인계 갱신(#187 머지·V29 반영). PR·CI·리뷰는 결과 파일에 적는다.

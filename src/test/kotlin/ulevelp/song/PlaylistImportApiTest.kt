@@ -8,6 +8,7 @@ import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -158,7 +159,13 @@ class PlaylistImportApiTest {
         val byVid = songs.associateBy { it["videoId"]!!.jsonPrimitive.content }
         assertEquals(setOf(200, 201, 202).map { vid(it) }.toSet() + (1..97).map { vid(it) }, byVid.keys)
         assertEquals("Song 200", byVid[vid(200)]!!["title"]!!.jsonPrimitive.content)
-        assertEquals("Ch 200", byVid[vid(200)]!!["artist"]!!.jsonPrimitive.content)
+        assertEquals("Ch 200", byVid[vid(200)]!!["channel"]!!.jsonPrimitive.content)
+        assertEquals("", byVid[vid(200)]!!["artist"]!!.jsonPrimitive.content)
+        transaction(db) {
+            val song = SongsTable.selectAll().where { SongsTable.videoId eq vid(200) }.single()
+            assertEquals("youtube", song[SongsTable.titleSource])
+            assertEquals(true, song[SongsTable.artistConfirmed])
+        }
         assertEquals("Mine 97", byVid[vid(97)]!!["title"]!!.jsonPrimitive.content, "이미 있는 곡은 그대로")
 
         val categoryId = body["categoryId"]!!.jsonPrimitive.content

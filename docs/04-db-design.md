@@ -55,6 +55,8 @@ erDiagram
         text video_id "11자리 유튜브 ID"
         text title
         text artist
+        text title_source
+        boolean artist_confirmed
         text status "practicing | paused | done"
         numeric pos
         numeric a
@@ -152,6 +154,8 @@ CREATE TABLE songs (
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title       TEXT NOT NULL,
   artist      TEXT NOT NULL DEFAULT '',
+  title_source TEXT CHECK (title_source IN ('youtube', 'user')),
+  artist_confirmed BOOLEAN NOT NULL DEFAULT false,
   status      TEXT NOT NULL DEFAULT 'practicing' CHECK (status IN ('practicing', 'paused', 'done')),
   video_id    TEXT NOT NULL CHECK (video_id ~ '^[A-Za-z0-9_-]{11}$'),
   pos         NUMERIC(8,1),
@@ -166,6 +170,14 @@ CREATE TABLE songs (
   UNIQUE (user_id, id),            -- 하위 테이블 복합 FK 대상 (다른 사용자 곡 참조 차단)
   CHECK (a IS NULL OR b IS NULL OR a < b)
 );
+CREATE INDEX songs_video_idx ON songs (video_id);
+-- V30. 기존 공개 가능 영상과 제목이 같으면 youtube, 나머지는 NULL(미판정).
+-- 채널명과 같은 아티스트는 비우고 확정한다. 직접 입력한 아티스트는 빈 값도 확정한다.
+-- CSV·외부 동기화는 새 값과 바뀐 값만 비교한다. 캐시가 없으면 NULL·false로 다음 갱신을 기다린다.
+-- 매일 캐시 누락 영상 우선, 이후 checked_at 21일 이상 경과 순으로 50개씩 최대 2000개·60초 조회.
+-- 같은 트랜잭션에서 미판정 제목은 사용 가능한 옛·새 제목과 비교하고 youtube 제목만 갱신한다.
+-- 비공개·삭제는 (비공개 또는 삭제된 영상), 28일 경과 캐시는 삭제하고 youtube 제목은 (제목 없음).
+-- 갱신은 sync_outbox와 공개본 재동기화를 호출하지 않는다.
 CREATE INDEX songs_user_status_idx ON songs (user_id, status, last_date DESC NULLS LAST, updated_at DESC);
 CREATE TRIGGER songs_updated BEFORE UPDATE ON songs FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 

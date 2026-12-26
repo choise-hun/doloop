@@ -845,7 +845,7 @@ class ExportImportService(
             for (s in entry.parsedSongs) {
                 val existing = SongsTable.selectAll()
                     .where { (SongsTable.userId eq userId) and (SongsTable.videoId eq s.videoId) }
-                    .singleOrNull()
+                    .forUpdate().singleOrNull()
 
                 val songId = if (existing == null) {
                     requireSongSlots(tierCtx, 1)
@@ -853,8 +853,7 @@ class ExportImportService(
                     SongsTable.insert {
                         it[id] = newId
                         it[SongsTable.userId] = userId
-                        it[title] = s.title
-                        it[artist] = s.artist
+                        it.externalSongValues(null, s.videoId, s.title, s.artist)
                         it[status] = s.status
                         it[videoId] = s.videoId
                         it[pos] = s.pos
@@ -877,8 +876,7 @@ class ExportImportService(
                         else -> existingLastDate
                     }
                     SongsTable.update({ (SongsTable.id eq id) and (SongsTable.userId eq userId) }) {
-                        it[title] = s.title
-                        it[artist] = s.artist
+                        it.externalSongValues(existing, existing[SongsTable.videoId], s.title, s.artist)
                         it[status] = s.status
                         it[pos] = s.pos
                         it[a] = s.a

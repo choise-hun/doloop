@@ -201,7 +201,9 @@ internal fun Transaction.applyPlaylist(ctx: TierContext, categoryId: UUID, items
             this[SongsTable.id] = newId
             this[SongsTable.userId] = userId
             this[SongsTable.title] = item.title.ifBlank { SongService.UNTITLED }
-            this[SongsTable.artist] = item.channel
+            this[SongsTable.artist] = ""
+            this[SongsTable.titleSource] = "youtube"
+            this[SongsTable.artistConfirmed] = true
             this[SongsTable.videoId] = item.videoId
         }
         if (NotionSyncTable.selectAll().where {

@@ -178,6 +178,15 @@ class CommunityRevivalApiTest {
         val second = responses.single { it.status == HttpStatusCode.OK }.expect(HttpStatusCode.OK)["song"]!!.jsonObject
         assertEquals(first.string("id"), second.string("id"))
         assertEquals("Original title", first.string("title"))
+        for (song in listOf(first, second)) {
+            assertEquals("", song.string("artist"))
+            assertEquals("Official channel", song.string("channel"))
+        }
+        transaction(db) {
+            val picked = SongsTable.selectAll().single()
+            assertEquals("youtube", picked[SongsTable.titleSource])
+            assertTrue(picked[SongsTable.artistConfirmed])
+        }
         assertEquals(1L, logs(buyer.id))
         val songId = first.string("id")
         assertEquals(HttpStatusCode.OK, client.call(HttpMethod.Delete, "/api/v1/songs/$songId", buyer.token).status)
@@ -211,6 +220,10 @@ class CommunityRevivalApiTest {
         assertEquals(1, result["alreadyInLibrary"]!!.jsonPrimitive.int)
         assertEquals(1, result["skippedLimit"]!!.jsonPrimitive.int)
         transaction(db) {
+            val clone = SongsTable.selectAll().where { SongsTable.videoId eq newVideo }.single()
+            assertEquals("", clone[SongsTable.artist])
+            assertEquals("youtube", clone[SongsTable.titleSource])
+            assertTrue(clone[SongsTable.artistConfirmed])
             val row = CommunitySongPickLogsTable.selectAll().where { CommunitySongPickLogsTable.userId eq paid.id }.single()
             assertEquals(newVideo, row[CommunitySongPickLogsTable.videoId])
             assertEquals(curated, row[CommunitySongPickLogsTable.sourceFolderId])
@@ -475,7 +488,7 @@ class CommunityRevivalApiTest {
         val youtube = FakeChannelClient()
         youtube.failBatch = 2
         configureRevivalApp(youtube)
-        val due = OffsetDateTime.now(ZoneOffset.UTC).minusDays(29)
+        val due = OffsetDateTime.now(ZoneOffset.UTC).minusDays(24)
         val ids = (100..150).map(::videoId)
         ids.forEach { seedVideo(it, "Old title", "Old artist", checked = due) }
         youtube.videoMetadata = ids.take(50).associateWith { YoutubeVideoMetadata("New title", "New artist", true) }
@@ -487,7 +500,7 @@ class CommunityRevivalApiTest {
             assertEquals(50L, VideoTitlesTable.selectAll().where { VideoTitlesTable.title eq "New title" }.count())
             val stillDue = VideoTitlesTable.selectAll().where { VideoTitlesTable.videoId eq ids.last() }.single()
             assertEquals("Old title", stillDue[VideoTitlesTable.title])
-            assertTrue(stillDue[VideoTitlesTable.checkedAt].isBefore(OffsetDateTime.now(ZoneOffset.UTC).minusDays(28)))
+            assertTrue(stillDue[VideoTitlesTable.checkedAt].isBefore(OffsetDateTime.now(ZoneOffset.UTC).minusDays(21)))
         }
     }
 
@@ -514,11 +527,169 @@ class CommunityRevivalApiTest {
         assertEquals(listOf(0L, 0L), storedItems())
     }
 
+    private fun refresher(youtube: YoutubeChannelClient) =
+        VerifiedChannelService(db, AdminService(db), youtube, FakePlaylistClient())
+
+    @Test
+    fun `V2 V3 V4 V5 multiple owners old and new matches private and restored video`() = testApplication {
+        configureRevivalApp()
+        val start = OffsetDateTime.parse("2026-01-01T00:00:00Z")
+        val video = videoId(1)
+        val hidden = videoId(2)
+        seedVideo(video, "Old", "Old channel", checked = start)
+        val owners = List(5) { client.user().id }
+        transaction(db) {
+            owners.forEachIndexed { i, owner ->
+                SongsTable.insert {
+                    it[userId] = owner
+                    it[videoId] = video
+                    it[title] = listOf("Old", "Old", "Old", "New", "Mine")[i]
+                    it[titleSource] = listOf("youtube", "user", null, null, null)[i]
+                    it[artist] = listOf("", "Old channel", " Old channel ", "New channel", "Other")[i]
+                    it[artistConfirmed] = i < 2
+                    it[memo] = "Keep"
+                }
+            }
+            val id = SongsTable.selectAll().where { SongsTable.userId eq owners[1] }.single()[SongsTable.id]
+            SessionsTable.insert {
+                it[userId] = owners[1]
+                it[songId] = id
+                it[date] = start.toLocalDate()
+                it[seconds] = 37
+            }
+            SongsTable.insert {
+                it[userId] = owners.first()
+                it[videoId] = hidden
+                it[title] = "Uncertain"
+                it[artist] = "Keep"
+            }
+        }
+        val source = FakeChannelClient()
+        val service = refresher(source)
+        source.videoMetadata = mapOf(video to YoutubeVideoMetadata("New", "New channel", true))
+        fun rows() = transaction(db) {
+            val songs = SongsTable.selectAll().where { SongsTable.videoId eq video }.associateBy { it[SongsTable.userId] }
+            owners.map { songs.getValue(it) }
+        }
+        service.refreshVideoTitles(start.plusDays(21))
+        val fresh = rows()
+        assertEquals(listOf("New", "Old", "New", "New", "Mine"), fresh.map { it[SongsTable.title] })
+        assertEquals(listOf("youtube", "user", "youtube", "youtube", "user"), fresh.map { it[SongsTable.titleSource] })
+        assertEquals(listOf("", "Old channel", "", "", "Other"), fresh.map { it[SongsTable.artist] })
+        assertTrue(fresh.all { it[SongsTable.artistConfirmed] })
+        transaction(db) {
+            val unknown = SongsTable.selectAll().where { SongsTable.videoId eq hidden }.single()
+            assertEquals("user", unknown[SongsTable.titleSource])
+            assertEquals("Uncertain", unknown[SongsTable.title])
+            assertEquals("Keep", unknown[SongsTable.artist])
+            assertTrue(unknown[SongsTable.artistConfirmed])
+        }
+        source.videoMetadata = emptyMap()
+        service.refreshVideoTitles(start.plusDays(42))
+        val privateRows = rows()
+        assertEquals("(비공개 또는 삭제된 영상)", privateRows[0][SongsTable.title])
+        assertEquals("Old", privateRows[1][SongsTable.title])
+        assertTrue(privateRows.all { it[SongsTable.memo] == "Keep" })
+        transaction(db) { assertEquals(37, SessionsTable.selectAll().single()[SessionsTable.seconds]) }
+        source.videoMetadata = mapOf(video to YoutubeVideoMetadata("Restored", "Channel", true))
+        service.refreshVideoTitles(start.plusDays(63))
+        assertEquals("Restored", rows()[0][SongsTable.title])
+        assertEquals("Old", rows()[1][SongsTable.title])
+    }
+
+    @Test
+    fun `V6 V11 user edits while fetch is in flight survive refresh`() = testApplication {
+        configureRevivalApp()
+        val owner = client.user()
+        val video = videoId(1)
+        val song = client.addSong(owner, video)["song"]!!.jsonObject
+        val source = FakeChannelClient()
+        source.videoMetadata = mapOf(video to YoutubeVideoMetadata("Changed", "Fake Channel", true))
+        source.onFetch = {
+            client.call(HttpMethod.Patch, "/api/v1/songs/" + song.string("id"), owner.token,
+                """{"title":"Mine","artist":" Fake Channel "}""").expect(HttpStatusCode.OK)
+        }
+        assertEquals(1, refresher(source).refreshVideoTitles(OffsetDateTime.now().plusDays(22)).updated)
+        transaction(db) {
+            val row = SongsTable.selectAll().single()
+            assertEquals("Mine", row[SongsTable.title])
+            assertEquals("user", row[SongsTable.titleSource])
+            assertEquals("Fake Channel", row[SongsTable.artist])
+            assertTrue(row[SongsTable.artistConfirmed])
+        }
+    }
+
+    @Test
+    fun `V7 exact cutoffs expire after repeated failure and recover missing row`() = testApplication {
+        configureRevivalApp()
+        val owner = client.user()
+        val start = OffsetDateTime.parse("2026-01-01T00:00:00Z")
+        val video = videoId(1)
+        seedVideo(video, "Cached", "Channel", checked = start)
+        client.addSong(owner, video)
+        val source = FakeChannelClient()
+        val service = refresher(source)
+        assertEquals(0, service.refreshVideoTitles(start.plusDays(20)).scanned)
+        assertTrue(source.batches.isEmpty())
+        for (day in 21L..28L) {
+            source.failBatch = source.batches.size + 1
+            assertEquals(1, service.refreshVideoTitles(start.plusDays(day)).failedBatches)
+            transaction(db) {
+                assertEquals(day == 28L, VideoTitlesTable.selectAll().empty())
+                assertEquals(if (day < 28) "Cached" else "(제목 없음)", SongsTable.selectAll().single()[SongsTable.title])
+            }
+        }
+        source.videoMetadata = mapOf(video to YoutubeVideoMetadata("Back", "Channel", true))
+        assertEquals(1, service.refreshVideoTitles(start.plusDays(29)).updated)
+        transaction(db) { assertEquals("Back", SongsTable.selectAll().single()[SongsTable.title]) }
+    }
+
+    @Test
+    fun `V8 missing before stale 40 batches and next day remainder`() = testApplication {
+        configureRevivalApp()
+        val owner = client.user()
+        val start = OffsetDateTime.parse("2026-01-01T00:00:00Z")
+        seedSongs(owner.id, 2000, 1)
+        seedVideo(videoId(0), "Stale", "Channel", checked = start)
+        val source = FakeChannelClient()
+        val service = refresher(source)
+        assertEquals(2000, service.refreshVideoTitles(start.plusDays(21)).markedUnavailable)
+        assertEquals((1..2000).map(::videoId).chunked(50), source.batches)
+        assertEquals(1, service.refreshVideoTitles(start.plusDays(22)).scanned)
+        assertEquals(listOf(videoId(0)), source.batches.last())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `V8 timeout after 60 seconds still expires old rows`() = runBlocking {
+        val start = OffsetDateTime.parse("2026-01-01T00:00:00Z")
+        seedVideo(videoId(0), "Expired", "Channel", checked = start)
+        val source = FakeChannelClient()
+        val dispatcher = kotlinx.coroutines.test.UnconfinedTestDispatcher()
+        val scheduler = dispatcher.scheduler
+        val started = CompletableDeferred<Unit>()
+        source.onFetch = {
+            started.complete(Unit)
+            awaitCancellation()
+        }
+        // 실제 DB 조회 중에 가상 시계가 먼저 만료되지 않도록 fetchVideos 진입을 기다린다.
+        val refresh = async(dispatcher) { refresher(source).refreshVideoTitles(start.plusDays(28)) }
+        withTimeout(10_000L) { started.await() }
+        scheduler.advanceTimeBy(59_999L)
+        scheduler.runCurrent()
+        assertFalse(refresh.isCompleted)
+        scheduler.advanceTimeBy(1L)
+        scheduler.runCurrent()
+        assertEquals(1, withTimeout(10_000L) { refresh.await() }.failedBatches)
+        transaction(db) { assertTrue(VideoTitlesTable.selectAll().empty()) }
+    }
+
     private class FakeChannelClient : YoutubeChannelClient {
         val lookups = mutableListOf<YoutubeChannelLookup>()
         val scans = mutableMapOf<String, YoutubeChannelScan>()
         val batches = mutableListOf<List<String>>()
         var videoMetadata = emptyMap<String, YoutubeVideoMetadata>()
+        var onFetch: suspend () -> Unit = {}
         var failBatch: Int? = null
 
         override suspend fun resolveChannel(lookup: YoutubeChannelLookup): YoutubeChannelMetadata {
@@ -531,6 +702,7 @@ class CommunityRevivalApiTest {
 
         override suspend fun fetchVideos(videoIds: List<String>): Map<String, YoutubeVideoMetadata> {
             batches += videoIds
+            onFetch()
             if (batches.size == failBatch) throw YoutubeDataPlaylistClient.youtubeApiError()
             return videoMetadata
         }
