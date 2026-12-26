@@ -1,5 +1,7 @@
 package ulevelp.auth
 
+import authkit.HttpJwksProvider
+import authkit.JwksProvider
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull

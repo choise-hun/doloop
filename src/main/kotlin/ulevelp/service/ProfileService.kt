@@ -1,5 +1,6 @@
 package ulevelp.service
 
+import authkit.AuthenticatedUser
 import io.ktor.http.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
@@ -10,7 +11,6 @@ import kotlinx.serialization.json.booleanOrNull
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import ulevelp.api.*
-import ulevelp.auth.AuthenticatedUser
 import ulevelp.db.*
 import java.time.Instant
 import java.time.OffsetDateTime

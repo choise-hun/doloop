@@ -1,11 +1,11 @@
 package ulevelp.support
 
+import authkit.StaticJwksProvider
+import authkit.SupabaseAuthConfig
 import io.ktor.server.testing.*
 import kotlinx.serialization.json.*
 import ulevelp.auth.CronOidcConfig
 import ulevelp.auth.CronOidcVerifier
-import ulevelp.auth.StaticJwksProvider
-import ulevelp.auth.SupabaseAuthConfig
 import ulevelp.db.DatabaseConfig
 import ulevelp.module
 import ulevelp.notion.NotionClient

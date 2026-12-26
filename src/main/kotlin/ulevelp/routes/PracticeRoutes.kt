@@ -1,12 +1,12 @@
 package ulevelp.routes
 
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import ulevelp.api.*
 import ulevelp.auth.SupabaseAuthPlugin
-import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.auth.requireAuthUser
 import ulevelp.service.PracticeService
 import ulevelp.service.SaveProgressInput

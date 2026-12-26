@@ -1,5 +1,6 @@
 package ulevelp.routes
 
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -10,7 +11,6 @@ import kotlinx.serialization.json.put
 import ulevelp.api.UnauthorizedException
 import ulevelp.auth.CronOidcVerifier
 import ulevelp.auth.SupabaseAuthPlugin
-import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.auth.requireAuthUser
 import ulevelp.notion.NotionPushWorker
 import ulevelp.service.CreditService

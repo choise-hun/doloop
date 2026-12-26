@@ -1,5 +1,10 @@
 package ulevelp.auth
 
+import authkit.AuthenticatedUser
+import authkit.HttpJwksProvider
+import authkit.JwksProvider
+import authkit.StaticJwksProvider
+import authkit.SupabaseAuthConfig
 import com.sun.net.httpserver.HttpServer
 import com.zaxxer.hikari.HikariDataSource
 import io.ktor.client.request.*
@@ -7,7 +12,6 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -184,12 +188,15 @@ class AuthAndProfileApiTest {
             nbf: Long? = null,
             alg: String = "ES256",
             kid: String = EC_KID,
-            privateKey: PrivateKey = ecKeyPair.private
+            privateKey: PrivateKey = ecKeyPair.private,
+            headerOverrides: Map<String, JsonElement> = emptyMap(),
+            claimOverrides: Map<String, JsonElement> = emptyMap()
         ): String {
             val headerJson = buildJsonObject {
                 put("alg", alg)
                 put("typ", "JWT")
                 put("kid", kid)
+                headerOverrides.forEach { (name, value) -> put(name, value) }
             }.toString()
 
             val payloadJson = buildJsonObject {
@@ -204,6 +211,7 @@ class AuthAndProfileApiTest {
                         put("full_name", fullName)
                     }
                 }
+                claimOverrides.forEach { (name, value) -> put(name, value) }
             }.toString()
 
             val headerB64 = urlEncoder.encodeToString(headerJson.toByteArray(Charsets.UTF_8))
@@ -343,7 +351,60 @@ class AuthAndProfileApiTest {
     }
 
     @Test
-    fun `HttpJwksProvider caches keys and throttles retries on fetch failure using minRefreshInterval`() = runTest {
+    fun `AK3 malformed claims and anonymous tokens return 401 and create no user`() = testApplication {
+        configureTestApp()
+        val userId = UUID.randomUUID().toString()
+        val array = buildJsonArray { add("x") }
+        val obj = buildJsonObject { put("x", "y") }
+
+        // 서명은 모두 정상이다. 형식이 틀린 값만으로 거절돼야 한다
+        val cases = buildMap {
+            for ((shape, bad) in listOf("array" to array, "object" to obj)) {
+                for (name in listOf("alg", "kid")) {
+                    put("header $name $shape", signJwt(sub = userId, headerOverrides = mapOf(name to bad)))
+                }
+                for (name in listOf("iss", "aud", "exp", "nbf", "sub", "email")) {
+                    put("claim $name $shape", signJwt(sub = userId, claimOverrides = mapOf(name to bad)))
+                }
+                for (name in listOf("full_name", "name")) {
+                    val metadata = buildJsonObject { put(name, bad) }
+                    put("user_metadata.$name $shape", signJwt(sub = userId, claimOverrides = mapOf("user_metadata" to metadata)))
+                }
+            }
+            put("claim exp text", signJwt(sub = userId, claimOverrides = mapOf("exp" to JsonPrimitive("soon"))))
+            put("claim nbf text", signJwt(sub = userId, claimOverrides = mapOf("nbf" to JsonPrimitive("soon"))))
+            put("claim sub not uuid", signJwt(sub = "not-a-uuid"))
+            put("anonymous", signJwt(sub = userId, claimOverrides = mapOf("is_anonymous" to JsonPrimitive(true))))
+        }
+
+        val notUnauthorized = cases.mapNotNull { (name, token) ->
+            val res = client.get("/api/v1/me") { header(HttpHeaders.Authorization, "Bearer $token") }
+            if (res.status == HttpStatusCode.Unauthorized) {
+                assertStandardError(res.bodyAsText(), 401, "UNAUTHORIZED")
+                null
+            } else {
+                "$name -> ${res.status.value}"
+            }
+        }
+        assertEquals(emptyList(), notUnauthorized)
+        assertEquals(0L, transaction(db) { UsersTable.selectAll().count() }, "Rejected tokens must not create users")
+
+        // 거절 문구는 앱의 오류 형식 그대로 나간다
+        val anonymousRes = client.get("/api/v1/me") {
+            header(HttpHeaders.Authorization, "Bearer ${cases.getValue("anonymous")}")
+        }
+        val anonymousErr = assertStandardError(anonymousRes.bodyAsText(), 401, "UNAUTHORIZED")
+        assertEquals("익명 로그인 토큰은 사용할 수 없습니다.", anonymousErr["message"]?.jsonPrimitive?.content)
+
+        // is_anonymous=false인 일반 로그인 토큰은 통과한다
+        val normalToken = signJwt(sub = userId, claimOverrides = mapOf("is_anonymous" to JsonPrimitive(false)))
+        val normalRes = client.get("/api/v1/me") { header(HttpHeaders.Authorization, "Bearer $normalToken") }
+        assertEquals(HttpStatusCode.OK, normalRes.status)
+    }
+
+    // kit은 조회 전체를 코루틴 타이머로 5초 제한한다. runTest의 가상 시간에서는 곧바로 만료되므로 실제 시간으로 돌린다
+    @Test
+    fun `HttpJwksProvider caches keys and throttles retries on fetch failure using minRefreshInterval`() = runBlocking<Unit> {
         val requestCount = AtomicInteger(0)
         val shouldFail = AtomicReference(false)
 

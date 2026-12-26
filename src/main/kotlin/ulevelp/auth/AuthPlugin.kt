@@ -1,5 +1,8 @@
 package ulevelp.auth
 
+import authkit.AuthenticatedUser
+import authkit.InvalidTokenException
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -36,7 +39,11 @@ val SupabaseAuthPlugin = createRouteScopedPlugin(
             ?: throw ApiException(HttpStatusCode.ServiceUnavailable, "AUTH_UNAVAILABLE", "서버 인증 설정이 구성되어 있지 않습니다.")
 
         val authHeader = call.request.headers[HttpHeaders.Authorization]
-        val user = activeVerifier.verifyBearerHeader(authHeader)
+        val user = try {
+            activeVerifier.verifyBearerHeader(authHeader)
+        } catch (e: InvalidTokenException) {
+            throw UnauthorizedException(e.message ?: "유효한 인증 토큰이 필요합니다.")
+        }
 
         // 첫 가입 때만 쓰인다(L1-1). 이미 있는 프로필의 locale은 바꾸지 않는다
         profileService?.ensureUserAndProfile(

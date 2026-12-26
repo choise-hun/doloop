@@ -1,5 +1,6 @@
 package ulevelp.routes
 
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.http.cio.CIOMultipartDataBase
@@ -15,7 +16,6 @@ import kotlinx.io.readByteArray
 import kotlinx.serialization.json.*
 import ulevelp.api.*
 import ulevelp.auth.SupabaseAuthPlugin
-import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.auth.requireAuthUser
 import ulevelp.db.NoteDocsTable
 import ulevelp.service.*

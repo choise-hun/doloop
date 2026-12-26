@@ -1,5 +1,7 @@
 package ulevelp
 
+import authkit.SupabaseAuthConfig
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.http.content.OutgoingContent
 import io.ktor.serialization.kotlinx.json.*
@@ -21,8 +23,6 @@ import ulevelp.api.ApiException
 import ulevelp.api.respondApiError
 import ulevelp.auth.CronOidcConfig
 import ulevelp.auth.CronOidcVerifier
-import ulevelp.auth.SupabaseAuthConfig
-import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.db.DatabaseConfig
 import ulevelp.db.DatabaseFactory
 import ulevelp.note.AnalyzeJobDispatcher

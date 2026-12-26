@@ -1,5 +1,6 @@
 package ulevelp.routes
 
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.response.*
@@ -12,7 +13,6 @@ import ulevelp.api.NotFoundException
 import ulevelp.api.optString
 import ulevelp.api.receiveJsonObject
 import ulevelp.auth.SupabaseAuthPlugin
-import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.auth.requireAuthUser
 import ulevelp.service.IntegrationListResponse
 import ulevelp.service.IntegrationService
