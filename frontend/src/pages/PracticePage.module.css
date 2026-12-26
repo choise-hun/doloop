@@ -1701,3 +1701,9 @@
   width: min(320px, calc(100vw - 32px));
   z-index: 40;
 }
+
+.folderActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

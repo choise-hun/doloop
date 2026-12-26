@@ -185,6 +185,8 @@ test('CM-6 가져오기(홈): watch?v=x&list=PL1 입력 → #goImport → 새 �
           imported: 4,
           alreadyInLibrary: 1,
           skippedLimit: 2,
+          notRead: 0,
+          link: null,
           skippedUnavailable: 1,
         });
       },
@@ -216,11 +218,12 @@ test('CM-6 가져오기(홈): watch?v=x&list=PL1 입력 → #goImport → 새 �
   await page.locator('#playlistCatName').fill('내 새 분류');
   await page.locator('#playlistSubmit').click();
 
-  await expect(page.locator('#playlistDoneMsg')).toHaveText(
-    '4곡을 가져왔어요 · 이미 있던 곡 1 · 한도로 건너뜀 2 · 볼 수 없는 영상 1',
-  );
+  await expect(page.locator('#playlistDoneMsg')).toHaveText('4곡을 가져왔어요');
+  await expect(page.locator('#playlistImportModal dt')).toHaveText(['이미 있던 곡', '볼 수 없는 영상', '한도로 건너뜀']);
+  await expect(page.locator('#playlistImportModal dd')).toHaveText(['1', '1', '2']);
   expect(postedBody).toEqual({
     url: plUrl,
+    keepLinked: false,
     newCategory: true,
     categoryName: '내 새 분류',
   });

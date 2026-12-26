@@ -1,0 +1,109 @@
+.anchor {
+  display: flex;
+  align-items: center;
+}
+
+.more, .menu > * {
+  display: flex;
+  align-items: center;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  min-height: 44px;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: none;
+}
+
+.more {
+  width: 44px;
+  justify-content: center;
+}
+
+.menu {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  width: min(210px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  padding: 4px;
+  font-size: 14px;
+}
+
+.menu > * {
+  flex: none;
+  padding-inline: 12px;
+  text-align: left;
+}
+
+.menu > :last-child {
+  border-top: 1px solid var(--line);
+}
+
+.menu > :hover, .more:hover {
+  background: var(--surface2);
+}
+
+.anchor :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.reason, .confirm {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.confirm > div {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reason {
+  font-weight: 600;
+}
+
+.reason::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  background: var(--fill1);
+  border-radius: 50%;
+}
+
+.confirm button {
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-block);
+  color: var(--ink);
+  padding-inline: 12px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.confirm button:last-child {
+  background: var(--fill1);
+  color: var(--now-ink);
+}
+
+.confirm button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

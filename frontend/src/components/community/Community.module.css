@@ -681,6 +681,9 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 14px 16px;
+}
+
+.shareRowContent {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -745,7 +748,7 @@
 }
 
 @media (max-width: 480px) {
-  .shareRow {
+  .shareRowContent {
     flex-direction: column;
     align-items: stretch;
   }
@@ -1658,3 +1661,105 @@
 .ringCore { fill: var(--surface); }
 
 .summaryMore { display: flex; justify-content: center; }
+
+fieldset.radioGroup {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.keep {
+  composes: radioLabel;
+  margin-inline: 13px;
+  border-top: 1px solid var(--line);
+  min-height: 44px;
+}
+
+.keep input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--fill1);
+}
+
+:global(#playlistImportModal) .sheetCard > * {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+
+:global(#playlistImportModal) summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+
+:global(#playlistImportModal) details {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  margin: 0;
+}
+
+.counts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.linkWarning {
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+div.linkWarning p {
+  margin-block: 8px 12px;
+  color: var(--ink);
+  white-space: pre-line;
+  word-break: keep-all;
+}
+
+:global(#playlistImportModal) .modalFoot,
+.linkWarning .modalFoot {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+:global(#playlistImportModal) .modalFoot button,
+.linkWarning .modalFoot button {
+  border-radius: var(--radius-block);
+  min-height: 44px;
+}
+
+:global(#playlistImportModal) .modalFoot :global(.ghostBtn),
+.linkWarning .modalFoot :global(.ghostBtn) {
+  background: transparent;
+  border-color: transparent;
+}
+
+:global(#playlistImportModal) .modalFoot :global(.pillBtn),
+.linkWarning .modalFoot :global(.pillBtn) {
+  background: var(--fill1);
+  border-color: var(--fill1);
+  color: var(--now-ink);
+}
+
+:global(#playlistImportModal) .modalFoot button:focus-visible,
+.linkWarning button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+:global(#playlistImportModal) .total {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
+}

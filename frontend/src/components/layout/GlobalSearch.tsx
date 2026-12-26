@@ -237,6 +237,10 @@ function SearchPanel({ trigger, onCommunity, onNavigate }: {
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
+      {q && <a className={styles.youtubeSearch} target="_blank" rel="noopener noreferrer"
+        href={'https://www.youtube.com/results?search_query=' + encodeURIComponent(q)}>
+        {t('playlist.search')}
+      </a>}
       <p id="globalSearchStatus" className={styles.searchStatus} role="status" aria-live="polite">{status}</p>
       {order.length > 0 && (
         <div className={styles.searchResults}>

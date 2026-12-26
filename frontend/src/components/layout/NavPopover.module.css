@@ -365,3 +365,13 @@
     max-height: calc(100dvh - var(--search-top, 72px) - var(--tabbar-real-height, 56px) - env(safe-area-inset-bottom, 0px) - 16px);
   }
 }
+
+.youtubeSearch {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 14px;
+}

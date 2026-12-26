@@ -755,7 +755,18 @@ export interface PlaylistPreviewDto {
   remainingCategorySlots: number | null;
 }
 
+export interface PlaylistLinkDto {
+  id: string;
+  categoryId: string;
+  playlistId: string;
+  status: 'ok' | 'limit' | 'shared' | 'not_found' | 'too_large' | 'error';
+  pendingCount: number;
+  lastCheckedAt: string | null;
+}
+
 export interface PlaylistImportResultDto {
+  notRead: number;
+  link: PlaylistLinkDto | null;
   categoryId: string;
   categoryCreated: boolean;
   playlistTitle: string;
@@ -2489,13 +2500,38 @@ async function republishCategoryShare(id: string, title?: string, signal?: Abort
   return { share: r && r.share ? r.share : null };
 }
 
+const linksPath = '/api/v1/songs/playlist-links';
+
+async function playlistLinks(signal?: AbortSignal): Promise<PlaylistLinkDto[]> {
+  requireLogin();
+  const result = await getAuthRef().apiFetch(linksPath, { signal }, 200);
+  if (!Array.isArray(result?.links)) throw new Error('Invalid playlist links');
+  return result.links;
+}
+
+async function syncPlaylistLinks(signal: AbortSignal, linkId?: string): Promise<{
+  links: PlaylistLinkDto[]; imported: number; linked: number;
+}> {
+  requireLogin();
+  const result = await getAuthRef().apiFetch(linksPath + '/sync', {
+    signal, method: 'POST', body: JSON.stringify(linkId ? { linkId, force: true } : {}),
+  }, 200);
+  if (!Array.isArray(result?.links)) throw new Error('Invalid playlist sync');
+  return result;
+}
+
+async function unlinkPlaylist(id: string, signal: AbortSignal): Promise<void> {
+  requireLogin();
+  await getAuthRef().apiFetch(linksPath + '/' + encodeURIComponent(id), { method: 'DELETE', signal }, 204);
+}
+
 async function importPlaylistPreview(url: string): Promise<PlaylistPreviewDto> {
   requireLogin();
   return await getAuthRef().apiFetch('/api/v1/songs/import-playlist/preview?url=' + encodeURIComponent(url.trim()));
 }
 
 async function importPlaylist(
-  body: { url: string; categoryId: string } | { url: string; newCategory: true; categoryName?: string }
+  body: { url: string; keepLinked: boolean } & ({ categoryId: string } | { newCategory: true; categoryName?: string })
 ): Promise<PlaylistImportResultDto> {
   requireLogin();
   return await getAuthRef().apiFetch('/api/v1/songs/import-playlist', {
@@ -2679,6 +2715,9 @@ export const apiClient = {
     remove: removeSong,
     importPreview: importPlaylistPreview,
     importPlaylist,
+    playlistLinks,
+    syncPlaylistLinks,
+    unlinkPlaylist,
     batch: batchCreateSongs,
     listPresets,
     putPreset,

@@ -240,6 +240,11 @@ export function communityErrorKey(err: unknown): {
     return { key: detail.nextTier ? 'playlist.err.catUpgrade' : 'playlist.err.catFull' };
   }
   if (code === 'CONFLICT') return { key: 'playlist.err.nameDup' };
+  if (code === 'CATEGORY_AUTO_SHARED') return { key: 'playlist.err.autoShared' };
+  if (code === 'PLAYLIST_ALREADY_LINKED') return { key: 'playlist.err.duplicate' };
+  if (code === 'CATEGORY_ALREADY_LINKED') return { key: 'playlist.err.occupied' };
+  if (code === 'PLAYLIST_LINK_LIMIT_EXCEEDED') return { key: 'playlist.err.max' };
+  if (code === 'PLAYLIST_TOO_LARGE') return { key: 'playlist.err.large' };
   if (code === 'PLAYLIST_NOT_FOUND') return { key: 'playlist.err.notFound' };
   if (code === 'YOUTUBE_UNAVAILABLE' || code === 'YOUTUBE_API_ERROR') {
     return { key: 'playlist.err.youtube' };

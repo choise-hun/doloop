@@ -307,6 +307,8 @@ const PLAYLIST_IMPORT_RESULT_FIXTURE = {
   imported: 4,
   alreadyInLibrary: 1,
   skippedLimit: 0,
+  notRead: 0,
+  link: null,
   skippedUnavailable: 0,
 };
 
