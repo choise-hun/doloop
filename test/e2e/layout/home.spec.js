@@ -552,6 +552,8 @@ for (const width of [390,768,1150,1280]) {
     await page.route('**/api/v1/note-docs', route => route.fulfill({json:{
       docs:[{id:'doc',title:'연습 문서',createdAt:monday,updatedAt:monday}],
     }}));
+    await page.route('**/api/v1/me/instrument-practice-runs/summary?today=2026-12-21',
+      route => route.fulfill({json:{thisWeekSeconds:1800}}));
     const posts = Array.from({length:20}, (_,i) => ({
       postId:String(i), title:'공유 '+i, publishedAt:monday,
       owner:{id:i ? 'other' : '00000000-0000-4000-8000-000000000001', publicName:'연주자'},
@@ -561,7 +563,7 @@ for (const width of [390,768,1150,1280]) {
     await expect(page.locator(resumeTime)).toHaveText('오늘 14:32 · 테이크 1');
     for (const [id, value, label, count] of [
       ['betterPlayerBtn','연습 곡 5','이번 주 10분',1],
-      ['betterChordsBtn',null,'이번 주 —',0],
+      ['betterChordsBtn',null,'이번 주 30분',3],
       ['recentNoteCard','노트 7','이번 주 노트 2개',2],
       ['feedChannel','19+','이번 주 새 공유 19+개',19],
     ]) {
@@ -650,3 +652,74 @@ for (const [locale,day,minutes,notes,shares] of [
     await expect(page.locator('#feedChannel small')).toHaveText(shares);
   });
 }
+
+for (const n of [0,1,3]) {
+  test('DCR-4b H06-4 채널별 미터·목록·캡션 '+n, async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-12-21T08:00:00Z'));
+    const notes = Array.from({length:n}, (_,i) => ({...STATES.userData.notes[0],id:'n'+i,createdAt:monday}));
+    const posts = notes.map(({id}) => ({postId:id,title:id,publishedAt:monday,owner:{id:'other'}}));
+    await mockApp(page,{...STATES.userData, community:true, songs:STATES.userData.songs.slice(0,n),notes,
+      sessions:{...STATES.user.sessions,summary:{thisWeekSeconds:600*n,thisMonthSeconds:600*n}}});
+    await page.route('**/api/v1/note-docs', r => r.fulfill({json:{docs:[]}}));
+    await page.route('**/api/v1/community/episode-logs?scope=all',r => r.fulfill({json:{posts,next:null}}));
+    await page.route('**/instrument-practice-runs/summary?*',r => r.fulfill({json:{thisWeekSeconds:n*600}}));
+    await page.goto('/index.html');
+    for (const [id,label] of [['betterPlayerBtn',n*10+'분'],['betterChordsBtn',n*10+'분'],
+      ['recentNoteCard','노트 '+n+'개'],['feedChannel','새 공유 '+n+'개']]) {
+      await expect(page.locator('#'+id+' small')).toHaveText('이번 주 '+label);
+      await expect(page.locator('#'+id+' i[data-lit=true]')).toHaveCount(n);
+    }
+    await expect(page.locator('#songs li a')).toHaveCount(n);
+    await expect(page.locator('#recentNoteBody li a')).toHaveCount(n);
+    await expect(page.locator('#feedChannel + ul li a')).toHaveCount(n);
+    await expect(page.locator('#modes li a')).toHaveCount(3);
+    await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['0','0','0']);
+    await page.locator('#modes + details summary').click();
+    await expect(page.locator('#modes + details li a').first()).toBeVisible();
+    await expect(page.locator('#betterChordsBtn')).toHaveAttribute('href','chords.html');
+  });
+}
+
+test('DCR-4b H06-4 네 채널 조회 실패는 0과 구별', async ({page}) => {
+  await mockApp(page,{...STATES.userData,community:true});
+  for (const url of ['sessions?*','me/instrument-practice-runs/summary?*','note-docs','community/episode-logs?*']) {
+    await page.route('**/api/v1/'+url, route => route.fulfill({status:503,json:{message:'offline'}}));
+  }
+  const responses = page.waitForResponse(r => r.url().includes('instrument-practice-runs/summary') && r.status() === 503);
+  await page.goto('/index.html');
+  await responses;
+  await expect(page.locator('#betterFrame > div > a > small')).toHaveText(Array(4).fill('이번 주 —'));
+  await expect(page.locator('#betterFrame i[data-lit=true]')).toHaveCount(0);
+});
+
+test('DCR-4b H06-4 모드 펼침 전후 요약·채널·도구 정렬과 FEED 화면 분리', async ({page}) => {
+  await mockApp(page,{...STATES.userData,community:true});
+  await page.goto('/index.html');
+  await expect(page.locator('#songs a')).toHaveCount(3);
+  const toggle = page.locator('#modes + details summary');
+  for (const width of [390,768,1150,1280]) {
+    await page.setViewportSize({width,height:900});
+    for (const expanded of [false,true]) {
+      if (expanded) await toggle.click();
+      await expect(page.locator('#modes + details li a:visible')).toHaveCount(expanded ? 4 : 0);
+      await expect(page.locator('#communityTitle,[data-align-group^=feedTabs]')).toHaveCount(0);
+      for (const [group,size] of [['homeSummary',2],['homeChannels',4],['homeTools',3]]) {
+        const boxes = await page.locator('[data-align-group^="'+group+':"]').evaluateAll(
+          nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+        expect(boxes).toHaveLength(size);
+        for (let i=1;i<size;i++) {
+          if (width < 1000) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i-1].bottom);
+          else {
+            expect(Math.abs(boxes[i].top-boxes[0].top)).toBeLessThanOrEqual(1);
+            expect(Math.round(boxes[i].left-boxes[i-1].right)).toBe(24);
+            if (group === 'homeSummary') {
+              expect(Math.abs((boxes[0].width+24)*5-(boxes[1].width+24)*7)).toBeLessThan(2);
+            }
+          }
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await toggle.click();
+  }
+});

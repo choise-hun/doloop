@@ -392,6 +392,7 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const first = songs[0];
   const dailyKey = activeUid && activeUid + ':' + dayKey;
   const detail = useResource<SongDetailResponse>(dailyKey && first && dailyKey + ':' + first.id, () => apiClient.songs.get(first.id));
+  const instrument = useResource(dailyKey, () => apiClient.instrumentPractice.summary(today));
   const calendar = useResource<SessionListResponse>(dailyKey, () => apiClient.sessions.list({ today }));
   const notes = useResource(dailyKey, () => apiClient.notes.list());
   const docs = useResource(dailyKey, () => apiClient.noteWorkspace.listNoteDocs());
@@ -588,11 +589,14 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
     : null, [notes.data, docs.data, items, inWeek]);
   const shares = feed.data && activeUid ? weeklyShares(feed.data, activeUid, inWeek) : null;
   const unknown = t('home.dcr.week') + ' —';
+  const practiceSeconds = instrument.data?.thisWeekSeconds;
+  const minutes = (value?: number) => value == null ? unknown : value > 0 && value < 60
+    ? t('home.dcr.weekUnderMinute') : t('home.dcr.weekMinutes', {count:Math.floor(value/60)});
   const channels = [
     ['PLAYER','practice.html','betterPlayerBtn', songList.data ? t('home.dcr.songs', {count:songs.length}) : '—',
-      practiceCells(seconds ?? 0), seconds == null ? unknown : seconds > 0 && seconds < 60
-        ? t('home.dcr.weekUnderMinute') : t('home.dcr.weekMinutes', {count:Math.floor(seconds/60)})],
-    ['PRACTICE','chords.html','betterChordsBtn', modes[0]?.[0] === lastTab ? t(modes[0][1]) : '—', 0, unknown],
+      practiceCells(seconds ?? 0), minutes(seconds)],
+    ['PRACTICE','chords.html','betterChordsBtn', modes[0]?.[0] === lastTab ? t(modes[0][1]) : '—',
+      practiceCells(practiceSeconds ?? 0), minutes(practiceSeconds)],
     ['NOTES','notes.html','recentNoteCard',noteCount == null ? '—' : t('home.dcr.notes', {count:items.length}),
       Math.min(20, noteCount ?? 0), noteCount == null ? unknown : t('home.dcr.weekNotes', {count:noteCount})],
     ['FEED','community.html','feedChannel',shares?.value ?? '—', Math.min(20, shares?.count ?? 0),

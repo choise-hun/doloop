@@ -539,6 +539,7 @@ object AdminAuditTable : Table("admin_audit") {
 
 val ALL_TABLES: List<Table> = listOf(
     InstrumentPracticeSettingsTable,
+    InstrumentPracticeRunsTable,
     SharedPracticeCardsTable, SharedPracticeCardReportsTable, SharedPracticeCardLikesTable,
     CommunityShareConsentsTable, SharedCardAttachmentsTable, SharedAttachmentCopyLogTable,
     UsersTable,
@@ -777,4 +778,14 @@ object InstrumentPracticeSettingsTable : Table("instrument_practice_settings") {
     val preferences = jsonb<JsonObject>("preferences", Json)
 
     override val primaryKey = PrimaryKey(userId, appId)
+}
+
+object InstrumentPracticeRunsTable : Table("instrument_practice_runs") {
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val appId = text("app_id")
+    val id = uuid("id")
+    val date = date("date")
+    val seconds = integer("seconds")
+
+    override val primaryKey = PrimaryKey(userId, appId, id)
 }

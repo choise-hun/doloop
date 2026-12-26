@@ -2726,6 +2726,23 @@ export const apiClient = {
     shareImpactOrNull,
     withdrawRecordingConsent,
   },
+  instrumentPractice: {
+    async summary(today: string): Promise<{ thisWeekSeconds: number }> {
+      requireLogin();
+      return auth.apiFetch('/api/v1/me/instrument-practice-runs/summary?today=' + encodeURIComponent(today));
+    },
+    async save(id: string, date: string, seconds: number): Promise<void> {
+      // Capture the current bearer synchronously so pagehide can start the request before unload.
+      const token = auth.getSession()?.access_token;
+      if (!token) throw new Error(t('api.loginReq'));
+      const res = await fetch(resolveApiUrl('/api/v1/me/instrument-practice-runs/' + encodeURIComponent(id)), {
+        method: 'PUT', keepalive: true,
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, seconds }),
+      });
+      if (!res.ok) throw new Error(res.statusText);
+    },
+  },
   sessions: {
     list: listSessions,
     updateMemo,

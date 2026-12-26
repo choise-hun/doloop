@@ -1,3 +1,4 @@
+import { usePracticeRun } from './usePracticeRun';
 import { t } from '../../lib/i18n.mts';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { auth, useAuth } from '../../lib/auth';
@@ -56,6 +57,7 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
   const [draftItem, setDraftItem] = useState<CurrentItem | null>(null);
   const wide = useMedia('(min-width: 1000px)');
   const [playing, setPlaying] = useState(false);
+  usePracticeRun(playing);
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const [problem, setProblem] = useState('');
   const sectionTitle = useRef<HTMLHeadingElement>(null);

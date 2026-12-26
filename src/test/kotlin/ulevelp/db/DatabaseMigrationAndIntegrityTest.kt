@@ -42,6 +42,7 @@ class DatabaseMigrationAndIntegrityTest {
         val EXPECTED_TABLES = listOf(
             "users",
             "instrument_practice_settings",
+            "instrument_practice_runs",
             "scores",
             "score_links",
             "score_link_revisions",
@@ -123,7 +124,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(10, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V26
+            assertEquals(11, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V27
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -149,7 +150,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(5, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V26
+            assertEquals(6, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V27
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -181,9 +182,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V26__session_last_practiced_at migrations apply cleanly and create all domain tables`() {
-        assertEquals("26", targetSchemaVersion)
-        assertTrue(migrationsExecutedCount >= 26, "V1__init.sql ~ V26__session_last_practiced_at.sql migrations must have executed")
+    fun `Flyway V1__init to V27__instrument_practice_runs migrations apply cleanly and create all domain tables`() {
+        assertEquals("27", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 27, "V1__init.sql ~ V27__instrument_practice_runs.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -1019,7 +1020,7 @@ class DatabaseMigrationAndIntegrityTest {
                 conn.commit()
             }
             val before = snapshot()
-            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(3, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(0, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(before, snapshot())
             source.connection.use { conn ->
