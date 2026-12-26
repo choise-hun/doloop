@@ -409,6 +409,7 @@ test('UX2-1 recent records share dimensions and scroll direction', async ({ page
   await expect(next.locator('svg')).toHaveAttribute('height', '22');
   await next.locator('..').locator('[data-rail-scroll]').hover();
   await next.click();
+  await expect(next).toBeHidden();
   await expect(prev).toBeVisible();
   await shelf.locator('[data-rail-scroll]').hover();
   await prev.click();
