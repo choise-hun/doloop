@@ -53,4 +53,6 @@ DB 마이그레이션(V26·V27)·서버 먼저, 웹 나중. `YT_구현명세.md`
 
 ## PR · CI · 리뷰
 
-(PR 생성 후 기록)
+- PR: [#184](https://github.com/choise-hun/doloop/pull/184) (`step/DCR-4b` → `main`, 제품·시험 커밋 `1058730a`).
+- CI(`1058730a`): [run 51880980358](https://github.com/choise-hun/doloop/actions/runs/51880980358) 6/6 통과(Node·Kotlin·E2E 스모크·Docker·`CI ok`). PR CI의 E2E는 스모크이며 전체 E2E는 위 로컬 결과가 근거다.
+- 리뷰: `bash ~/config/bin/pr-wait.sh 184` 종료 0, `chatgpt-codex-connector` 코드 리뷰 완료·지적 0건, 미해결 스레드 없음.
