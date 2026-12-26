@@ -40,9 +40,9 @@ function expectChipLayout(geometry, wide, count) {
   expect(play.top).toBeGreaterThanOrEqual(chips.bottom);
   expect(buttons).toHaveLength(count);
   for (const button of buttons) {
-    expect(button.radius).toBe('3px'); // DS2-3: 블록 3px
-    expect(button.border).toBe('1px');
-    expect(button.height).toBe(32); // DC-1 공통 칩. 누르는 높이는 ::after로 넓힌다
+    expect(button.radius).toBe('0px');
+    expect(button.border).toBe('0px');
+    expect(button.height).toBe(44); // DCR P04 무테 선택 줄
     expect(button.hit).toBeGreaterThanOrEqual(42);
   }
 }
@@ -511,3 +511,25 @@ for (const [width, lang] of [[320, 'ja'], [320, 'en'], [360, 'en'], [390, 'ko'],
     }
   });
 }
+
+test('DCR P04 G01 악기·진행 선택 줄, 전위와 코드 줄의 외곽', async ({page}) => {
+  await mockApp(page, STATES.guest);
+  await page.goto('/chords.html#matrix');
+  const flat = async selector => {
+    const items = page.locator(selector);
+    await expect(items.first()).toBeVisible();
+    expect(await items.evaluateAll(nodes => nodes.every(n => {
+      const s = getComputedStyle(n);
+      return [s.borderLeftWidth,s.borderRightWidth,s.borderBottomWidth,s.borderRadius].every(v=>v==='0px');
+    })),selector).toBe(true);
+  };
+  await flat('#instrument-kind, #instrument-kind button');
+  await expect(page.locator('#mx-strip button')).toHaveCount(4);
+  await flat('#mx-strip button');
+  await flat('#mx-q button');
+  await expect(page.locator('#mx-strip button[aria-pressed=true]')).toHaveCSS('border-top-width','2px');
+  await page.locator('#tab-tf').click();
+  await flat('#a-kind, #a-kind button');
+  await flat('#a-vchips button');
+  await expect(page.locator('#a-board svg').first()).toBeVisible();
+});

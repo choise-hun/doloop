@@ -960,7 +960,7 @@ test('SR-19 tab height tracks content changes without resize', async ({ page }) 
   })).toBeGreaterThanOrEqual(16);
 });
 
-// ── CMR-1: 커뮤니티 탐색 구조 (모두 탭 선반·LOGS 마소니) ─────────────────────
+// ── CMR-1: 커뮤니티 탐색 구조 (모두 탭 선반·LOGS 그리드) ─────────────────────
 // SR-11(최근 공개 줄 더보기)은 승인된 요구 변경(UIUX-R §5.2 최근 공개 제거)으로 CMR1-2로 대체했다.
 const CMR_EMPTY_CURATION = { curated: [], monthlyPick: null, showcase: [], following: [] };
 function cmrPosts(n) {
@@ -1057,18 +1057,24 @@ for (const hash of ['#log', '#logs']) {
   });
 }
 
-test('CMR1-9 LOGS masonry uses 1/2/3 columns with round-robin distribution', async ({ page }) => {
+test('CMR1-9 LOGS grid preserves reading order across 820/821', async ({ page }) => {
   const posts = cmrPosts(7);
   await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ onEpisodeLogs: (r, json) => json(r, { posts, next: null }) }) });
-  for (const [w, cols] of [[340, 1], [768, 2], [1150, 3]]) {
+  for (const [w, cols] of [[340, 1], [768, 1], [820, 1], [821, 2], [1150, 2]]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto('/community.html#logs');
-    await page.locator('.masonryCol, [data-align-group="logsColumns:top@360"]').first().waitFor();
-    await expect(page.locator('[data-align-group="logsColumns:top@360"]')).toHaveCount(cols);
-    if (cols === 3) {
-      const ids = await page.locator('[data-align-group="logsColumns:top@360"]').first().locator('[data-post-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
-      expect(ids).toEqual([0, 3, 6].map((i) => posts[i].postId));
-    }
+    const cards = page.locator('[data-post-list] article');
+    await expect(cards).toHaveCount(7);
+    const boxes = await cards.evaluateAll(nodes => nodes.map(el => ({
+      id: el.dataset.postId, x: el.offsetLeft, y: el.offsetTop, top: getComputedStyle(el).borderTopWidth,
+    })));
+    expect(boxes.map(b => b.id)).toEqual(posts.map(p => p.postId));
+    expect(new Set(boxes.map(b => b.x)).size).toBe(cols);
+    boxes.forEach((b,i) => {
+      expect(b.x).toBe(boxes[i % cols].x);
+      expect(b.top).toBe(i < cols ? '0px' : '1px');
+      if (i >= cols) expect(b.y).toBeGreaterThan(boxes[i-cols].y);
+    });
   }
 });
 
@@ -1083,8 +1089,8 @@ test(`CMR1-10 load more ${fail ? 'failure keeps existing cards' : 'keeps column 
       } }) });
     await page.setViewportSize({ width: 1150, height: 900 });
     await page.goto('/community.html#logs');
-    const col0 = page.locator('[data-align-group="logsColumns:top@360"]').first();
-    await expect(col0.locator('[data-post-id]')).toHaveCount(1);
+    const col0 = page.locator('[data-post-list] article:nth-child(odd)');
+    await expect(col0).toHaveCount(2);
     await page.locator('#episodeMore').click();
     if (fail) {
       await expect(page.locator('#episodeMoreError')).toBeVisible();
@@ -1092,21 +1098,26 @@ test(`CMR1-10 load more ${fail ? 'failure keeps existing cards' : 'keeps column 
       await expect(page.locator('#episodeFeed [data-post-id]')).toHaveCount(3);
     } else {
       await expect(page.locator('#episodeFeed [data-post-id]')).toHaveCount(6);
-      const ids = await col0.locator('[data-post-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
-      expect(ids).toEqual([posts[0].postId, posts[3].postId]);
+      const ids = await col0.evaluateAll((els) => els.map((e) => e.getAttribute('data-post-id')));
+      expect(ids).toEqual([posts[0].postId, posts[2].postId, posts[4].postId]);
     }
   }
 });
 }
 
-test('CMR1-11 account switch discards a late feed response from A', async ({ page }) => {
+for (const status of [200,503]) test('CMR1-11 account switch discards a late feed response from A ' + status, async ({ page }) => {
   const { DEFAULT_ME } = require('./support/mock-app');
   const bId = '00000000-0000-4000-8000-000000000099';
   let accountB = false; let release; let entered;
   const gate = new Promise((r) => { release = r; });
   const started = new Promise((r) => { entered = r; });
   await mockApp(page, { ...COMMUNITY_PRO, routes: communityRoutes({ onEpisodeLogs: async (r, json) => {
-    if (!accountB) { entered(); await gate; return json(r, { posts: [{ ...EPISODE_POST_1, title: 'A-PRIVATE-POST' }], next: null }); }
+    if (!accountB) {
+      entered();
+      await gate;
+      return json(r, status === 200 ? { posts: [{ ...EPISODE_POST_1, youtubeTitle: 'A-PRIVATE-POST' }], next: null }
+        : {message:'A-PRIVATE-ERROR'}, status);
+    }
     return json(r, { posts: [], next: null });
   } }) });
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: { ...DEFAULT_ME, ...COMMUNITY_PRO_ME, id: accountB ? bId : DEFAULT_ME.id } }));
@@ -1118,11 +1129,14 @@ test('CMR1-11 account switch discards a late feed response from A', async ({ pag
     window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
     window.__supabaseAuthListener('SIGNED_IN', session);
   }, bId);
-  const late = page.waitForResponse((r) => r.url().includes('/community/episode-logs') && r.status() === 200);
+  await expect(page.locator('#communityPostsRow')).toBeHidden();
+  await expect(page.locator('#episodeLoading')).toHaveCount(0);
+  const late = page.waitForResponse((r) => r.url().includes('/community/episode-logs') && r.status() === status);
   release();
   await (await late).finished();
-  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await expect(page.locator('#communityPage')).not.toContainText('A-PRIVATE-POST');
+  await expect(page.locator('#episodeError, #episodeFeed article')).toHaveCount(0);
 });
 
 test('CMR1-12 home discover rows keep their order and copy', async ({ page }) => {

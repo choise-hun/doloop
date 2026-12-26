@@ -1,42 +1,48 @@
-/* frontend/src/components/community/EpisodeLogCard.module.css */
-/* DP-3: 시안 .ep (화면계약_FEED.md §8.1) */
+/* 최근 공유와 LOGS 공통. 경계는 목록이 그린다. */
 .card {
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 100%;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-block);
-  background: var(--surface);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
 }
 
-.who {
+.summary {
+  position: relative;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto 32px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  min-height: 44px;
+}
+
+.summary > :not(.toggle) { grid-column: 1; }
+
+.toggle {
+  position: static;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  display: flex;
   align-items: center;
-  column-gap: 8px;
-  font-size: 13px;
-  font-weight: 700;
+  gap: 4px;
+  padding: 0;
+  min-width: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
 }
 
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--surface2);
-  font-size: 12px;
-}
-
-.name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.toggle::after { content: ''; position: absolute; inset: 0; }
+/* 포커스는 실제 적중 영역인 행 전체에 한 번만 그린다. */
+.toggle:focus-visible { outline: none; }
+.toggle:focus-visible::after { outline: 2px solid var(--fill1); outline-offset: -2px; }
+.toggle svg { transform: rotate(90deg); }
+.toggle[aria-expanded=true] svg { transform: rotate(-90deg); }
+.name { font-size: 13px; font-weight: 700; }
+.actions { display: flex; align-items: center; font-size: 13px; margin-top: auto; }
+.more { margin-left: auto; }
 
 .date,
 .duration {
@@ -47,15 +53,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 누르는 크기 44px은 지키고, 줄 높이와 오른쪽 끝은 시안에 맞춘다 */
-.more {
-  margin: -8px -12px -8px 0;
-}
-
 .songTitle {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   margin: 0;
   overflow: hidden;
   font-size: 16px;
@@ -65,7 +63,7 @@
 }
 
 .section {
-  margin: -6px 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -79,16 +77,15 @@
 
 .play {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto 32px;
+  grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
   column-gap: 10px;
   margin-top: auto;
 }
 
-.play[data-silent] {
-  display: flex;
-  justify-content: flex-end;
-}
+.duration { font-size: 24px; letter-spacing: -0.03em; white-space: nowrap; }
+
+.play[hidden] { display: none; }
 
 .playBtn {
   display: grid;
@@ -96,17 +93,12 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--ink);
+  border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.play[data-on] .playBtn {
   background: var(--ink);
   color: var(--surface);
+  font: inherit;
+  cursor: pointer;
 }
 
 .playBtn:focus-visible,
@@ -131,7 +123,7 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  margin-right: -12px;
+
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -153,34 +145,14 @@
   fill: currentColor;
 }
 
-.likeBtn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* 보정: 모바일 2열은 안쪽이 약 145px이라 날짜와 길이·좋아요를 아래 줄로 내린다 */
-@container (max-width: 220px) {
-  .who {
-    grid-template-columns: 28px minmax(0, 1fr) 32px;
-  }
-
-  .avatar { grid-row: 1 / 3; }
-  .date { grid-column: 2; grid-row: 2; }
-  .more { grid-column: 3; grid-row: 1 / 3; }
-
-  .play:not([data-silent]) {
-    grid-template-columns: 44px minmax(0, 1fr) 32px;
-  }
-
-  .play:not([data-silent]) .wave { grid-column: 2 / 4; }
-  .duration { grid-column: 1 / 3; }
-  .play:not([data-silent]) .likeBtn { grid-column: 3; }
-}
+.likeBtn:disabled { opacity: 0.4; cursor: default; }
 
 .moreMenu {
   position: fixed;
   z-index: 1000;
   width: 216px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 6px 0;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -217,6 +189,7 @@
 }
 
 .menuItem {
+  min-height: 44px;
   width: 100%;
   border: 0;
   background: transparent;

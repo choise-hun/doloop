@@ -5,7 +5,7 @@ import { audioEngine, CT } from '../../lib/musicEngine';
 import { AppShell } from '../layout/AppShell';
 import { PageHeader, pageBackClass } from '../layout/PageHeader';
 import { IconButton } from '../common/IconButton';
-import controls from '../common/controls.module.css';
+import { AllTabs } from './AllParts';
 import { useMedia } from '../practice/PlayerConsole';
 import { KeyboardDiagramSvg, NeckSvg, type DiagramNote } from './ChordDiagrams';
 import { GuidedSettingsDialog, type CurrentItem } from './GuidedSettingsDialog';
@@ -319,14 +319,8 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
       </BoardScroller>
       <BoardLegend items={legend(id)} />
     </>;
-    const actions = <>
-      <div className={controls.chips} role="group" aria-label={t('guided.exercises')}>
-        {order.map(item => <button key={item} type="button" className={controls.chip} aria-pressed={item === id}
-          onClick={() => { if (item !== id) restart(item, now.root); }}>{practiceName(item)}</button>)}
-      </div>
-      <PracticeTransport laps={laps} countLabel={t(id === 'tf' ? 'guided.chord' : 'guided.note')}
-        count={(activeStep ?? 0) + 1} total={music.steps.length} playing={playing} disabled={bpmError} onPlay={togglePlayback} />
-    </>;
+    const actions = <PracticeTransport laps={laps} countLabel={t(id === 'tf' ? 'guided.chord' : 'guided.note')}
+      count={(activeStep ?? 0) + 1} total={music.steps.length} playing={playing} disabled={bpmError} onPlay={togglePlayback} />;
     return wide
       ? <div className={styles.columns}><div>{board}{path}</div><div>{counters}{actions}</div></div>
       : <>{counters}{path}{board}{actions}</>;
@@ -355,13 +349,18 @@ function PracticeSession({ uid, generation, restored, accessToken, gear, restore
         titleAlignGroup="guidedHeader:center-y"
         actions={<IconButton ref={gear} className={styles.icon} icon="settings" label={t('guided.settings')}
           data-align-group="guidedHeader:center-y" onClick={openSettings} />} />
+      {current && <AllTabs tabs={order.map(id => ({ id, label: practiceName(id) }))}
+        label={t('guided.exercises')} panelId="guided-panel" active={current.id}
+        onChange={id => { if (id !== current.id) restart(id, current.root); }} />}
       {current && <p className={styles.current}>
         <b data-testid="guided-position">{practiceName(current.id)} · {stateText}
           {current.id === 'tf' && frame?.chordNames?.length ? ` · ${frame.chordNames[activeStep ?? 0]}` : ''}</b>
         <span data-problem={!!problem || undefined} aria-live="polite">{hint()}</span>
       </p>}
     </div>
-    {current && frame && run(current, frame)}
+    {current && frame && <div id="guided-panel" className={styles.pane} role="tabpanel" aria-labelledby={`tab-${current.id}`}>
+      {run(current, frame)}
+    </div>}
     {settings.open && draftItem && <GuidedSettingsDialog settings={settings} uid={uid} restored={restored} kind={tfKind}
       current={draftItem} onCurrent={setDraftItem} onClose={settings.close} />}
   </div>;

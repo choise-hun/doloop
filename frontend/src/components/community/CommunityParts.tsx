@@ -104,7 +104,7 @@ function QuickAddShell({
           onQuickAdd();
         }}
       >
-        <NavIcon icon="add" size={22} />
+        <NavIcon icon="add" size={always && appearance === 'feed' ? 21 : 22} />
       </button>
     </div>
   );

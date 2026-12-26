@@ -114,10 +114,20 @@ test('5도권 12루트와 그룹 끝 전환, 2-5-1 코드당 4박', async ({ pag
   const roots = ['C', 'G', 'D', 'A', 'E', 'B', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
   for (const root of roots) {
     await expect(position(page)).toHaveText(`스케일 · ${root}`);
+    const cells = page.locator('ol li');
+    await expect(cells).toHaveCount(12);
+    await expect(page.locator('ol li[data-done]')).toHaveCount(roots.indexOf(root));
+    await expect(page.locator('ol li[aria-current]')).toHaveText(root);
+    const edges = await cells.evaluateAll(nodes => nodes.map(n => {
+      const s = getComputedStyle(n);
+      return [s.borderWidth,s.borderRadius,n.offsetHeight];
+    }));
+    expect(edges).toEqual(Array(12).fill(['2px 0px 0px','0px',edges[0][2]]));
     // One pentatonic octave up and back has ten eighth-note steps.
     await page.clock.runFor(1500);
   }
   await expect(position(page)).toHaveText(/2-5-1 · C 메이저 · Dm7/);
+  await expect(page.getByRole('tab', { selected:true })).toHaveText('2-5-1');
   await page.clock.runFor(2667);
   await expect(position(page)).toContainText('G7');
   await page.clock.runFor(2667);
@@ -488,7 +498,7 @@ test('DP1-E2 BPM은 4씩 30~220, 재생 중에도 이어지고 직접 입력은 
   for (const [open, chips] of [[basics, ['스케일', '2-5-1']], [advanced, ['코드톤', '더블 스탑']]]) {
     await open(page).click();
     for (const name of chips) {
-      await page.getByRole('group', { name: '연습 항목' }).getByRole('button', { name, exact: true }).click();
+      await page.getByRole('tablist', { name: '연습 항목' }).getByRole('tab', { name, exact: true }).click();
       await bpm(page).fill('218');
       await faster.click();
       await expect(bpm(page)).toHaveValue('220');
@@ -544,7 +554,7 @@ test('DP1-E3 바퀴와 5도권이 오르고, 멈춘 뒤 보이는 근음에서 �
   await expect(position(page)).toHaveText('스케일 · D');
   await expect(laps(page)).toHaveText('0');
   await expect(path.locator('[data-done]')).toHaveCount(0);
-  await page.getByRole('button', { name: '2-5-1', exact: true }).click();
+  await page.getByRole('tab', { name: '2-5-1', exact: true }).click();
   await expect(position(page)).toContainText('2-5-1 · D 메이저');
   await expect(count(page)).toHaveText(/^1\/3$/);
 });
@@ -552,7 +562,7 @@ test('DP1-E3 바퀴와 5도권이 오르고, 멈춘 뒤 보이는 근음에서 �
 test('DP1-E4 진행 칸의 메이저/마이너는 적용해야 계정에 저장된다', async ({ page }) => {
   const server = await settingsPage(page);
   await basics(page).click();
-  await page.getByRole('button', { name: '2-5-1', exact: true }).click();
+  await page.getByRole('tab', { name: '2-5-1', exact: true }).click();
   await page.getByRole('button', { name: /^진행 메이저/ }).click();
   await expect(position(page)).toContainText('C 마이너');
   expect(server.writes).toHaveLength(0);
@@ -590,7 +600,7 @@ test('DP1-E5 범례는 실제로 나오는 음만, 좁은 폭에서는 칠 음�
     expect(await inside()).toBe(true);
     await page.clock.runFor(375);
   }
-  await page.getByRole('button', { name: '더블 스탑', exact: true }).click();
+  await page.getByRole('tab', { name: '더블 스탑', exact: true }).click();
   await expect(legend).toHaveText(['근음', '짝 음', '지금 칠 음']);
 });
 
@@ -768,4 +778,63 @@ test('DP1B-S8 스케일 위치 손잡이로 옮긴 지판은 폼으로 되돌아
   const position = page.locator('#sc-pos');
   await position.fill('5');
   await expect(position).toHaveValue('5');
+});
+
+test('DCR P01 P02 G01 G02 CORE·PRO 탭과 BPM 중심', async ({ page }) => {
+  await settingsPage(page);
+  for (const open of [basics, advanced]) {
+    await open(page).click();
+    const strip = page.getByRole('tablist', { name: '연습 항목' });
+    await expect(strip.getByRole('tab')).toHaveCount(2);
+    expect((await strip.boundingBox()).y).toBeLessThan((await position(page).boundingBox()).y);
+    await rootCell(page).click();
+    const before = await page.locator('ol [aria-current]').innerText();
+    await strip.getByRole('tab').first().press('ArrowRight');
+    await expect(strip.getByRole('tab', { selected: true })).toBeFocused();
+    await expect(position(page)).toContainText(before);
+    await expect(page.locator('ol [aria-current]')).toHaveText(before);
+    await strip.getByRole('tab').last().press('ArrowLeft');
+    await expect(strip.getByRole('tab').first()).toBeFocused();
+    await bpm(page).fill('72');
+    await page.getByRole('button', { name:'빠르게' }).click();
+    await expect(bpm(page)).toHaveValue('76');
+    await page.getByRole('button', { name:'느리게' }).click();
+    await expect(bpm(page)).toHaveValue('72');
+    for (const n of [30,72,100,220]) {
+      await bpm(page).fill(String(n));
+      const delta = await bpm(page).evaluate(el => {
+        const center = node => node.getBoundingClientRect().y + node.offsetHeight / 2;
+        return [...el.parentNode.querySelectorAll('button')].map(b => {
+          const s = getComputedStyle(b);
+          return [Math.abs(center(b)-center(el)) <= 1,b.offsetWidth,b.offsetHeight,s.borderWidth,s.backgroundColor];
+        });
+      });
+      expect(delta).toEqual(Array(2).fill([true,44,44,'0px','rgba(0, 0, 0, 0)']));
+    }
+    await toHub(page);
+  }
+});
+
+test('DCR P01 G04 설정 역순·비활성·재선택·직접 입력 오류', async ({ page }) => {
+  const groups = {basics:[...prefs.groups.basics].reverse(),
+    advanced:[prefs.groups.advanced[0],{id:'ds', enabled:false}]};
+  await settingsPage(page,{revision:1,preferences:{...prefs,groups}});
+  await basics(page).click();
+  const strip = page.getByRole('tablist',{name:'연습 항목'});
+  await expect(strip.getByRole('tab')).toHaveText(['2-5-1','스케일']);
+  await strip.getByRole('tab').last().click();
+  for (const invalid of ['', 'abc', '221']) {
+    await bpm(page).fill(invalid);
+    await expect(play(page)).toBeDisabled();
+    await expect(page.getByRole('alert')).toContainText('30~220');
+  }
+  await bpm(page).fill('72');
+  await start(page);
+  await strip.getByRole('tab',{selected:true}).click();
+  await expect(page.getByRole('button',{name:'정지',exact:true})).toBeVisible();
+  await toHub(page);
+  await advanced(page).click();
+  await expect(strip.getByRole('tab')).toHaveText(['코드톤']);
+  await strip.getByRole('tab').press('ArrowLeft');
+  await expect(strip.getByRole('tab',{selected:true})).toBeFocused();
 });

@@ -1972,7 +1972,7 @@ test('CMR4-E4a 늦은 응답: 응답 지연 중 탭을 떠났다 돌아오면 �
   expect(errors).toEqual([]);
 });
 
-test('CMR4-E4b 늦은 응답: 피드는 유지하고 폭 변경으로 카드를 재마운트해도 이전 요청은 폐기', async ({ page }) => {
+test('CMR4-E4b 늦은 응답: 폭 변경은 같은 글과 진행 중 요청을 유지하고 결과를 한 번 반영', async ({ page }) => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   let started;
@@ -1981,7 +1981,7 @@ test('CMR4-E4b 늦은 응답: 피드는 유지하고 폭 변경으로 카드를 
   await mockApp(page, {
     ...COMMUNITY_LIKE_STATE,
     routes: communityRoutes({
-      // 두 번째 카드는 3열의 두 번째 열에서 1열(359px 이하)의 첫 번째 열로 이동한다.
+      // 두 번째 카드는 두 번째 열에서 한 열의 둘째 행으로 이동한다.
       onEpisodeLogs: (route, json) => json(route, { posts: [
         { ...EPISODE_POST_1, postId: '00000000-0000-4000-8000-000000009999' },
         EPISODE_POST_1,
@@ -1999,13 +1999,16 @@ test('CMR4-E4b 늦은 응답: 피드는 유지하고 폭 변경으로 카드를 
   await startedP;
   const oldButton = await btn.elementHandle();
   await page.setViewportSize({ width: 340, height: 900 });
-  await expect.poll(() => oldButton.evaluate((el) => el.isConnected)).toBe(false);
-  await expect(btn).toBeEnabled();
+  await expect.poll(() => oldButton.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(btn).toBeDisabled();
   const lateResponse = page.waitForResponse((r) => r.url().endsWith('/like'));
   release();
   await (await lateResponse).finished();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(btn).toHaveAttribute('aria-checked', 'false');
+  await expect(btn).toHaveAttribute('aria-checked', 'true');
+  await expect(btn).toBeEnabled();
+  await expect(likeCard(page).locator('[data-episode-count]')).toHaveText('7');
+  await expect(likeCard(page).locator('[data-episode-toggle]')).toHaveAttribute('aria-expanded','false');
 });
 
 test('CMR4-E4c 계정 A→B 전환 뒤 A의 좋아요 응답이 B의 상태를 바꾸지 않음', async ({ page }) => {
@@ -2128,6 +2131,8 @@ test('S3b4-P2t 단일 재생: A 재생 중 B ▶ → A 정리, B만 재생, audi
   const b = page.locator(`[data-post-id="${EP_POST_2.postId}"] [data-episode-play]`);
   await a.click();
   await expect(a).toHaveAttribute('data-play-state', 'playing');
+  await page.locator(`[data-post-id="${EP_POST_2.postId}"] [data-episode-toggle]`).click();
+  await expect(a).toBeHidden();
   await b.click();
   await expect(b).toHaveAttribute('data-play-state', 'playing');
   await expect(a).toHaveAttribute('aria-pressed', 'false');
@@ -2159,6 +2164,8 @@ test('S3b4-P6t 404: 재생 주소 404 → 사라진 글 문구와 카드 제거(
   await expect(likeCard(page)).toHaveCount(0);
   await expect(page.locator(`[data-post-id="${EP_POST_2.postId}"]`)).toBeVisible();
   expect(feedCalls).toBe(2);
+  await expect(page.locator('[data-episode-toggle]')).toBeFocused();
+  await expect(page.locator('[data-episode-toggle]')).toHaveAttribute('aria-expanded','false');
   expect(await page.evaluate(() => window.__audioLog.filter((x) => x.startsWith('play:')))).toEqual([]);
 });
 
@@ -2747,4 +2754,174 @@ test('DCR H06 HOME 공개 기록과 ON AIR 재생 대상, CUE·OUT 독립',async
   await page.locator('#progRefBox button:not(#btnRandRef)').first().click();
   await expect(page).toHaveURL(/index\.html$/);
   await expect(page.locator('#progRefPlay')).toHaveAttribute('href',await page.locator('#progRefChords').getAttribute('href'));
+});
+
+for (const view of ['logs','all']) {
+  test('DCR F04 F05 F06 G04 단일 펼침·접기·재생 정리 ' + view, async ({ page }) => {
+    const posts = [{ ...EP_POST_2, postId:'silent', attachments:[] },
+      ...[EPISODE_POST_1,EP_POST_2].map((p,i) => ({ ...p, comment:'comment-only', attachments:[{ ...p.attachments[0], durationSec:i ? 32 : 18 }] }))];
+    await openFeed(page, {}, posts);
+    if (view === 'all') await page.locator('#chipAll').click();
+    const cards = page.locator('#episodeFeed [data-post-id]');
+    await expect(cards).toHaveCount(3);
+    const toggle = cards.locator('[data-episode-toggle]');
+    await expect(toggle).toHaveCount(2);
+    await expect(toggle.first()).toHaveAttribute('aria-expanded','true');
+    await expect(cards.first().locator('[data-episode-toggle],[data-wave]')).toHaveCount(0);
+    await expect(cards.nth(1).getByText('comment-only')).toHaveCount(view === 'logs' ? 1 : 0);
+    expect((await audioState(page)).count).toBe(0);
+    await toggle.last().click();
+    await expect(toggle.last()).toContainText('0:32');
+    await expect(cards.locator('[data-wave]:visible')).toHaveCount(1);
+    await expect(cards.last().locator('[data-wave]')).toHaveCSS('height','32px');
+    await cards.last().locator('[data-episode-play]').click();
+    await expect.poll(async () => (await audioState(page)).att).toBe(EP_POST_2.attachments[0].attachmentId);
+    await page.setViewportSize({width:820,height:900});
+    await cards.last().locator('[data-episode-more]').click();
+    await page.keyboard.press('Escape');
+    await expect(toggle.last()).toHaveAttribute('aria-expanded','true');
+    await expect(cards.last().locator('[data-episode-play]')).toHaveAttribute('data-play-state','playing');
+    await toggle.last().click();
+    await expect(cards.locator('[data-wave]:visible')).toHaveCount(0);
+    await expect.poll(async () => (await audioState(page)).src).toBeNull();
+  });
+}
+
+test('DCR F01 F02 F03 포인터와 키보드가 있는 줄만 노출', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
+  await expect(page.locator('#chipAll')).toHaveCSS('border-radius','0px');
+  await page.locator('#topPicksTab').click();
+  const row = page.locator(CV4_ROW);
+  const plus = row.locator('[data-quick-add]');
+  const next = row.locator('[data-rail-next]');
+  await page.mouse.move(1,1);
+  await expect(plus.nth(1)).toHaveCSS('pointer-events','none');
+  await expect(next).toHaveCSS('opacity','0');
+  const second = row.locator('a[data-rank="2"]');
+  await second.hover();
+  await expect(plus.nth(1)).toHaveCSS('opacity','1');
+  await expect(plus.first()).toHaveCSS('opacity','0');
+  await expect(plus.nth(1).locator('svg')).toHaveCSS('width','21px');
+  expect(await plus.nth(1).evaluate(b => {
+    const r = b.getBoundingClientRect();
+    return [getComputedStyle(b,'::before').width,b.contains(document.elementFromPoint(r.x+22,r.y+22))];
+  })).toEqual(['36px',true]);
+  await next.hover();
+  await expect(next).toHaveCSS('opacity','1');
+  await next.click();
+  await expect(row.locator('[data-rail-prev]')).toBeVisible();
+  await page.mouse.move(1,1);
+  await second.focus();
+  await page.keyboard.press('Tab');
+  await expect(plus.nth(1)).toBeFocused();
+  await expect(plus.nth(1)).toHaveCSS('opacity','1');
+});
+
+test('DCR F04 F05 G04 페이지 추가·첨부 교체·검색 시 재생 수명', async ({page}) => {
+  const changed = {...EPISODE_POST_1, attachments:EP_POST_2.attachments};
+  await openFeed(page, { onEpisodeLogs: (r,json,scope,cursor) => json(r, cursor
+    ? {posts:[changed,{...EP_POST_2,attachments:[]}], next:null}
+    : {posts:[EPISODE_POST_1], next:'second'}) });
+  const first = likeCard(page);
+  await first.locator('[data-episode-play]').click();
+  await expect.poll(async () => (await audioState(page)).att).toBe(EP_ATT.attachmentId);
+  await page.locator('#episodeMore').click();
+  await expect(page.locator('#episodeFeed article')).toHaveCount(2);
+  await expect(first.locator('[data-episode-toggle]')).toHaveAttribute('aria-expanded','true');
+  await expect(first.locator('[data-episode-play]')).toHaveAttribute('data-episode-play',EP_POST_2.attachments[0].attachmentId);
+  await expect.poll(async () => (await audioState(page)).src).toBeNull();
+  await first.locator('[data-episode-play]').click();
+  await expect.poll(async () => (await audioState(page)).att).toBe(EP_POST_2.attachments[0].attachmentId);
+  await page.locator('#communitySearch').fill('test');
+  await expect(first).toBeHidden();
+  await expect.poll(async () => (await audioState(page)).src).toBeNull();
+});
+
+test('DCR F06 G04 잘못된 커서 1회 복구, 닫은 글 유지', async ({page}) => {
+  const calls = [];
+  await openFeed(page, {onEpisodeLogs:(r,json,scope,cursor) => {
+    calls.push(cursor);
+    return cursor ? json(r,{code:'INVALID_CURSOR',message:'expired'},400)
+      : json(r,{posts:[EPISODE_POST_1],next:calls.length === 1 ? 'expired' : null});
+  }});
+  const toggle = likeCard(page).locator('[data-episode-toggle]');
+  await toggle.click();
+  await page.locator('#episodeMore').dblclick();
+  await expect(page.locator('#episodeFeed [role=status]')).toContainText('커서');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(calls).toEqual([null,'expired',null]);
+});
+
+for (const status of [200,503]) test('DCR G03 F05 scope 변경 후 이전 응답 폐기 ' + status, async ({page}) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await openFeed(page,{onEpisodeLogs:async (r,json,scope) => {
+    if (scope === 'following') {
+      await gate;
+      return json(r,status === 200 ? {posts:[EP_POST_2],next:null} : {message:'late'},status);
+    }
+    return json(r,{posts:[EPISODE_POST_1],next:null});
+  }});
+  await likeCard(page).locator('[data-episode-play]').click();
+  await expect.poll(async () => (await audioState(page)).att).toBe(EP_ATT.attachmentId);
+  const request = page.waitForRequest(/episode-logs\?scope=following/);
+  await page.locator('#episodeScopeFollowing').click();
+  await request;
+  await expect.poll(async () => (await audioState(page)).src).toBeNull();
+  await page.locator('#episodeScopeAll').click();
+  await expect(likeCard(page)).toBeVisible();
+  const response = page.waitForResponse(/episode-logs\?scope=following/);
+  release();
+  await (await response).finished();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(likeCard(page)).toBeVisible();
+  await expect(page.locator('#episodeError')).toHaveCount(0);
+  await expect(page.locator('#episodeFeed article')).toHaveCount(1);
+});
+
+test('DCR F03 F04 F06 최근 공유 스크롤·좋아요·키보드 펼침 독립', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await openFeed(page,{},[EPISODE_POST_1,EP_POST_2,{...EP_POST_2,postId:'third'}]);
+  await page.locator('#chipAll').click();
+  const rail = page.locator('#communityPostsRow [data-rail-scroll]');
+  const card = rail.locator('[data-post-id]').nth(1);
+  const button = card.locator('[data-episode-toggle]');
+  await button.focus();
+  await button.press('Space');
+  await expect(button).toHaveAttribute('aria-expanded','true');
+  expect(await button.evaluate(el => [getComputedStyle(el).outlineWidth, getComputedStyle(el,'::after').outlineWidth])).toEqual(['0px','2px']);
+  expect(await button.evaluate(b => !document.getElementById(b.getAttribute('aria-controls')).hidden)).toBe(true);
+  const offset = await rail.evaluate(el => el.scrollLeft);
+  expect(offset).toBeGreaterThan(0);
+  for (const count of [4,3]) {
+    await card.locator('[data-episode-like]').click();
+    await expect(card.locator('[data-episode-count]')).toHaveText(String(count));
+    await expect(button).toHaveAttribute('aria-expanded','true');
+    expect(await rail.evaluate(el => el.scrollLeft)).toBe(offset);
+  }
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded','false');
+  await page.reload();
+  await expect(rail.locator('[data-episode-toggle]').first()).toHaveAttribute('aria-expanded','true');
+});
+
+test.describe('DCR F03 터치 레일', () => {
+  test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+  test('스와이프한 줄만 이동', async ({page}) => {
+    await openCommunityPro(page, CURATION_HOME_TOP_PICKS);
+    await page.locator('#topPicksTab').tap();
+    const rail = page.locator(CV4_ROW).locator('[data-rail-scroll]');
+    await rail.scrollIntoViewIfNeeded();
+    const {x,y,width} = await rail.boundingBox();
+    const client = await page.context().newCDPSession(page);
+    const touch = (type,dx) => client.send('Input.dispatchTouchEvent',{type,touchPoints:dx ? [{x:x+dx,y:y+55}] : []});
+    await touch('touchStart',width-45);
+    for(let dx=80; dx<width-20; dx+=35) await touch('touchMove',width-dx);
+    await touch('touchEnd');
+    await expect.poll(() => rail.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await page.locator('[data-row="curated"] [data-rail-scroll]').evaluate(el=>el.scrollLeft)).toBe(0);
+    await expect(page.locator('#quickAddSheet')).toBeHidden();
+  });
 });

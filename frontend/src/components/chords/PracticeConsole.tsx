@@ -4,7 +4,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n.mts';
 import { CT } from '../../lib/musicEngine';
 import { NavIcon } from '../common/IconButton';
-import controls from '../common/controls.module.css';
 import { PlayKey } from '../practice/PlayerConsole';
 import consoleStyles from '../practice/PlayerConsole.module.css';
 import { FIFTHS } from './guidedMusic';
@@ -31,12 +30,12 @@ export function BpmCounter({ id, value, invalid, errorId, onStep, onInput }: {
   return <div className={consoleStyles.cell}>
     <small aria-hidden="true">BPM</small>
     <span className={styles.bpm}>
-      <button type="button" className={controls.roundSmall} aria-label={t('guided.slower')} onClick={() => onStep(-1)}><NavIcon icon="minus" size={18} /></button>
-      <input id={id} type="text" inputMode="numeric" autoComplete="off" className={styles.bpmInput} aria-label="BPM" value={value}
+      <button type="button" className={styles.step} data-align-group="bpmControls:center-y" aria-label={t('guided.slower')} onClick={() => onStep(-1)}><NavIcon icon="minus" size={18} /></button>
+      <input id={id} type="text" inputMode="numeric" autoComplete="off" className={styles.bpmInput} data-align-group="bpmControls:center-y" aria-label="BPM" value={value}
         data-long={value.length > 2 || undefined} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined}
         onFocus={event => event.currentTarget.select()}
         onChange={event => onInput(event.currentTarget.value.trim())} />
-      <button type="button" className={controls.roundSmall} aria-label={t('guided.faster')} onClick={() => onStep(1)}><NavIcon icon="add" size={18} /></button>
+      <button type="button" className={styles.step} data-align-group="bpmControls:center-y" aria-label={t('guided.faster')} onClick={() => onStep(1)}><NavIcon icon="add" size={18} /></button>
     </span>
   </div>;
 }

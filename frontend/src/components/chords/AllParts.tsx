@@ -30,11 +30,11 @@ export function AllPane({ wide, entry, counters, problem, figure, choices, trans
     : <>{entry}{meters}{figure}{choices}{transport}{below}</>;
 }
 
-export function AllTabs<K extends string>({ tabs, active, onChange }: {
-  tabs: ReadonlyArray<{ id: K; labelKey: I18nKey }>; active: K; onChange: (id: K) => void;
+export function AllTabs<K extends string>({ tabs, active, onChange, label = t('chords.tabListAria'), panelId }: {
+  label?: string; panelId?: string;
+  tabs: ReadonlyArray<{ id: K } & ({ labelKey: I18nKey } | { label: string })>; active: K; onChange: (id: K) => void;
 }): React.ReactElement {
   const strip = useRef<HTMLDivElement>(null);
-  const label = t('chords.tabListAria');
 
   // 한 줄로 넘기는 폭에서 지금 탭이 화살표(44px)에 가리지 않게 한다. 글꼴이 늦게 와서 폭이 바뀌어도 다시 맞춘다
   useLayoutEffect(() => {
@@ -62,7 +62,7 @@ export function AllTabs<K extends string>({ tabs, active, onChange }: {
         type="button"
         data-align-group="tabs: top,height"
         aria-selected={active === tab.id}
-        aria-controls={`pane-${tab.id}`}
+        aria-controls={panelId ?? `pane-${tab.id}`}
         tabIndex={active === tab.id ? 0 : -1}
         onKeyDown={(event) => {
           const last = tabs.length - 1;
@@ -76,7 +76,7 @@ export function AllTabs<K extends string>({ tabs, active, onChange }: {
         }}
         onClick={() => onChange(tab.id)}
       >
-        {t(tab.labelKey)}
+        {'label' in tab ? tab.label : t(tab.labelKey)}
       </button>
     ))}
   </EdgeScroller>;
@@ -124,7 +124,7 @@ export function Chips<V extends string | number>({ id, label, options, value, on
   options: ReadonlyArray<{ value: V; label: string; title?: string; disabled?: boolean; data?: Record<`data-${string}`, string | number> }>;
   onChange: (value: V) => void;
 }): React.ReactElement {
-  return <div id={id} className={controls.chips} role="group" aria-label={label}>
+  return <div id={id} data-choice-row className={controls.chips} role="group" aria-label={label}>
     {options.map((option) => (
       <button key={option.value} type="button" className={controls.chip} title={option.title} disabled={option.disabled}
         aria-pressed={option.value === value} {...option.data} onClick={() => onChange(option.value)}>{option.label}</button>
