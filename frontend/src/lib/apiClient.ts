@@ -14,6 +14,7 @@ interface SongFields {
   id: string;
   title: string;
   artist: string;
+  channel: string;
   status: string;
   statusCode: string;
   pos: number | null;
@@ -1016,7 +1017,7 @@ async function getSong(songId: string, signal?: AbortSignal): Promise<SongDetail
 
 async function updateSong(
   songId: string,
-  patch: { status?: string; memo?: string; title?: string; categoryIds?: string[] }
+  patch: { status?: string; memo?: string; title?: string; artist?: string; categoryIds?: string[] }
 ): Promise<SongDto | null> {
   requireLogin();
   const body: Record<string, unknown> = {};
@@ -1024,6 +1025,7 @@ async function updateSong(
     if (patch.status !== undefined) body.status = patch.status;
     if (patch.memo !== undefined) body.memo = patch.memo;
     if (patch.title !== undefined) body.title = patch.title;
+    if (patch.artist !== undefined) body.artist = patch.artist;
     if (patch.categoryIds !== undefined) body.categoryIds = patch.categoryIds;
   }
   const path = '/api/v1/songs/' + encodeURIComponent(songId);

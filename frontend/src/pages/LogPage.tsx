@@ -1,4 +1,5 @@
 // frontend/src/pages/LogPage.tsx
+import { songCredit } from '../lib/smartPaste.mts';
 import { buildPracticeResumeHref } from '../lib/progressions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
@@ -328,7 +329,7 @@ function SongCardItem({ song, expanded, onToggle, takesStatus, takes, onRetryTak
             <TakeCompare first={takes[0]} recent={takes[takes.length - 1]} />
           )}
           <div className={`meta ${styles.songCardMeta}`}>
-            {[song.artist, song.lastDate
+            {[songCredit(song), song.lastDate
               ? t('log.summaryRecent', { duration: fmtDuration(song.totalSeconds), date: song.lastDate })
               : t('log.summaryNoRecent', { duration: fmtDuration(song.totalSeconds) })].filter(Boolean).join(' · ')}
           </div>
@@ -1188,7 +1189,7 @@ function OwnedLogPage(): React.ReactElement {
           />
           <div className={`panel ${styles.panel}`}>
             <span className={`meta ${styles.meta}`} id="detailArtist">
-              {detailSong?.artist || ''}
+              {detailSong ? songCredit(detailSong) : ''}
             </span>
             <div className={`meta ${styles.meta}`} id="detailMeta">
               {detailSong

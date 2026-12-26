@@ -3,6 +3,7 @@
 // 경합: 요청마다 seq·uid·세션 세대를 잡아 두고 셋이 그대로일 때만 그린다(frontend-state.md §1·§4).
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiClient, type NoteDocSummaryDto, type SongDto } from '../../lib/apiClient';
+import { songCredit } from '../../lib/smartPaste.mts';
 import { auth } from '../../lib/auth';
 import { t } from '../../lib/i18n.mts';
 import { communityEnabled } from '../../lib/features';
@@ -130,11 +131,11 @@ function SearchPanel({ trigger, onCommunity, onNavigate }: {
   const fetchGroup = async (group: SearchGroup, q: string, signal: AbortSignal): Promise<Row[]> => {
     if (group === 'songs') {
       const songs = await loadSongs();
-      return filterAndRank(songs, q, (s) => [s.title, s.artist]).map((s) => ({
+      return filterAndRank(songs, q, (s) => [s.title, s.artist, s.channel]).map((s) => ({
         id: s.id,
         href: 'practice.html?v=' + encodeURIComponent(s.videoId),
         title: s.title || s.videoId,
-        sub: s.artist || '',
+        sub: songCredit(s),
       }));
     }
     if (group === 'notes') {

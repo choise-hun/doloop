@@ -106,6 +106,28 @@
   opacity: 0.65;
 }
 
+/* YT-3c 아티스트 줄: 배치 높이를 글자 한 줄로 유지한다. 높이 24px(WCAG 2.5.8), 44px 경로는 `⋯`의 아티스트 수정 */
+.artistBtn {
+  min-height: 24px;
+  margin-block: -2px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* 16px 미만 입력칸은 iOS Safari가 초점 때 화면을 확대한다 */
+.artistInput {
+  font-size: 16px;
+}
+
+.channelMeta {
+  overflow-wrap: anywhere;
+}
+
+/* 곡 수정 창: 옆 취소 버튼과 같은 곡률(G9a) */
+.dlgSave {
+  border-radius: var(--radius-block);
+}
+
 /* 밑줄 글자 버튼(구간 프리셋 저장과 같은 13px/700) */
 .uBtn {
   border: 0;

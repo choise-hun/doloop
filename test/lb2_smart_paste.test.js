@@ -82,3 +82,13 @@ test('T2-4 buildArtistGroups: 대소문자·공백 병합, 곡 수 내림차순 
   assert.equal(groups[3].key, UNKNOWN_ARTIST_KEY);
   assert.deepEqual(buildArtistGroups([], 'x'), []);
 });
+
+test('YT-3c 같은 이름의 채널과 아티스트를 구별하고 채널만 대소문자 병합', async () => {
+  const { buildArtistGroups } = await load();
+  const groups = buildArtistGroups([
+    { artist: 'Room', channel: 'Other' }, { artist: '', channel: ' Room ' },
+    { artist: ' ', channel: 'room' }, { artist: '', channel: '' },
+  ], '미지정');
+  assert.deepEqual(groups.map(g => [g.name, g.songs.length]), [['Room · 채널', 2], ['Room', 1], ['미지정', 1]]);
+  assert.equal(new Set(groups.map(g => g.key)).size, 3);
+});
