@@ -30,7 +30,11 @@ export function moveId(ids: readonly string[], from: number, to: number): string
   return next;
 }
 
-export type SongSortMode = 'custom' | 'title' | 'added_asc' | 'added_desc';
+export type SongSortMode = 'custom' | 'title' | 'added_asc' | 'added_desc' | 'recent' | 'stale';
+
+export function isUnpracticed(song: { totalSeconds: number }): boolean {
+  return !(song.totalSeconds > 0);
+}
 
 /**
  * UXP 방식 A 표시 정렬:
@@ -39,7 +43,7 @@ export type SongSortMode = 'custom' | 'title' | 'added_asc' | 'added_desc';
  * - added_asc: 추가순 (createdAt 오래된 것 → 최근, 없으면 원본 역순 fallback)
  * - added_desc: 추가 역순 (createdAt 최근 → 오래된 것, 없으면 원본 순 fallback)
  */
-export function sortSongs<T extends { id: string; title: string; createdAt?: string }>(
+export function sortSongs<T extends { id: string; title: string; createdAt?: string; lastDate?: string | null }>(
   list: readonly T[],
   mode: SongSortMode
 ): T[] {
@@ -48,6 +52,13 @@ export function sortSongs<T extends { id: string; title: string; createdAt?: str
     return list.slice().sort((a, b) =>
       a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' })
     );
+  }
+  if (mode === 'recent' || mode === 'stale') {
+    const dir = mode === 'recent' ? -1 : 1;
+    return list.slice().sort((a, b) => {
+      if (!a.lastDate || !b.lastDate) return Number(!a.lastDate) - Number(!b.lastDate);
+      return a.lastDate === b.lastDate ? 0 : a.lastDate < b.lastDate ? -dir : dir;
+    });
   }
   const hasTimestamps = list.some((x) => Boolean(x.createdAt));
   if (!hasTimestamps) {
