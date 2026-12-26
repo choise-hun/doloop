@@ -7,7 +7,7 @@ const { COMMUNITY_PRO_ME, EPISODE_POST_1, communityRoutes } = require('./support
 const B = '00000000-0000-4000-8000-000000000099';
 const SONG = STATES.userData.songs[0];
 const ZONES = '#weeklyStreakCard,#recentSongCard,#betterFrame,#vaultFrame,#discover';
-const LISTS = ['songs', 'sessions', 'notes', 'note-docs', 'progressions', 'community/episode-logs', 'categories', 'curation/home'];
+const LISTS = ['songs', 'sessions', 'me/instrument-practice-runs/summary', 'notes', 'note-docs', 'progressions', 'community/episode-logs', 'categories', 'curation/home'];
 const api = (url) => url.pathname.slice('/api/v1/'.length);
 const open = (page, over = {}) => mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes(), ...over });
 
@@ -21,12 +21,13 @@ async function signInB(page) {
 }
 
 const OLD = {
+  'me/instrument-practice-runs/summary': { thisWeekSeconds: 7380 },
   songs: { songs: [{ ...SONG, title: 'OLD-A' }] }, notes: { notes: [{ ...FIXTURES.note, title: 'OLD-A' }] }, 'note-docs': { docs: [] },
   sessions: { calendar: [{ date: '2026-12-26', totalSeconds: 6600 }], sessions: [] }, progressions: { progressions: [] },
   'community/episode-logs': { posts: [{ ...EPISODE_POST_1, title: 'OLD-A', youtubeTitle: 'OLD-A' }] },
   ['songs/' + SONG.id]: { song: SONG, sessions: [{ loops: 9123, lastPracticedAt: '2026-12-21T05:32:00Z' }], takes: [] },
 };
-for (const status of [200, 503]) for (const [zone, paths] of [['목록 8종', LISTS], ['곡 상세', ['songs/' + SONG.id]]])
+for (const status of [200, 503]) for (const [zone, paths] of [['목록 9종', LISTS], ['곡 상세', ['songs/' + SONG.id]]])
   test(`G03 A의 ${zone} ${status} 응답이 B 조회 뒤 역순으로 와도 B 화면 불변`, async ({ page }) => {
     await open(page);
     const held = [], done = [], asB = new Set();
@@ -55,7 +56,7 @@ for (const status of [200, 503]) for (const [zone, paths] of [['목록 8종', LI
     await expect.poll(() => done.length).toBe(paths.length);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     expect(await page.locator(ZONES).allInnerTexts()).toEqual(before);
-    await expect(page.locator('body')).not.toContainText(/OLD-A|×9123|14:32/);
+    await expect(page.locator('body')).not.toContainText(/OLD-A|×9123|14:32|이번 주 123분/);
   });
 
 /** 실제 소리 대신 재생 중인 요소 수를 센다 */
@@ -167,6 +168,10 @@ test('DCR-4a 자정 재조회 중 같은 곡의 재생을 끊지 않고 월요�
   await page.clock.pauseAt(new Date('2026-12-20T14:59:58Z'));
   await audioProbe(page);
   await open(page,withTake);
+  await page.route('**/instrument-practice-runs/summary?*', route => {
+    const monday = new URL(route.request().url()).searchParams.get('today') === '2026-12-21';
+    return route.fulfill({json:{thisWeekSeconds:monday ? 1 : 1200}});
+  });
   await page.route('**/api/v1/sessions?*', route => {
     const monday = new URL(route.request().url()).searchParams.get('today') === '2026-12-21';
     return route.fulfill({json:{...FIXTURES.sessions,summary:{thisWeekSeconds:monday ? 0 : 600}}});
@@ -174,11 +179,13 @@ test('DCR-4a 자정 재조회 중 같은 곡의 재생을 끊지 않고 월요�
   await page.goto('/index.html');
   const player = page.locator('#betterPlayerBtn small');
   await expect(player).toHaveText('이번 주 10분');
+  await expect(page.locator('#betterChordsBtn small')).toHaveText('이번 주 20분');
   const play = page.locator('#recentTakePlay');
   await play.click();
   await expect(play).toHaveText('❚❚');
   await page.clock.fastForward(3000);
   await expect(player).toHaveText('이번 주 0분');
+  await expect(page.locator('#betterChordsBtn small')).toHaveText('이번 주 1분 미만');
   await expect(page.locator('#betterPlayerBtn i[data-lit=true]')).toHaveCount(0);
   await expect(play).toHaveText('❚❚');
   expect(await live(page)).toBe(1);

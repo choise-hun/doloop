@@ -49,6 +49,7 @@ import ulevelp.routes.registerShareLifecycleRoutes
 import ulevelp.routes.registerInternalCronRoutes
 import ulevelp.routes.registerMeRoutes
 import ulevelp.routes.registerInstrumentPracticeSettingsRoutes
+import ulevelp.routes.registerInstrumentPracticeRunRoutes
 import ulevelp.service.InstrumentPracticeSettingsService
 import ulevelp.routes.registerNoteRoutes
 import ulevelp.routes.registerNoteWorkspaceRoutes
@@ -378,6 +379,7 @@ fun Application.module(
             registerShareLifecycleRoutes(jwtVerifier, profileService, shareAttachmentService)
             registerMeRoutes(jwtVerifier, profileService)
             registerInstrumentPracticeSettingsRoutes(jwtVerifier, profileService, InstrumentPracticeSettingsService(db))
+            registerInstrumentPracticeRunRoutes(jwtVerifier, profileService, ulevelp.service.InstrumentPracticeRunService(db))
             registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService, scoreService)
             registerScoreRoutes(jwtVerifier, profileService, scoreService)
             registerCategoryRoutes(jwtVerifier, profileService, categoryService, communityService)

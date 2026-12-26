@@ -21,7 +21,7 @@ import java.time.temporal.ChronoUnit
 private val DATE_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 private val MIN_DATE = LocalDate.of(2000, 1, 1)
 
-private fun parseQueryDate(name: String, raw: String?): LocalDate? {
+internal fun parseQueryDate(name: String, raw: String?): LocalDate? {
     if (raw.isNullOrBlank()) return null
     if (!DATE_REGEX.matches(raw)) {
         throw InvalidInputException("$name 형식이 올바르지 않습니다.")

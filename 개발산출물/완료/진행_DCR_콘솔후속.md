@@ -1,6 +1,8 @@
 # DCR · 녹음 콘솔 후속 이식 진행
 
-2026-12-26 · DCR-1 PR #180 머지, DCR-2 PR #181 머지(`c19596ab`). DCR-3(PRACTICE·FEED, G01~G04·P01~P04·F01~F06) [PR #182](https://github.com/choise-hun/doloop/pull/182) 머지(`1963fb44`). H05·H06은 미충족이며 DCR-4에서 구현한다. 계약은 2026-12-26 사용자 확정([DCR-4 명세](명세/DCR-4_구현명세.md)). 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
+> **완료 2026-12-26** — 마지막 PR은 DCR-4b([결과](../결과/DCR-4b.md)).
+
+2026-12-26 · DCR-1 PR #180 머지, DCR-2 PR #181 머지(`c19596ab`). DCR-3(PRACTICE·FEED, G01~G04·P01~P04·F01~F06) [PR #182](https://github.com/choise-hun/doloop/pull/182) 머지(`1963fb44`). H05·H06은 미충족이며 DCR-4에서 구현한다. 계약은 2026-12-26 사용자 확정([DCR-4 명세](../명세/DCR-4_구현명세.md)). 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](../명세/DCR_구현명세.md) · [검증표](../명세/DCR_검증명세.md) · [시안](../명세/DCR_시안.html)
 
 - 목표는 HOME 현재+D, PLAYER·TRAILS 공통 테이크, PRACTICE 정렬, FEED 두 목록 ③과 hover, 전 화면 연속 구분선 제거다. 제품에는 비교 스위치를 넣지 않는다.
 
@@ -21,7 +23,7 @@
 
 **부분 완료.** 사용자 요청은 DCR-1 구현과 G01~G04·H01~H06 타깃 검증까지다. 제품과 검사는 로컬 step/DCR-1, HEAD cc581e76, 스테이징·게시 없음. DCR-2·3, 서버·DB·권한·API 변경, 실서비스 쓰기 없음. 기존 DCR 명세·시안, YT 명세, 계획 변경을 보존했다. 인수인계 메모는 기존 DCR 행 상태만 갱신했다.
 
-- 증거는 [시안/제품 90장 대조](../test-results/dcr-1/index.html)와 [코드·검사 30파일 전체 diff](../test-results/dcr-1/changes.patch)에 있다. 아래 로그 이름 기준은 `test-results/dcr-1/`이다. Git 무시 경로의 로컬 증거라 다른 PC로 자동 이전되지 않는다.
+- 증거는 [시안/제품 90장 대조](../../test-results/dcr-1/index.html)와 [코드·검사 30파일 전체 diff](../../test-results/dcr-1/changes.patch)에 있다. 아래 로그 이름 기준은 `test-results/dcr-1/`이다. Git 무시 경로의 로컬 증거라 다른 PC로 자동 이전되지 않는다.
 - Red는 변경 전 빌드 `base`, `red`(닫힘 input 1개, homeSummary 0개), `lines-red`(Sunny 양쪽·PLAYER 1px, FEED 2px), `chords-red`(CORE에 실제 진입해 1px), `prog-red`(검색 아래 1px), `tab-red`(LOGS 1px, TRAILS 11px 어긋남), `close-red`(숨길 HOME 제목이 static)이다. 초기 PRACTICE 셀렉터 미발견은 선 검출 증거에서 제외했다.
 - `npm run build` 종료 0 (`build-final`, tsc 및 Vite 3.91s). config.js 비모듈, Vite CJS·청크 크기 경고. `artifacts`에 dist/index.html 및 참조 JS·CSS의 크기·SHA-256·서빙 바이트 일치 3건. `node server.js`로 SPA dist 사용. `node --test test/r1_home.test.js test/rz2_deploy.test.js` 종료 0, 13/13 (`nodefinal`). `node --check 개발산출물/자료/csp_check.js` 및 `git diff --check` 통과. CSP 스크립트 전체 실행은 안 했다.
 - Chromium ko-KR·Asia/Seoul, 모의 API. `npx playwright test test/e2e/home-{category,recent-take}.spec.js test/e2e/layout/{home,shell,notes,progressions,practice,dcr-home,dcr-lines,log}.spec.js test/e2e/notes-workspace.spec.js --workers=9` 종료 0, **451/451** (`verified`). `npx playwright test test/e2e/community.spec.js -g 'DCR H|CM-6 |CM-7 |CM-1 홈|CM-2 홈|홈 보존'` 종료 0, **7/7** (`commfinal`). 두 결과에 skip·재시도 없음. 중간 `target` 408/410의 썸네일 0 높이 2건은 고정 영역·이미지 실패 표시 후 `f3log` 및 최종 통과. 전체 Node 회귀를 포함한 RemoteBuild verify, 전체 회귀, 모바일 네이티브 빌드·배포·PR·CI·외부 리뷰 미실행.
@@ -53,11 +55,11 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 
 ### 2026-12-26 · 시니어 마무리 판정
 
-**DCR-1 인수 보류.** 앞의 재개 지시 중 사용자 결정 대기는 [구현명세 §4.1](명세/DCR_구현명세.md)과 [검증명세 추가 인수 조건](명세/DCR_검증명세.md)으로 대체한다. 이번 세션은 결정 기록·잔여 검증만 승인됐다. step/DCR-1 cc581e76에서 기존 미커밋 제품·테스트·계획·시안·YT를 보존했다. 갱신한 문서는 위 두 명세와 이 진행 파일, 인수인계 메모의 활성 행이다.
+**DCR-1 인수 보류.** 앞의 재개 지시 중 사용자 결정 대기는 [구현명세 §4.1](../명세/DCR_구현명세.md)과 [검증명세 추가 인수 조건](../명세/DCR_검증명세.md)으로 대체한다. 이번 세션은 결정 기록·잔여 검증만 승인됐다. step/DCR-1 cc581e76에서 기존 미커밋 제품·테스트·계획·시안·YT를 보존했다. 갱신한 문서는 위 두 명세와 이 진행 파일, 인수인계 메모의 활성 행이다.
 
 #### 재현과 증거
 
-아래 D는 [test-results/dcr-1/closeout](../test-results/dcr-1/closeout/)이다. 로컬 무시 경로라 PC 간 자동 이전되지 않는다. 저장소 루트에서 `D=test-results/dcr-1/closeout`, `node server.js` (127.0.0.1:3000, 기존 SPA dist), Chromium ko-KR·Asia/Seoul·모의 API. 기존 artifacts의 HTML·JS·CSS SHA-256 3건을 서빙 응답과 재대조해 일치했다. 시안 SHA-256도 동일하다.
+아래 D는 [test-results/dcr-1/closeout](../../test-results/dcr-1/closeout/)이다. 로컬 무시 경로라 PC 간 자동 이전되지 않는다. 저장소 루트에서 `D=test-results/dcr-1/closeout`, `node server.js` (127.0.0.1:3000, 기존 SPA dist), Chromium ko-KR·Asia/Seoul·모의 API. 기존 artifacts의 HTML·JS·CSS SHA-256 3건을 서빙 응답과 재대조해 일치했다. 시안 SHA-256도 동일하다.
 
 - `npx playwright test test/e2e/layout/dcr-{home,lines}.spec.js test/e2e/home-recent-take.spec.js --workers=4 --output="$D/rerun"` 27/27, target.log. `npx playwright test -c "$D/pw.cjs"` 9/9, final.log. 이 중 4개는 H04 현행 동작 관찰이며 신규 요구 통과가 아니다. `npx playwright test -c "$D/red.cjs"` 종료 1, streak-red.log 두 경계 모두 from/to 요청 미발생.
 - JDK 21, 로컬 Gradle과 remote-docker 임시 PostgreSQL 16.16. D/docker는 테스트 컨테이너의 루프백 포트만 SSH로 전달했다. `PATH="$PWD/$D:$PATH" JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew --no-daemon test --tests ulevelp.note.NoteWorkspaceApiTest --tests ulevelp.note.NoteFileApiTest --tests ulevelp.session.SessionApiTest --tests ulevelp.song.SongApiTest` 종료 0, backend.log와 TEST-*.xml 9+12+13+25=59건, 실패·오류·skip 0. 테스트 JWT·FakeStorageClient 사용. 브라우저와 DB를 하나로 연결한 실계정 통합이나 실제 Drive 증거는 아니다.
@@ -101,7 +103,7 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 
 #### H05·H06 계약 결정 필요사항
 
-> 2026-12-26 확정됨: [DCR-4 명세 §2](명세/DCR-4_구현명세.md). 아래 표는 결정 전 기록이다. ‘전체 일별 총 초’는 PLAYER 시간이라 분할이 필요 없다고 정정한다.
+> 2026-12-26 확정됨: [DCR-4 명세 §2](../명세/DCR-4_구현명세.md). 아래 표는 결정 전 기록이다. ‘전체 일별 총 초’는 PLAYER 시간이라 분할이 필요 없다고 정정한다.
 
 | 항목 | 지금 제공되는 것 | 정해야 할 것 |
 |---|---|---|
@@ -118,18 +120,18 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 
 | step | 범위 | 상태 | 입력 → 결과 | 완료 기준 |
 | --- | --- | --- | --- | --- |
-| DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 머지([#180](https://github.com/choise-hun/doloop/pull/180)) | 구현명세 §4.1, 검증명세 → [결과](결과/DCR-1.md) | 결과 파일의 판정표 |
-| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 `c19596ab`([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
-| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 머지 `1963fb44`([#182](https://github.com/choise-hun/doloop/pull/182), CI `51871442772` 통과) | 구현명세 §6, 검증명세 → [결과](결과/DCR-3.md) | P·F·공통 G |
-| DCR-4a | H05 최근 연습 시각, H06 PLAYER·NOTES·FEED 지표 | 리뷰 대기 — [PR #183](https://github.com/choise-hun/doloop/pull/183), CI `51876475067` 6/6 통과·리뷰 지적 0건; 머지 시 완료 | [DCR-4 명세](명세/DCR-4_구현명세.md) §3.1 → [결과](결과/DCR-4a.md) | 명세 §4 H05-1~3, H06-1~3 |
-| DCR-4b | H06 PRACTICE 시간 기록과 4채널 마감 | **미충족.** 계약 확정, DCR-4a 머지 뒤 | DCR-4 명세 §3.2 → 결과/DCR-4b.md | 명세 §4 H06-4·5, 검증명세 H05·H06 전체 |
+| DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 머지([#180](https://github.com/choise-hun/doloop/pull/180)) | 구현명세 §4.1, 검증명세 → [결과](../결과/DCR-1.md) | 결과 파일의 판정표 |
+| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 `c19596ab`([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](../결과/DCR-2.md) | T01~T06·공통 G |
+| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 머지 `1963fb44`([#182](https://github.com/choise-hun/doloop/pull/182), CI `51871442772` 통과) | 구현명세 §6, 검증명세 → [결과](../결과/DCR-3.md) | P·F·공통 G |
+| DCR-4a | H05 최근 연습 시각, H06 PLAYER·NOTES·FEED 지표 | 머지 완료 — [PR #183](https://github.com/choise-hun/doloop/pull/183), CI `51876475067` 6/6 통과·리뷰 지적 0건, main 8b5dd140 | [DCR-4 명세](../명세/DCR-4_구현명세.md) §3.1 → [결과](../결과/DCR-4a.md) | 명세 §4 H05-1~3, H06-1~3 |
+| DCR-4b | H06 PRACTICE 시간 기록과 4채널 마감 | 구현·전체 회귀 완료, PR 머지 대기 | DCR-4 명세 §3.2 → [결과](../결과/DCR-4b.md) | 명세 §4 H06-4·5, 검증명세 H05·H06 전체 |
 
 - DCR-4로 옮긴 잔여: H05 최근 연습 시각(지금은 날짜만 표시), H06 채널별 주간 활동량·미터 분모·새 공유 수(지금은 미점등과 —). H05·H06 행의 링크·재생·관리 진입점은 DCR-1에 구현돼 있으나 ID 전체 판정은 DCR-4에서 한다. H06의 채널별 0/1/3건 전 조합과 실제 소리 확인도 DCR-4에 포함한다.
 - 선행: 결정 4항목은 2026-12-26 모두 추천안으로 확정됐다. DCR-4a → 머지 → DCR-4b 순서다.
 
 ## DCR-2 구현 · 2026-12-26 (Claude 시니어)
 
-**T01~T06 타깃 통과, G01~G04 PLAYER·TRAILS 범위 통과(모의 API).** 브랜치 `step/DCR-2`(기준 `main` `1b60d10f`), 미커밋. 서버·DB·API 변경 없음. 화면 동작은 [TRAILS 계약 §6](명세/화면계약_TRAILS기록.md), [PLAYER 계약 끝 절](명세/화면계약_내비_PLAYER.md)에 적었다.
+**T01~T06 타깃 통과, G01~G04 PLAYER·TRAILS 범위 통과(모의 API).** 브랜치 `step/DCR-2`(기준 `main` `1b60d10f`), 미커밋. 서버·DB·API 변경 없음. 화면 동작은 [TRAILS 계약 §6](../명세/화면계약_TRAILS기록.md), [PLAYER 계약 끝 절](../명세/화면계약_내비_PLAYER.md)에 적었다.
 
 사용자 결정: ① TRAILS 날짜 화면과 곡 상세의 `⋯`에 세션 삭제를 넣는다. ② 곡 상세의 녹음은 세션 카드에 한 번, 아래 목록은 연결되지 않은 녹음만, 비교는 세션 카드에서도 고른다. 함께 처리: 날짜 화면의 구간 완료를 목록 상태에 반영, 영상 없는 세션의 연습 링크 숨김.
 
@@ -186,12 +188,12 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 
 전체 회귀, RemoteBuild, CI, 외부 리뷰, 실계정·실제 Supabase·실제 Drive 녹음, 실기기(iOS·Android), 실제 소리, 영어·일본어 화면의 눈 확인(사전 키 일치만 검사).
 
-- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** `npm run build` 성공(2.52s), `npm test` 675 통과·5 건너뜀·0 실패(총 680건), `npm run test:e2e` **1,775 통과·0 실패**(2.9m, `test-results/dcr-2/e2e-full.log`), `git diff --check` 오류 0. [PR #181](https://github.com/choise-hun/doloop/pull/181)(`58010d86`)에서 `UXR3-PL08` 경합 및 Codex P2 2건 반영·resolve 완료, 타깃 45/45 통과, CI [run 51865718094](https://github.com/choise-hun/doloop/actions/runs/51865718094) 21/21 통과. 결과 파일: [결과/DCR-2.md](결과/DCR-2.md).
+- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** `npm run build` 성공(2.52s), `npm test` 675 통과·5 건너뜀·0 실패(총 680건), `npm run test:e2e` **1,775 통과·0 실패**(2.9m, `test-results/dcr-2/e2e-full.log`), `git diff --check` 오류 0. [PR #181](https://github.com/choise-hun/doloop/pull/181)(`58010d86`)에서 `UXR3-PL08` 경합 및 Codex P2 2건 반영·resolve 완료, 타깃 45/45 통과, CI [run 51865718094](https://github.com/choise-hun/doloop/actions/runs/51865718094) 21/21 통과. 결과 파일: [결과/DCR-2.md](../결과/DCR-2.md).
 - **재개:** PR #181 머지 뒤 DCR-3을 시작한다.
 
 ## DCR-3 구현 · 2026-12-26 (GPT 시니어)
 
-사용자 지시 범위는 [구현명세 §6·7](명세/DCR_구현명세.md)과 [검증명세](명세/DCR_검증명세.md)의 G01~G04·P01~P04·F01~F06이다. `gh pr view 181 --json state,mergedAt,mergeCommit,baseRefName,headRefName`에서 step/DCR-2 → main, MERGED, 2026-12-26T00:05:29Z 확인. `git switch main`, `git pull --ff-only`(1b60d10f → c19596ab), `git merge-base --is-ancestor c19596ab HEAD`, `git switch -c step/DCR-3` 순으로 실행했다. 로컬 변경은 전부 unstaged·미커밋이다. 미추적 `개발산출물/명세/YT_구현명세.md`는 작업 전후 SHA-1 `5d09ddefc35d347776afcc7b78a5a70ff90beafa`로 같으며 게시에서 제외한다.
+사용자 지시 범위는 [구현명세 §6·7](../명세/DCR_구현명세.md)과 [검증명세](../명세/DCR_검증명세.md)의 G01~G04·P01~P04·F01~F06이다. `gh pr view 181 --json state,mergedAt,mergeCommit,baseRefName,headRefName`에서 step/DCR-2 → main, MERGED, 2026-12-26T00:05:29Z 확인. `git switch main`, `git pull --ff-only`(1b60d10f → c19596ab), `git merge-base --is-ancestor c19596ab HEAD`, `git switch -c step/DCR-3` 순으로 실행했다. 로컬 변경은 전부 unstaged·미커밋이다. 미추적 `개발산출물/명세/YT_구현명세.md`는 작업 전후 SHA-1 `5d09ddefc35d347776afcc7b78a5a70ff90beafa`로 같으며 게시에서 제외한다.
 
 ### 파일별 변경과 이전 동작 대응
 
@@ -247,12 +249,12 @@ git diff --check
 
 **미실행·인계** — 실계정·실서버/격리 DB 통합, 실제 저장소·실제 소리·실기기, 전체 회귀를 포함하는 RemoteBuild verify, 전체 회귀, 결과 파일, 커밋·push·PR·CI/리뷰·머지·배포 미실행. 서버·DB·API 및 DCR-4 구현 변경 없음. 다음은 주니어 4단계(중간 step 끝)에서 25개 변경 파일과 사용자 변경을 구분하고 전체 회귀 1회 및 게시·리뷰를 진행한다. H05·H06은 별도 계약 대기다.
 
-- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** 시니어 변경 25개 검토 완료(체크리스트·명세 §6·§7 대조 이상 없음, 미추적 `YT_구현명세.md` 커밋 제외). `npm run build` 성공(2525 modules), `npm test` 675 통과·5 건너뜀·0 실패(총 680건, 4.74s), `npm run test:e2e` **1,791 통과·0 실패**(3.3m, `test-results/dcr3/e2e-full.log`), `git diff --check` 오류 0. [PR #182](https://github.com/choise-hun/doloop/pull/182)(`53c41b4a`)에서 `UX2-1` 레일 smooth scroll 경합 보강(로컬 10/10 통과), [CI run 51871442772](https://github.com/choise-hun/doloop/actions/runs/51871442772) 21/21 통과, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-3.md](결과/DCR-3.md).
+- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** 시니어 변경 25개 검토 완료(체크리스트·명세 §6·§7 대조 이상 없음, 미추적 `YT_구현명세.md` 커밋 제외). `npm run build` 성공(2525 modules), `npm test` 675 통과·5 건너뜀·0 실패(총 680건, 4.74s), `npm run test:e2e` **1,791 통과·0 실패**(3.3m, `test-results/dcr3/e2e-full.log`), `git diff --check` 오류 0. [PR #182](https://github.com/choise-hun/doloop/pull/182)(`53c41b4a`)에서 `UX2-1` 레일 smooth scroll 경합 보강(로컬 10/10 통과), [CI run 51871442772](https://github.com/choise-hun/doloop/actions/runs/51871442772) 21/21 통과, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-3.md](../결과/DCR-3.md).
 - PR #182 머지(`1963fb44`).
 
 ## DCR-4 계약 확정 · 2026-12-26 (Claude 시니어)
 
-- 사용자 확정: D1 연습 시간·반복이 더해진 저장의 서버 수신 시각, D2 PRACTICE 반복 재생 시간 새로 기록, D3 고정 분모(10분 1칸·1건 1칸), D4 이번 주 월요일 0시 이후 전체 공개 기록에서 본인 글 제외. 근거·필드·인수 기준은 [DCR-4 명세](명세/DCR-4_구현명세.md)가 원본이다.
+- 사용자 확정: D1 연습 시간·반복이 더해진 저장의 서버 수신 시각, D2 PRACTICE 반복 재생 시간 새로 기록, D3 고정 분모(10분 1칸·1건 1칸), D4 이번 주 월요일 0시 이후 전체 공개 기록에서 본인 글 제외. 근거·필드·인수 기준은 [DCR-4 명세](../명세/DCR-4_구현명세.md)가 원본이다.
 - 승인된 계약 변경은 명세 §3의 DB 열 1개·응답 필드 1개(4a), 테이블 1개·API 2개(4b)까지다.
 - 이번 세션은 정적 대조와 문서 작성만 했다. 소스·DB·테스트 변경, 빌드·테스트 실행, 커밋·push 없음. 문서 변경은 `main` 작업 트리에 미커밋이며 `step/DCR-4a`로 가져가 4단계에서 함께 커밋한다. 별도 작업인 `YT_구현명세.md`는 제외한다.
 - 주의: `YT_구현명세.md`도 V26을 예정한다. 먼저 착수하는 쪽이 V26을 쓰고 다른 문서를 고친다.
@@ -260,7 +262,7 @@ git diff --check
 
 ## DCR-4a 구현 · 2026-12-26 (GPT 시니어)
 
-- 입력과 범위는 [DCR-4 명세](명세/DCR-4_구현명세.md) §1~§3.1·§4 H05-1~3/H06-1~3. main=origin/main=1963fb44(PR #182)에서 `git switch -c step/DCR-4a`. 착수 전 HomePage.tsx:386,654,685–686 및 PracticeService.kt:100–203 대조 일치. V25 다음 V26을 사용했다. YT 명세도 V26 예정이므로 **YT 착수 때 번호 재확인**, 이번에 편집·커밋하지 않는다.
+- 입력과 범위는 [DCR-4 명세](../명세/DCR-4_구현명세.md) §1~§3.1·§4 H05-1~3/H06-1~3. main=origin/main=1963fb44(PR #182)에서 `git switch -c step/DCR-4a`. 착수 전 HomePage.tsx:386,654,685–686 및 PracticeService.kt:100–203 대조 일치. V25 다음 V26을 사용했다. YT 명세도 V26 예정이므로 **YT 착수 때 번호 재확인**, 이번에 편집·커밋하지 않는다.
 - 기존 미커밋 DCR 문서 4개(명세/DCR_구현명세.md, 명세/DCR-4_구현명세.md, 인수인계_메모.md, 이 진행 파일)를 보존하고 이 절만 추가했다. 사용자 지시로 이번 세션은 미커밋, 시니어 구현·타깃 검증까지다.
 
 ### 파일별 변경과 근거
@@ -311,5 +313,49 @@ LAYOUT_SHOTS=1 npx playwright test layout/home.spec.js home-states.spec.js home-
 
 - H05-1~3·H06-1~3 타깃 통과. 충돌 재UPDATE는 동일 함수 호출 대조, insertIgnore 충돌 강제 주입 미실행. 전체 회귀·실기기·배포·커밋·push·PR·CI·결과 파일 미실행. H05·H06 전체 판정 및 PRACTICE 기록은 4b에서 진행.
 - 다음은 주니어 4단계(최소 step). 위 제품·시험 20개와 DCR 문서 4개만 인계, YT 제외. 사용자 4단계 지시 후 main 대상 PR과 최신 CI·리뷰 확인. 전체 회귀는 DCR-4b 끝 한 번. 머지는 사용자, 배포 순서는 DB·서버 후 웹.
-- **4단계 검증 및 PR 게시(2026-12-26, Gemini 주니어, 최소 step):** 시니어 변경 20개 + 기존 DCR 문서 4개 검토 및 주니어 체크리스트(공통·Kotlin·React) 대조 완료(제품 코드 무수정, `YT_구현명세.md` 커밋 제외). 누락 타깃 Node 검사 `node --test test/r1_home.test.js test/design_rules.test.js test/security.test.js test/i18n*.test.js` **60/60 통과**(0.52s), `git diff --check` 및 UTF-8/LF 검증 통과. 전체 회귀 미실행 — DCR-4b 끝에서 일괄 실행. [PR #183](https://github.com/choise-hun/doloop/pull/183)(제품·테스트 head `202b7a0b`) [CI run 51876475067](https://github.com/choise-hun/doloop/actions/runs/51876475067) **6/6 통과**(Node·Kotlin·E2E 스모크·Docker·`CI ok`), `bash ~/config/bin/pr-wait.sh 183` 종료 0, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-4a.md](결과/DCR-4a.md).
+- **4단계 검증 및 PR 게시(2026-12-26, Gemini 주니어, 최소 step):** 시니어 변경 20개 + 기존 DCR 문서 4개 검토 및 주니어 체크리스트(공통·Kotlin·React) 대조 완료(제품 코드 무수정, `YT_구현명세.md` 커밋 제외). 누락 타깃 Node 검사 `node --test test/r1_home.test.js test/design_rules.test.js test/security.test.js test/i18n*.test.js` **60/60 통과**(0.52s), `git diff --check` 및 UTF-8/LF 검증 통과. 전체 회귀 미실행 — DCR-4b 끝에서 일괄 실행. [PR #183](https://github.com/choise-hun/doloop/pull/183)(제품·테스트 head `202b7a0b`) [CI run 51876475067](https://github.com/choise-hun/doloop/actions/runs/51876475067) **6/6 통과**(Node·Kotlin·E2E 스모크·Docker·`CI ok`), `bash ~/config/bin/pr-wait.sh 183` 종료 0, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-4a.md](../결과/DCR-4a.md).
 - **재개:** 사용자 PR #183 머지 확인 및 `main` 안전 동기화 뒤 DCR-4b 시니어 구현 시작.
+
+## DCR-4b 구현 · 2026-12-26 (GPT 시니어)
+
+- 입력은 DCR-4_구현명세 §1~2·§3.2·§4, DCR_검증명세 H05·H06. 사용자 머지 후 `gh pr view 183 --json state,mergedAt,baseRefName,mergeCommit`에서 MERGED, main, 2026-12-26T01:29:53Z. `git switch main && git pull --ff-only && git merge-base --is-ancestor 8b5dd140 HEAD && git switch -c step/DCR-4b` 성공. main 1963fb44 → 8b5dd140c478ca5d70016f2f2a4c132054e6ff3e.
+- 사용자 승인 범위는 시니어 구현·타깃·빌드·진행 기록까지. Mac 미커밋, staged 없음. 미추적 개발산출물/명세/YT_구현명세.md는 SHA1 5d09ddefc35d347776afcc7b78a5a70ff90beafa 그대로, 인계·커밋 제외.
+
+### 변경 파일과 동작 (18개, K=src/main/kotlin/ulevelp, T=src/test/kotlin/ulevelp, F=frontend/src, E=test/e2e)
+
+- src/main/resources/db/migration/V27__instrument_practice_runs.sql 신규, K/db/Tables.kt — user_id CASCADE, app_id='ulevelp', id UUID 복합 PK, date, seconds 0~86400, 사용자·앱·날짜 인덱스, V23과 같은 RLS·REVOKE, Exposed 정의와 ALL_TABLES 등록. 백업·기존 세션·TODAY·연속 및 주간 일수에 합산하지 않음.
+- K/Main.kt, K/routes/InstrumentPracticeRunRoutes.kt 신규 라우트, K/routes/SessionRoutes.kt — 기존 parseQueryDate를 internal로 공유. 인증 후 PUT /api/v1/me/instrument-practice-runs/{runId} {date,seconds} → {ok:true}, GET /api/v1/me/instrument-practice-runs/summary?today=YYYY-MM-DD → {thisWeekSeconds}. 200 no-store, 미인증 401, 형식 400, 날짜 충돌 409. 신규 오류 문구는 “runId가 필요합니다.”, “runId 형식이 올바르지 않습니다.”, “UUID와 JSON 본문을 확인해 주세요.”, “date와 seconds만 보내 주세요.” 및 기존 공통 검증 메시지.
+- K/service/InstrumentPracticeRunService.kt 신규 — 인증 사용자와 ulevelp 고정, PostgreSQL ON CONFLICT·greatest·동일 date 조건으로 동시·역순·재전송 처리. 월요일 포함 다음 월요일 제외, 빈 합 0. “연습 기록의 날짜가 일치하지 않습니다.”, 기존 DB_UNAVAILABLE 문구 재사용.
+- F/lib/apiClient.ts — instrumentPractice.summary와 save 추가. 이탈 시 현재 인증 토큰으로 즉시 keepalive PUT. F/components/chords/usePracticeRun.ts 신규 — 화면·계정 세대·현지 날짜별 UUID, performance.now 차이 틱당 2초 상한, 자정 분할, 정지·30초·숨김·pagehide·언마운트 전송, 실패 누적분은 화면 내 다음 전송에서 재시도. 비로그인·이전 계정 전송 차단.
+- F/components/chords/GuidedPractice.tsx, F/pages/ChordsPage.tsx — CORE·PRO 및 ALL 반복 재생만 연결. 한 번 듣기, 진행 반복 해제, 정지·대기 제외.
+- F/pages/HomePage.tsx — 기존 일자·계정별 조회와 지연 폐기 적용. PRACTICE 미터와 캡션을 — 고정에서 PLAYER와 같은 10분/칸·최대 20칸, 1분 미만·0·조회 불가 구분으로 전환. 기존 번역 키 재사용. 모드와 목록·링크·스타일 유지.
+- T/db/DatabaseMigrationAndIntegrityTest.kt, T/practicesettings/InstrumentPracticeSettingsTest.kt — V27 버전·테이블·업그레이드 수 갱신. T/practicesettings/InstrumentPracticeRunTest.kt 신규 — 실DB·테스트 JWT로 인증·입력 오류 무기록·동시 쓰기·역순·409·주 경계·A↔B·RLS 활성·CASCADE 확인.
+- E/instrument-practice.spec.js — 4가지 재생·계정·실패·이탈 시나리오. E/home-states.spec.js — 지연 목록 8→9종, 월요일 재조회 중 재생 유지. E/layout/home.spec.js — 기존 4폭 PRACTICE 기대값 —→30분·3칸, 0/1/3 및 실패, 펼침 전후 배치와 FEED 분리. 개발산출물/진행_DCR_콘솔후속.md — 선행 상태 및 이 절.
+
+### 실행 근거
+
+- 구현 전 1280px에서 30분 기대에 —로 실패. 진행 반복 해제 시험은 2초 기대에 11초가 저장되어 progSettings.loop 조건 추가 후 통과. Kotlin 최초 getValue 컴파일 오류 수정, 클래스 파일 조회 오류 뒤 단일 프로세스·재컴파일 적용. 첫 실행에서 ALL_TABLES 누락과 신규 테스트 NoClassDefFoundError 확인, 테이블 등록·테스트 메서드명 단축 후 재실행. 테스트 단언 완화 없음.
+- 전체 회귀가 포함된 RemoteBuild verify/backend는 제외하고 Mac JDK 21, Docker 격리 PostgreSQL 16.16, Chromium으로 실행. 아래 Playwright 첫 명령은 마지막 펼침 검사 추가 전이며 두 번째는 추가한 검사만 실행했다.
+
+```sh
+JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew cleanTest test --tests ulevelp.practicesettings.InstrumentPracticeRunTest --tests 'ulevelp.practicesettings.InstrumentPracticeSettingsTest.upgrade*' --tests ulevelp.song.PracticeSaveApiTest --tests ulevelp.song.SongApiTest --tests 'ulevelp.nx.ExportImportApiTest.NX5*' --tests 'ulevelp.take.TakeApiTest.T1 *' --tests 'ulevelp.take.TakeApiTest.T2 *' --tests ulevelp.db.DatabaseMigrationAndIntegrityTest installDist -Pkotlin.incremental=false -Dorg.gradle.jvmargs=-Xmx3g -Pkotlin.daemon.jvmargs=-Xmx3g --no-daemon --rerun-tasks -Pkotlin.compiler.execution.strategy=in-process
+npm run build
+node --test test/r1_home.test.js test/design_rules.test.js test/security.test.js test/i18n*.test.js
+LAYOUT_SHOTS=1 npx playwright test layout/home.spec.js layout/dcr-home.spec.js home-states.spec.js home-recent-take.spec.js home-category.spec.js community.spec.js progressions.spec.js instrument-practice.spec.js -g 'H05|H06|DCR-4|G03 A의|G04 최근 녹음|G04 HOME의 모든|G03 재생 중|FT home (guest |userData |curation )|home-recent-take|C4a-|CM-1 홈|CM-2 홈|P1[12] 홈|DCR 4채널|UXN recent|UXN empty|DS22-8 다크' --workers=4 --output=test-results/dcr4b-final
+npx playwright test layout/home.spec.js -g 'H06-4 모드' --output=test-results/dcr4b-expand
+```
+
+- 최종 명령 종료 0. /tmp/dcr4b/final-k.log 2분 35초, build/test-results/test/TEST-*.xml 7개에서 Kotlin 54/54(13 DB, 1 설정 upgrade, 1 run, 11 저장, 25 곡, 2 녹음, 1 가져오기), 오류·실패·skip 0. installDist 실행 파일과 build/libs 동일 JAR, 등록 클래스 3개·V27 SQL 원본 일치 확인. /tmp/dcr4b/final-web 빌드 성공, dist/index.html → dist/assets/index-DFpnBSFK.js(1,662,179 bytes)에 신규 API 확인. 기존 Kotlin deprecated API 및 Vite 500kB 초과 경고. /tmp/dcr4b/final-n Node 60/60. /tmp/dcr4b/final-e.log 및 /tmp/dcr4b/expand Playwright 71+1=72/72.
+- H05-1~3 및 H05 원 조건 타깃 통과. 저장 시각·0/0·짧은 저장·메모·녹음·가져오기·미제공·시간대·자정·계정, 좌표·Enter·링크 직접 이동과 구간, 보조 재생·±5·곡/녹음 없음·Drive 실패 복구. H06-1~5 및 H06 원 조건 타깃 통과. 시간 경계와 노트·공유 주 경계, 4채널 0/1/3칸·목록(모드는 3개 유지)·실패, CUE·BANK·ON AIR·OUT·큐레이션, 재생 중 자정·계정 전환과 지연 응답, 서버 누적과 격리. FEED 전용 제목·탭 미노출 확인. 별도 CSS 변경 없음.
+- test-results/dcr4b-final/*/home-*.png는 직접 검토한 dcr4b PNG 5개와 바이트 일치. 펼침 전후 좌표 검사 병행.
+
+| 폭 | 배치와 관찰 |
+|---|---|
+| 390 | 요약·채널·도구 한 열, 긴 제목 생략, 가로 넘침 없음 |
+| 768 | 같은 순서로 적층, 20칸과 설명 구별 |
+| 1150 | 상단 7+5, 채널 4열, 도구 3열, 24px 간격 |
+| 1280 라이트·다크 | 1/3/2/19칸과 10분/30분/2개/19+개, 기준선·명암·잘림 확인 |
+
+- 브라우저는 모의 응답, 서버는 격리 DB로 별도 검증. 실계정 브라우저↔DB 통합·실제 Drive/저장소·실제 소리·OS 잠자기·실기기·전체 회귀·결과 파일·커밋·push·PR·CI·머지·배포 미실행. 실패분은 화면을 벗어나면 복원하지 않으며 첫 주는 출시 후분만 표시.
+- 다음은 사용자 지시에 따라 Gemini 주니어 4단계, 마감 종류 중간 step 끝. 위 18개만 인계, YT 제외. 전체 회귀 1회 후 결과·진행·인수인계 정리, main 대상 PR 및 최신 CI·리뷰 확인. 머지는 사용자. 배포 순서는 DB·서버 후 웹.
+- **4단계 검증(2026-12-26, Claude 주니어, 중간 step 끝):** 명세 대조 불일치·제품 수정 없음. 전체 회귀 1회 — Node 677 통과·5 건너뜀, Kotlin 522 통과·1 건너뜀, E2E 1,812 통과·1 실패(`G04 HOME의 모든 내부 링크` 병렬 시간 초과, 단독 5/5 통과, 변경 전 main도 1.1~1.3분/제한 90초). H05·H06은 모의·격리 DB 기준 통과. DCR 전 step 종료, 남은 확인은 [계획 §4](../../계획/상용_서비스_계획.md). [결과](../결과/DCR-4b.md).

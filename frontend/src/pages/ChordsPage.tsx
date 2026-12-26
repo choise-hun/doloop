@@ -1,3 +1,4 @@
+import { usePracticeRun } from '../components/chords/usePracticeRun';
 // frontend/src/pages/ChordsPage.tsx
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, type I18nKey } from '../lib/i18n.mts';
@@ -917,6 +918,7 @@ function LegacyChords(): React.ReactElement {
 
   // ================= 8. 진행 연주 · 설정 =================
   const [progSettings, setProgSettings] = useState(PROG_SETTINGS);
+  usePracticeRun(loop.playing && (activeTab !== 'prog' || progSettings.loop));
   const [scShowLegend, setScShowLegend] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
 

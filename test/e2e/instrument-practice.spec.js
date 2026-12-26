@@ -838,3 +838,102 @@ test('DCR P01 G04 설정 역순·비활성·재선택·직접 입력 오류', as
   await strip.getByRole('tab').press('ArrowLeft');
   await expect(strip.getByRole('tab',{selected:true})).toBeFocused();
 });
+
+async function captureRuns(page, failFirst = false) {
+  const writes = [];
+  await page.route('**/api/v1/me/instrument-practice-runs/*', route => {
+    const req = route.request();
+    writes.push({ id: req.url().split('/').pop(), auth: req.headers().authorization, ...req.postDataJSON() });
+    if (failFirst && writes.length === 1) return route.abort('connectionreset');
+    return route.fulfill({ json: { ok: true } });
+  });
+  return writes;
+}
+const stopRun = page => page.getByRole('button', { name: '정지', exact: true }).click();
+
+test('DCR-4b H06-5 CORE 30초 실패 후 누적 복구, 정지, PRO 계정 전환', async ({page}) => {
+  await page.clock.install();
+  await settingsPage(page);
+  const writes = await captureRuns(page, true);
+  await basics(page).click();
+  await start(page);
+  await page.clock.runFor(30500);
+  await expect.poll(() => writes[0]?.seconds).toBe(30);
+  await page.clock.runFor(3000);
+  await stopRun(page);
+  await expect.poll(() => writes.at(-1)?.seconds).toBe(33);
+  await page.clock.runFor(7000);
+  await start(page);
+  await page.clock.runFor(2000);
+  await stopRun(page);
+  await expect.poll(() => writes.at(-1)?.seconds).toBe(35);
+  expect(new Set(writes.map(w => w.id)).size).toBe(1);
+  await page.evaluate(() => window.__supabaseAuthListener('SIGNED_IN',
+    {access_token:'b',user:{id:'other',email:'b@example.test'}}));
+  await advanced(page).click();
+  await start(page);
+  await page.clock.runFor(2400);
+  await stopRun(page);
+  await expect.poll(() => writes.at(-1)?.auth).toBe('Bearer b');
+  expect(writes.at(-1).seconds).toBe(2);
+  expect(writes.at(-1).id).not.toBe(writes[0].id);
+});
+
+test('DCR-4b H06-5 ALL 한 번 듣기 제외, 일→월 분리, 숨김과 이탈, 긴 틱 제한', async ({page}) => {
+  await page.clock.install({time:new Date('2026-12-20T14:59:50Z')});
+  await mockApp(page, STATES.user);
+  const writes = await captureRuns(page);
+  await page.goto('/chords.html#reint');
+  await page.locator('#ri-hear').click();
+  await page.clock.runFor(3000);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await page.clock.pauseAt(new Date('2026-12-20T14:59:57Z'));
+  await page.locator('#ri-play').click();
+  await page.clock.runFor(5500);
+  await expect.poll(() => writes[0]?.seconds).toBe(3);
+  await page.evaluate(() => {
+    Object.defineProperty(document,'hidden',{value:true,configurable:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => writes.at(-1)?.seconds).toBe(2);
+  expect(writes.map(w => w.date)).toEqual(['2026-12-20','2026-12-21']);
+  expect(writes[1].id).not.toBe(writes[0].id);
+  await page.clock.fastForward(60000);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect.poll(() => writes.at(-1)?.seconds).toBe(4);
+});
+
+test('DCR-4b H06-5 비로그인 반복 재생은 보내지 않는다', async ({page}) => {
+  await openAll(page, 'scale');
+  const writes = await captureRuns(page);
+  await page.locator('#sc-play').click();
+  await page.clock.runFor(33000);
+  await stopRun(page);
+  await page.goto('/index.html');
+  expect(writes).toEqual([]);
+});
+
+test('DCR-4b H06-5 ALL 진행 반복 해제는 제외하고 재진입 시 새 run', async ({page}) => {
+  await page.clock.install();
+  await mockApp(page, STATES.user);
+  const writes = await captureRuns(page);
+  const url = '/chords.html#prog?c=Dm7%2CG7%2CCmaj7&k=C%20Major';
+  await page.goto(url);
+  await withSettings(page, () => page.locator('#pp-loop').uncheck());
+  await page.locator('#pp-play').click();
+  await page.clock.runFor(15000);
+  await expectPlaying(page,'pp-play',false);
+  await withSettings(page, () => page.locator('#pp-loop').check());
+  await page.locator('#pp-play').click();
+  await page.clock.runFor(2200);
+  await stopRun(page);
+  await expect.poll(() => writes.at(-1)?.seconds).toBe(2);
+  expect(writes).toHaveLength(1);
+  await page.reload();
+  await page.locator('#pp-play').click();
+  await page.clock.runFor(3200);
+  await page.evaluate(() => { location.hash = ''; });
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1].id).not.toBe(writes[0].id);
+  expect(writes[1].seconds).toBe(3);
+});
