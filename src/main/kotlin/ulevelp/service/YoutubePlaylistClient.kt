@@ -19,7 +19,9 @@ import java.time.Duration
 data class PlaylistItem(val videoId: String, val title: String, val channel: String, val available: Boolean)
 
 /** items는 재생목록 순서. 가져온 항목 수가 itemCount보다 적을 수 있다(maxItems 상한) */
-data class YoutubePlaylist(val id: String, val title: String, val itemCount: Int, val items: List<PlaylistItem>)
+data class YoutubePlaylist(val id: String, val title: String, val itemCount: Int, val items: List<PlaylistItem>, val complete: Boolean = true)
+
+data class PlaylistItems(val items: List<PlaylistItem>, val complete: Boolean)
 
 interface PlaylistClient {
     /**
@@ -27,6 +29,8 @@ interface PlaylistClient {
      * 오류는 ApiException: 키 없음 503 `YOUTUBE_UNAVAILABLE`, 없음·비공개 404 `PLAYLIST_NOT_FOUND`, 그 밖 502 `YOUTUBE_API_ERROR`
      */
     suspend fun fetch(playlistId: String, maxItems: Int): YoutubePlaylist
+    suspend fun probe(playlistIds: List<String>): Map<String, Int>
+    suspend fun fetchItems(playlistId: String, maxItems: Int): PlaylistItems
 }
 
 /** YouTube Data API v3 (`playlists`·`playlistItems`). 키는 env `YOUTUBE_DATA_API_KEY`(Secret Manager 같은 이름) */
@@ -46,6 +50,24 @@ class YoutubeDataPlaylistClient(
         val title = first["snippet"]?.jsonObject?.str("title")?.trim().orEmpty()
         val itemCount = first["contentDetails"]?.jsonObject?.get("itemCount")?.jsonPrimitive?.intOrNull ?: 0
 
+        val page = fetchItems(playlistId, maxItems)
+        return YoutubePlaylist(playlistId, title, itemCount, page.items, page.complete)
+    }
+
+    override suspend fun probe(playlistIds: List<String>): Map<String, Int> {
+        require(playlistIds.size in 1..50)
+        val meta = get("playlists", mapOf("part" to "contentDetails", "id" to playlistIds.joinToString(","),
+            "maxResults" to "50"), apiKey ?: throw youtubeUnavailable())
+        return (meta["items"]?.jsonArray ?: throw youtubeApiError()).associate { el ->
+            val obj = el.jsonObject
+            val id = obj.str("id") ?: throw youtubeApiError()
+            id to (obj["contentDetails"]?.jsonObject?.get("itemCount")?.jsonPrimitive?.intOrNull
+                ?: throw youtubeApiError())
+        }
+    }
+
+    override suspend fun fetchItems(playlistId: String, maxItems: Int): PlaylistItems {
+        val key = apiKey ?: throw youtubeUnavailable()
         val items = mutableListOf<PlaylistItem>()
         var pageToken: String? = null
         while (items.size < maxItems) {
@@ -56,12 +78,15 @@ class YoutubeDataPlaylistClient(
             )
             pageToken?.let { params["pageToken"] = it }
             val page = get("playlistItems", params, key)
-            page["items"]?.jsonArray?.forEach { el ->
-                if (items.size < maxItems) items.add(parseItem(el.jsonObject))
+            val entries = page["items"]?.jsonArray ?: throw youtubeApiError()
+            for (el in entries) {
+                if (items.size == maxItems) return PlaylistItems(items, false)
+                items.add(parseItem(el.jsonObject))
             }
-            pageToken = page.str("nextPageToken") ?: break
+            pageToken = page.str("nextPageToken") ?: return PlaylistItems(items, true)
+            if (entries.isEmpty()) throw youtubeApiError()
         }
-        return YoutubePlaylist(playlistId, title, itemCount, items)
+        return PlaylistItems(items, false)
     }
 
     private fun parseItem(obj: JsonObject): PlaylistItem {

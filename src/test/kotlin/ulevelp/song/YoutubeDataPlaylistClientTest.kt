@@ -57,6 +57,7 @@ class YoutubeDataPlaylistClientTest {
             }
         }
         val p = client().fetch("PLx", maxItems = 500)
+        assertTrue(p.complete)
         assertEquals("연습", p.title)
         assertEquals(4, p.itemCount)
         assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"), p.items.map { it.videoId })
@@ -74,7 +75,9 @@ class YoutubeDataPlaylistClientTest {
         }
         assertTrue(client().fetch("PLx", 0).items.isEmpty())
         assertEquals(1, queries.size)
-        assertEquals(3, client().fetch("PLx", 3).items.size)
+        val partial = client().fetch("PLx", 3)
+        assertEquals(3, partial.items.size)
+        assertFalse(partial.complete)
     }
 
     @Test
@@ -96,5 +99,18 @@ class YoutubeDataPlaylistClientTest {
         assertEquals("YOUTUBE_API_ERROR", e.code)
         assertEquals(502, e.status.value)
         assertFalse("K" in e.message, "키 값은 메시지에 없다")
+    }
+
+    @Test
+    fun `T16 묶음 조회·누락·오류와 항목 전용 호출`() = runTest {
+        handler = { _, _ -> 200 to """{"items":[{"id":"PL1","contentDetails":{"itemCount":4}}]}""" }
+        assertEquals(mapOf("PL1" to 4), client().probe(listOf("PL1", "PL2")))
+        assertTrue(queries.single().startsWith("playlists?") && "id=PL1%2CPL2" in queries.single())
+        handler = { _, _ -> 403 to "{}" }
+        assertEquals(502, assertFailsWith<ApiException> { client().probe(listOf("PL1")) }.status.value)
+        queries.clear()
+        handler = { _, _ -> 200 to """{"items":[${item("aaaaaaaaaaa","A","C","public")}],"nextPageToken":"B"}""" }
+        assertFalse(client().fetchItems("PL1", 1).complete)
+        assertTrue(queries.single().startsWith("playlistItems?"))
     }
 }

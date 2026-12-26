@@ -540,6 +540,8 @@ object AdminAuditTable : Table("admin_audit") {
 val ALL_TABLES: List<Table> = listOf(
     InstrumentPracticeSettingsTable,
     InstrumentPracticeRunsTable,
+    PlaylistLinksTable,
+    PlaylistLinkItemsTable,
     SharedPracticeCardsTable, SharedPracticeCardReportsTable, SharedPracticeCardLikesTable,
     CommunityShareConsentsTable, SharedCardAttachmentsTable, SharedAttachmentCopyLogTable,
     UsersTable,
@@ -788,4 +790,34 @@ object InstrumentPracticeRunsTable : Table("instrument_practice_runs") {
     val seconds = integer("seconds")
 
     override val primaryKey = PrimaryKey(userId, appId, id)
+}
+
+object PlaylistLinksTable : Table("playlist_links") {
+    val id = uuid("id").autoGenerate()
+    val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
+    val playlistId = text("playlist_id")
+    val categoryId = uuid("category_id").uniqueIndex()
+    val status = text("status").default("ok")
+    val pendingCount = integer("pending_count").default(0)
+    val needsWalk = bool("needs_walk").default(false)
+    val lastItemCount = integer("last_item_count")
+    val lastProbedAt = timestampWithTimeZone("last_probed_at").nullable()
+    val claimId = uuid("claim_id").nullable()
+    val lastStartedAt = timestampWithTimeZone("last_started_at").nullable()
+    val lastWalkedAt = timestampWithTimeZone("last_walked_at")
+    val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
+    val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
+    override val primaryKey = PrimaryKey(id)
+    init {
+        uniqueIndex(userId, playlistId)
+        foreignKey(userId to CategoriesTable.userId, categoryId to CategoriesTable.id, onDelete = ReferenceOption.CASCADE)
+    }
+}
+
+object PlaylistLinkItemsTable : Table("playlist_link_items") {
+    val linkId = uuid("link_id").references(PlaylistLinksTable.id, onDelete = ReferenceOption.CASCADE)
+    val videoId = text("video_id")
+    val lastSeenAt = timestampWithTimeZone("last_seen_at").defaultExpression(CurrentTimestampWithTimeZone)
+    val misses = short("misses").default(0)
+    override val primaryKey = PrimaryKey(linkId, videoId)
 }
