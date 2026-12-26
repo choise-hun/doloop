@@ -151,7 +151,7 @@ class PlaylistImportApiTest {
         assertEquals(1, body["alreadyInLibrary"]!!.jsonPrimitive.int)
         assertEquals(7, body["skippedLimit"]!!.jsonPrimitive.int)
         assertEquals(1, body["skippedUnavailable"]!!.jsonPrimitive.int)
-        assertEquals(PL to 500, fake.calls.single())
+        assertEquals(PL to 2000, fake.calls.single())
 
         val songs = client.songs(token)
         assertEquals(100, songs.size)
@@ -300,5 +300,25 @@ class PlaylistImportApiTest {
         val body = json(client.importPlaylist(token, """{"url":"$PL_URL","newCategory":true}""").bodyAsText())
         assertEquals(2, body["imported"]!!.jsonPrimitive.int)
         assertEquals(598, body["skippedLimit"]!!.jsonPrimitive.int)
+        assertEquals(598, body["notRead"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `T15 Pro와 운영자 한도 및 미조회분`() = testApplication {
+        val fake = FakePlaylistClient()
+        configureApiTestApp(dbConfig, playlistClient = fake)
+        for ((size, expected) in listOf(1200 to 1000, 2500 to 2000)) {
+            val (user, token) = client.newUser("pro")
+            if (size == 2500) TestTier.setRole(db, user, "owner")
+            fake.playlists[PL] = YoutubePlaylist(PL, "Big", size, (1..size).map { item(it) })
+            val res = client.importPlaylist(token, """{"url":"$PL_URL","newCategory":true}""")
+            assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
+            val body = json(res.bodyAsText())
+            assertEquals(expected, body.getValue("imported").jsonPrimitive.int)
+            assertEquals(size - expected, body.getValue("skippedLimit").jsonPrimitive.int)
+            assertEquals((size - 2000).coerceAtLeast(0), body.getValue("notRead").jsonPrimitive.int)
+            assertEquals(JsonNull, body.getValue("link"))
+            assertEquals(expected, client.songs(token).size)
+        }
     }
 }

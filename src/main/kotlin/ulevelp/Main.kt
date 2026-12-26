@@ -178,7 +178,8 @@ fun Application.module(
     geminiClient: GeminiClient = HttpGeminiClient(),
     geminiApiKey: String? = systemGeminiApiKeyFromEnv(),
     analyzeJobDispatcher: AnalyzeJobDispatcher? = null,
-    youtubeChannelClient: YoutubeChannelClient = YoutubeVerifiedChannelClient()
+    youtubeChannelClient: YoutubeChannelClient = YoutubeVerifiedChannelClient(),
+    playlistNow: () -> java.time.OffsetDateTime = { java.time.OffsetDateTime.now() }
 ) {
     val db: Database? = if (dbConfig != null) {
         val (dataSource, database) = DatabaseFactory.init(dbConfig)
@@ -229,7 +230,8 @@ fun Application.module(
     val scoreService = ulevelp.service.ScoreService(db, storageClient, noteDocService, noteFileService)
     val shareAttachmentService = ulevelp.service.ShareAttachmentService(db, storageClient, storageTrashService)
     val episodeLogService = ulevelp.service.EpisodeLogService(db, communityService, shareAttachmentService)
-    val playlistImportService = PlaylistImportService(db, playlistClient)
+    val playlistImportService = PlaylistImportService(db, playlistClient, playlistNow)
+    val playlistLinkService = ulevelp.service.PlaylistLinkService(db, playlistClient, playlistNow)
     val progressionService = ProgressionService(db)
     val practiceService = PracticeService(db)
     val takeService = TakeService(db, storageClient)
@@ -380,7 +382,7 @@ fun Application.module(
             registerMeRoutes(jwtVerifier, profileService)
             registerInstrumentPracticeSettingsRoutes(jwtVerifier, profileService, InstrumentPracticeSettingsService(db))
             registerInstrumentPracticeRunRoutes(jwtVerifier, profileService, ulevelp.service.InstrumentPracticeRunService(db))
-            registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService, scoreService)
+            registerSongRoutes(jwtVerifier, profileService, songService, storageTrashService, playlistImportService, playlistLinkService, scoreService)
             registerScoreRoutes(jwtVerifier, profileService, scoreService)
             registerCategoryRoutes(jwtVerifier, profileService, categoryService, communityService)
             registerCommunityRoutes(jwtVerifier, profileService, communityService, practiceLogService, episodeLogService)

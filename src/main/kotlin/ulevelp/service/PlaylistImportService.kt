@@ -11,6 +11,7 @@ import ulevelp.api.NotFoundException
 import ulevelp.db.*
 import ulevelp.service.CategoryService.Companion.insertCategory
 import java.net.URI
+import java.time.OffsetDateTime
 import java.util.UUID
 
 @Serializable
@@ -30,7 +31,9 @@ data class PlaylistImportResponse(
     val imported: Int,
     val alreadyInLibrary: Int,
     val skippedLimit: Int,
-    val skippedUnavailable: Int
+    val skippedUnavailable: Int,
+    val link: PlaylistLinkDto?,
+    val notRead: Int
 )
 
 /** 어느 분류에 넣을지(Q9): 기존 분류 또는 새 분류(이름 null = 재생목록 제목 앞 20자) */
@@ -45,7 +48,8 @@ sealed interface PlaylistTarget {
  */
 class PlaylistImportService(
     private val db: Database?,
-    private val playlistClient: PlaylistClient
+    private val playlistClient: PlaylistClient,
+    private val now: () -> OffsetDateTime = { OffsetDateTime.now() }
 ) {
     private fun requireDb(): Database =
         db ?: throw ApiException(
@@ -70,11 +74,14 @@ class PlaylistImportService(
         }
     }
 
-    suspend fun import(userId: UUID, url: String, target: PlaylistTarget): PlaylistImportResponse {
+    suspend fun import(userId: UUID, url: String, target: PlaylistTarget, keepLinked: Boolean = false): PlaylistImportResponse {
         val database = requireDb()
         val playlistId = parsePlaylistId(url)
-        // 트랜잭션 밖에서 YouTube 호출. 가장 큰 곡 한도(150)보다 넉넉히 가져온다
+        // 트랜잭션 밖에서 YouTube 호출. 연결은 전체 조회가 필요하다
         val playlist = playlistClient.fetch(playlistId, maxItems = MAX_FETCH_ITEMS)
+        if (keepLinked && (playlist.itemCount > MAX_FETCH_ITEMS || !playlist.complete)) {
+            throw ApiException(HttpStatusCode.BadRequest, "PLAYLIST_TOO_LARGE", "끝까지 읽은 2000개 이하의 재생목록만 연결할 수 있습니다.")
+        }
 
         return DatabaseFactory.dbQuery(database) {
             // 프로필 잠금: 동시 가져오기·곡 추가가 한도를 넘지 않는다
@@ -86,71 +93,21 @@ class PlaylistImportService(
                         .where { (CategoriesTable.userId eq userId) and (CategoriesTable.id eq target.categoryId) }
                         .count() > 0L
                     if (!own) throw NotFoundException("분류를 찾을 수 없습니다.")
+                    if (keepLinked) validateLink(userId, playlistId, target.categoryId)
                     target.categoryId to false
                 }
                 is PlaylistTarget.NewCategory -> {
                     // 칸이 없으면 403 CATEGORY_LIMIT_EXCEEDED, 아무것도 등록 안 함(A4)
+                    if (keepLinked) validateLink(userId, playlistId, null)
                     requireCategorySlot(ctx)
                     val name = target.name ?: defaultCategoryName(playlist.title)
                     insertCategory(userId, name) to true
                 }
             }
 
-            // 재생목록 안 같은 영상은 처음 것만
-            val seen = mutableSetOf<String>()
-            val entries = playlist.items.filter { !it.available || seen.add(it.videoId) }
-            val availableIds = entries.filter { it.available }.map { it.videoId }
-            val existing: Map<String, UUID> = if (availableIds.isEmpty()) emptyMap() else
-                SongsTable.select(SongsTable.videoId, SongsTable.id)
-                    .where { (SongsTable.userId eq userId) and (SongsTable.videoId inList availableIds) }
-                    .associate { it[SongsTable.videoId]!! to it[SongsTable.id] } // inList 조건이라 null 없음
-
-            var remaining = remainingSongSlots(ctx) // null = 제한 없음
-            var imported = 0
-            var already = 0
-            var skippedLimit = 0
-            var skippedUnavailable = 0
-
-            for (item in entries) {
-                if (!item.available) {
-                    skippedUnavailable++
-                    continue
-                }
-                val existingId = existing[item.videoId]
-                if (existingId != null) {
-                    linkCategory(userId, existingId, categoryId)
-                    already++
-                    continue
-                }
-                if (remaining != null && remaining <= 0L) {
-                    skippedLimit++
-                    continue
-                }
-                val newId = UUID.randomUUID()
-                SongsTable.insert {
-                    it[id] = newId
-                    it[SongsTable.userId] = userId
-                    it[title] = item.title.ifBlank { SongService.UNTITLED }
-                    it[artist] = item.channel
-                    it[videoId] = item.videoId
-                }
-                OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
-                linkCategory(userId, newId, categoryId)
-                imported++
-                if (remaining != null) remaining--
-            }
-            // 상한(MAX_FETCH_ITEMS) 뒤로 가져오지 않은 항목도 칸 부족으로 건너뜀에 센다
-            skippedLimit += (playlist.itemCount - playlist.items.size).coerceAtLeast(0)
-
-            // YouTube가 준 제목·채널명을 공개본 제목 캐시에(N3 — 사용자 입력이 아니다)
-            val titled = entries.filter { it.available && it.title.isNotBlank() }
-            if (titled.isNotEmpty()) {
-                VideoTitlesTable.batchInsert(titled, ignore = true) { item ->
-                    this[VideoTitlesTable.videoId] = item.videoId
-                    this[VideoTitlesTable.title] = item.title.take(300)
-                    this[VideoTitlesTable.author] = item.channel.take(200)
-                }
-            }
+            val result = applyPlaylist(ctx, categoryId, playlist.items)
+            val notRead = (playlist.itemCount - playlist.items.size).coerceAtLeast(0)
+            val link = if (keepLinked) createLink(userId, playlistId, categoryId, playlist.itemCount, result, now()) else null
             // 자동 연동(M1-4a, 설계 §4)
             SharedFolderSync.resyncCategories(this, userId, listOf(categoryId))
 
@@ -158,24 +115,18 @@ class PlaylistImportService(
                 categoryId = categoryId.toString(),
                 categoryCreated = created,
                 playlistTitle = playlist.title,
-                imported = imported,
-                alreadyInLibrary = already,
-                skippedLimit = skippedLimit,
-                skippedUnavailable = skippedUnavailable
+                imported = result.imported,
+                alreadyInLibrary = result.already,
+                skippedLimit = result.skippedLimit + notRead,
+                skippedUnavailable = result.skippedUnavailable,
+                link = link,
+                notRead = notRead
             )
         }
     }
 
-    private fun Transaction.linkCategory(userId: UUID, songId: UUID, categoryId: UUID) {
-        SongCategoriesTable.insertIgnore {
-            it[SongCategoriesTable.userId] = userId
-            it[SongCategoriesTable.songId] = songId
-            it[SongCategoriesTable.categoryId] = categoryId
-        }
-    }
-
     companion object {
-        const val MAX_FETCH_ITEMS = 500
+        const val MAX_FETCH_ITEMS = 2000
         const val MAX_URL_LENGTH = 2000
         private val PLAYLIST_ID_REGEX = Regex("^[A-Za-z0-9_-]{2,64}$")
         private val YOUTUBE_HOST_REGEX = Regex("^(?:[a-z0-9-]+\\.)*(?:youtube\\.com|youtu\\.be)$")
@@ -198,4 +149,93 @@ class PlaylistImportService(
         fun defaultCategoryName(playlistTitle: String): String =
             playlistTitle.trim().take(CategoryService.MAX_NAME_LENGTH).trim().ifEmpty { "재생목록" }
     }
+}
+
+internal data class PlaylistResult(
+    val imported: Int, val already: Int, val linked: Int, val skippedLimit: Int,
+    val skippedUnavailable: Int, val processed: List<String>
+)
+
+internal fun Transaction.applyPlaylist(ctx: TierContext, categoryId: UUID, items: List<PlaylistItem>): PlaylistResult {
+    val userId = ctx.userId
+    // 재생목록 안 같은 영상은 처음 것만
+    val seen = mutableSetOf<String>()
+    val entries = items.filter { !it.available || seen.add(it.videoId) }
+    val availableIds = entries.filter { it.available }.map { it.videoId }
+    val existing: Map<String, UUID> = if (availableIds.isEmpty()) emptyMap() else
+        SongsTable.select(SongsTable.videoId, SongsTable.id)
+            .where { (SongsTable.userId eq userId) and (SongsTable.videoId inList availableIds) }
+            .associate { it[SongsTable.videoId]!! to it[SongsTable.id] } // inList 조건이라 null 없음
+
+    var remaining = remainingSongSlots(ctx) // null = 제한 없음
+    val additions = linkedMapOf<UUID, PlaylistItem>()
+    var linked = 0
+    val processed = mutableListOf<String>()
+    var already = 0
+    var skippedLimit = 0
+    var skippedUnavailable = 0
+
+    for (item in entries) {
+        if (!item.available) {
+            skippedUnavailable++
+            continue
+        }
+        val existingId = existing[item.videoId]
+        if (existingId != null) {
+            if (linkCategory(userId, existingId, categoryId)) linked++
+            processed.add(item.videoId)
+            already++
+            continue
+        }
+        if (remaining != null && remaining <= 0L) {
+            skippedLimit++
+            continue
+        }
+        additions[UUID.randomUUID()] = item
+        processed.add(item.videoId)
+        if (remaining != null) remaining--
+    }
+    // 새 UUID에는 기존 분류 연결이나 대기 중인 upsert가 없다. 곡마다 DB를 왕복하지 않는다.
+    if (additions.isNotEmpty()) {
+        SongsTable.batchInsert(additions.entries, shouldReturnGeneratedValues = false) { (newId, item) ->
+            this[SongsTable.id] = newId
+            this[SongsTable.userId] = userId
+            this[SongsTable.title] = item.title.ifBlank { SongService.UNTITLED }
+            this[SongsTable.artist] = item.channel
+            this[SongsTable.videoId] = item.videoId
+        }
+        if (NotionSyncTable.selectAll().where {
+                (NotionSyncTable.userId eq userId) and (NotionSyncTable.enabled eq true)
+            }.any()) {
+            SyncOutboxTable.batchInsert(additions.keys, shouldReturnGeneratedValues = false) { newId ->
+                this[SyncOutboxTable.userId] = userId
+                this[SyncOutboxTable.entity] = "song"
+                this[SyncOutboxTable.entityId] = newId
+                this[SyncOutboxTable.op] = "upsert"
+            }
+        }
+        SongCategoriesTable.batchInsert(additions.keys, shouldReturnGeneratedValues = false) { newId ->
+            this[SongCategoriesTable.userId] = userId
+            this[SongCategoriesTable.songId] = newId
+            this[SongCategoriesTable.categoryId] = categoryId
+        }
+    }
+    // YouTube가 준 제목·채널명을 공개본 제목 캐시에(N3 — 사용자 입력이 아니다)
+    val titled = entries.filter { it.available && it.title.isNotBlank() }
+    if (titled.isNotEmpty()) {
+        VideoTitlesTable.batchInsert(titled, ignore = true, shouldReturnGeneratedValues = false) { item ->
+            this[VideoTitlesTable.videoId] = item.videoId
+            this[VideoTitlesTable.title] = item.title.take(300)
+            this[VideoTitlesTable.author] = item.channel.take(200)
+        }
+    }
+    return PlaylistResult(additions.size, already, linked, skippedLimit, skippedUnavailable, processed)
+}
+
+private fun Transaction.linkCategory(userId: UUID, songId: UUID, categoryId: UUID): Boolean {
+    return SongCategoriesTable.insertIgnore {
+        it[SongCategoriesTable.userId] = userId
+        it[SongCategoriesTable.songId] = songId
+        it[SongCategoriesTable.categoryId] = categoryId
+    }.insertedCount > 0
 }

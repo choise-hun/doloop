@@ -28,6 +28,7 @@ fun Route.registerSongRoutes(
     songService: SongService,
     storageTrashService: StorageTrashService,
     playlistImportService: PlaylistImportService,
+    playlistLinkService: PlaylistLinkService,
     scoreService: ScoreService
 ) {
     route("/songs") {
@@ -152,9 +153,31 @@ fun Route.registerSongRoutes(
             val target = if (newCategory) PlaylistTarget.NewCategory(categoryName)
             else PlaylistTarget.Existing(body.requireUuid("categoryId"))
 
-            val result = playlistImportService.import(user.id, url, target)
+            val result = playlistImportService.import(user.id, url, target, body.optBoolean("keepLinked", false))
             call.response.headers.append(HttpHeaders.CacheControl, "no-store")
             call.respond(HttpStatusCode.OK, result)
+        }
+
+        get("/playlist-links") {
+            val user = call.requireAuthUser()
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(playlistLinkService.list(user.id))
+        }
+
+        post("/playlist-links/sync") {
+            val user = call.requireAuthUser()
+            val body = call.receiveJsonObject()
+            val linkId = if ("linkId" in body) body.requireUuid("linkId") else null
+            val result = playlistLinkService.sync(user.id, linkId, body.optBoolean("force", false))
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(result)
+        }
+
+        delete("/playlist-links/{linkId}") {
+            val user = call.requireAuthUser()
+            playlistLinkService.unlink(user.id, parsePathUuid(call.parameters["linkId"]))
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            call.respond(HttpStatusCode.NoContent)
         }
 
         // LB-1 Smart Paste 일괄 등록(LB_구현명세 §1.4 A). 리터럴 경로라 /{songId} 계열과 겹치지 않는다

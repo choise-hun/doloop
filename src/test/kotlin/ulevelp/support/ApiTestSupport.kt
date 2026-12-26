@@ -243,11 +243,31 @@ class FakePlaylistClient(
 ) : PlaylistClient {
     val calls = CopyOnWriteArrayList<Pair<String, Int>>()
 
+    val probes = CopyOnWriteArrayList<List<String>>()
+    val walks = CopyOnWriteArrayList<String>()
+    val responses = CopyOnWriteArrayList<List<String>>()
+    var beforeReturn: suspend (String) -> Unit = {}
+
+    override suspend fun probe(playlistIds: List<String>): Map<String, Int> {
+        probes.add(playlistIds)
+        error?.let { throw it }
+        return playlistIds.mapNotNull { id -> playlists[id]?.let { id to it.itemCount } }.toMap()
+    }
+
+    override suspend fun fetchItems(playlistId: String, maxItems: Int): ulevelp.service.PlaylistItems {
+        walks.add(playlistId)
+        val p = playlists.getValue(playlistId)
+        beforeReturn(playlistId)
+        val items = p.items.take(maxItems)
+        responses.add(items.map { it.videoId })
+        return ulevelp.service.PlaylistItems(items, p.complete && p.items.size <= maxItems)
+    }
+
     override suspend fun fetch(playlistId: String, maxItems: Int): YoutubePlaylist {
         calls.add(playlistId to maxItems)
         error?.let { throw it }
         val p = playlists[playlistId] ?: throw YoutubeDataPlaylistClient.playlistNotFound()
-        return p.copy(items = p.items.take(maxItems))
+        return p.copy(items = p.items.take(maxItems), complete = p.complete && p.items.size <= maxItems)
     }
 }
 
@@ -307,7 +327,8 @@ fun ApplicationTestBuilder.configureApiTestApp(
     geminiClient: GeminiClient = FakeGeminiClient(),
     analyzeJobDispatcher: AnalyzeJobDispatcher? = null,
     videoDurationClient: VideoDurationClient = FakeVideoDurationClient(),
-    geminiApiKey: String? = TestCredits.SYSTEM_GEMINI_KEY
+    geminiApiKey: String? = TestCredits.SYSTEM_GEMINI_KEY,
+    playlistNow: () -> java.time.OffsetDateTime = { java.time.OffsetDateTime.now() }
 ) {
     application {
         module(
@@ -316,6 +337,7 @@ fun ApplicationTestBuilder.configureApiTestApp(
             allowedOrigins = listOf("http://localhost:3000"),
             videoMetaClient = videoMetaClient,
             playlistClient = playlistClient,
+            playlistNow = playlistNow,
             publicAppUrl = "https://choise-hun.github.io/ULevelP/",
             storageClient = storageClient,
             cryptoService = cryptoService,
