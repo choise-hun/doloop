@@ -119,6 +119,7 @@ object SessionsTable : Table("sessions") {
     val memo = text("memo").default("")
     val partStats = jsonb<JsonElement>("part_stats", Json).default(JsonArray(emptyList()))
     val coveragePct = integer("coverage_pct").default(0)
+    val lastPracticedAt = timestampWithTimeZone("last_practiced_at").nullable()
     val createdAt = timestampWithTimeZone("created_at").defaultExpression(CurrentTimestampWithTimeZone)
     val updatedAt = timestampWithTimeZone("updated_at").defaultExpression(CurrentTimestampWithTimeZone)
 

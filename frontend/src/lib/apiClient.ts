@@ -89,6 +89,7 @@ export interface TakeDto {
 }
 
 export interface SongSessionDto {
+  lastPracticedAt?: string | null;
   id: string;
   date: string;
   seconds: number;
@@ -121,7 +122,7 @@ export interface CalendarDayDto {
   level: number;
 }
 
-export type SessionWithSongDto = SongSessionDto & SongMedia & {
+export type SessionWithSongDto = Omit<SongSessionDto, 'lastPracticedAt'> & SongMedia & {
   songId: string;
   songTitle: string;
   songArtist: string;

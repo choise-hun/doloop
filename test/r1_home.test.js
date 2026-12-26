@@ -197,3 +197,23 @@ test('R1-H6: HomePage.tsx, App.tsx 핵심 위젯 ID 및 7개 모드 구성 검�
     assert.ok(homeTsx.includes(`id="${id}"`), `HomePage.tsx 누락 ID: ${id}`);
   }
 });
+
+test('DCR-4a H06-1 PLAYER 10분 간격과 양 끝', async () => {
+  const { practiceCells } = await import('../frontend/src/lib/homeMetrics.mts');
+  assert.deepEqual([0,1,599,600,1199,1200,12000,12060].map(practiceCells), [0,1,1,1,1,2,20,20]);
+});
+
+test('DCR-4a H06-3 현지 월요일 경계와 본인 제외, 첫 페이지 끝 시각으로 + 판정', async () => {
+  const { localWeek, weeklyShares } = await import('../frontend/src/lib/homeMetrics.mts');
+  const inWeek = localWeek('2026-12-27');
+  const post = (iso, id = 'other') => ({publishedAt:new Date(iso).toISOString(), owner:{id}});
+  const start = post('2026-12-21T00:00:00');
+  const before = post('2026-12-20T23:59:59');
+  const own = post('2026-12-21T00:00:00','me');
+  assert.equal(inWeek(post('2026-12-28T00:00:00').publishedAt), false);
+  const shares = (posts, next = 'more') => weeklyShares({posts,next}, 'me', inWeek);
+  assert.deepEqual(shares([start, own, before]), {count:1,value:'1'});
+  assert.deepEqual(shares([...Array(19).fill(start),own]), {count:19,value:'19+'});
+  assert.deepEqual(shares(Array(20).fill(start)), {count:20,value:'20+'});
+  assert.deepEqual(shares([own],null), {count:0,value:'0'});
+});

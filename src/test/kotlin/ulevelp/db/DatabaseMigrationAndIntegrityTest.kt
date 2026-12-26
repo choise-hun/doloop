@@ -29,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.test.assertNull
 
 class DatabaseMigrationAndIntegrityTest {
 
@@ -122,7 +123,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(9, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V25
+            assertEquals(10, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V26
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -148,7 +149,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(4, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V25
+            assertEquals(5, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V26
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -180,9 +181,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V25__score_sections_and_preset_wait migrations apply cleanly and create all domain tables`() {
-        assertEquals("25", targetSchemaVersion)
-        assertTrue(migrationsExecutedCount >= 25, "V1__init.sql ~ V25__score_sections_and_preset_wait.sql migrations must have executed")
+    fun `Flyway V1__init to V26__session_last_practiced_at migrations apply cleanly and create all domain tables`() {
+        assertEquals("26", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 26, "V1__init.sql ~ V26__session_last_practiced_at.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -1009,6 +1010,7 @@ class DatabaseMigrationAndIntegrityTest {
                 conn.createStatement().use { st ->
                     st.execute("INSERT INTO users(id,email) VALUES ('$user','dc@example.test')")
                     st.execute("INSERT INTO songs(id,user_id,title,video_id) VALUES ('$song','$user','곡','12345678901')")
+                    st.execute("INSERT INTO sessions(id,user_id,song_id,date,seconds) VALUES (gen_random_uuid(),'$user','$song',CURRENT_DATE,60)")
                     st.execute("INSERT INTO scores(id,user_id,title,storage_key,mime,size_bytes) VALUES ('$score','$user','악보','dc.pdf','application/pdf',10)")
                     st.execute("""INSERT INTO score_links(song_id,user_id,score_id,anchors,rev)
                         VALUES ('$song','$user','$score','[{"measureId":"m1","videoSec":1}]',7)""")
@@ -1017,10 +1019,16 @@ class DatabaseMigrationAndIntegrityTest {
                 conn.commit()
             }
             val before = snapshot()
-            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(2, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(0, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(before, snapshot())
             source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.executeQuery("SELECT last_practiced_at FROM sessions WHERE song_id='$song'").use {
+                        assertTrue(it.next())
+                        assertNull(it.getObject(1))
+                    }
+                }
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT sections,wait_sec FROM score_links CROSS JOIN song_presets").use {
                         assertTrue(it.next())

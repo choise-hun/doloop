@@ -12,6 +12,7 @@ import kotlinx.serialization.json.*
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.deleteAll
+import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -23,6 +24,7 @@ import ulevelp.db.*
 import ulevelp.support.*
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.*
@@ -84,6 +86,52 @@ class PracticeSaveApiTest {
         assertEquals(HttpStatusCode.Created, res.status)
         val songObj = Json.parseToJsonElement(res.bodyAsText()).jsonObject["song"]!!.jsonObject
         return songObj["id"]!!.jsonPrimitive.content
+    }
+
+    @Test
+    fun `H05-1 저장과 반복만 시각 갱신, 메모와 역순 저장은 시각 보존`() = testApplication {
+        configureApiTestApp(dbConfig)
+        val token = TestJwt.token(UUID.randomUUID())
+        ensureUser(client, token)
+        val song = createTestSong(client, token)
+        val today = LocalDate.now(ZoneOffset.UTC)
+        suspend fun save(seconds: Int, loops: Int) {
+            val response = client.post("/api/v1/practice/save") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody("""{"songId":"$song","pos":10,"date":"$today","addSeconds":$seconds,"addLoops":$loops}""")
+            }
+            assertEquals(HttpStatusCode.OK, response.status)
+        }
+        fun row() = transaction(db) { SessionsTable.selectAll().single() }
+        fun stamp() = assertNotNull(row()[SessionsTable.lastPracticedAt])
+        val before = OffsetDateTime.now(ZoneOffset.UTC).minusNanos(1000)
+        save(60, 0)
+        val first = stamp()
+        assertTrue(first >= before && first <= OffsetDateTime.now(ZoneOffset.UTC))
+        save(0, 0)
+        assertEquals(first, stamp())
+        val id = row()[SessionsTable.id]
+        val patch = client.patch("/api/v1/sessions/$id") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody("""{"memo":"memo"}""")
+        }
+        assertEquals(HttpStatusCode.OK, patch.status)
+        assertEquals(first, stamp())
+        save(0, 1)
+        assertTrue(stamp() > first)
+        val later = first.plusDays(1)
+        transaction(db) { SessionsTable.update({ SessionsTable.id eq id }) { it[lastPracticedAt] = later } }
+        save(1, 0)
+        assertEquals(61, row()[SessionsTable.seconds])
+        assertEquals(later, stamp())
+
+        val other = TestJwt.token(UUID.randomUUID())
+        ensureUser(client, other)
+        val denied = client.get("/api/v1/songs/$song") { header(HttpHeaders.Authorization, "Bearer $other") }
+        assertEquals(HttpStatusCode.NotFound, denied.status)
+        assertFalse(denied.bodyAsText().contains("lastPracticedAt"))
     }
 
     @Test

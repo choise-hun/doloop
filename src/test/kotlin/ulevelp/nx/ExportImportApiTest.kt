@@ -542,6 +542,11 @@ class ExportImportApiTest {
             setBody("""{"previewToken":"$token1"}""")
         }
 
+        val practiced = OffsetDateTime.parse("2026-10-30T05:32:00Z")
+        transaction(db) {
+            assertNull(SessionsTable.selectAll().single()[SessionsTable.lastPracticedAt])
+            SessionsTable.update({ SessionsTable.userId eq userB }) { it[lastPracticedAt] = practiced }
+        }
         // 2회차 preview
         val p2 = client.uploadZipFile(tokenB, zipBytes)
         val p2Json = Json.parseToJsonElement(p2.bodyAsText()).jsonObject
@@ -561,6 +566,9 @@ class ExportImportApiTest {
         assertEquals(1, c2Json["upsertedSessions"]!!.jsonPrimitive.int)
         assertEquals(0, c2Json["importedTakes"]!!.jsonPrimitive.int) // 중복으로 건너뜀
 
+        transaction(db) {
+            assertEquals(practiced, SessionsTable.selectAll().single()[SessionsTable.lastPracticedAt])
+        }
         // 총 데이터 행 수 확인 (불어나지 않음)
         val songCount = transaction(db) { SongsTable.selectAll().where { SongsTable.userId eq userB }.count() }
         val sessionCount = transaction(db) { SessionsTable.selectAll().where { SessionsTable.userId eq userB }.count() }

@@ -530,3 +530,123 @@ test('UF1-2 취향 코드 진행: 취향 다음 진행을 CUE 안에 적층 (128
   expect(arch.x).toBe(ref.x);
   expect(arch.y + arch.height).toBeLessThanOrEqual(ref.y);
 });
+
+const monday = '2026-12-20T15:00:00Z';
+const sunday = '2026-12-20T14:59:59Z';
+const played = { date:'2026-12-21', seconds:60, loops:1, lastPracticedAt:'2026-12-21T05:32:00Z' };
+const resumeTime = '#recentSongCard > small';
+const detailWith = sessions => ({
+  song: STATES.userData.songs[0], sessions,
+  takes: [{...RECENT_TAKE, recordedAt:'2026-12-21T06:10:00Z'}],
+});
+
+for (const width of [390,768,1150,1280]) {
+  test('DCR-4a H05-2 H06-1~3 주간 지표와 RESUME '+width, async ({page}, info) => {
+    await page.setViewportSize({width,height:900});
+    await page.clock.setFixedTime(new Date('2026-12-21T08:00:00Z'));
+    const notes = Array.from({length:6}, (_,i) => ({
+      ...STATES.userData.notes[0], id:'note'+i, createdAt:i ? sunday : monday, updatedAt:monday,
+    }));
+    await mockApp(page, {...STATES.userData, community:true, notes,
+      songDetail:detailWith([{seconds:0,loops:0,date:'2026-12-22'}, played])});
+    await page.route('**/api/v1/note-docs', route => route.fulfill({json:{
+      docs:[{id:'doc',title:'연습 문서',createdAt:monday,updatedAt:monday}],
+    }}));
+    const posts = Array.from({length:20}, (_,i) => ({
+      postId:String(i), title:'공유 '+i, publishedAt:monday,
+      owner:{id:i ? 'other' : '00000000-0000-4000-8000-000000000001', publicName:'연주자'},
+    }));
+    await page.route('**/api/v1/community/episode-logs?scope=all', route => route.fulfill({json:{posts,next:'more'}}));
+    await page.goto('/index.html');
+    await expect(page.locator(resumeTime)).toHaveText('오늘 14:32 · 테이크 1');
+    for (const [id, value, label, count] of [
+      ['betterPlayerBtn','연습 곡 5','이번 주 10분',1],
+      ['betterChordsBtn',null,'이번 주 —',0],
+      ['recentNoteCard','노트 7','이번 주 노트 2개',2],
+      ['feedChannel','19+','이번 주 새 공유 19+개',19],
+    ]) {
+      const link = page.locator('#'+id);
+      if (value) await expect(link.locator('strong')).toHaveText(value);
+      await expect(link.locator('small')).toHaveText(label);
+      await expect(link.locator('[aria-hidden=true] i')).toHaveCount(20);
+      await expect(link.locator('i[data-lit=true]')).toHaveCount(count);
+    }
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({path:info.outputPath('home-'+width+'.png'),fullPage:true});
+    if (process.env.LAYOUT_SHOTS && width === 1280) {
+      await page.emulateMedia({colorScheme:'dark'});
+      await page.screenshot({path:info.outputPath('home-dark.png'),fullPage:true});
+    }
+    await page.locator('#recentNoteCard').click();
+    await expect(page).toHaveURL(/notes\.html/);
+  });
+}
+
+for (const [name, session, expected] of [
+  ['NULL',{...played,lastPracticedAt:null},played.date],
+  ['구버전',{date:played.date,seconds:60,loops:0},played.date],
+  ['녹음만',{...played,seconds:0,loops:0},'—'],
+  ['반복만',{...played,seconds:0},'12.21 14:32'],
+]) {
+  test('DCR-4a H05-2 '+name, async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-12-23T03:00:00Z'));
+    await mockApp(page,{...STATES.userData,songDetail:detailWith([session])});
+    await page.goto('/index.html');
+    await expect(page.locator(resumeTime)).toHaveText(expected+' · 테이크 1');
+  });
+}
+
+test.describe('기기 시간대 변경', () => {
+  test.use({timezoneId:''});
+  test('DCR-4a H05-3 자정과 기기 시간대 전환', async ({page}) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Seoul'});
+    await page.clock.install({time:new Date('2026-12-21T14:59:00Z')});
+    await page.clock.pauseAt(new Date('2026-12-21T14:59:58Z'));
+    await mockApp(page,{...STATES.userData,songDetail:detailWith([played])});
+    await page.goto('/index.html');
+    const line = page.locator(resumeTime);
+    await expect(line).toContainText('오늘 14:32');
+    await page.clock.fastForward(3000);
+    await expect(line).toContainText('어제 14:32');
+    await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'UTC'});
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(line).toContainText('오늘 05:32');
+  });
+});
+
+test('DCR-4a H06-2 문서 실패와 재시도, H06-1 1초, H06-3 주 경계', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T08:00:00Z'));
+  await mockApp(page,{...STATES.userData,community:true,
+    sessions:{...STATES.userData.sessions,summary:{thisWeekSeconds:1}}});
+  await page.route('**/api/v1/note-docs', route => route.fulfill({json:{docs:[]}}));
+  await page.route('**/api/v1/note-docs', route => route.fulfill({status:503,json:{message:'docs error'}}),{times:1});
+  const posts = [monday,sunday].map((publishedAt,i) => ({publishedAt,postId:String(i),owner:{id:'other'}}));
+  await page.route('**/api/v1/community/episode-logs?scope=all', route => route.fulfill({json:{posts,next:'more'}}));
+  await page.goto('/index.html');
+  const retry = page.locator('#recentNoteCard ~ [role=status] button');
+  await expect(retry).toBeVisible();
+  await expect(page.locator('#recentNoteCard small')).toHaveText('이번 주 —');
+  await expect(page.locator('#recentNoteCard i[data-lit=true]')).toHaveCount(0);
+  await retry.click();
+  await expect(page.locator('#recentNoteCard small')).toHaveText('이번 주 노트 0개');
+  await expect(page.locator('#betterPlayerBtn small')).toHaveText('이번 주 1분 미만');
+  await expect(page.locator('#betterPlayerBtn i[data-lit=true]')).toHaveCount(1);
+  await expect(page.locator('#feedChannel strong')).toHaveText('1');
+  await expect(page.locator('#feedChannel i[data-lit=true]')).toHaveCount(1);
+});
+
+for (const [locale,day,minutes,notes,shares] of [
+  ['en','Yesterday','This week · 10 min','Notes this week · 0','New shares this week · 0'],
+  ['ja','昨日','今週 10分','今週のノート 0件','今週の新規共有 0件'],
+]) {
+  test('DCR-4a H05·H06 '+locale, async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-12-22T03:00:00Z'));
+    await mockApp(page,{...STATES.userData,me:{locale},community:true,songDetail:detailWith([played])});
+    await page.route('**/api/v1/community/episode-logs?scope=all', route => route.fulfill({json:{posts:[],next:null}}));
+    await page.goto('/index.html');
+    await expect(page.locator(resumeTime)).toContainText(day+' 14:32');
+    await expect(page.locator('#betterPlayerBtn small')).toHaveText(minutes);
+    await expect(page.locator('#recentNoteCard small')).toHaveText(notes);
+    await expect(page.locator('#feedChannel small')).toHaveText(shares);
+  });
+}

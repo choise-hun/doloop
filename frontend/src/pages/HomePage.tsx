@@ -4,6 +4,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { NavIcon } from '../components/common/IconButton';
 import { useHomeLoad } from './HomeLoad';
+import { localWeek, practiceCells, weeklyShares } from '../lib/homeMetrics.mts';
 import { workspaceItems } from '../lib/noteWorkspace.mts';
 import { loadPeaks } from '../lib/takeAudio';
 import { cardAudio } from '../lib/cardAudio';
@@ -361,17 +362,22 @@ export function HomePage(): React.ReactElement {
 
 function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const activeUid = authState.user?.id ?? null;
-  const [today, setToday] = useState(() => getLocalTodayStr());
+  const [dayKey, setDayKey] = useState(localDayKey);
+  const today = dayKey.slice(0, 10);
   useEffect(() => {
-    const refresh = () => setToday(getLocalTodayStr());
+    const refresh = () => setDayKey(localDayKey());
     const now = new Date();
     const timer = window.setTimeout(refresh, new Date(now.getFullYear(), now.getMonth(), now.getDate()+1).getTime()-now.getTime()+10);
+    const zoneCheck = window.setInterval(refresh, 60_000);
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
     return () => {
       clearTimeout(timer);
+      clearInterval(zoneCheck);
       document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
     };
-  }, [today]);
+  }, [dayKey]);
   const [importModalUrl, setImportModalUrl] = useState<string | null>(null);
   const [catRefreshKey, setCatRefreshKey] = useState(0);
 
@@ -384,15 +390,16 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const songList = useResource(activeUid, () => apiClient.songs.list());
   const songs = songList.data ?? [];
   const first = songs[0];
-  const detail = useResource<SongDetailResponse>(first?.id, () => apiClient.songs.get(first.id));
-  const calendar = useResource<SessionListResponse>(activeUid && today, () => apiClient.sessions.list({ today }));
-  const notes = useResource(activeUid, () => apiClient.notes.list());
-  const docs = useResource(activeUid, () => apiClient.noteWorkspace.listNoteDocs());
+  const dailyKey = activeUid && activeUid + ':' + dayKey;
+  const detail = useResource<SongDetailResponse>(dailyKey && first && dailyKey + ':' + first.id, () => apiClient.songs.get(first.id));
+  const calendar = useResource<SessionListResponse>(dailyKey, () => apiClient.sessions.list({ today }));
+  const notes = useResource(dailyKey, () => apiClient.notes.list());
+  const docs = useResource(dailyKey, () => apiClient.noteWorkspace.listNoteDocs());
   const items = useMemo(() => workspaceItems(notes.data ?? [], docs.data ?? [], 'all', 'all'),
     [notes.data, docs.data]);
   const progressions = useResource(activeUid, () => apiClient.progressions.list());
   const feedEnabled = communityEnabled();
-  const feed = useResource<EpisodeLogListResponse>(feedEnabled && activeUid, () => apiClient.community.episodeLogs('all', null));
+  const feed = useResource<EpisodeLogListResponse>(feedEnabled && dailyKey, () => apiClient.community.episodeLogs('all', null));
   const posts = feed.data?.posts.slice(0, 3) ?? [];
   const progSeeded = !activeUid || progressions.data?.length === 0;
   const progAll = progSeeded ? PROG_SEEDS : progressions.data ?? [];
@@ -407,8 +414,14 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const [progPickId, setProgPickId] = useState<string | null>(null);
 
   // WP-2: RECENT 곡의 최신 녹음(로그인 사용자만). 캐시에 저장하지 않는다(WP 명세 §3.1)
-  const take = latestTake(detail.data?.takes);
-  const recentTake = first && take ? { songId: first.id, take } : null;
+  // 자정 재조회 중 같은 곡의 재생만 유지한다. 계정 전환은 Dashboard를 다시 마운트한다.
+  const [previousTake, setPreviousTake] = useState<{songId: string; take: TakeDto} | null>(null);
+  const take = useMemo(() => latestTake(detail.data?.takes), [detail.data]);
+  useEffect(() => {
+    if (!detail.pending) setPreviousTake(first && take ? {songId:first.id, take} : null);
+  }, [detail.pending, first, take]);
+  const recentTake = detail.pending && previousTake?.songId === first?.id ? previousTake
+    : first && take ? {songId:first.id, take} : null;
   const [takeStatus, setTakeStatus] = useState<RecentTakeStatus>('idle');
   const [takeTime, setTakeTime] = useState(0);
   const [takeMsg, setTakeMsg] = useState('');
@@ -568,14 +581,25 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   }
   const practice = recentSong ? buildPracticeResumeHref(recentSong) : 'practice.html';
   const modes = [...CHORD_MODES].sort(([a],[b]) => Number(b === lastTab) - Number(a === lastTab));
+  const inWeek = useMemo(() => localWeek(today), [dayKey]);
+  const seconds = calendar.data?.summary?.thisWeekSeconds;
+  const noteCount = useMemo(() => notes.data && docs.data
+    ? items.filter(item => inWeek(item.type === 'doc' ? item.doc.createdAt : item.note.createdAt)).length
+    : null, [notes.data, docs.data, items, inWeek]);
+  const shares = feed.data && activeUid ? weeklyShares(feed.data, activeUid, inWeek) : null;
+  const unknown = t('home.dcr.week') + ' —';
   const channels = [
-    ['PLAYER','practice.html','betterPlayerBtn', songList.data ? t('home.dcr.songs', {count:songs.length}) : '—'],
-    ['PRACTICE','chords.html','betterChordsBtn', modes[0]?.[0] === lastTab ? t(modes[0][1]) : '—'],
-    ['NOTES','notes.html','recentNoteCard',notes.data && docs.data ? t('home.dcr.notes', {count:items.length}) : '—'],
-    ...(feedEnabled ? [['FEED','community.html','feedChannel','—']] : []),
+    ['PLAYER','practice.html','betterPlayerBtn', songList.data ? t('home.dcr.songs', {count:songs.length}) : '—',
+      practiceCells(seconds ?? 0), seconds == null ? unknown : seconds > 0 && seconds < 60
+        ? t('home.dcr.weekUnderMinute') : t('home.dcr.weekMinutes', {count:Math.floor(seconds/60)})],
+    ['PRACTICE','chords.html','betterChordsBtn', modes[0]?.[0] === lastTab ? t(modes[0][1]) : '—', 0, unknown],
+    ['NOTES','notes.html','recentNoteCard',noteCount == null ? '—' : t('home.dcr.notes', {count:items.length}),
+      Math.min(20, noteCount ?? 0), noteCount == null ? unknown : t('home.dcr.weekNotes', {count:noteCount})],
+    ['FEED','community.html','feedChannel',shares?.value ?? '—', Math.min(20, shares?.count ?? 0),
+      shares ? t('home.dcr.weekShares', {count:shares.value}) : unknown],
   ] as const;
   // SongService orders sessions by date and then update time, newest first.
-  const latest = detail.data?.sessions?.[0];
+  const latest = detail.data?.sessions?.find(row => row.seconds > 0 || row.loops > 0);
   const recording = feed.data?.posts.find(p => p.attachments?.length);
   const playing = recording && audioState.postId === recording.postId;
   return (
@@ -651,7 +675,7 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
             <button type="button" disabled={!takeHasStarted} onClick={() => seek(5)}>+5</button>
           </div>}
           {takeMsg && <p id="recentTakeMsg" role="status">{takeMsg}</p>}
-          {recentSong && <small>{first?.lastDate ?? '—'} · {t('home.dcr.takes')} {detail.data?.takes.length ?? '—'}</small>}
+          {recentSong && <small>{latest ? practiceTime(latest, today) : '—'} · {t('home.dcr.takes')} {detail.data?.takes.length ?? '—'}</small>}
           {detail.retry}
           <audio
             ref={takeAudioRef}
@@ -677,13 +701,13 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
       {older.retry}
       <h2 className={styles.channelsTitle}>CHANNELS</h2>
       <section className={styles.channels} id="betterFrame">
-        {channels.map(([label,href,id,value]) =>
+        {channels.map(([label,href,id,value,cells,description]) => label === 'FEED' && !feedEnabled ? null :
           <div key={id} className={styles.panel} data-align-group="homeChannels:top@1000">
             <SafeLink id={id} href={href} className={styles.channel}>
               <h2>{label} ›</h2>
               <strong>{value}</strong>
-              <span className={styles.meter} aria-hidden="true">{Array.from({length:20},(_,i)=><i key={i}/>)}</span>
-              <small>{t('home.dcr.week')} —</small>
+              <span className={styles.meter} aria-hidden="true">{Array.from({length:20},(_,i)=><i key={i} data-lit={i < cells}/>)}</span>
+              <small>{description}</small>
             </SafeLink>
             {label === 'PLAYER' && <>
               <ul id="songs" className={styles.rows}>
@@ -919,6 +943,20 @@ const SESSION_RANGE_DAYS = 366;
 
 function practicedDates(response?: SessionListResponse): string[] {
   return (response?.calendar ?? []).filter(d => d.totalSeconds > 0).map(d => d.date);
+}
+
+function localDayKey() {
+  return getLocalTodayStr() + ':' + Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+function practiceTime(row: SongDetailResponse['sessions'][number], today: string) {
+  if (!row.lastPracticedAt) return row.date;
+  const at = new Date(row.lastPracticedAt);
+  if (!Number.isFinite(at.getTime())) return row.date;
+  const date = getLocalTodayStr(at);
+  const day = date === today ? t('home.dcr.today')
+    : date === shiftDate(today, -1) ? t('home.dcr.yesterday') : date.slice(5).replace('-', '.');
+  return day + ' ' + at.toTimeString().slice(0, 5);
 }
 
 function shiftDate(date: string, days: number): string {
