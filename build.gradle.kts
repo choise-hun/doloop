@@ -11,8 +11,20 @@ version = "0.1.0"
 
 repositories {
     mavenCentral()
+    // auth-kit은 GitHub Release의 jar를 받는다. 해시는 gradle/verification-metadata.xml로 대조한다
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = uri("https://github.com/choise-hun/auth-kit/releases/download")
+                patternLayout { artifact("v[revision]/[artifact]-[revision].[ext]") }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup("authkit") }
+    }
 }
 
+val authKitVersion = "0.1.0"
 val ktorVersion = "3.6.2"
 val logbackVersion = "1.5.38"
 val exposedVersion = "0.61.0"
@@ -21,6 +33,8 @@ val hikariVersion = "6.3.3"
 val postgresDriverVersion = "42.7.15"
 
 dependencies {
+    // Supabase 토큰 검증(AK-3). 버전을 올리면 gradle/verification-metadata.xml의 해시도 바꾼다
+    implementation("authkit:auth-kit-jvm:$authKitVersion")
     implementation("io.ktor:ktor-server-core-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-netty-jvm:$ktorVersion")
     implementation("io.ktor:ktor-server-content-negotiation-jvm:$ktorVersion")

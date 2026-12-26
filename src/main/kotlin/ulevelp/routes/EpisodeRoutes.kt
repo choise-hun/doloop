@@ -1,5 +1,6 @@
 package ulevelp.routes
 
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.server.request.*
@@ -7,7 +8,6 @@ import kotlinx.io.readByteArray
 import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
 import ulevelp.auth.SupabaseAuthPlugin
-import ulevelp.auth.SupabaseJwtVerifier
 import java.util.UUID
 import kotlinx.serialization.json.*
 import io.ktor.server.application.*

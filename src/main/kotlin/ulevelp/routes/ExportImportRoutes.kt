@@ -1,5 +1,6 @@
 package ulevelp.routes
 
+import authkit.SupabaseJwtVerifier
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.server.application.*
@@ -14,7 +15,6 @@ import ulevelp.api.InvalidInputException
 import ulevelp.api.receiveJsonObject
 import ulevelp.api.requireUuid
 import ulevelp.auth.SupabaseAuthPlugin
-import ulevelp.auth.SupabaseJwtVerifier
 import ulevelp.auth.requireAuthUser
 import ulevelp.service.ExportImportService
 import ulevelp.service.ProfileService
