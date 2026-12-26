@@ -2,6 +2,7 @@
 
 /* 계기판: 숫자 두 칸은 내용 폭, 글자 칸이 남는 폭을 쓴다. 1000px 이상의 세로 배치는 PlayerConsole의 [data-stack] */
 div.counters {
+  border-bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -25,8 +26,21 @@ div.counters {
 
 .bpm {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px;
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
 }
 
 .bpmInput {
@@ -60,6 +74,8 @@ div.counters {
 
 .path li {
   padding-top: 8px;
+  border: 0;
+  border-radius: 0;
   border-top: 2px solid var(--line);
   color: var(--muted);
   font-family: var(--font-display);
@@ -146,7 +162,6 @@ div.counters {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   padding: 8px 0 10px;
-  border-top: 1px solid var(--line);
 }
 
 .lap small {

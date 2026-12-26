@@ -1,6 +1,6 @@
 # DCR · 녹음 콘솔 후속 이식 진행
 
-2026-12-26 · DCR-1 PR #180 머지. DCR-2(G01~G04·T01~T06) [PR #181](https://github.com/choise-hun/doloop/pull/181) CI·리뷰 검증 완료, 머지 대기. H05·H06은 미충족 상태로 DCR-4에 분리했다. 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
+2026-12-26 · DCR-1 PR #180 머지, DCR-2 PR #181 머지(`c19596ab`). DCR-3(PRACTICE·FEED, G01~G04·P01~P04·F01~F06) [PR #182](https://github.com/choise-hun/doloop/pull/182) CI·리뷰 검증 완료, 머지 대기. H05·H06은 미충족 상태로 DCR-4에 분리했다(계약 결정 전 착수 금지). 최신 판정은 문서 끝의 ‘단계 표’와 ‘4단계’ 절이다. [구현명세](명세/DCR_구현명세.md) · [검증표](명세/DCR_검증명세.md) · [시안](명세/DCR_시안.html)
 
 - 목표는 HOME 현재+D, PLAYER·TRAILS 공통 테이크, PRACTICE 정렬, FEED 두 목록 ③과 hover, 전 화면 연속 구분선 제거다. 제품에는 비교 스위치를 넣지 않는다.
 
@@ -117,8 +117,8 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 | step | 범위 | 상태 | 입력 → 결과 | 완료 기준 |
 | --- | --- | --- | --- | --- |
 | DCR-1 | HOME D·공통선 G01~G04·H01~H04 | 머지([#180](https://github.com/choise-hun/doloop/pull/180)) | 구현명세 §4.1, 검증명세 → [결과](결과/DCR-1.md) | 결과 파일의 판정표 |
-| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 대기([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
-| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 미착수 | 구현명세 §6, 검증명세 | P·F·공통 G |
+| DCR-2 | PLAYER·TRAILS(G, T01~T06) | 머지 `c19596ab`([#181](https://github.com/choise-hun/doloop/pull/181), CI `51865718094` 통과) | 구현명세 §5, 검증명세 → [결과](결과/DCR-2.md) | T01~T06·공통 G |
+| DCR-3 | PRACTICE·FEED(G, P01~P04, F01~F06) | 리뷰 대기 — [PR #182](https://github.com/choise-hun/doloop/pull/182), CI `51871442772` 통과; 머지 시 완료 | 구현명세 §6, 검증명세 → [결과](결과/DCR-3.md) | P·F·공통 G |
 | DCR-4 | HOME 지표 H05·H06 | **미충족.** 계약 결정 대기 | 위 ‘H05·H06 계약 결정 필요사항’ 표 | 서버 계약 확정·구현 뒤 검증명세 H05·H06 |
 
 - DCR-4로 옮긴 잔여: H05 최근 연습 시각(지금은 날짜만 표시), H06 채널별 주간 활동량·미터 분모·새 공유 수(지금은 미점등과 —). H05·H06 행의 링크·재생·관리 진입점은 DCR-1에 구현돼 있으나 ID 전체 판정은 DCR-4에서 한다. H06의 채널별 0/1/3건 전 조합과 실제 소리 확인도 DCR-4에 포함한다.
@@ -185,3 +185,64 @@ F는 frontend/src, E는 test/e2e, DH·DL은 E/layout/dcr-home.spec.js·dcr-lines
 
 - **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** `npm run build` 성공(2.52s), `npm test` 675 통과·5 건너뜀·0 실패(총 680건), `npm run test:e2e` **1,775 통과·0 실패**(2.9m, `test-results/dcr-2/e2e-full.log`), `git diff --check` 오류 0. [PR #181](https://github.com/choise-hun/doloop/pull/181)(`58010d86`)에서 `UXR3-PL08` 경합 및 Codex P2 2건 반영·resolve 완료, 타깃 45/45 통과, CI [run 51865718094](https://github.com/choise-hun/doloop/actions/runs/51865718094) 21/21 통과. 결과 파일: [결과/DCR-2.md](결과/DCR-2.md).
 - **재개:** PR #181 머지 뒤 DCR-3을 시작한다.
+
+## DCR-3 구현 · 2026-12-26 (GPT 시니어)
+
+사용자 지시 범위는 [구현명세 §6·7](명세/DCR_구현명세.md)과 [검증명세](명세/DCR_검증명세.md)의 G01~G04·P01~P04·F01~F06이다. `gh pr view 181 --json state,mergedAt,mergeCommit,baseRefName,headRefName`에서 step/DCR-2 → main, MERGED, 2026-12-26T00:05:29Z 확인. `git switch main`, `git pull --ff-only`(1b60d10f → c19596ab), `git merge-base --is-ancestor c19596ab HEAD`, `git switch -c step/DCR-3` 순으로 실행했다. 로컬 변경은 전부 unstaged·미커밋이다. 미추적 `개발산출물/명세/YT_구현명세.md`는 작업 전후 SHA-1 `5d09ddefc35d347776afcc7b78a5a70ff90beafa`로 같으며 게시에서 제외한다.
+
+### 파일별 변경과 이전 동작 대응
+
+아래 경로의 F는 `frontend/src`, C는 `F/components/chords`, E는 `F/components/community`, T는 `test/e2e`다. 제품 문자열 사전·도메인 라벨·프롬프트 변경은 없다.
+
+- C/GuidedPractice.tsx:322,352,361, C/AllParts.tsx:33,126 — 하단 항목 칩을 헤더 아래 탭으로 옮겼다. AllTabs에 기존 번역 키 외에 표시 이름과 공용 패널 ID를 받을 수 있게 했다. 설정의 지원 항목·순서, 현재 근음과 재생 위치를 사용한다. 다른 탭만 재시작한다. 활성 탭 자동 노출과 키 이동은 ALL과 공유한다. 선택 줄은 data-choice-row로 구분한다.
+- C/PracticeConsole.tsx:33, C/PracticeConsole.module.css:4,33,75,160 — 공통 원형 ± 대신 BPM 전용 무테 44px과 bpmControls 중앙 정렬. 숫자 입력·오류·step 동작 유지. 계기판 밑선·재생부 윗선 제거, 12칸의 윗선 외 변과 곡률 0 명시. PLAYER 공통 CSS는 건드리지 않았다.
+- C/AllParts.module.css:2,34,77, F/pages/ChordsPage.tsx:1272,1497, F/pages/ChordsPage.module.css:10,50,203 — 탭 기준선과 선택선 겹침. 전위는 윗선 명암, 코드 줄은 글자색, 5도권 코드 선택은 면, ALL 선택 줄은 44px·윗선으로 표시한다. 악기·진행 선택은 외곽 없이 점과 굵기로 구분한다. 기존 지판·운지·건반·설정 창 보존.
+- F/pages/CommunityPage.tsx:331, F/pages/CommunityPage.module.css:72,153 — 모두·LOGS 필을 44px 밑줄 탭으로 교체했다. 검색 구역 구분선을 없애고 최근 공유 머리에 화살표 자리를 확보했다. 검색으로 목록을 숨기면 공개 녹음을 정지한다.
+- E/CommunityParts.tsx:107, E/Community.module.css:1567 — FEED 곡 + 아이콘 21px·원 36px·적중 44px. 정밀 포인터에서 카드와 레일별 hover·키보드 포커스를 벗어나면 투명하고 클릭을 받지 않는다. 방향별 hidden 유지, 표지 양끝과 최근 공유 제목 오른쪽 배치. 터치에서는 화살표를 숨기고 곡 + 및 폴더 길게 누르기를 유지한다. HOME·다른 +는 그대로다.
+- E/EpisodeLogFeed.tsx:31,68,102,137,182, E/EpisodeLogFeed.module.css:81 — JS로 열마다 카드를 재생성하던 방식을 같은 DOM 순서의 CSS 그리드로 교체했다. 820 이하 1열, 821 이상 2열, 다음 행만 1px. 가로 줄은 260~300px, 1280에서 4개다. 첫 성공에서 첫 첨부 글만 열고 postId로 0~1개를 유지한다. 페이지 중복 ID는 좋아요와 순서를 유지하며 첨부를 갱신한다. 잘못된 커서는 기존 안내 문구를 사용해 첫 페이지를 다시 읽는다. 사라진 글은 제외하고 재조회 뒤 남은 조작으로 포커스를 돌린다. 범위·계정·문서 숨김에 재생을 정리한다.
+- E/EpisodeLogCard.tsx:17,100,196,218,247, E/EpisodeLogCard.module.css:1,37,90 — expanded·onToggle을 받아 두 보기의 행을 통일했다. 아바타를 빼고 제목·이름·날짜·구간·배속 옆에 길이·꺾쇠를 둔다. 행 전체 포커스 표시 한 개, aria-expanded/controls, 44px 재생·32px 파형, LOGS만 코멘트. 첨부가 없으면 재생부와 토글을 만들지 않는다. 접기·교체 시 기존 재생과 대기 요청 정리. 좋아요 개수를 표시하고 ⋯의 상세·구간 재생·담기·신고·본인 분기를 유지한다. 메뉴를 위로도 열고 짧은 화면에서는 내부 스크롤과 키보드 진입을 지원한다. 담기 404도 사라진 글로 처리한다.
+- T/instrument-practice.spec.js, T/layout/instrument-practice.spec.js, T/layout/chords.spec.js — 하단 버튼 → 헤더 탭, 32px 테두리 선택 칩 → 44px 무테 선택 줄. 근음 순회·자동 전환, 설정 역순·단일·재선택, BPM·경계·외곽 단언 추가.
+- T/community.spec.js, T/cm-ui.spec.js, T/layout/community.spec.js — 두 번째 재생 전에 해당 글 펼침, 재마운트·응답 폐기 → 동일 카드·요청 유지, 3열 분배 → 1/2열 실제 위치와 순서, 필 → 밑줄, 고정 300px → 4개 기준 너비, 화살표 클릭 전 해당 레일 진입. 계정·범위 역순, 재생·첨부·검색, 커서, 포인터·터치·포커스 검사를 추가했다.
+- T/layout/dcr-double-lines.spec.js — 첫 글 외곽 제거에 맞춰 시험에서만 기준선을 복원하고 가짜 두 번째 선 4종을 삽입·제거한다. CSP 설정 변경 없이 CSSOM을 쓴다.
+- 개발산출물/명세/화면계약_악기연습실.md §6, 개발산출물/명세/화면계약_FEED.md §8에 승인한 위치·치수·상태·누름 수를 반영했다. 이 진행 파일은 선행 상태·실행·인계 기록이다.
+
+### 실행과 판정
+
+저장소 루트, Mac의 Chromium·모의 API 기준이다. 아래 로그와 PNG는 로컬 `test-results/dcr3/`에 보관한다(커밋 제외). 변경 전 `npm run build` 후 `npx playwright test test/e2e/{community,instrument-practice}.spec.js -g 'DCR |5도권 12루트'`에서 탭·펼침 없음 및 필 곡률 등 5건 실패(`base`, `red`). 필터에 기존 HOME H06 한 건도 포함돼 실행됐으나 DCR-4 판정에는 사용하지 않았다. 이후 H05·H06 제외. 추가 실패 증거는 `p04red`(선택 칩), `p04morelog`(악기 외곽), `red3`(계기판 밑선·화면 밖 신고), `ring-red`(이중 포커스)다. 중간 `f2log`의 3건은 공유 서버 종료로 ECONNREFUSED가 발생해 별도 서버에서 재검사했다. 초기 근음 고정 기대는 전환 직전 근음 비교로 수정했다. CSP가 막은 시험용 inline style 태그는 시험 문서의 CSSStyleSheet로 대체했다.
+
+```sh
+npm run build
+node --test test/{dp1_guided_music,m223_community,cm_ui,card_audio,design_rules}.test.js
+npx playwright test test/e2e/{cm-ui,community,av2-community,instrument-practice,layout/community,layout/instrument-practice,layout/chords,layout/chords_instruments,layout/dcr-lines,layout/dcr-double-lines,layout/dcr-text200}.spec.js --grep-invert 'H06|H05' --workers=12 --output=test-results/dcr3/green --fully-parallel
+node test-results/dcr3/look.cjs
+node test-results/dcr3/verify.cjs
+git diff --check
+```
+
+- 최종 빌드 종료 0(`build-final`, Vite 2.94s). `dist/index.html`과 `dist/assets/index-Cm3ry3Et.js` 생성·로컬 SPA 로드 확인. Vite CJS API·config.js·500kB 초과 청크 경고가 남는다.
+- Node 45/45(`node-check`), Playwright 526/526(59.8s, `green-log`), 실패·건너뜀·재시도 0, 종료 0. 중간 실행과 중복 합산하지 않았다. `git diff --check` 통과.
+- `node server.js` 빌드본을 조작했다. `look.cjs`는 최종 포커스 보정 전 CORE·모두·LOGS 10개 크기 × 라이트·다크 전체와 부분, 시안 D/③ 390·1280을 저장했다(`screens/`, `detail-*`, `ref-*`, `look-final.log`). 최종 빌드는 `verify.cjs`로 390·768·1150·1280 × ko/en/ja × 매트릭스·2-5-1·LOGS 36장, 가로 넘침·콘솔/페이지 오류 0(`check-*`, `verify-final.log`). 이 중 390 CORE와 LOGS, 768 영어 2-5-1, 1150 매트릭스, 1280 최근 공유와 일본어 LOGS 등을 눈으로 검토했다. 캡처 전체를 육안 비교하지는 않았다. 근음·BPM·곡·길이는 시안 상수 대신 제품 기본값 및 fixture 값이라 다르다.
+
+| ID | 구현 근거와 검사 이름 | 확인 결과 |
+| --- | --- | --- |
+| G01 | C/PracticeConsole.module.css:4,75,160, E/EpisodeLogFeed.module.css:89 · layout/dcr-lines, dcr-double-lines | Sunny 양일과 공통 화면, PRACTICE·FEED·LOGS 이중선 0, 가짜 선 4종 탐지 통과 |
+| G02 | C/AllParts.tsx:33, E/EpisodeLogCard.module.css:39 · dcr-text200, DP1-L1, DP1B-L1, DCR F03 F04 | 200% 넘침, 탭 이동·포커스 한 겹, 키보드·터치 별도 검사 통과 |
+| G03 | E/EpisodeLogFeed.tsx:46,137 · CMR1-11, CMR4-E4c, DCR G03, CMR2, DP3-S5 | A→B와 범위 역순 200/503, 권한·이름·운영 진입, 재생 정리 통과 |
+| G04 | F/pages/CommunityPage.tsx:128, E/EpisodeLogFeed.tsx:86 · CMR1-8, CUI-04, CMR4-E1, DCR G04 | 해시·재방문·빈값·재시도·더블 클릭과 단일 요청 통과 |
+| P01 | C/GuidedPractice.tsx:117,352 · DCR P01, 5도권 12루트, 비로그인 설정 | 설정 역순·한 항목·미지원, 근음 유지와 재선택·자동 전환 통과 |
+| P02 | C/PracticeConsole.tsx:33 · DCR P01 P02, DP1-E2, DP1B-S3 | 30·72·100·220 중앙 차 ≤1px, 44×44, 72→76→72, 범위·오류·재생 지속/정지 통과 |
+| P03 | C/PracticeConsole.module.css:75 · 5도권 12루트, verify.cjs | 0~11개 완료 시마다 12칸 윗선 2px, 나머지 0, 같은 높이. 한 칸 좌측 선 주입 전/중/복원 true→false→true |
+| P04 | F/pages/ChordsPage.module.css:10,50,203 · DCR P04, DP1B-L1, UXR2 | 8모드·악기별 지원 조합·999/1000 배치, 선택 줄·전위 외곽 제거와 도형 유지 통과 |
+| F01 | F/pages/CommunityPage.module.css:72 · CUI-01, UR2F-01, CV3/4, DP3-S5 | 밑줄 위치 일치, 선반 선 0, 검색·순위·해시·owner·공유 진입 통과 |
+| F02 | E/Community.module.css:1567 · DCR F01 F02 F03, CMR3, DP3-S6 | 두 번째 곡만 hover, 원 36·아이콘 21·적중 44, 키보드·길게 누르기와 취소 통과 |
+| F03 | E/Community.module.css:1580 · CV4-L1, UX2-1, DCR F03 터치 | 이동 방향·해당 줄만 이동, 화살표 위 유지, Chromium 터치 스와이프 통과 |
+| F04 | E/EpisodeLogCard.tsx:247 · DCR F04, CMR1-9/10 | 무첨부·18초·32초, 첫 가능 글만 열림, 자동 재생 0, 0~1개 펼침·코멘트·페이지 추가 통과 |
+| F05 | E/EpisodeLogCard.tsx:218, E/EpisodeLogFeed.tsx:102 · S3b4, DCR F05, card_audio | ID 일치, 첨부 교체·폭 변경·숨김·범위 전환·404·오류 후 새 주소, 포커스 복구 통과 |
+| F06 | E/EpisodeLogCard.tsx:283, E/EpisodeLogFeed.tsx:122 · CMR4, CUI-11/12, SR-14, DCR F06, cm_ui 순수 함수 6 | 좋아요/취소와 개수, 메뉴·담기·신고, 만료 cursor 1회 복구 통과. 401/403/409 오류 분류는 Node fixture 기준 |
+
+흐름 점검 F1~F5 — 연습 탭 전환 즉시 현재 위치 갱신, 녹음은 열린 글 1회·닫힌 글 2회, 좋아요는 서버 확정 뒤 개수 변경, 담기 시트 취소·복귀와 오류 후 재시도 확인. 공유 취소는 기존 TRAILS 경로를 유지한다.
+
+**미실행·인계** — 실계정·실서버/격리 DB 통합, 실제 저장소·실제 소리·실기기, 전체 회귀를 포함하는 RemoteBuild verify, 전체 회귀, 결과 파일, 커밋·push·PR·CI/리뷰·머지·배포 미실행. 서버·DB·API 및 DCR-4 구현 변경 없음. 다음은 주니어 4단계(중간 step 끝)에서 25개 변경 파일과 사용자 변경을 구분하고 전체 회귀 1회 및 게시·리뷰를 진행한다. H05·H06은 별도 계약 대기다.
+
+- **4단계 전체 회귀 및 PR 검증(2026-12-26, Gemini 주니어):** 시니어 변경 25개 검토 완료(체크리스트·명세 §6·§7 대조 이상 없음, 미추적 `YT_구현명세.md` 커밋 제외). `npm run build` 성공(2525 modules), `npm test` 675 통과·5 건너뜀·0 실패(총 680건, 4.74s), `npm run test:e2e` **1,791 통과·0 실패**(3.3m, `test-results/dcr3/e2e-full.log`), `git diff --check` 오류 0. [PR #182](https://github.com/choise-hun/doloop/pull/182)(`53c41b4a`)에서 `UX2-1` 레일 smooth scroll 경합 보강(로컬 10/10 통과), [CI run 51871442772](https://github.com/choise-hun/doloop/actions/runs/51871442772) 21/21 통과, Codex 자동 리뷰 지적 0건. 결과 파일: [결과/DCR-3.md](결과/DCR-3.md).
+- **재개:** PR #182 머지 뒤 H05·H06 계약 결정 전까지 DCR-4 착수 금지.

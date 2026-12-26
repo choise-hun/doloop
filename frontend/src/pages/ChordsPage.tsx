@@ -1269,7 +1269,7 @@ function LegacyChords(): React.ReactElement {
     const shownKey = tfKey == null || !tfPath ? '–' : CT.NAMES[tfKey];
     return <AllPane wide={wide} problem={problem()}
       entry={<div className={styles.row}>
-        <div id="a-kind" className={controls.seg} role="group" aria-label={t('chords.tfProgKindLabel')}>
+        <div id="a-kind" className={styles.selector} role="group" aria-label={t('chords.tfProgKindLabel')}>
           {(['major', 'minor'] as const).map((kind) => (
             <button key={kind} type="button" aria-pressed={tfKind === kind} onClick={() => { if (kind !== tfKind) changeTfKind(kind); }}>{tfKindName(kind)}</button>
           ))}
@@ -1494,7 +1494,7 @@ function LegacyChords(): React.ReactElement {
               />
             }
           />
-          <div id="instrument-kind" className={`${controls.seg} ${styles.instruments}`} role="group" aria-label={t('guided.instrument')}>
+          <div id="instrument-kind" className={styles.selector} role="group" aria-label={t('guided.instrument')}>
             {(['guitar', 'bass', 'keyboard'] as const).map((kind) => (
               <button key={kind} id={`instrument-${kind}`} type="button" data-align-group="instrumentButtons:top,height"
                 aria-pressed={instrumentKind === kind} onClick={() => { if (kind !== instrumentKind) changeInstrument(kind); }}>

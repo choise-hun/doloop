@@ -141,6 +141,7 @@ for (const [width, lang] of [[320, 'ja'], [360, 'en'], [390, 'ko'], [390, 'en'],
       }
       await cells.locator('> *').first().click();
     }
+    await expect(cells).toHaveCSS('border-bottom-width','0px');
     const at = async (locator) => locator.boundingBox();
     const [c, path, board, legend, playBtn] = await Promise.all([
       at(cells), at(page.locator('ol')), at(page.getByTestId('guided-board')), at(page.getByTestId('guided-legend')), at(page.locator('#playBtn'))]);

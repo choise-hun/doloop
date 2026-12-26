@@ -18,6 +18,8 @@ export interface EpisodeLogCardProps {
   post: PublicEpisodeLogDto;
   /** 가로 선반의 카드. 글은 LOGS에서만 보인다 */
   inRail?: boolean;
+  expanded: boolean;
+  onToggle: () => void;
   onPostGone?: (postId: string) => void;
   onLikeChange?: (postId: string, liked: boolean, likeCount: number) => void;
 }
@@ -50,7 +52,7 @@ function formatRangeOnly(a: number | null | undefined, b: number | null | undefi
 
 function Wave({ peaks }: { peaks: number[] | null }): React.ReactElement {
   return (
-    <svg className={styles.wave} viewBox={`0 0 ${CARD_WAVE_BARS * 10} 100`} preserveAspectRatio="none" aria-hidden="true" data-wave={peaks ? 'ready' : 'flat'}>
+    <svg data-align-group="feedTake:center-y" className={styles.wave} viewBox={`0 0 ${CARD_WAVE_BARS * 10} 100`} preserveAspectRatio="none" aria-hidden="true" data-wave={peaks ? 'ready' : 'flat'}>
       {Array.from({ length: CARD_WAVE_BARS }, (_, i) => {
         const height = Math.max(6, (peaks?.[i] ?? 0) * 100);
         return <rect key={i} x={i * 10} y={(100 - height) / 2} width="7" height={height} />;
@@ -59,7 +61,7 @@ function Wave({ peaks }: { peaks: number[] | null }): React.ReactElement {
   );
 }
 
-export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange }: EpisodeLogCardProps): React.ReactElement {
+export function EpisodeLogCard({ post, inRail = false, expanded, onToggle, onPostGone, onLikeChange }: EpisodeLogCardProps): React.ReactElement {
   const authState = useAuth();
   const currentUid = authState.user?.id || null;
   const isMine = Boolean(currentUid && post.owner?.id === currentUid);
@@ -95,8 +97,15 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el || !menuPos) return;
-    el.style.top = `${menuPos.top}px`;
+    const height = el.offsetHeight;
+    const above = (moreBtnRef.current?.getBoundingClientRect().top ?? 0) - height - 4;
+    const limit = window.innerHeight - height - 8;
+    const top = menuPos.top <= limit ? menuPos.top : above >= 8 ? above : Math.max(8, limit);
+    el.style.top = `${top}px`;
     el.style.right = `${menuPos.right}px`;
+    if (document.activeElement === moreBtnRef.current) {
+      el.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled=true]):not(:disabled)')?.focus({ preventScroll: true });
+    }
   }, [menuPos, menuOpen]);
 
   useEffect(() => {
@@ -191,8 +200,11 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
     } catch (err) {
       if (!isCurrent()) return;
       const msg = songAddErrorKey(err);
-      const error = classifyEpisodeError(err).type === 'not_found'
-        ? t('episode.err.gone') : t(msg.key as Parameters<typeof t>[0], msg.vars);
+      if (classifyEpisodeError(err).type === 'not_found') {
+        onPostGone?.(post.postId);
+        return;
+      }
+      const error = t(msg.key as Parameters<typeof t>[0], msg.vars);
       setPick({ uid: currentUid, state: 'error', error });
     } finally {
       if (pickRequest.current === request) pickRequest.current = null;
@@ -202,7 +214,7 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
   const coverage = typeof post.coveragePct === 'number' ? post.coveragePct : 0;
 
   // D2·D3: 첫 첨부만 재생한다. 상태는 단일 플레이어 구독으로만 읽는다(주소는 카드에 두지 않는다).
-  const attachment = Array.isArray(post.attachments) && post.attachments.length > 0 ? post.attachments[0] : null;
+  const attachment = post.attachments?.[0]?.attachmentId ? post.attachments[0] : null;
   const audioSnap = useSyncExternalStore(cardAudio.subscribe, cardAudio.getSnapshot, cardAudio.getSnapshot);
   const mineTrack = Boolean(attachment && audioSnap.postId === post.postId && audioSnap.attachmentId === attachment.attachmentId);
   const playState = mineTrack ? audioSnap.status : 'idle';
@@ -210,16 +222,18 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
   const playError = mineTrack && audioSnap.status === 'error'
     ? t(audioSnap.error === 'gone' ? 'episode.err.gone' : 'episode.recordingError')
     : null;
-  useEffect(() => () => cardAudio.stopPost(post.postId), [post.postId]);
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    return () => cardAudio.stopPost(post.postId);
+  }, [post.postId, attachment?.attachmentId, expanded]);
 
   const handlePlay = async () => {
-    if (!attachment) return;
+    if (!expanded || !attachment || document.hidden) return;
     const result = await cardAudio.toggle(post.postId, attachment.attachmentId);
     if (result === 'gone' && aliveRef.current) onPostGone?.(post.postId);
   };
 
   const authorName = post.owner?.publicName || t('episode.authorDefault');
-  const avatarInitial = Array.from(authorName.trim())[0]?.toUpperCase() || '?';
   const shortDate = formatShortDate(post.date || post.publishedAt);
   const shortPublishDate = formatShortDate(post.publishedAt || post.date);
   const practiceMinText = formatPracticeMinutes(post.seconds);
@@ -234,14 +248,53 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
       data-post-id={post.postId}
       aria-labelledby={`epTitle-${post.postId}`}
     >
-      <div className={styles.who}>
-        <span className={styles.avatar} aria-hidden="true">{avatarInitial}</span>
-        <span className={styles.name} title={authorName}
-          data-layout-ignore="G3: 이름 말줄임" // i18n-keep: G3 레이아웃 무시 속성
+      <div className={styles.summary}>
+        <h3 id={`epTitle-${post.postId}`} className={styles.songTitle} title={songTitle}>{songTitle}</h3>
+        <span className={styles.name}>{authorName} · <small className={styles.date}>{shortDate}</small></span>
+        {sectionText && <p className={styles.section}>{sectionText}</p>}
+        {attachment && (
+          <button type="button" className={styles.toggle} data-episode-toggle
+            aria-expanded={expanded} aria-controls={`epAudio-${post.postId}`}
+            aria-labelledby={`epTitle-${post.postId} epDuration-${post.postId}`} onClick={onToggle}>
+            <small id={`epDuration-${post.postId}`} className={styles.duration}>{fmtSec(attachment.durationSec)}</small>
+            <NavIcon icon="disclosure" size={18} />
+          </button>
+        )}
+      </div>
+      {attachment && (
+        <div className={styles.play} id={`epAudio-${post.postId}`} hidden={!expanded} data-on={playPressed || undefined}>
+          <button data-align-group="feedTake:center-y"
+            type="button"
+            className={styles.playBtn}
+            data-episode-play={attachment.attachmentId}
+            data-play-state={playState}
+            aria-label={t('episode.playRecording', { duration: fmtSec(attachment.durationSec) })}
+            aria-pressed={playPressed}
+            aria-busy={playState === 'loading' || undefined}
+            title={playPressed ? t('episode.stopRecording') : undefined}
+            onClick={handlePlay}
+          >
+            {playState === 'loading' ? <span aria-hidden="true">…</span> : <NavIcon icon={playPressed ? 'pause' : 'play'} size={20} />}
+          </button>
+          <Wave peaks={cardAudio.getPeaks(attachment.attachmentId)} />
+        </div>
+      )}
+      {!inRail && post.comment && <p className={styles.comment}>{post.comment}</p>}
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={styles.likeBtn}
+          data-episode-like
+          role="switch"
+          aria-checked={likedByMe}
+          aria-label={t('episode.like')}
+          title={t('episode.like')}
+          disabled={likeBusy}
+          onClick={handleLike}
         >
-          {authorName}
-        </span>
-        <small className={styles.date}>{shortDate}</small>
+          <NavIcon icon="like" size={20} />
+        </button>
+        <span data-episode-count>{post.likeCount}</span>
         <div className={styles.more} ref={menuWrapRef}>
           <IconButton
             ref={moreBtnRef}
@@ -326,48 +379,6 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
           )}
         </div>
       </div>
-      <h3 id={`epTitle-${post.postId}`} className={styles.songTitle} title={songTitle}
-        data-layout-ignore="G3: 곡 제목 두 줄 말줄임" // i18n-keep: G3 레이아웃 무시 속성
-      >
-        {songTitle}
-      </h3>
-      {sectionText && <p className={styles.section}>{sectionText}</p>}
-      {!inRail && post.comment && <p className={styles.comment}>{post.comment}</p>}
-
-      <div className={styles.play} data-on={playPressed || undefined} data-silent={!attachment || undefined}>
-        {attachment && (
-          <>
-            <button
-              type="button"
-              className={styles.playBtn}
-              data-episode-play={attachment.attachmentId}
-              data-play-state={playState}
-              aria-label={t('episode.playRecording', { duration: fmtSec(attachment.durationSec) })}
-              aria-pressed={playPressed}
-              aria-busy={playState === 'loading' || undefined}
-              title={playPressed ? t('episode.stopRecording') : undefined}
-              onClick={handlePlay}
-            >
-              {playState === 'loading' ? <span aria-hidden="true">…</span> : <NavIcon icon={playPressed ? 'pause' : 'play'} size={20} />}
-            </button>
-            <Wave peaks={cardAudio.getPeaks(attachment.attachmentId)} />
-            <small className={styles.duration}>{fmtSec(attachment.durationSec)}</small>
-          </>
-        )}
-        <button
-          type="button"
-          className={styles.likeBtn}
-          data-episode-like
-          role="switch"
-          aria-checked={likedByMe}
-          aria-label={t('episode.like')}
-          title={t('episode.like')}
-          disabled={likeBusy}
-          onClick={handleLike}
-        >
-          <NavIcon icon="like" size={20} />
-        </button>
-      </div>
 
       {playError && (
         <p className={styles.likeErr} role="alert" data-episode-play-error>{playError}</p>
@@ -379,7 +390,7 @@ export function EpisodeLogCard({ post, inRail = false, onPostGone, onLikeChange 
         <p className={styles.likeErr} role="alert" data-episode-like-error>{likeError}</p>
       )}
 
-      {/* 카드가 container라 고정 위치 창이 카드 안에 갇히지 않게 body에 띄운다 */}
+      {/* 가로 레일 밖에 신고 창을 띄운다 */}
       {reportOpen && createPortal(
         <EpisodeReportDialog
           postId={post.postId}

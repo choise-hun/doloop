@@ -69,39 +69,29 @@
   gap: 12px;
 }
 
-/* DP-3: 시안 .chips.pill .chip */
 .feedTabs {
   display: flex;
-  gap: 4px;
+  gap: 18px;
+  box-shadow: inset 0 -1px var(--line);
 }
 
 .feedTab {
-  position: relative;
   min-width: 44px;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
-  white-space: nowrap;
   cursor: pointer;
 }
 
-/* 보이는 높이 36px, 누르는 높이 44px */
-.feedTab::after {
-  content: '';
-  position: absolute;
-  inset: -5px 0;
-}
-
 .feedTab[aria-selected='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--ink);
 }
 
 .feedTab:focus-visible {
@@ -157,10 +147,11 @@
   min-width: 0;
   max-width: 100%;
   padding-top: 12px;
-  border-top: 2px solid var(--ink);
 }
 
-.postsRow { border-top: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .postsRow .postsHead { min-height: 44px; padding-right: 96px; }
+}
 
 .postsRow[hidden] {
   display: none;

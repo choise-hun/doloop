@@ -45,11 +45,28 @@ for (const target of PAGES) for (const width of [390, 1280]) {
 test('G01 반례: 밑선·가상 요소·그림자·그라디언트로 만든 두 번째 줄을 모두 찾는다', async ({ page }) => {
   await open(page, PAGES[5], 390);
   const group = page.locator('[role=group]:has(> #episodeScopeAll)');
+  // DCR-3에서 첫 글의 외곽을 없앴다. 시험 중에만 첫 줄을 복원하고 두 번째 줄을 주입한다.
+  const first = page.locator('[data-post-list] article').first();
+  await expect(first).toHaveCSS('border-top-width', '0px');
+  await first.evaluate(el => { el.style.borderTop = '1px solid var(--line)'; });
+  expect(await blankDoubleLines(page)).toEqual([]);
   for (const css of ['border-bottom:1px solid var(--line)', 'box-shadow:inset 0 -1px 0 var(--line)',
     'background:linear-gradient(var(--line),var(--line)) bottom/100% 1px no-repeat']) {
     await group.evaluate((el, value) => { el.style.cssText = value; }, css);
     expect((await blankDoubleLines(page)).length, css).toBeGreaterThan(0);
   }
   await group.evaluate((el) => el.removeAttribute('style'));
+  await group.evaluate(el => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('[role=group]:has(> #episodeScopeAll)::after {content:""; position:absolute; inset:auto 0 0; height:1px; background:var(--line)}');
+    el.style.position = 'relative';
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+  expect((await blankDoubleLines(page)).length).toBeGreaterThan(0);
+  await group.evaluate(el => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.slice(0,-1);
+    el.removeAttribute('style');
+  });
+  await first.evaluate(el => el.removeAttribute('style'));
   expect(await blankDoubleLines(page)).toEqual([]);
 });

@@ -10,6 +10,7 @@ import { CurationRows } from '../components/community/CurationRows';
 import { IconButton, NavIcon } from '../components/common/IconButton';
 import { PublicNameModal } from '../components/community/PublicNameModal';
 import { FolderCard, RailScroller } from '../components/community/CommunityParts';
+import { cardAudio } from '../lib/cardAudio';
 import { EpisodeLogFeed } from '../components/community/EpisodeLogFeed';
 import { FolderSheet } from '../components/community/FolderSheet';
 import { OpsFolders } from '../components/ops/OpsFolders';
@@ -328,6 +329,7 @@ function CommunitySearch({ me, tabs, children }: {
     pending.current = null;
   }, []);
   const trimmed = query.trim();
+  useEffect(() => { if (trimmed) cardAudio.stop(); }, [trimmed]);
   useEffect(() => {
     if (!uid || !trimmed) return;
     const timer = window.setTimeout(() => void request(trimmed, null), 250);
