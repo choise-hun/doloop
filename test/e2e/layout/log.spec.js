@@ -118,13 +118,13 @@ test('TR-L1 데스크톱(1280·1150·768): 2열 패널 상·하단 일치, 원�
     expect(Math.abs(panels.cal.top - panels.agenda.top)).toBeLessThanOrEqual(1);
     expect(Math.abs(panels.cal.bottom - panels.agenda.bottom)).toBeLessThanOrEqual(1);
 
-    // DCR G01 패널 외곽 제거, 기존 곡률과 표면·20px 간격 유지
+    // DCR-2: 달력과 날짜 열의 외곽 상자(바탕·여백·선) 제거, 20px 간격 유지
     for (const id of ['#calPanel', '#agendaPanel']) {
       const st = await page.locator(id).evaluate((el) => {
         const s = getComputedStyle(el);
-        return { bg: s.backgroundColor, radius: s.borderTopLeftRadius, leftWidth: s.borderLeftWidth };
+        return { bg: s.backgroundColor, padding: s.padding, leftWidth: s.borderLeftWidth };
       });
-      expect(st).toEqual({ bg: tk.surface, radius: '3px', leftWidth: '0px' });
+      expect(st).toEqual({ bg: 'rgba(0, 0, 0, 0)', padding: '0px', leftWidth: '0px' });
     }
 
     // 밑줄 탭 및 개요 합계
@@ -151,7 +151,7 @@ test('TR-L1 데스크톱(1280·1150·768): 2열 패널 상·하단 일치, 원�
 });
 
 for (const width of [767, 390]) {
-  test(`TR-L2 모바일(${width}px): 1열 세로 쌓기, 패널 간격 12px, 달력 패딩 12px·간격 4px, 가로 넘침 0`, async ({ page }) => {
+  test(`TR-L2 모바일(${width}px): 1열 세로 쌓기, 패널 간격 12px, 달력 안쪽 여백 0·간격 4px, 가로 넘침 0`, async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));
     await page.setViewportSize({ width, height: 900 });
     await mockApp(page, {
@@ -182,7 +182,7 @@ for (const width of [767, 390]) {
     });
     expect(layout.agendaTop).toBeGreaterThanOrEqual(layout.calBottom);
     expect(Math.abs(layout.gap - 12)).toBeLessThanOrEqual(1);
-    expect(layout.calPadTop).toBe('12px');
+    expect(layout.calPadTop).toBe('0px');
     expect(layout.gridGap).toBe('4px');
     expect(layout.overflow).toBe(0);
     await expect(page.locator('#logMsg')).toHaveCount(0);
@@ -203,7 +203,7 @@ test('DS23-L2 곡 상세 필 1개·공용 버튼/메모 3px (1280)', async ({ pa
   expect(await page.locator('#detailMemo').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
 });
 
-test('TR-L3 다크: 패널 표면·선택 날짜 fill1 다크 값·선택 행 먹색 반전 (1280)', async ({ page }) => {
+test('TR-L3 다크: 패널 바탕 없음·선택 날짜 fill1 다크 값·선택 행 먹색 반전 (1280)', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'));
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, {
@@ -217,7 +217,7 @@ test('TR-L3 다크: 패널 표면·선택 날짜 fill1 다크 값·선택 행 �
   await page.goto('/log.html', { waitUntil: 'load' });
   await page.locator('#calGrid').waitFor();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
-  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(22, 23, 26)');
+  expect(await page.locator('#calPanel').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   expect(await page.locator('#calGrid button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 107, 43)');
   expect(await page.locator('#agendaPanel button[aria-pressed="true"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(236, 238, 240)');
 });

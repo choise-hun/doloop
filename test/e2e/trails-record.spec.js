@@ -288,6 +288,7 @@ test('T6: 0초 녹음 전용·0초 세션·여러 곡·마지막 테이크 삭�
   await row7.click();
   await expect(page.locator('#daySessions [data-session-id="s-rec"]')).toBeVisible();
   page.once('dialog', (d) => d.accept());
+  await page.locator('#daySessions .take-head').click();
   await page.locator('#daySessions .take-row .btnDelete').click();
   await expect(page.locator('#daySessions .take-row')).toHaveCount(0);
   await expect(page.locator('#daySessions [data-session-id="s-rec"]')).toBeVisible();

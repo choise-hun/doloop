@@ -107,10 +107,6 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 18px;
-  border: 0;
-  border-radius: var(--radius-block);
-  background: var(--surface);
 }
 
 .rowStatus {
@@ -335,10 +331,6 @@
     gap: 4px;
   }
 
-  .recordPanel {
-    padding: 12px;
-  }
-
   .dateRow {
     flex: 0 0 auto;
   }
@@ -507,12 +499,15 @@
   color: var(--ink);
 }
 
-.sessionTakes {
+.detailBlock {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--seam-hairline);
+  min-width: 0;
+}
+
+.detailBlock > .headRow {
+  align-items: center;
+  min-height: 48px;
 }
 
 .memoInlineInput {

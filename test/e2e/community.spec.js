@@ -2339,7 +2339,8 @@ for (const [label, impact, expectExtra] of [
     page.on('dialog', (d) => { messages.push(d.message()); d.accept(); });
     await page.goto(`/practice.html?v=${song.videoId}`, { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-    const takeRow = page.locator(`#songRecord .ab-select[data-take-id="${takeId}"]`).locator('xpath=ancestor::div[contains(@class,"take-row")]');
+    const takeRow = page.locator(`#songRecord .take-row[data-take-id="${takeId}"]`);
+    await takeRow.locator('.take-head').click();
     await takeRow.locator('.btnDelete').click();
     await expect.poll(() => deletes).toBe(1);
     expect(impactQueries).toEqual([`takeId=${takeId}`]);

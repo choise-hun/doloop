@@ -7,7 +7,7 @@ import { loadTakeAudio, type TakeAudio } from '../../lib/takeAudio';
 import { t } from '../../lib/i18n.mts';
 import styles from './TakeCompare.module.css';
 
-const BARS = 44;
+export const BARS = 44;
 type Slot = 'a' | 'b';
 
 /** 올해는 12.24, 다른 해는 25.12.24 */
@@ -21,24 +21,26 @@ export function fmtTrailDay(value: string): string {
 }
 
 /** 같은 날 녹음끼리 구별하도록 시각까지 적는다: 12.24 22:14 */
-function fmtTakeWhen(value: string): string {
+export function fmtTakeWhen(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return `${fmtTrailDay(value)} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-function Wave({ peaks }: { peaks: number[] | null }): React.ReactElement {
+/** played는 들은 비율(0~1). 있으면 지난 칸을 진하게 칠한다 */
+export function Wave({ peaks, played = 0 }: { peaks: number[] | null; played?: number }): React.ReactElement {
   return (
     <svg className={styles.wave} viewBox={`0 0 ${BARS * 10} 100`} preserveAspectRatio="none" aria-hidden="true" data-wave={peaks ? 'ready' : 'flat'}>
       {Array.from({ length: BARS }, (_, i) => {
         const height = Math.max(4, (peaks?.[i] ?? 0) * 100);
-        return <rect key={i} x={i * 10} y={(100 - height) / 2} width="7" height={height} />;
+        return <rect key={i} x={i * 10} y={(100 - height) / 2} width="7" height={height} data-played={i / BARS < played || undefined} />;
       })}
     </svg>
   );
 }
 
-export function TakeCompare({ first, recent }: { first: TakeDto; recent: TakeDto }): React.ReactElement {
+/** names가 있으면 처음·최근 대신 그 이름을 쓴다(직접 고른 두 테이크) */
+export function TakeCompare({ first, recent, names }: { first: TakeDto; recent: TakeDto; names?: [string, string] }): React.ReactElement {
   const [selected, setSelected] = useState<Slot>('b');
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -120,10 +122,10 @@ export function TakeCompare({ first, recent }: { first: TakeDto; recent: TakeDto
 
   return (
     <div className={styles.compare}>
-      {([['a', 'log.compareFirst', first], ['b', 'log.compareRecent', recent]] as const).map(([slot, name, take]) => {
+      {([['a', names?.[0] ?? t('log.compareFirst'), first], ['b', names?.[1] ?? t('log.compareRecent'), recent]] as const).map(([slot, name, take]) => {
         const on = selected === slot;
         const length = fmtSec(take.durationSec || 0);
-        const when = `${t(name)} · ${fmtTakeWhen(take.recordedAt)}`;
+        const when = `${name} · ${fmtTakeWhen(take.recordedAt)}`;
         const now = on && busy ? t('record.loading') : on && (playing || time > 0) ? `${fmtSec(time)} / ${length}` : length;
         return (
           <button key={slot} type="button" className={styles.take} data-slot={slot} data-on={on} aria-pressed={on && playing}

@@ -7,11 +7,13 @@ import { MoreMenu } from '../components/common/MoreMenu';
 import { PageHeader, pageBackClass } from '../components/layout/PageHeader';
 import { SafeLink } from '../components/common/SafeLink';
 import {
-  AbCompare,
+  CompareArea,
+  CompareButton,
   fmtDuration,
-  fmtTakeMeta,
   SessionTimeline,
   TakeItemRow,
+  takeNumbers,
+  useTakePicks,
 } from '../components/songRecord/SongRecordParts';
 import { auth, useAuth } from '../lib/auth';
 import {
@@ -32,7 +34,7 @@ import { fromSessionWithSong, deleteConfirmText } from '../lib/episode.mts';
 import controls from '../components/common/controls.module.css';
 import styles from './LogPage.module.css';
 
-export { fmtDuration, fmtTakeMeta };
+export { fmtDuration };
 
 export function getLogTodayStr(): string {
   const d = new Date();
@@ -167,9 +169,6 @@ export function build84Days(baseDateStr: string): string[] {
   return arr;
 }
 
-export function sortAbTakes(t1: TakeDto, t2: TakeDto): [TakeDto, TakeDto] {
-  return t1.recordedAt > t2.recordedAt ? [t2, t1] : [t1, t2];
-}
 
 type SongTakes = { status: 'loading' | 'ready' | 'error'; map: Map<string, TakeDto[]> };
 
@@ -464,7 +463,11 @@ function OwnedLogPage(): React.ReactElement {
   const [detailStatus, setDetailStatus] = useState<string>('practicing');
   const [detailMemo, setDetailMemo] = useState<string>('');
   const [detailMemoBtnText, setDetailMemoBtnText] = useState<string>(t('log.btnSave'));
-  const [abSelected, setAbSelected] = useState<string[]>([]);
+  const detailTakes = detailData?.takes || [];
+  const picks = useTakePicks(detailTakes);
+  /** 펼친 테이크. 화면 전체에서 한 건이다 */
+  const [openTake, setOpenTake] = useState<string | null>(null);
+  const toggleTake = (takeId: string) => setOpenTake((cur) => (cur === takeId ? null : takeId));
 
   // 요청 순번·마운트·인증 세대 레프
   const mountedRef = useRef(true);
@@ -486,6 +489,8 @@ function OwnedLogPage(): React.ReactElement {
   const logReqSeqRef = useRef(0);
   const songsReqSeqRef = useRef(0);
   const detailReqSeqRef = useRef(0);
+  const activeSongIdRef = useRef<string | null>(detailSongId);
+  activeSongIdRef.current = detailSongId;
 
   // 뷰 세대: 상세 곡·탭이 바뀌거나 언마운트되면 올라간다. 삭제 확인 전 공유 영향 조회(await) 뒤 재확인용 (PR #17 리뷰)
   const viewSeqRef = useRef(0);
@@ -501,8 +506,6 @@ function OwnedLogPage(): React.ReactElement {
     return () => mySeq === viewSeqRef.current && myUid !== null && auth.getUser()?.id === myUid && apiClient.isLoggedIn();
   };
 
-  // SongRecordParts(AbCompare)로 분리된 A/B 재생 비동기 레이스 방어 토큰 참조 (R3-P11: abReqSeqRef = useRef(0); / abPairRef = useRef / const isSlotValid = () => { / if (!isSlotValid()) return;)
-
   const resetAllLogState = () => {
     logReqSeqRef.current++;
     songsReqSeqRef.current++;
@@ -513,11 +516,12 @@ function OwnedLogPage(): React.ReactElement {
     setSongTakes({ status: 'loading', map: new Map() });
     setOpenSongId(null);
     setDetailData(null);
-    setAbSelected([]);
+    picks.reset();
     setMsg({ text: '', kind: '' });
   };
 
-  const loadLogView = async (uid: string | null, targetTodayKey: string) => {
+  /** silent: 보이는 기록을 둔 채 합계·달력만 다시 읽는다 */
+  const loadLogView = async (uid: string | null, targetTodayKey: string, silent = false) => {
     if (!uid || !apiClient.isLoggedIn()) return;
     const mySeq = ++logReqSeqRef.current;
     const myAuthGen = authGenRef.current;
@@ -535,8 +539,10 @@ function OwnedLogPage(): React.ReactElement {
       auth.getUser()?.id === uid &&
       apiClient.isLoggedIn();
 
-    setLogState({ status: 'loading', requestKey: reqKey, data: null, errorMessage: '' });
-    setMsg({ text: t('log.loadingRecords'), kind: '' });
+    if (!silent) {
+      setLogState({ status: 'loading', requestKey: reqKey, data: null, errorMessage: '' });
+      setMsg({ text: t('log.loadingRecords'), kind: '' });
+    }
     try {
       const data = await apiClient.sessions.list({ today: targetTodayKey, from: monthStartKey, to: targetTodayKey });
       if (!isCurrent()) return;
@@ -548,7 +554,7 @@ function OwnedLogPage(): React.ReactElement {
     } catch (e: any) {
       if (!isCurrent()) return;
       const errText = (e && e.message) || t('log.loadRecordsFailed');
-      setLogState({ status: 'error', requestKey: reqKey, data: null, errorMessage: errText });
+      if (!silent) setLogState({ status: 'error', requestKey: reqKey, data: null, errorMessage: errText });
       setMsg({ text: errText, kind: 'err' });
     }
   };
@@ -593,11 +599,28 @@ function OwnedLogPage(): React.ReactElement {
       setDetailData(data);
       setDetailStatus(data?.song?.statusCode || 'practicing');
       setDetailMemo(data?.song?.memo || '');
-      setAbSelected([]);
       setMsg({ text: '', kind: '' });
     } catch (e: any) {
       if (mySeq !== detailReqSeqRef.current || auth.getUser()?.id !== uid) return;
       setMsg({ text: (e && e.message) || t('log.loadSongDetailFailed'), kind: 'err' });
+    }
+  };
+
+  /** 세션을 지운 뒤 누적 시간만 맞춘다. 쓰던 곡 메모와 비교 선택은 건드리지 않는다 */
+  const refreshDetail = async (songId = detailSongId, uid = activeUid) => {
+    if (!songId || !uid || activeSongIdRef.current !== songId || auth.getUser()?.id !== uid) return;
+    const mySeq = ++detailReqSeqRef.current;
+    const myViewSeq = viewSeqRef.current;
+    const isCurrent = () =>
+      mySeq === detailReqSeqRef.current &&
+      myViewSeq === viewSeqRef.current &&
+      activeSongIdRef.current === songId &&
+      auth.getUser()?.id === uid;
+    try {
+      const data = await apiClient.songs.get(songId);
+      if (isCurrent()) setDetailData(data);
+    } catch (e: any) {
+      if (isCurrent()) setMsg({ text: (e && e.message) || t('log.loadSongDetailFailed'), kind: 'err' });
     }
   };
 
@@ -673,16 +696,6 @@ function OwnedLogPage(): React.ReactElement {
     };
   }, [isLogViewActive]);
 
-  // A/B 선택된 테이크 계산 (주니어 체크리스트 58·59행, PR #43 리뷰 1번)
-  const detailTakes = detailData?.takes || [];
-  // 두 테이크 객체가 바뀔 때만 새 쌍을 만든다(렌더마다 새 배열이면 AbCompare가 재생 요청을 버림, RECFIX-1)
-  const abT1 = abSelected[0] && abSelected[1] ? detailTakes.find((t) => t.id === abSelected[0]) : undefined;
-  const abT2 = abSelected[0] && abSelected[1] ? detailTakes.find((t) => t.id === abSelected[1]) : undefined;
-  const abPair = useMemo<[TakeDto, TakeDto] | null>(
-    () => (abT1 && abT2 ? sortAbTakes(abT1, abT2) : null),
-    [abT1, abT2]
-  );
-
   // TRAILS 월별 달력 및 5일 목록 파생 계산
   const calendarModel = useMemo(() => buildTrailsCalendarModel(todayKey), [todayKey]);
   const effectiveSelectedDate = useMemo(() => {
@@ -691,6 +704,12 @@ function OwnedLogPage(): React.ReactElement {
     }
     return todayKey;
   }, [explicitSelectedDate, calendarModel.days, todayKey]);
+
+  // 날짜·탭·곡이 바뀌면 접는다. 숨은 화면에서 소리가 나지 않는다
+  useEffect(() => {
+    setOpenTake(null);
+    picks.reset();
+  }, [effectiveSelectedDate, activeTab, detailSongId]);
 
   const selectedCell = useMemo(
     () => calendarModel.days.find((d) => d.key === effectiveSelectedDate) || calendarModel.days[0],
@@ -773,63 +792,18 @@ function OwnedLogPage(): React.ReactElement {
     ? (detailSong.resumeUrl ? safeUrl(detailSong.resumeUrl) : '') || buildPracticeResumeHref(detailSong)
     : '#';
 
-  const handleSessionMemoSaved = (sessId: string, nextMemo: string) => {
-    const capturedUid = activeUid;
-    const capturedReqKey = currentRequestKey;
-    const capturedViewSeq = viewSeqRef.current;
-    const capturedAuthGen = authGenRef.current;
-    if (
-      !mountedRef.current ||
-      !capturedUid ||
-      capturedViewSeq !== viewSeqRef.current ||
-      capturedAuthGen !== authGenRef.current ||
-      todayKeyRef.current !== todayKey ||
-      auth.getUser()?.id !== capturedUid ||
-      !apiClient.isLoggedIn()
-    ) {
-      return;
-    }
-    setLogState((prev) => {
-      if (prev.status !== 'success' || prev.requestKey !== capturedReqKey || !prev.data) return prev;
-      return {
-        ...prev,
-        data: {
-          ...prev.data,
-          sessions: prev.data.sessions.map((it) => (it.id === sessId ? { ...it, memo: nextMemo } : it)),
-        },
-      };
-    });
+  /** 카드에서 바뀐 내용을 지금 보이는 기록에 반영한다. 계정·날짜 기준이 바뀌었으면 버린다 */
+  const patchSessions = (change: (sessions: SessionWithSongDto[]) => SessionWithSongDto[]) => {
+    if (!mountedRef.current || !activeUid || todayKeyRef.current !== todayKey || auth.getUser()?.id !== activeUid || !apiClient.isLoggedIn()) return;
+    setLogState((prev) => (prev.status !== 'success' || prev.requestKey !== currentRequestKey || !prev.data
+      ? prev
+      : { ...prev, data: { ...prev.data, sessions: change(prev.data.sessions) } }));
   };
-
-  const handleSessionTakeRemoved = (sessId: string, takeId: string) => {
-    const capturedUid = activeUid;
-    const capturedReqKey = currentRequestKey;
-    const capturedViewSeq = viewSeqRef.current;
-    const capturedAuthGen = authGenRef.current;
-    if (
-      !mountedRef.current ||
-      !capturedUid ||
-      capturedViewSeq !== viewSeqRef.current ||
-      capturedAuthGen !== authGenRef.current ||
-      todayKeyRef.current !== todayKey ||
-      auth.getUser()?.id !== capturedUid ||
-      !apiClient.isLoggedIn()
-    ) {
-      return;
-    }
-    setLogState((prev) => {
-      if (prev.status !== 'success' || prev.requestKey !== capturedReqKey || !prev.data) return prev;
-      return {
-        ...prev,
-        data: {
-          ...prev.data,
-          sessions: prev.data.sessions.map((it) =>
-            it.id === sessId ? { ...it, takes: (it.takes || []).filter((tk) => tk.id !== takeId) } : it
-          ),
-        },
-      };
-    });
-  };
+  const patchDetail = (change: (detail: SongDetailResponse) => SongDetailResponse) => setDetailData((prev) => (prev ? change(prev) : prev));
+  const detailNumbers = takeNumbers(detailTakes);
+  const unlinkedTakes = detailTakes.filter((take) => !detailSessions.some((it) => it.id === take.sessionId));
+  const replaceDetailTake = (take: TakeDto) => patchDetail((prev) => ({ ...prev, takes: prev.takes.map((it) => (it.id === take.id ? take : it)) }));
+  const removeDetailTake = (takeId: string) => patchDetail((prev) => ({ ...prev, takes: prev.takes.filter((it) => it.id !== takeId) }));
 
   return (
     <AppShell variant="default" activeNav="trails">
@@ -1068,8 +1042,19 @@ function OwnedLogPage(): React.ReactElement {
                               key={s.id}
                               session={fromSessionWithSong(s)}
                               surface="day"
-                              onMemoSaved={handleSessionMemoSaved}
-                              onTakeRemoved={handleSessionTakeRemoved}
+                              openTake={isLogViewActive ? openTake : null}
+                              onToggleTake={toggleTake}
+                              onMemoSaved={(id, memo) => patchSessions((list) => list.map((it) => (it.id === id ? { ...it, memo } : it)))}
+                              onTakeCompleted={(take) => patchSessions((list) => list.map((it) => ({
+                                ...it, takes: (it.takes || []).map((tk) => (tk.id === take.id ? take : tk)),
+                              })))}
+                              onTakeRemoved={(id, takeId) => patchSessions((list) => list.map((it) => (it.id === id
+                                ? { ...it, takes: (it.takes || []).filter((tk) => tk.id !== takeId) } : it)))}
+                              onSessionDeleted={(id) => {
+                                patchSessions((list) => list.filter((it) => it.id !== id));
+                                agendaRef.current?.querySelector<HTMLButtonElement>('button[data-date][aria-pressed="true"]')?.focus();
+                                if (isLogViewActive) void loadLogView(activeUid, todayKey, true);
+                              }}
                             />
                           ))
                         )}
@@ -1255,90 +1240,45 @@ function OwnedLogPage(): React.ReactElement {
             </div>
           </div>
 
-          {/* 연습 시간 막대 타임라인 (FR-LIB-2: <progress className={`tl-bar ${styles.tlBar}`} 위임) */}
-          <div className={`panel ${styles.panel}`}>
-            <div className={`head-row ${styles.headRow}`}>
-              <h3 className={`h3 ${styles.h3}`}>{t('log.titleSessionTimeline')}</h3>
+          {/* 녹음은 자기 세션 안에 한 번만 보인다. 아래 목록은 세션에 연결되지 않은 녹음만 담는다 */}
+          <section className={styles.detailBlock} aria-labelledby="detailSessionsTitle">
+            <div className={styles.headRow}>
+              <h2 id="detailSessionsTitle" className={styles.h3}>{t('record.tabSessions')}</h2>
+              <CompareButton id="detailCompareBtn" picks={picks} count={detailTakes.length} onToggle={() => setOpenTake(null)} />
             </div>
-            <SessionTimeline onTakeRemoved={(_sessionId, takeId) => {
-                setAbSelected((prev) => prev.filter((id) => id !== takeId));
-                setDetailData((prev) => prev ? { ...prev, takes: prev.takes.filter((it) => it.id !== takeId) } : prev);
-              }}
-              onTakeCompleted={(take) => setDetailData((prev) => prev ? { ...prev, takes: prev.takes.map((it) => it.id === take.id ? take : it) } : prev)}
-              onMemoSaved={(sessionId, memo) => setDetailData((prev) => prev ? { ...prev, sessions: prev.sessions.map((it) => it.id === sessionId ? { ...it, memo } : it) } : prev)} sessions={detailSessions} song={detailSong} takes={detailTakes} idPrefix="" />
-          </div>
-
-          {/* 녹음 목록 및 A/B 비교 듣기 (FR-LIB-3: id="abPanel" id="abAudioA" id="abAudioB" 위임) */}
-          <div className={`panel ${styles.panel}`}>
-            <div className={`head-row ${styles.headRow}`}>
-              <h3 className={`h3 ${styles.h3}`}>{t('log.titleTakesList')}</h3>
-            </div>
-            <div id="detailTakes" className={styles.sessionTakes}>
-              {detailTakes.length === 0 ? (
-                <p className={`empty ${styles.empty}`}>{t('log.emptyTakes')}</p>
-              ) : (
-                detailTakes.map((t) => {
-                  const slot: 'a' | 'b' | '' =
-                    abSelected[0] === t.id ? 'a' : abSelected[1] === t.id ? 'b' : '';
-                  return (
-                    <TakeItemRow
-                      key={t.id}
-                      take={t}
-                      showAbCheck
-                      abChecked={abSelected.includes(t.id)}
-                      abSlot={slot}
-                      onSelectAbSlot={(takeId, nextSlot) => {
-                        setAbSelected((prev) => {
-                          let slotA = prev[0] || '';
-                          let slotB = prev[1] || '';
-                          if (!nextSlot) {
-                            if (slotA === takeId) slotA = '';
-                            if (slotB === takeId) slotB = '';
-                          } else if (nextSlot === 'a') {
-                            if (slotB === takeId) slotB = '';
-                            slotA = takeId;
-                          } else if (nextSlot === 'b') {
-                            if (slotA === takeId) slotA = '';
-                            slotB = takeId;
-                          }
-                          return (slotA || slotB) ? [slotA, slotB] : [];
-                        });
-                      }}
-                      onToggleAb={(takeId, checked) => {
-                        setAbSelected((prev) => {
-                          let slotA = prev[0] || '';
-                          let slotB = prev[1] || '';
-                          if (checked) {
-                            if (!slotA) {
-                              slotA = takeId;
-                            } else if (!slotB) {
-                              slotB = takeId;
-                            } else {
-                              slotA = slotB;
-                              slotB = takeId;
-                            }
-                          } else {
-                            if (slotA === takeId) slotA = '';
-                            if (slotB === takeId) slotB = '';
-                          }
-                          return (slotA || slotB) ? [slotA, slotB] : [];
-                        });
-                      }}
-                      onCompleted={(take) => setDetailData((prev) => prev ? { ...prev, takes: prev.takes.map((it) => it.id === take.id ? take : it) } : prev)}
-                      onDeleted={(takeId) => {
-                        setAbSelected((prev) => prev.filter((id) => id !== takeId));
-                        setDetailData((prev) =>
-                          prev ? { ...prev, takes: prev.takes.filter((it) => it.id !== takeId) } : prev
-                        );
-                      }}
-                    />
-                  );
-                })
-              )}
-            </div>
-
-            <AbCompare abPair={abPair} activeUid={activeUid} idPrefix="" />
-          </div>
+            {detailSongId && <CompareArea picks={picks} numbers={detailNumbers} />}
+            {detailData && (
+              <SessionTimeline
+                sessions={detailSessions}
+                song={detailSong}
+                takes={detailTakes}
+                numbers={detailNumbers}
+                picks={picks}
+                openTake={detailSongId ? openTake : null}
+                onToggleTake={toggleTake}
+                onTakeRemoved={(_sessionId, takeId) => removeDetailTake(takeId)}
+                onTakeCompleted={replaceDetailTake}
+                onMemoSaved={(id, memo) => patchDetail((prev) => ({ ...prev, sessions: prev.sessions.map((it) => (it.id === id ? { ...it, memo } : it)) }))}
+                onSessionDeleted={(id) => {
+                  if (activeSongIdRef.current !== detailSongId || auth.getUser()?.id !== activeUid) return;
+                  patchDetail((prev) => ({
+                    ...prev, sessions: prev.sessions.filter((it) => it.id !== id), takes: prev.takes.filter((it) => it.sessionId !== id),
+                  }));
+                  document.getElementById('btnBackSongs')?.focus();
+                  void refreshDetail(detailSongId, activeUid);
+                }}
+              />
+            )}
+          </section>
+          {unlinkedTakes.length > 0 && (
+            <section id="detailUnlinked" className={styles.detailBlock} aria-labelledby="detailUnlinkedTitle">
+              <h2 id="detailUnlinkedTitle" className={styles.h3}>{t('record.unlinkedTitle')}</h2>
+              {unlinkedTakes.map((take) => (
+                <TakeItemRow key={take.id} take={take} no={detailNumbers.get(take.id) ?? 1} open={Boolean(detailSongId) && openTake === take.id}
+                  onToggle={toggleTake} picks={picks} onCompleted={replaceDetailTake} onDeleted={removeDetailTake} />
+              ))}
+            </section>
+          )}
         </section>
       </div>
     </AppShell>

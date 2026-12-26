@@ -6,8 +6,8 @@ const { COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixt
 const date = '2026-12-10';
 const PAGES = [
   ['HOME', 'index.html', '#modes li:nth-child(2)'],
-  ['TRAILS', 'log.html', '#daySessions textarea'],
-  ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord textarea'],
+  ['TRAILS', 'log.html', '#daySessions .take-row'],
+  ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord .take-row'],
   ['PRACTICE', 'chords.html', '[data-testid=practice-laps]'],
   ['FEED', 'community.html', '#communityPostsRow'],
   ['LOGS', 'community.html#logs', '[data-align-group="scope:center-y"]'],
@@ -28,13 +28,16 @@ for (const [name, path, ready] of PAGES) test('G02 글자 200% ' + name, async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date(date + 'T03:00:00Z'));
   const song = { ...STATES.userData.songs[0], title: 'Sunny' };
-  const session = { date, id: 'sun', songId: song.id, videoId: song.videoId, songTitle: 'Sunny', seconds: 1500, minutes: 25, loops: 13, takes: [], memo: '' };
+  const session = { date, id: 'sun', songId: song.id, videoId: song.videoId, songTitle: 'Sunny', seconds: 1500, minutes: 25, loops: 13, memo: '' };
+  // 펼친 테이크까지 검사한다
+  const takes = name !== 'PLAYER' && name !== 'TRAILS' ? [] : [{ id: 'tk', sessionId: 'sun', recordedAt: date + 'T01:00:00Z', durationSec: 31, mime: 'audio/webm', storage: 'supabase', storageKey: 'tk', memo: '' }];
   await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes(),
-    songDetail: { song, sessions: [session], takes: [] },
-    sessions: { summary: { thisWeekSeconds: 1500, thisMonthSeconds: 1500 }, calendar: [{ date, totalSeconds: 1500, level: 2 }], sessions: [session] } });
+    songDetail: { song, sessions: [session], takes },
+    sessions: { summary: { thisWeekSeconds: 1500, thisMonthSeconds: 1500 }, calendar: [{ date, totalSeconds: 1500, level: 2 }], sessions: [{ ...session, takes }] } });
   await page.goto('/' + path);
   if (name === 'PRACTICE') await page.getByRole('button', { name: /^CORE/ }).click();
   await expect(page.locator(ready).first()).toBeVisible();
+  if (name === 'PLAYER' || name === 'TRAILS') await page.locator('.take-head').first().click();
   await doubleText(page);
   const result = await page.evaluate(() => {
     // 자체 스크롤 영역 안의 내용은 페이지 넘침이 아니다

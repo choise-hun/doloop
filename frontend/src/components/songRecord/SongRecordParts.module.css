@@ -1,349 +1,250 @@
-/* frontend/src/components/songRecord/SongRecordParts.module.css */
-.panel {
-  background: var(--paper);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  box-shadow: var(--card-shadow);
-  padding: 20px;
+/* frontend/src/components/songRecord/SongRecordParts.module.css — 시안 .hh3·.tkr·.tkh·.tx·.tc·.cmpb (DCR-2) */
+.record {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   min-width: 0;
 }
 
-.headRow {
+.recordHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.h3 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.meta {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sessionTakes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--seam-hairline);
-}
-
-.takesList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.timelineList {
-  display: flex;
-  flex-direction: column;
   gap: 12px;
+  min-height: 48px;
 }
 
-.takeRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.recordHead h2 {
+  margin: 0;
+  font-size: 14px;
 }
 
-.takeMeta {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink);
-}
-
-.takeAudio {
-  width: 100%;
-  height: 36px;
-  margin-top: 4px;
-}
-
-.ghostMini {
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  min-height: 34px;
-  padding: 0 14px;
-  border-radius: var(--radius-block);
-  border: 1px solid var(--seam-hairline);
-  background: var(--bg);
-  color: var(--ink);
-  cursor: pointer;
-  text-decoration: none;
+.recordHead a {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  white-space: nowrap;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 800;
+  text-decoration: none;
 }
 
-.ghostMini:disabled {
+.recordHead a > span {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.note,
+.empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.empty {
+  padding: 14px 0;
+}
+
+.textBtn {
+  align-self: flex-start;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.textBtn[aria-pressed="true"] {
+  color: var(--point-text);
+}
+
+/* 머리 오른쪽 끝의 비교·완료 */
+.textBtn[aria-pressed] {
+  text-align: right;
+}
+
+/* 비교 */
+.compareHint {
+  margin: 0;
+  padding: 14px 12px;
+  border-radius: var(--radius-block);
+  background: var(--select-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.compareArea {
+  padding: 8px 0 16px;
+}
+
+/* 테이크 한 줄. 경계선은 다음 줄의 윗선 하나뿐이다 */
+.takeRow + .takeRow {
+  border-top: 1px solid var(--line);
+}
+
+.takeHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.takeHead > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.takeHead b {
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.takeHead small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.takeHead em {
+  flex: none;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.takeHead[aria-expanded="true"] em {
+  color: var(--ink);
+}
+
+.pickMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.pickMark[data-on] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.takeBody {
+  padding-bottom: 12px;
+}
+
+.takeWave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+}
+
+.takeWave > svg {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+}
+
+.takeWave > small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.takeKeys {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+}
+
+.takeKeys > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.skipKey,
+.playKey {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.skipKey {
+  width: 48px;
+  height: 48px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.skipKey:hover:not(:disabled) {
+  background: var(--select-bg);
+}
+
+.skipKey:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-/* 타임라인 (<progress>) */
-.tlRow {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--seam-hairline);
-}
-
-.tlMeta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-}
-
-.tlBar {
-  width: 100%;
-  height: 8px;
-  border-radius: var(--radius-card);
-  border: 0;
-  background: var(--line);
-}
-
-/* A/B 비교 패널 */
-.abSlots {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-@media (max-width: 640px) {
-  .abSlots {
-    grid-template-columns: 1fr;
-  }
-}
-
-.abSlot {
-  background: var(--panel-frosted);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.checkLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.empty {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
-}
-
-/* 연습 화면 #songRecord 레이아웃 */
-.srWrap {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.srHeadRow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.srHeadLeft {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.srUnlinked {
-  gap: 12px;
-}
-
-.srAbHint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.tlMoreRow {
-  display: flex;
-  align-items: center;
-  padding-top: 8px;
-}
-
-/* UI-2: 세션 커버리지 게이지 바 */
-.tlCoverageBar {
-  width: 100%;
-  height: 8px;
-  border-radius: var(--radius-card);
-  border: 0;
-  background: var(--line);
-  position: relative;
-  overflow: hidden;
-}
-
-.tlCoverageComplete {
-  background: var(--good);
-}
-
-.tlCoverageInProgress {
-  background: repeating-linear-gradient(
-    45deg,
-    var(--surface3),
-    var(--surface3) 6px,
-    var(--surface2) 6px,
-    var(--surface2) 12px
-  );
-}
-
-/* UI-2: 아코디언 버튼 및 상세 파트 목록 */
-.btnAccordion {
-  align-self: flex-start;
-  margin-top: 4px;
-  min-height: 26px;
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-  border-radius: var(--radius-block);
-}
-
-.tlPartStats {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px;
-  background: var(--panel-frosted);
-  border: 1px solid var(--seam-hairline);
-  border-radius: var(--radius-block);
-  margin-top: 6px;
-}
-
-.partList {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.partItem {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  gap: 8px;
-}
-
-.partName {
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.partRange {
-  font-family: var(--font-mono);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.partDuration {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.partBadge {
-  font-size: 12px;
-  color: var(--good);
-  font-weight: 700;
-}
-
-.partEmpty {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* UI-2: 테이크 AB 셀렉트 및 완료 토글 버튼 */
-.takeRow .abSelect {
-  /* AS-2: AppSelect 기본 .trigger(width 100%·44px·14px)를 번들 순서와 무관하게 덮는다(명시도 0,2,0). 목록 항목은 44px 그대로 */
-  flex: none;
-  width: auto;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--surface);
-  font-size: 12px;
-}
-
-.btnComplete {
-  min-height: 28px;
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
-  border-radius: var(--radius-block);
-}
-
-.btnCompleted {
+.playKey {
+  width: 56px;
+  height: 56px;
   background: var(--accent);
   color: var(--accent-ink);
-  border-color: var(--accent);
 }
 
-.btnDelete {
-  min-height: 28px;
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
-  color: var(--bad);
-  border-radius: var(--radius-block);
+.playKey svg {
+  fill: currentColor;
 }
 
-.playerTakeSummary { display: none; }
-
-:global(#songRecord) .takeMeta { display: none; }
-
-:global(#songRecord) .playerTakeSummary {
-  display: grid;
-  order: -1;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-}
-
-.playerTakeSummary time,
-.playerTakeSummary > span {
+.takeError,
+.takeNote {
+  margin: 8px 0 0;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  text-align: center;
 }
 
-.playerTakeSummary strong { overflow-wrap: anywhere; }
+.takeError {
+  color: var(--bad);
+}

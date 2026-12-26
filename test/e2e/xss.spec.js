@@ -2,7 +2,6 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
 const { mockApp } = require('./support/mock-app');
-const { pickOptionAt } = require('./support/app-select');
 
 // 3.1 XSS 페이로드 4종
 const PAYLOADS = {
@@ -295,9 +294,9 @@ test('E3 기록 화면(log.html) 기록 탭·세션 목록·녹음 URL', async (
   const sessionTitle = page.locator('.session-title');
   await expect(sessionTitle.first()).toContainText('<img src=x onerror="window.__xss=1">');
 
-  // 듣기 버튼 클릭
-  const playBtn = page.locator('.take-row button', { hasText: '▶ 듣기' });
-  await playBtn.first().click();
+  // 테이크를 펼쳐 재생
+  await page.locator('.take-head').first().click();
+  await page.locator('.take-row .btnPlay').click();
 
   // audio 태그의 src가 javascript: 가 아닌지 확인
   const audios = page.locator('.take-row audio');
@@ -334,15 +333,13 @@ test('E5 곡 상세 화면(log.html?song=...) 타임라인 및 A/B 비교', asyn
   const detailTitle = page.locator('#detailTitle');
   await expect(detailTitle).toHaveText(PAYLOADS.P_IMG);
 
-  // A/B 비교 녹음 2개 선택
-  const selects = page.locator('.ab-select');
-  await expect(selects).toHaveCount(2);
-  await pickOptionAt(page, selects.nth(0), 'a');
-  await pickOptionAt(page, selects.nth(1), 'b');
-
-  // A/B 패널 표시 및 라벨 확인
-  const abPanel = page.locator('#abPanel');
-  await expect(abPanel).toBeVisible();
+  // 비교할 녹음 2개 선택
+  const takes = page.locator('.take-head');
+  await expect(takes).toHaveCount(2);
+  await page.locator('#detailCompareBtn').click();
+  await takes.nth(0).click();
+  await takes.nth(1).click();
+  await expect(page.locator('[data-slot]')).toHaveCount(2);
 
   await assertNoXssOrCsp(page);
 });

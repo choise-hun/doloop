@@ -6,8 +6,8 @@ const { blankDoubleLines } = require('../support/line-scan');
 
 const PAGES = [
   ['HOME', 'index.html', '#discover [data-row]'],
-  ['TRAILS', 'log.html', '#daySessions textarea'],
-  ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord textarea'],
+  ['TRAILS', 'log.html', '#daySessions .take-row'],
+  ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord .take-row'],
   ['PRACTICE', 'chords.html', '[data-testid=practice-laps]'],
   ['FEED', 'community.html', '#communityPostsRow'],
   ['LOGS', 'community.html#logs', '#episodeFeed article'],
@@ -20,13 +20,16 @@ async function open(page, [name, path, ready], width) {
   const date = '2026-12-10';
   await page.clock.setFixedTime(new Date(date + 'T03:00:00Z'));
   const song = { ...STATES.userData.songs[0], title: 'Sunny' };
-  const session = { date, id: 'sun', songId: song.id, videoId: song.videoId, songTitle: 'Sunny', seconds: 1500, minutes: 25, loops: 13, takes: [], memo: '' };
+  const session = { date, id: 'sun', songId: song.id, videoId: song.videoId, songTitle: 'Sunny', seconds: 1500, minutes: 25, loops: 13, memo: '' };
+  // 펼친 테이크까지 검사한다
+  const takes = name !== 'PLAYER' && name !== 'TRAILS' ? [] : [{ id: 'tk', sessionId: 'sun', recordedAt: date + 'T01:00:00Z', durationSec: 31, mime: 'audio/webm', storage: 'supabase', storageKey: 'tk', memo: '' }];
   await mockApp(page, name === '진행 모음' ? STATES.guest : { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes(),
-    songDetail: { song, sessions: [session], takes: [] },
-    sessions: { summary: { thisWeekSeconds: 1500, thisMonthSeconds: 1500 }, calendar: [{ date, totalSeconds: 1500, level: 2 }], sessions: [session] } });
+    songDetail: { song, sessions: [session], takes },
+    sessions: { summary: { thisWeekSeconds: 1500, thisMonthSeconds: 1500 }, calendar: [{ date, totalSeconds: 1500, level: 2 }], sessions: [{ ...session, takes }] } });
   await page.goto('/' + path);
   if (name === 'PRACTICE') await page.getByRole('button', { name: /^CORE/ }).click();
   await expect(page.locator(ready).first()).toBeVisible();
+  if (name === 'PLAYER' || name === 'TRAILS') await page.locator('.take-head').first().click();
 }
 
 for (const target of PAGES) for (const width of [390, 1280]) {
