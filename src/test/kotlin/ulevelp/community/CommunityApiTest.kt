@@ -124,7 +124,7 @@ class CommunityApiTest {
         assertTrue(res.status == HttpStatusCode.Created || res.status == HttpStatusCode.OK, res.bodyAsText())
         val id = json(res.bodyAsText())["song"]!!.jsonObject["id"]!!.jsonPrimitive.content
         val cats = categoryIds.joinToString(",") { "\"$it\"" }
-        val upd = send(HttpMethod.Patch, "/api/v1/songs/$id", token, """{"memo":"$SECRET_MEMO","categoryIds":[$cats]}""")
+        val upd = send(HttpMethod.Patch, "/api/v1/songs/$id", token, """{"title":"$USER_TITLE $i","artist":"Private Artist","memo":"$SECRET_MEMO","categoryIds":[$cats]}""")
         assertEquals(HttpStatusCode.OK, upd.status, upd.bodyAsText())
         return id
     }
@@ -172,6 +172,7 @@ class CommunityApiTest {
         assertFalse(body.contains("@example.com"), "이메일이 공개됨: $body")
         assertFalse(body.contains("\"displayName\""), "display_name 키가 공개됨: $body")
         assertFalse(body.contains(PRIVATE_NICK), "닉네임(display_name)이 공개됨: $body")
+        assertFalse(body.contains("Private Artist"))
         assertFalse(body.contains("\"memo\""), "memo 키가 공개됨: $body")
         for (e in extra) assertFalse(body.contains(e), "'$e'가 공개됨: $body")
     }

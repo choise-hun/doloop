@@ -74,6 +74,8 @@ object ProfilesTable : Table("profiles") {
  * 3. songs (연습 곡 - 노션: 연습 곡 DB)
  */
 object SongsTable : Table("songs") {
+    val titleSource = text("title_source").nullable()
+    val artistConfirmed = bool("artist_confirmed").default(false)
     val id = uuid("id").autoGenerate()
     val userId = uuid("user_id").references(UsersTable.id, onDelete = ReferenceOption.CASCADE)
     val title = text("title")

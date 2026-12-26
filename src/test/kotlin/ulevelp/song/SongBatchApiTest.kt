@@ -243,7 +243,7 @@ class SongBatchApiTest {
     }
 
     @Test
-    fun `T1-6 videos list 실패 시 oEmbed로 제목·아티스트를 채워 등록한다`() = testApplication {
+    fun `T1-6 videos list 실패 시 oEmbed로 제목·채널을 채워 등록한다`() = testApplication {
         val youtube = FakeChannelClient(fail = true)
         val meta = FakeVideoMetaClient(VideoMeta("oEmbed Title", "oEmbed Channel"))
         app(youtube, meta)
@@ -254,9 +254,12 @@ class SongBatchApiTest {
         assertEquals(setOf(vid(1), vid(2)), meta.calls.toSet())
         val rows = songRows(u.id)
         assertEquals("oEmbed Title", rows.getValue(vid(1))[SongsTable.title])
-        assertEquals("oEmbed Channel", rows.getValue(vid(1))[SongsTable.artist])
+        assertEquals("", rows.getValue(vid(1))[SongsTable.artist])
+        assertEquals("youtube", rows.getValue(vid(1))[SongsTable.titleSource])
+        assertEquals(true, rows.getValue(vid(1))[SongsTable.artistConfirmed])
         val cached = transaction(db) { VideoTitlesTable.selectAll().where { VideoTitlesTable.videoId eq vid(1) }.single() }
         assertEquals("oEmbed Title", cached[VideoTitlesTable.title])
+        assertEquals("oEmbed Channel", cached[VideoTitlesTable.author])
     }
 
     @Test
@@ -270,7 +273,11 @@ class SongBatchApiTest {
         assertEquals(listOf(vid(2)), meta.calls.toList())
         val rows = songRows(u.id)
         assertEquals("Data Title", rows.getValue(vid(1))[SongsTable.title])
-        assertEquals("Data Channel", rows.getValue(vid(1))[SongsTable.artist])
+        assertEquals("", rows.getValue(vid(1))[SongsTable.artist])
+        val channel = transaction(db) {
+            VideoTitlesTable.selectAll().where { VideoTitlesTable.videoId eq vid(1) }.single()[VideoTitlesTable.author]
+        }
+        assertEquals("Data Channel", channel)
         assertEquals(SongService.UNTITLED, rows.getValue(vid(2))[SongsTable.title])
         assertEquals("", rows.getValue(vid(2))[SongsTable.artist])
     }

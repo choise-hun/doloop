@@ -90,6 +90,7 @@ class NotionPullAndEnableApiTest {
             StorageTrashTable.deleteAll()
             TakesTable.deleteAll()
             SessionsTable.deleteAll()
+            VideoTitlesTable.deleteAll()
             SongsTable.deleteAll()
             ProfilesTable.deleteAll()
             UsersTable.deleteAll()
@@ -373,6 +374,8 @@ class NotionPullAndEnableApiTest {
 
             val n1Song = songs.single { it[SongsTable.videoId] == "dQw4w9WgXcQ" }
             assertEquals("Autumn Leaves", n1Song[SongsTable.title])
+            assertNull(n1Song[SongsTable.titleSource])
+            assertFalse(n1Song[SongsTable.artistConfirmed])
 
             val sessions = SessionsTable.selectAll().where { SessionsTable.userId eq userA }.toList()
             assertEquals(1, sessions.size)
@@ -613,13 +616,19 @@ class NotionPullAndEnableApiTest {
             NotionSyncTable.update({ NotionSyncTable.userId eq userA }) {
                 it[lastPullAt] = tenMinutesAgo
             }
+            VideoTitlesTable.insert {
+                it[videoId] = "dQw4w9WgXcQ"
+                it[title] = "Updated"
+                it[author] = "Updated Channel"
+            }
         }
 
         // FakeNotionClient에서 N1 상태="완료", 곡 메모="노션에서 수정", S1 세션 메모="세션 노션 메모" 반환
         val n1Updated = buildNotionSongPage(
             pageId = n1PageId,
             videoId = "dQw4w9WgXcQ",
-            title = "Autumn Leaves",
+            title = "Updated",
+            artist = "Updated Channel",
             status = "완료",
             memo = "노션에서 수정"
         )
@@ -670,6 +679,10 @@ class NotionPullAndEnableApiTest {
             val song = SongsTable.selectAll().where { (SongsTable.userId eq userA) and (SongsTable.videoId eq "dQw4w9WgXcQ") }.single()
             assertEquals("done", song[SongsTable.status])
             assertEquals("노션에서 수정", song[SongsTable.memo])
+            assertEquals("Updated", song[SongsTable.title])
+            assertEquals("youtube", song[SongsTable.titleSource])
+            assertEquals("", song[SongsTable.artist])
+            assertTrue(song[SongsTable.artistConfirmed])
 
             val session = SessionsTable.selectAll().where { SessionsTable.userId eq userA }.single()
             assertEquals("세션 노션 메모", session[SessionsTable.memo])

@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import org.jetbrains.exposed.sql.*
+import org.jetbrains.exposed.sql.statements.UpdateBuilder
 import org.jetbrains.exposed.sql.vendors.ForUpdateOption
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
@@ -36,6 +37,7 @@ data class SongDto(
     val id: String,
     val title: String,
     val artist: String,
+    val channel: String,
     val status: String,
     val statusCode: String,
     val videoId: String?,
@@ -141,7 +143,8 @@ data class UpdateSongInput(
     val memo: String?,
     val title: String?,
     // null이면 그대로, 값이 있으면 통째로 교체(빈 목록 = 전부 해제)
-    val categoryIds: List<UUID>? = null
+    val categoryIds: List<UUID>? = null,
+    val artist: String? = null
 )
 
 data class LocalSongItem(
@@ -194,7 +197,7 @@ class SongService(
         DateTimeFormatter.ISO_INSTANT.format(dt.toInstant())
 
     private fun Transaction.loadSongDto(userId: UUID, songId: UUID? = null, videoId: String? = null): SongDto? {
-        val query = SongsTable.selectAll().where { SongsTable.userId eq userId }
+        val query = songsWithChannel().selectAll().where { SongsTable.userId eq userId }
         if (songId != null) {
             query.andWhere { SongsTable.id eq songId }
         }
@@ -223,7 +226,7 @@ class SongService(
     }
 
     private fun Transaction.loadList(userId: UUID, statusCode: String?): List<SongDto> {
-        val query = SongsTable.selectAll().where { SongsTable.userId eq userId }
+        val query = songsWithChannel().selectAll().where { SongsTable.userId eq userId }
         if (statusCode != null) {
             query.andWhere { SongsTable.status eq statusCode }
         }
@@ -300,6 +303,7 @@ class SongService(
                 if (existing[songId] != trimmed) {
                     SongsTable.update({ (SongsTable.id eq songId) and (SongsTable.userId eq userId) }) {
                         it[title] = trimmed
+                        it[titleSource] = "user"
                     }
                     changed = true
                 }
@@ -321,7 +325,7 @@ class SongService(
     suspend fun getDetail(userId: UUID, songId: UUID): SongDetailResponse {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            val songRow = SongsTable.selectAll()
+            val songRow = songsWithChannel().selectAll()
                 .where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
                 .singleOrNull() ?: throw NotFoundException("곡을 찾을 수 없습니다.")
 
@@ -373,6 +377,16 @@ class SongService(
         }
     }
 
+    private fun cacheTitle(id: String, meta: VideoMeta?): String? {
+        if (meta != null) VideoTitlesTable.insertIgnore {
+            it[videoId] = id
+            it[title] = meta.title.take(300)
+            it[author] = meta.author.take(200)
+        }
+        return VideoTitlesTable.select(VideoTitlesTable.title).where { VideoTitlesTable.videoId eq id }
+            .singleOrNull()?.get(VideoTitlesTable.title)
+    }
+
     suspend fun create(userId: UUID, input: CreateSongInput): CreateSongResult {
         val database = requireDb()
 
@@ -384,16 +398,11 @@ class SongService(
             return CreateSongResult(song = existing, created = false)
         }
 
-        // 2. 트랜잭션 밖: title이 빈 문자열이면 oEmbed 조회
-        val finalTitle: String
-        val finalArtist: String
-        if (input.title.isEmpty()) {
-            val meta = videoMetaClient.fetch(input.videoId)
-            finalTitle = meta?.title ?: UNTITLED
-            finalArtist = input.artist.ifEmpty { meta?.author ?: "" }
-        } else {
-            finalTitle = input.title
-            finalArtist = input.artist
+        val cached = DatabaseFactory.dbQuery(database) {
+            VideoTitlesTable.select(VideoTitlesTable.videoId).where { VideoTitlesTable.videoId eq input.videoId }.any()
+        }
+        val meta = if (cached) null else kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+            videoMetaClient.fetch(input.videoId)
         }
 
         // 3. 트랜잭션 B: 곡 한도(티어) 확인 후 insertIgnore. 프로필 잠금으로 동시 등록도 한도를 넘지 않는다
@@ -403,12 +412,15 @@ class SongService(
                 return@dbQuery CreateSongResult(song = it, created = false) // 그 사이 등록됨: 새 곡이 아니라 한도를 쓰지 않는다
             }
             requireSongSlots(ctx, 1)
+            val finalTitle = cacheTitle(input.videoId, meta) ?: input.title.ifBlank { UNTITLED }
             val newId = UUID.randomUUID()
             val insertedCount = SongsTable.insertIgnore {
                 it[id] = newId
                 it[SongsTable.userId] = userId
                 it[title] = finalTitle
-                it[artist] = finalArtist
+                it[artist] = ""
+                it[titleSource] = "youtube"
+                it[artistConfirmed] = true
                 it[videoId] = input.videoId
                 it[rate] = input.rate
                 it[a] = input.a
@@ -417,7 +429,7 @@ class SongService(
 
             if (insertedCount == 1) {
                 OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
-                val row = SongsTable.selectAll().where { SongsTable.id eq newId }.single()
+                val row = songsWithChannel().selectAll().where { SongsTable.id eq newId }.single()
                 CreateSongResult(song = rowToDto(row, 0L, emptyList()), created = true)
             } else {
                 val song = loadSongDto(userId = userId, videoId = input.videoId)
@@ -430,20 +442,24 @@ class SongService(
     suspend fun update(userId: UUID, songId: UUID, input: UpdateSongInput): SongDto {
         val database = requireDb()
         return DatabaseFactory.dbQuery(database) {
-            val songFieldsChanged = input.statusCode != null || input.memo != null || input.title != null
-            val found = if (songFieldsChanged) {
+            val current = SongsTable.select(SongsTable.title)
+                .where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
+                .forUpdate().singleOrNull() ?: throw NotFoundException("곡을 찾을 수 없습니다.")
+            val changedTitle = input.title?.takeIf { it != current[SongsTable.title] }
+            val songFieldsChanged = input.statusCode != null || input.memo != null || changedTitle != null || input.artist != null
+            if (songFieldsChanged) {
                 SongsTable.update({ (SongsTable.id eq songId) and (SongsTable.userId eq userId) }) {
                     if (input.statusCode != null) it[status] = input.statusCode
                     if (input.memo != null) it[memo] = input.memo
-                    if (input.title != null) it[title] = input.title
-                } > 0
-            } else {
-                SongsTable.selectAll()
-                    .where { (SongsTable.id eq songId) and (SongsTable.userId eq userId) }
-                    .count() > 0L
-            }
-            if (!found) {
-                throw NotFoundException("곡을 찾을 수 없습니다.")
+                    if (changedTitle != null) {
+                        it[title] = changedTitle
+                        it[titleSource] = "user"
+                    }
+                    if (input.artist != null) {
+                        it[artist] = input.artist.trim()
+                        it[artistConfirmed] = true
+                    }
+                }
             }
 
             if (input.categoryIds != null) {
@@ -569,8 +585,10 @@ class SongService(
                 val insCount = SongsTable.insertIgnore {
                     it[id] = newId
                     it[SongsTable.userId] = userId
-                    it[title] = meta?.title ?: UNTITLED
-                    it[artist] = meta?.author ?: ""
+                    it[title] = cacheTitle(item.videoId, meta) ?: UNTITLED
+                    it[artist] = ""
+                    it[titleSource] = "youtube"
+                    it[artistConfirmed] = true
                     it[videoId] = item.videoId
                     it[pos] = item.pos
                     it[a] = item.a
@@ -692,7 +710,9 @@ class SongService(
                     it[id] = newId
                     it[SongsTable.userId] = userId
                     it[title] = meta?.title?.takeIf { t -> t.isNotBlank() } ?: UNTITLED
-                    it[artist] = meta?.author.orEmpty()
+                    it[artist] = ""
+                    it[titleSource] = "youtube"
+                    it[artistConfirmed] = true
                     it[SongsTable.videoId] = videoId
                 }
                 OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
@@ -772,7 +792,7 @@ class SongService(
     /** [ids] 순서대로 곡 DTO(연습 시간·분류 포함) */
     private fun Transaction.loadSongsByIds(userId: UUID, ids: List<UUID>): List<SongDto> {
         if (ids.isEmpty()) return emptyList()
-        val rows = SongsTable.selectAll()
+        val rows = songsWithChannel().selectAll()
             .where { (SongsTable.userId eq userId) and (SongsTable.id inList ids) }
             .associateBy { it[SongsTable.id] }
         val sumExpr = SessionsTable.seconds.sum()
@@ -919,6 +939,7 @@ class SongService(
             id = row[SongsTable.id].toString(),
             title = row[SongsTable.title],
             artist = row[SongsTable.artist],
+            channel = row.getOrNull(VideoTitlesTable.author).orEmpty(),
             status = statusLabel,
             statusCode = statusCode,
             videoId = videoId,
@@ -1059,5 +1080,32 @@ class SongService(
                 date = date
             )
         }
+    }
+}
+
+internal fun songsWithChannel() = SongsTable.leftJoin(VideoTitlesTable,
+    { SongsTable.videoId }, { VideoTitlesTable.videoId })
+
+// CSV·외부 동기화에서 바뀐 필드만 다시 판정한다. 같은 값의 사용자 확인은 보존한다.
+internal fun UpdateBuilder<*>.externalSongValues(old: ResultRow?, videoId: String?, title: String, artist: String) {
+    val titleChanged = old?.get(SongsTable.title) != title
+    val artistChanged = old?.get(SongsTable.artist) != artist
+    if (!titleChanged && !artistChanged) return
+    val video = videoId?.let { id ->
+        VideoTitlesTable.selectAll().where { VideoTitlesTable.videoId eq id }.singleOrNull()
+    }
+    val available = video?.takeIf { it[VideoTitlesTable.isAvailable] }
+    if (titleChanged) {
+        this[SongsTable.title] = title
+        this[SongsTable.titleSource] = when {
+            video == null -> null
+            available?.get(VideoTitlesTable.title) == title -> "youtube"
+            else -> "user"
+        }
+    }
+    if (artistChanged) {
+        val channel = available?.get(VideoTitlesTable.author)?.trim().orEmpty()
+        this[SongsTable.artist] = if (channel.isNotEmpty() && channel == artist.trim()) "" else artist
+        this[SongsTable.artistConfirmed] = video != null
     }
 }

@@ -997,7 +997,9 @@ class CommunityService(
                     it[id] = newId
                     it[SongsTable.userId] = userId
                     it[title] = item.title ?: SongService.UNTITLED
-                    it[artist] = item.artist.orEmpty()
+                    it[artist] = ""
+                    it[titleSource] = "youtube"
+                    it[artistConfirmed] = true
                     it[videoId] = item.videoId
                     it[a] = src[SharedFolderItemsTable.a]
                     it[b] = src[SharedFolderItemsTable.b]
@@ -1040,7 +1042,9 @@ class CommunityService(
                 it[SongsTable.userId] = userId
                 it[videoId] = input.videoId
                 it[title] = meta?.get(VideoTitlesTable.title) ?: SongService.UNTITLED
-                it[artist] = meta?.get(VideoTitlesTable.author).orEmpty()
+                it[artist] = ""
+                it[titleSource] = "youtube"
+                it[artistConfirmed] = true
                 it[a] = input.a
                 it[b] = input.b
                 it[rate] = input.rate
@@ -1052,7 +1056,7 @@ class CommunityService(
             }
             OutboxRepository.enqueueIfSyncEnabled(userId, "song", newId, "upsert")
             if (ownerId != userId) recordPick(userId, input.videoId, input.sourceKind, input.folderId, input.postId)
-            val row = SongsTable.selectAll().where { SongsTable.id eq newId }.single()
+            val row = songsWithChannel().selectAll().where { SongsTable.id eq newId }.single()
             CreateSongResult(songService.rowToDto(row, 0L, emptyList()), true)
         }
     }
@@ -1090,7 +1094,7 @@ class CommunityService(
     }
 
     private fun Transaction.existingPickedSong(userId: UUID, videoId: String): SongDto? {
-        val row = SongsTable.selectAll().where { (SongsTable.userId eq userId) and (SongsTable.videoId eq videoId) }
+        val row = songsWithChannel().selectAll().where { (SongsTable.userId eq userId) and (SongsTable.videoId eq videoId) }
             .singleOrNull() ?: return null
         val songId = row[SongsTable.id]
         val total = SessionsTable.seconds.sum()

@@ -83,6 +83,7 @@ class ExportImportApiTest {
         transaction(db) {
             TakesTable.deleteAll()
             SessionsTable.deleteAll()
+            VideoTitlesTable.deleteAll()
             SongsTable.deleteAll()
             NotesTable.deleteAll()
             SyncOutboxTable.deleteAll()
@@ -319,6 +320,8 @@ class ExportImportApiTest {
                 it[userId] = userA
                 it[title] = "RoundTrip Song"
                 it[artist] = "RoundTrip Artist"
+                it[titleSource] = "user"
+                it[artistConfirmed] = true
                 it[status] = "practicing"
                 it[videoId] = "dQw4w9WgXcQ"
                 it[pos] = BigDecimal("10.5")
@@ -403,6 +406,22 @@ class ExportImportApiTest {
         }
         val exportZipBytes = exportRes.bodyAsBytes()
 
+        // V13 동일한 계정에 다시 가져와도 직접 지정한 출처를 잃지 않는다.
+        val ownPreview = client.uploadZipFile(tokenA, exportZipBytes)
+        val ownToken = Json.parseToJsonElement(ownPreview.bodyAsText()).jsonObject.getValue("previewToken").jsonPrimitive.content
+        val ownImport = client.post("/api/v1/import/notion/confirm") {
+            header(HttpHeaders.Authorization, "Bearer $tokenA")
+            contentType(ContentType.Application.Json)
+            setBody("""{"previewToken":"$ownToken"}""")
+        }
+        assertEquals(HttpStatusCode.OK, ownImport.status)
+        transaction(db) {
+            val own = SongsTable.selectAll().single()
+            assertEquals("user", own[SongsTable.titleSource])
+            assertTrue(own[SongsTable.artistConfirmed])
+            assertEquals("RoundTrip Artist", own[SongsTable.artist])
+        }
+
         // B 토큰으로 미리보기
         val previewRes = client.uploadZipFile(tokenB, exportZipBytes)
         assertEquals(HttpStatusCode.OK, previewRes.status)
@@ -441,6 +460,8 @@ class ExportImportApiTest {
         val bSong = bSongs[0]
         assertEquals("RoundTrip Song", bSong[SongsTable.title])
         assertEquals("RoundTrip Artist", bSong[SongsTable.artist])
+        assertNull(bSong[SongsTable.titleSource])
+        assertFalse(bSong[SongsTable.artistConfirmed])
         assertEquals("practicing", bSong[SongsTable.status])
         assertEquals(BigDecimal("38.0"), bSong[SongsTable.a])
         assertEquals(BigDecimal("55.2"), bSong[SongsTable.b])
@@ -533,6 +554,13 @@ class ExportImportApiTest {
             )
         )
 
+        transaction(db) {
+            VideoTitlesTable.insert {
+                it[videoId] = "dQw4w9WgXcQ"
+                it[title] = "Test Song"
+                it[author] = "Artist"
+            }
+        }
         // 1회차
         val p1 = client.uploadZipFile(tokenB, zipBytes)
         val token1 = Json.parseToJsonElement(p1.bodyAsText()).jsonObject["previewToken"]!!.jsonPrimitive.content
@@ -544,6 +572,10 @@ class ExportImportApiTest {
 
         val practiced = OffsetDateTime.parse("2026-10-30T05:32:00Z")
         transaction(db) {
+            val song = SongsTable.selectAll().single()
+            assertEquals("youtube", song[SongsTable.titleSource])
+            assertEquals("", song[SongsTable.artist])
+            assertTrue(song[SongsTable.artistConfirmed])
             assertNull(SessionsTable.selectAll().single()[SessionsTable.lastPracticedAt])
             SessionsTable.update({ SessionsTable.userId eq userB }) { it[lastPracticedAt] = practiced }
         }

@@ -113,6 +113,37 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
+    fun `V1 V30 classifies only matching available metadata`() {
+        DatabaseFactory.createDataSource(isolatedMigrationTestConfig()).use { source ->
+            Flyway.configure().dataSource(source).target("29").load().migrate()
+            val uid = UUID.randomUUID()
+            source.connection.use { conn ->
+                conn.createStatement().use { st ->
+                    st.execute("INSERT INTO users(id,email) VALUES ('$uid','v30@example.test')")
+                    st.execute("""
+                        INSERT INTO video_titles(video_id,title,author,is_available) VALUES
+                        ('v3000000001','A','Channel',true), ('v3000000002','B','Channel',true),
+                        ('v3000000004','D','Channel',false)
+                    """)
+                    st.execute("""
+                        INSERT INTO songs(user_id,video_id,title,artist) VALUES
+                        ('$uid','v3000000001','A',' Channel '), ('$uid','v3000000002','Mine','Other'),
+                        ('$uid','v3000000003','C','Channel'), ('$uid','v3000000004','D','Channel')
+                    """)
+                }
+                conn.commit()
+            }
+            assertEquals(1, DatabaseFactory.migrate(source).migrationsExecuted)
+            transaction(DatabaseFactory.connect(source)) {
+                val rows = SongsTable.selectAll().orderBy(SongsTable.videoId).toList()
+                assertEquals(listOf("youtube", null, null, null), rows.map { it[SongsTable.titleSource] })
+                assertEquals(listOf("", "Other", "Channel", "Channel"), rows.map { it[SongsTable.artist] })
+                assertEquals(listOf(true, false, false, false), rows.map { it[SongsTable.artistConfirmed] })
+            }
+        }
+    }
+
+    @Test
     fun videoTitlesUpgradeUsesOriginalFetchTime() {
         DatabaseFactory.createDataSource(isolatedMigrationTestConfig()).use { source ->
             Flyway.configure().dataSource(source).target("16").load().migrate()
@@ -126,7 +157,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(13, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V29
+            assertEquals(14, DatabaseFactory.migrate(source).migrationsExecuted) // V17 through V30
             transaction(DatabaseFactory.connect(source)) {
                 val video = VideoTitlesTable.selectAll().single()
                 assertTrue(video[VideoTitlesTable.isAvailable])
@@ -152,7 +183,7 @@ class DatabaseMigrationAndIntegrityTest {
                 }
                 conn.commit()
             }
-            assertEquals(8, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V29
+            assertEquals(9, DatabaseFactory.migrate(source).migrationsExecuted) // V22 through V30
             source.connection.use { conn ->
                 conn.createStatement().use { st ->
                     st.executeQuery("SELECT mime, storage_key, user_id FROM note_files WHERE id = '$existing'").use { rs ->
@@ -184,9 +215,9 @@ class DatabaseMigrationAndIntegrityTest {
     }
 
     @Test
-    fun `Flyway V1__init to V29__playlist_link_expiry migrations apply cleanly and create all domain tables`() {
-        assertEquals("29", targetSchemaVersion)
-        assertTrue(migrationsExecutedCount >= 29, "V1__init.sql ~ V29__playlist_link_expiry.sql migrations must have executed")
+    fun `Flyway V1__init to V30__song_value_source migrations apply cleanly and create all domain tables`() {
+        assertEquals("30", targetSchemaVersion)
+        assertTrue(migrationsExecutedCount >= 30, "V1__init.sql ~ V30__song_value_source.sql migrations must have executed")
         assertEquals(EXPECTED_TABLES.sorted(), ALL_TABLES.map { it.tableName }.sorted())
 
         val actualTables = mutableListOf<String>()
@@ -1022,7 +1053,7 @@ class DatabaseMigrationAndIntegrityTest {
                 conn.commit()
             }
             val before = snapshot()
-            assertEquals(5, DatabaseFactory.migrate(source).migrationsExecuted)
+            assertEquals(6, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(0, DatabaseFactory.migrate(source).migrationsExecuted)
             assertEquals(before, snapshot())
             source.connection.use { conn ->

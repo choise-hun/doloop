@@ -100,7 +100,9 @@
 ## 3. 연습 곡 API (`Songs`)
 
 > 프런트엔드 `public/data.js`의 `ULData.songs.*` 메서드와 1:1 대응하며, 반환되는 곡 객체 구조는 기존 `Code.gs`의 `readSong` 형식과 완벽히 호환됩니다.
-> **곡 객체(`SongDto`)는 모든 곡 응답에서 3.1의 15개 필드 그대로입니다**(`{ "song": { ... } }`의 `...`도 같음). `categoryIds`는 그 곡에 붙은 분류 id 배열(분류 `sortOrder` 순, 미분류면 `[]`, 3.7절). `totalSeconds`는 그 곡 세션 `seconds` 합(초). `resumeUrl`은 `PUBLIC_APP_URL`(배포 기본값·운영 값 `https://ulevelp-d5ympfsmfq-du.a.run.app/`) + `practice.html?v=&t=&a=&b=&r=`로, `public/practice.js`의 `resumeUrl()`과 같은 규칙(`t`는 `pos ?? a`의 정수 내림, 0이면 생략 / `a`·`b`는 있을 때만 / `r`은 1이 아닐 때만)으로 계산합니다(FR-SONG-6). 구현 상세는 `개발산출물/명세/K1-1_구현명세.md`.
+> **곡 객체(`SongDto`)는 모든 곡 응답에서 3.1의 필드를 공통으로 사용합니다**(`{ "song": { ... } }`의 `...`도 같음). `categoryIds`는 그 곡에 붙은 분류 id 배열(분류 `sortOrder` 순, 미분류면 `[]`, 3.7절). `totalSeconds`는 그 곡 세션 `seconds` 합(초). `resumeUrl`은 `PUBLIC_APP_URL`(배포 기본값·운영 값 `https://ulevelp-d5ympfsmfq-du.a.run.app/`) + `practice.html?v=&t=&a=&b=&r=`로, `public/practice.js`의 `resumeUrl()`과 같은 규칙(`t`는 `pos ?? a`의 정수 내림, 0이면 생략 / `a`·`b`는 있을 때만 / `r`은 1이 아닐 때만)으로 계산합니다(FR-SONG-6). 구현 상세는 `개발산출물/명세/K1-1_구현명세.md`.
+
+> `channel`은 유튜브 채널명(`video_titles.author`, 없으면 빈 문자열)입니다. `artist`·세션의 `songArtist`·CSV 아티스트 열은 곡에 저장된 사용자 아티스트를 사용하며 채널명으로 채우지 않습니다. CSV 열과 순서는 유지합니다. 제목 출처는 응답에 넣지 않습니다. 공개 폴더의 제목·아티스트는 유튜브 값만 사용합니다.
 
 ### 3.1 내 연습 곡 목록 조회
 - **`GET /api/v1/songs`**
@@ -114,6 +116,7 @@
       "id": "c1a2b3c4-0000-4000-8000-000000000001",
       "title": "Autumn Leaves Jazz Guitar Chord Melody",
       "artist": "Jens Larsen",
+      "channel": "Jens Larsen Guitar",
       "status": "연습 중",
       "statusCode": "practicing",
       "videoId": "dQw4w9WgXcQ",
@@ -138,7 +141,7 @@
 
 ### 3.3 연습 곡 추가 (멱등 생성)
 - **`POST /api/v1/songs`**
-- **설명:** 새 연습 곡을 등록합니다(`FR-SONG-2`). 이미 동일 `videoId`로 등록된 곡이 있으면 기존 곡을 그대로 반환합니다(본문 값으로 바꾸지 않음). `title`이 비어 있으면 서버가 YouTube oEmbed API를 호출하여 제목과 채널명을 채우고, oEmbed가 실패하면 제목 `"(제목 없음)"`으로 만듭니다. `rate`는 0.25~2.0(생략 시 1.0), `title` 300자·`artist` 200자 이하.
+- **설명:** 새 연습 곡을 등록합니다(`FR-SONG-2`). 이미 동일 `videoId`로 등록된 곡이 있으면 기존 곡을 그대로 반환합니다(본문 값으로 바꾸지 않음). `video_titles`에 행이 없으면 서버가 YouTube oEmbed를 최대 3초 조회합니다. 서버가 받은 제목과 채널명만 캐시에 저장합니다. 제목은 캐시 → 요청 제목 → `(제목 없음)` 순으로 정하고 유튜브 값으로 관리합니다. 요청 `artist`는 검증만 하고 새 곡에는 빈 문자열을 저장합니다. `rate`는 0.25~2.0(생략 시 1.0), `title` 300자·`artist` 200자 이하.
 - **Request Body:**
 ```json
 {
@@ -192,8 +195,9 @@
 
 ### 3.5 곡 상태·메모 수정 및 곡 삭제
 - **`PATCH /api/v1/songs/{songId}`**
-  - **Request Body:** `{ "status": "보류", "memo": "다음 달 재도전", "title": "수정할 제목(선택)", "categoryIds": ["<분류 id>"] }` — 넷 중 하나 이상 필요(없으면 `400 INVALID_INPUT` "수정할 값(status, memo, title, categoryIds)이 없습니다."). `status`는 코드·한글 모두 허용, `memo` 2000자 이하, `title`은 빈 문자열 불가.
-  - **`categoryIds`:** 그 곡의 분류를 **통째로 교체**한다(`[]`이면 전부 해제, 중복 id는 한 번만). 최대 10개, 각 항목은 내 분류 id여야 한다(형식 오류·남의 분류·없는 분류는 `400 INVALID_INPUT`, 이때 기존 분류는 그대로). 분류는 노션으로 보내지 않으므로 **분류만 바꾼 요청은 `sync_outbox`에 적재하지 않는다**(`status`·`memo`·`title` 중 하나라도 있으면 `song` `upsert` 적재).
+  - **Request Body:** `{ "status": "보류", "memo": "다음 달 재도전", "title": "수정할 제목(선택)", "artist": "아티스트", "categoryIds": ["<분류 id>"] }` — 다섯 중 하나 이상 필요(없으면 `400 INVALID_INPUT` "수정할 값(status, memo, title, artist, categoryIds)이 없습니다."). `status`는 코드·한글 모두 허용, `memo` 2000자 이하, `title`은 빈 문자열 불가. 단건과 `PATCH /api/v1/songs/titles` 모두 변경한 제목만 사용자 값으로 확정합니다.
+  - **`artist`** 앞뒤 공백을 뺀 200자 이하 문자열입니다. 빈 문자열은 지우고 `null`은 무시합니다. 형식·길이 오류는 `400 INVALID_INPUT`, 다른 사용자의 곡은 `404 NOT_FOUND`입니다. 채널명과 같아도 사용자가 저장한 값은 유지합니다.
+  - **`categoryIds`:** 그 곡의 분류를 **통째로 교체**한다(`[]`이면 전부 해제, 중복 id는 한 번만). 최대 10개, 각 항목은 내 분류 id여야 한다(형식 오류·남의 분류·없는 분류는 `400 INVALID_INPUT`, 이때 기존 분류는 그대로). 분류는 노션으로 보내지 않으므로 **분류만 바꾼 요청은 `sync_outbox`에 적재하지 않는다**(`status`·`memo`·`artist` 또는 변경된 `title`이 있으면 `song` `upsert` 적재).
   - **Response (`200 OK`):** `{ "song": { ... } }`
 - **`DELETE /api/v1/songs/{songId}`**
   - **설명:** 곡과 하위 `sessions`, `takes`를 삭제하고 녹음 파일은 `storage_trash`로 지웁니다. 노션 연동 활성화 시 곡과 각 세션의 `delete` 이벤트를 `sync_outbox`에 적재합니다(`FR-SONG-5`, 절차는 [04 3.2.1절](04-db-design.md)).

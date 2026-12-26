@@ -1,5 +1,7 @@
 package ulevelp.notion
 
+import ulevelp.service.externalSongValues
+
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -211,7 +213,7 @@ class NotionSyncService(
             for (ps in parsedSongs) {
                 val existingSong = SongsTable.selectAll().where {
                     (SongsTable.userId eq userId) and (SongsTable.videoId eq ps.videoId)
-                }.singleOrNull()
+                }.forUpdate().singleOrNull()
 
                 val songId: UUID
                 if (existingSong == null) {
@@ -220,8 +222,7 @@ class NotionSyncService(
                     SongsTable.insert {
                         it[id] = songId
                         it[SongsTable.userId] = userId
-                        it[title] = ps.title
-                        it[artist] = ps.artist
+                        it.externalSongValues(null, ps.videoId, ps.title, ps.artist)
                         it[status] = ps.status
                         it[videoId] = ps.videoId
                         it[pos] = ps.pos
@@ -243,8 +244,7 @@ class NotionSyncService(
                         else -> oldLast
                     }
                     SongsTable.update({ (SongsTable.id eq songId) and (SongsTable.userId eq userId) }) {
-                        it[title] = ps.title
-                        it[artist] = ps.artist
+                        it.externalSongValues(existingSong, existingSong[SongsTable.videoId], ps.title, ps.artist)
                         it[status] = ps.status
                         it[pos] = ps.pos
                         it[a] = ps.a
@@ -601,11 +601,11 @@ class NotionSyncService(
                 val existingSongRow = if (linkedSongId != null) {
                     SongsTable.selectAll().where {
                         (SongsTable.id eq linkedSongId) and (SongsTable.userId eq userId)
-                    }.singleOrNull()
+                    }.forUpdate().singleOrNull()
                 } else null
                     ?: SongsTable.selectAll().where {
                         (SongsTable.userId eq userId) and (SongsTable.videoId eq ps.videoId)
-                    }.singleOrNull()
+                    }.forUpdate().singleOrNull()
 
                 if (existingSongRow != null) {
                     val existingSongId = existingSongRow[SongsTable.id]
@@ -621,8 +621,7 @@ class NotionSyncService(
                         else -> oldLast
                     }
                     SongsTable.update({ (SongsTable.id eq existingSongId) and (SongsTable.userId eq userId) }) {
-                        it[title] = ps.title
-                        it[artist] = ps.artist
+                        it.externalSongValues(existingSongRow, existingSongRow[SongsTable.videoId], ps.title, ps.artist)
                         it[status] = ps.status
                         it[pos] = ps.pos
                         it[a] = ps.a
@@ -640,8 +639,7 @@ class NotionSyncService(
                     SongsTable.insert {
                         it[id] = newId
                         it[SongsTable.userId] = userId
-                        it[title] = ps.title
-                        it[artist] = ps.artist
+                        it.externalSongValues(null, ps.videoId, ps.title, ps.artist)
                         it[status] = ps.status
                         it[videoId] = ps.videoId
                         it[pos] = ps.pos

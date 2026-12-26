@@ -284,11 +284,12 @@ fun Route.registerSongRoutes(
 
             val hasStatus = body.containsKey("status") && body["status"] !is JsonNull
             val hasMemo = body.containsKey("memo") && body["memo"] !is JsonNull
+            val artist = body.optString("artist", 200)
             val hasTitle = body.containsKey("title") && body["title"] !is JsonNull
             val hasCategoryIds = body.containsKey("categoryIds") && body["categoryIds"] !is JsonNull
 
-            if (!hasStatus && !hasMemo && !hasTitle && !hasCategoryIds) {
-                throw InvalidInputException("수정할 값(status, memo, title, categoryIds)이 없습니다.")
+            if (!hasStatus && !hasMemo && !hasTitle && artist == null && !hasCategoryIds) {
+                throw InvalidInputException("수정할 값(status, memo, title, artist, categoryIds)이 없습니다.")
             }
 
             val statusCode = if (hasStatus) {
@@ -328,7 +329,7 @@ fun Route.registerSongRoutes(
             val updated = songService.update(
                 user.id,
                 songId,
-                UpdateSongInput(statusCode, memo, title, categoryIds = categoryIds)
+                UpdateSongInput(statusCode, memo, title, categoryIds = categoryIds, artist = artist)
             )
             call.response.headers.append(HttpHeaders.CacheControl, "no-store")
             call.respond(HttpStatusCode.OK, SongEnvelope(song = updated))

@@ -65,6 +65,7 @@ class SongApiTest {
     @BeforeEach
     fun cleanDatabase() {
         transaction(db) {
+            VideoTitlesTable.deleteAll()
             StorageTrashTable.deleteAll()
             UsersTable.deleteAll()
         }
@@ -78,8 +79,87 @@ class SongApiTest {
     }
 
     @Test
+    fun `V10 V11 V12 metadata precedence artist validation ownership and title source`() = testApplication {
+        val meta = FakeVideoMetaClient()
+        configureApiTestApp(dbConfig, meta)
+        val owner = TestJwt.token(UUID.randomUUID())
+        val other = TestJwt.token(UUID.randomUUID())
+        ensureUser(client, owner)
+        ensureUser(client, other)
+        val response = client.post("/api/v1/songs") {
+            header(HttpHeaders.Authorization, "Bearer $owner")
+            contentType(ContentType.Application.Json)
+            setBody("""{"videoId":"dQw4w9WgXcQ","title":"Client","artist":"Ignored"}""")
+        }
+        val song = Json.parseToJsonElement(response.bodyAsText()).jsonObject["song"]!!.jsonObject
+        val id = song.getValue("id").jsonPrimitive.content
+        assertEquals("Fake Title", song.getValue("title").jsonPrimitive.content)
+        assertEquals("Fake Channel", song.getValue("channel").jsonPrimitive.content)
+        assertEquals("", song.getValue("artist").jsonPrimitive.content)
+        fun stored() = transaction(db) { SongsTable.selectAll().single() }
+        transaction(db) { assertEquals("Fake Title", VideoTitlesTable.selectAll().single()[VideoTitlesTable.title]) }
+        suspend fun patch(body: String, token: String = owner, path: String = id) =
+            client.patch("/api/v1/songs/$path") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+        for (bad in listOf("123", "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"", "null")) {
+            val error = patch("""{"artist":$bad}""")
+            assertEquals(HttpStatusCode.BadRequest, error.status)
+            assertStandardError(error.bodyAsText(), 400, "INVALID_INPUT")
+        }
+        assertEquals(HttpStatusCode.NotFound, patch("""{"artist":"Other"}""", other).status)
+        assertEquals(HttpStatusCode.OK, patch("""{"title":"Fake Title","artist":"  Artist  "}""").status)
+        assertEquals("Artist", stored()[SongsTable.artist])
+        assertEquals("youtube", stored()[SongsTable.titleSource])
+        assertEquals(HttpStatusCode.OK, patch("""{"artist":null,"memo":"M"}""").status)
+        assertEquals("Artist", stored()[SongsTable.artist])
+        assertEquals(HttpStatusCode.OK, patch("""{"artist":""}""").status)
+        assertEquals("", stored()[SongsTable.artist])
+        assertTrue(stored()[SongsTable.artistConfirmed])
+        for (title in listOf("Fake Title", "Custom")) {
+            assertEquals(HttpStatusCode.OK, patch("""{"items":[{"id":"$id","title":"$title"}]}""", path = "titles").status)
+            assertEquals(if (title == "Custom") "user" else "youtube", stored()[SongsTable.titleSource])
+        }
+    }
+
+    @Test
+    fun `V15 thousand songs use one video titles query`() = testApplication {
+        configureApiTestApp(dbConfig)
+        val owner = UUID.randomUUID()
+        ensureUser(client, TestJwt.token(owner))
+        transaction(db) {
+            exec("""
+                INSERT INTO songs(user_id, video_id, title)
+                SELECT '$owner', 'v' || lpad(i::text, 10, '0'), 'Song' FROM generate_series(1,1000) i
+            """)
+            exec("INSERT INTO video_titles(video_id,title,author) VALUES ('v0000000001','Song','Channel')")
+        }
+        val queries = mutableListOf<String>()
+        val instrumented = Database.connect(dataSource, databaseConfig = org.jetbrains.exposed.sql.DatabaseConfig {
+            sqlLogger = object : org.jetbrains.exposed.sql.SqlLogger {
+                override fun log(context: org.jetbrains.exposed.sql.statements.StatementContext,
+                                 transaction: org.jetbrains.exposed.sql.Transaction) {
+                    val sql = context.sql(transaction)
+                    if (sql.contains("video_titles", ignoreCase = true)) queries += sql
+                }
+            }
+        })
+        try {
+            val songs = SongService(instrumented, FakeVideoMetaClient(), "https://example.test").list(owner, null)
+            assertEquals(1000, songs.size)
+            assertEquals(1, songs.count { it.channel == "Channel" })
+            assertEquals(999, songs.count { it.channel == "" })
+            assertTrue(queries.single().contains("LEFT JOIN", ignoreCase = true))
+        } finally {
+            org.jetbrains.exposed.sql.transactions.TransactionManager.closeAndUnregister(instrumented)
+        }
+    }
+
+    @Test
     fun `S1 새 곡 201, 같은 videoId 재요청 200`() = testApplication {
-        val fakeMeta = FakeVideoMetaClient()
+        val fakeMeta = FakeVideoMetaClient(null)
         configureApiTestApp(dbConfig, fakeMeta)
 
         val userA = UUID.randomUUID()
@@ -104,7 +184,7 @@ class SongApiTest {
         val songObj = postJson["song"]!!.jsonObject
 
         val expectedKeys = setOf(
-            "id", "title", "artist", "status", "statusCode", "videoId",
+            "id", "title", "artist", "channel", "status", "statusCode", "videoId",
             "pos", "a", "b", "rate", "lastDate", "memo", "categoryIds", "totalSeconds", "resumeUrl", "durationSec", "createdAt",
             // 옛 클라이언트 호환: mediaType은 항상 "youtube"
             "mediaType"
@@ -114,7 +194,16 @@ class SongApiTest {
         val songId = songObj["id"]?.jsonPrimitive?.content
         assertNotNull(songId)
         assertEquals("Autumn Leaves", songObj["title"]?.jsonPrimitive?.content)
-        assertEquals("Jens", songObj["artist"]?.jsonPrimitive?.content)
+        assertEquals("", songObj["artist"]?.jsonPrimitive?.content)
+        assertEquals("", songObj["channel"]?.jsonPrimitive?.content)
+        assertEquals(listOf("dQw4w9WgXcQ"), fakeMeta.calls.toList())
+        fakeMeta.calls.clear()
+        transaction(db) {
+            assertTrue(VideoTitlesTable.selectAll().empty())
+            val song = SongsTable.selectAll().single()
+            assertEquals("youtube", song[SongsTable.titleSource])
+            assertTrue(song[SongsTable.artistConfirmed])
+        }
         assertEquals("연습 중", songObj["status"]?.jsonPrimitive?.content)
         assertEquals("practicing", songObj["statusCode"]?.jsonPrimitive?.content)
         assertEquals(0.75, songObj["rate"]?.jsonPrimitive?.double)
@@ -167,7 +256,8 @@ class SongApiTest {
         assertEquals(HttpStatusCode.Created, res1.status)
         val song1 = Json.parseToJsonElement(res1.bodyAsText()).jsonObject["song"]!!.jsonObject
         assertEquals("Fake Title", song1["title"]?.jsonPrimitive?.content)
-        assertEquals("Fake Channel", song1["artist"]?.jsonPrimitive?.content)
+        assertEquals("", song1["artist"]?.jsonPrimitive?.content)
+        assertEquals("Fake Channel", song1["channel"]?.jsonPrimitive?.content)
         assertEquals(listOf("aaaaaaaaaaa"), fakeMeta.calls)
 
         // 2. oEmbed 실패 시 (제목 없음)
@@ -689,6 +779,12 @@ class SongApiTest {
             assertEquals(BigDecimal("0.75"), rowA[SongsTable.rate])
             assertEquals(LocalDate.of(2026, 10, 28), rowA[SongsTable.lastDate])
             assertEquals("Fake Title", rowA[SongsTable.title])
+            assertEquals("", rowA[SongsTable.artist])
+            assertTrue(rowA[SongsTable.artistConfirmed])
+            assertEquals("youtube", rowA[SongsTable.titleSource])
+            assertEquals("Fake Channel", VideoTitlesTable.selectAll().where {
+                VideoTitlesTable.videoId eq rowA[SongsTable.videoId]!!
+            }.single()[VideoTitlesTable.author])
 
             // bbbbbbbbbbb
             val rowB = SongsTable.selectAll().where { (SongsTable.userId eq userA) and (SongsTable.videoId eq "bbbbbbbbbbb") }.single()
@@ -918,7 +1014,9 @@ class SongApiTest {
         val json = Json.parseToJsonElement(getRes.bodyAsText()).jsonObject
         val songObj = json["song"]!!.jsonObject
         assertEquals(1560L, songObj["totalSeconds"]!!.jsonPrimitive.long)
-        assertEquals(18, songObj.keys.size) // TX-2: tab* 3칸을 걷어 내 mediaType만 남는다
+        assertEquals(19, songObj.keys.size)
+        assertEquals("Fake Channel", songObj.getValue("channel").jsonPrimitive.content)
+        assertEquals("", songObj.getValue("artist").jsonPrimitive.content)
 
         val sessionsArr = json["sessions"]!!.jsonArray
         assertEquals(2, sessionsArr.size)
