@@ -1,6 +1,6 @@
 # HM 홈 문장형 진행
 
-2026-12-27 · HM-1 PR #194 main 머지 확인 · [HM-2 세부 명세](명세/HM-2_구현명세.md) Q1–Q4·P5–P9 승인, 시니어 구현 및 검증은 하단 참조. [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [판정과 HM-1 계약](명세/HM-1_구현명세.md) · [HM-1 결과](결과/HM-1.md)
+2026-12-27 · HM-1 PR #194 main 머지 확인 · HM-2 PR #195 CI 통과 및 머지 대기([HM-2 결과](결과/HM-2.md)). [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [HM-1 계약](명세/HM-1_구현명세.md) · [HM-1 결과](결과/HM-1.md) · [HM-2 계약](명세/HM-2_구현명세.md)
 
 목표는 HOME 진입 즉시 링크·파일·글을 입력할 수 있게 하면서 기존 분류·저장·계정 격리를 유지하는 것이다. 현재 범위는 HM-2 시니어 구현·타깃 검증·인계까지다. 게시 권한은 포함하지 않는다.
 
@@ -166,3 +166,11 @@ LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/home.spec.js
 - layout.log의 userData 검사 실패는 네 폭 모두 0. 390·768·1150·1280 순으로 경고 18·19·15·15건. G7b 하단 테마 버튼 높이 27px, G8 글자 크기·자간 등은 남아 있다. 실행 환경 NO_COLOR/FORCE_COLOR 경고도 있었다.
 - 자체 diff 검토 및 git diff --check 통과. 추적 변경 32개(프론트 10·테스트 20·계획과 진행 각 1), 스테이징 없음. 주니어는 위 목록과 미추적 HM-2 세부 명세 원문을 대조한다. HOME_입력중심_* 3개·기타 사용자 변경·외부 config·로컬 증거는 제외한다.
 - 실계정·실기기, 전체 회귀, 결과 파일, 커밋·push·PR·CI·리뷰·배포, HM-3 미실행. 서버·DB 변경 없음. 사용자 지시로 주니어 4단계를 시작할 때 중간 step 전체 회귀 1회와 문서 마감, 승인 범위의 게시 및 pr-wait.sh로 최신 CI·리뷰 판정까지 진행한다. 사용자 UX 판정은 별도로 남긴다.
+
+## 2026-12-27 주니어 4단계 마무리 — HM-2 (중간 step 끝)
+
+- 선행 조건 확인: `step/HM-2` HEAD `528a1a74`(PR #194 머지), 시니어 인계 추적 파일 32개 + 미추적 `HM-2_구현명세.md` 원문 대조 완료, `git diff --check` 0. 기존 `HOME_입력중심_*` 3개 미수정·미스테이징.
+- 전체 회귀(제품 코드 무수정): `npm test` 681 pass · 5 skipped · 0 fail(686건). `npx playwright test --reporter=list` 1,917 passed · 5 failed → HM-2 구조 변경에 따른 `test/e2e/xss.spec.js` E1 기대값 갱신 후 `npm run test:e2e:smoke` 103/103 통과, 무관한 병렬 부하성 4건(`chords_nps.spec.js:127`, `instrument-practice.spec.js:102·686`, `score-practice.spec.js:875`) 개별 재실행 모두 통과. Kotlin은 서버 무변경으로 미실행.
+- Git·PR·CI·리뷰: `step/HM-2` 커밋 `f487672d` push → [PR #195](https://github.com/choise-hun/doloop/pull/195)(`full-e2e` 라벨). [CI run 52102609851](https://github.com/choise-hun/doloop/actions/runs/52102609851) 20/20 통과(Kotlin 1건 skipped, 라벨 부여로 자동 취소된 run `52102609761` 제외 실패 0). `chatgpt-codex-connector[bot]` 코드 리뷰 지적 0건, 미해결 스레드 0건.
+- 문서 정리: [결과/HM-2.md](결과/HM-2.md) 작성, 이 파일 및 `인수인계_메모.md` 갱신.
+- 다음 단계: 사용자 PR #195 머지 확인 및 `main` 안전 동기화(`git pull --ff-only`) 후 **HM-3(설정 "이번 주 기록"·막대그래프) 명세 및 계약 작성**([HM_구현명세.md](명세/HM_구현명세.md) §3.3). 사용자 Q1~Q13·F1~F5 UX 판정 별도 대기.
