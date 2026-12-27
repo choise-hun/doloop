@@ -103,3 +103,128 @@ for (const lang of ['ko','ja','en']) for (const minutes of [999,1000]) {
     }
   });
 }
+
+// HM-3 §5. Measure the actual painted tracks and controls after each font change.
+async function weekGeometry(page, scale, settings) {
+  const errors = await page.evaluate(({scale, settings}) => {
+    const failures = [];
+    const rect = el => el.getBoundingClientRect();
+    const near = (name, actual, expected) => {
+      if (Math.abs(actual - expected) > 1) failures.push([name, actual, expected]);
+    };
+    const fits = (el, parent) => {
+      const r = rect(el), p = rect(parent);
+      if (!r.width || !r.height || r.left < p.left-1 || r.right > p.right+1 ||
+          el.scrollWidth > el.clientWidth+1 ||
+          (getComputedStyle(el).overflowY !== 'visible' && el.scrollHeight > el.clientHeight+1))
+        failures.push(['overflow', el.textContent, r.width, el.scrollWidth, r.left, r.right]);
+    };
+    // Font ascent can exceed line-height with visible overflow. Check text against adjacent content.
+    const separate = (a,b) => {
+      const range = document.createRange();
+      range.selectNodeContents(a);
+      const x = range.getBoundingClientRect();
+      range.selectNodeContents(b);
+      const y = range.getBoundingClientRect();
+      if (x.right > y.left+1 && x.left < y.right-1 && x.bottom > y.top+1 && x.top < y.bottom-1)
+        failures.push(['overlap',a.textContent,b.textContent]);
+    };
+    if (document.documentElement.scrollWidth > innerWidth) failures.push('page overflow');
+    if (settings) {
+      const section = document.querySelector('#weekView');
+      const summary = section.closest('details').querySelector('summary');
+      const buttons = [...section.querySelectorAll('button')];
+      separate(summary.firstElementChild,summary.lastElementChild);
+      for (const el of [section, summary, ...summary.children]) fits(el, summary.parentElement);
+      for (const button of buttons) {
+        fits(button, section);
+        if (rect(button).height < 44) failures.push('touch');
+        near('top', rect(button).top, rect(buttons[0]).top);
+        near('bottom', rect(button).bottom, rect(buttons[0]).bottom);
+      }
+      near('pair', rect(buttons[0]).right, rect(buttons[1]).left);
+      near('left', rect(summary).left, rect(section).left);
+      near('right', rect(summary).right, rect(section).right);
+      return failures;
+    }
+    const week = document.querySelector('#streakDays'), card = week.closest('a');
+    const prev = rect(card.previousElementSibling), current = rect(card);
+    const desktop = innerWidth >= 1000;
+    if (desktop) {
+      near('columns',current.width,prev.width);
+      near('gap',current.left-prev.right,64);
+      near('top',current.top,prev.top);
+      near('bottom',current.bottom,prev.bottom);
+    } else near('gap',current.top-prev.bottom,44);
+    near('height',rect(week).height,desktop ? 96 : 112);
+    near('stats',rect(week).top-rect(week.previousElementSibling).bottom,32);
+    for (const num of card.querySelectorAll('strong')) {
+      fits(num, num.parentElement);
+      separate(num, num.nextElementSibling);
+    }
+    const color = token => {
+      const probe = document.createElement('div');
+      probe.style.color = 'var(--'+token+')';
+      week.append(probe);
+      const result = getComputedStyle(probe).color;
+      probe.remove();
+      return result;
+    };
+    const days = [...week.children];
+    const baseline = rect(days[0].querySelector('small')).top-8;
+    days.forEach((day, index) => {
+      const bar = day.querySelector('i'), label = day.querySelector('small');
+      fits(label, day);
+      near('width', rect(day).width, (rect(week).width-60)/7);
+      if (index) near('gap', rect(day).left-rect(days[index-1]).right,10);
+      near('base', rect(bar).bottom, baseline);
+      near('label', rect(label).top, baseline+8);
+      near('bar',rect(bar).height,(baseline-rect(week).top)*[.04,.34,.67,1][day.dataset.count]);
+      near('font', parseFloat(getComputedStyle(label).fontSize),14*scale);
+      const played = day.dataset.practiced === '1';
+      if (getComputedStyle(bar).backgroundColor !== color(day.dataset.today ? 'orange-vivid' : played ? 'ink' : 'surface3')
+        || getComputedStyle(label).color !== color(played ? 'ink' : 'muted')
+        || (played && getComputedStyle(label).fontWeight !== '700')) failures.push(['color', index]);
+    });
+    return failures;
+  }, {scale, settings});
+  expect(errors, page.viewportSize().width+'px ×'+scale).toEqual([]);
+}
+
+for (const lang of ['ko','en','ja']) for (const theme of ['light','dark']) {
+  test('HM3 W07 '+lang+' '+theme, async ({page}) => {
+    test.setTimeout(90000);
+    await page.clock.setFixedTime(new Date('2026-12-26T03:00:00Z'));
+    const calendar = [0,1,1200,2400,60,theme === 'light' ? 600000 : 0]
+      .map((totalSeconds,i) => ({date:'2026-12-'+(21+i),totalSeconds}));
+    await mockApp(page, {...STATES.userData,me:{locale:lang},sessions:{calendar,sessions:[]},
+      local:{'ulp:theme':theme,'ulp:lang':lang,'ulp:week-view':'bars'}});
+    for (const settings of [true,false]) {
+      await page.goto(settings ? '/settings.html#weekView' : '/index.html');
+      if (settings) await expect(page.locator('#weekView')).toBeFocused();
+      for (const width of [320,374,390,768,820,999,1000,1150,1280]) {
+        await page.setViewportSize({width,height:900});
+        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+        const items = page.locator(settings ? '#weekView button:visible' : '#streakDays > span[data-count] i:visible');
+        await expect(items).toHaveCount(settings ? 2 : 7);
+        if (settings) {
+          await page.focus('#weekView');
+          await page.keyboard.press('Tab');
+          await expect(items.first()).toBeFocused();
+        } else {
+          await expect(page.locator('#weeklyStreakCard strong').first()).toHaveText(theme === 'light' ? '10000' : '0');
+          await page.focus('#weeklyStreakCard');
+          await expect(page.locator('#weeklyStreakCard')).toBeFocused();
+        }
+        await page.evaluate(() => document.fonts.ready);
+        await weekGeometry(page,1,settings);
+        const original = await page.evaluateHandle(() => [...document.querySelectorAll('body, body *')]
+          .filter(el => el instanceof HTMLElement).map(el => [el, el.style.fontSize]));
+        await doubleText(page);
+        await weekGeometry(page,2,settings);
+        await original.evaluate(entries => { for (const [el, size] of entries) el.style.fontSize = size; });
+        await original.dispose();
+      }
+    }
+  });
+}

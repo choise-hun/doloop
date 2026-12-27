@@ -211,9 +211,11 @@ for (const [songsFirst,empty,seconds] of [[true,true,1],[true,false,0],[false,fa
 for (const [date,expected] of [['',story],['2026-12-26',yet],['2026-12-27',played]]) {
   test('HM-1 H2 guest '+expected, async ({page})=>{
     await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
-    await mockApp(page,{...STATES.guest,local:date?{'ulp:v:jNQXAC9IVRw':JSON.stringify({date,pos:10})}:{}});
+    await mockApp(page,{...STATES.guest,local:{'ulp:week-view':'bars',...(date?{'ulp:v:jNQXAC9IVRw':JSON.stringify({date,pos:10})}:{})}});
     await page.goto('/index.html');
     await expect(page.locator('#goPhrase')).toHaveText(expected);
+    await expect(page.locator('#streakDays[data-week-view=bars] [data-count="1"] i')).toHaveCount(date?1:0);
+    await expect(page.locator('#weeklyStreakCard strong').first()).toHaveText('—');
   });
 }
 
@@ -248,7 +250,7 @@ test('HM-1 H2 목록 오류·재시도와 계정 전환 중 붙여넣기 폐기'
 
 for (const path of ['songs','notes','note-docs']) for (const status of [200,500]) {
   test('HM2 B01 '+path+' 지연·잘못된 응답·재시도 '+status, async ({page}) => {
-    await mockApp(page, STATES.user);
+    await mockApp(page, {...STATES.user,local:{'ulp:week-view':'bars'}});
     let release;
     const hold = new Promise(r => { release = r; });
     await page.route('**/api/v1/'+path, async route => {
@@ -262,6 +264,7 @@ for (const path of ['songs','notes','note-docs']) for (const status of [200,500]
     release();
     await page.locator(path === 'songs' ? '#songs [role=status] button' : '#recentNoteCard [role=status] button').click();
     await expect(page.locator('#weeklyStreakCard,#categoryRow,#songs,#recentNoteBody')).toHaveCount(0);
+    expect(await page.evaluate(()=>localStorage['ulp:week-view'])).toBe('bars');
     await expect(input).toHaveValue('keep');
     await expect(input).toBeAttached();
     await expect(page.locator('#progRefBox')).toBeVisible();
@@ -271,13 +274,14 @@ for (const path of ['songs','notes','note-docs']) for (const status of [200,500]
 for(const mode of ['ai','doc','both','partial']) test('B01 B07 노트 단독과 부분 실패 '+mode,async({page})=>{
   const doc={id:'D /?',title:'DOC',updatedAt:'2026-12-25T00:00:00Z'};
   const note={...FIXTURES.note,id:'A /?',headline:'',title:'AI'};
-  await mockApp(page,{...STATES.user,notes:mode==='doc'?[]:[note],docs:mode==='ai'?[]:[doc]});
+  await mockApp(page,{...STATES.user,local:{'ulp:week-view':'bars'},notes:mode==='doc'?[]:[note],docs:mode==='ai'?[]:[doc]});
   const reads=[];
   page.on('request', r=>{if(/\/api\/v1\/(notes|note-docs)\//.test(r.url())) reads.push(r.url());});
   if(mode==='partial') await page.route('**/api/v1/note-docs',r=>r.fulfill({json:{docs:null}}),{times:1});
   await page.goto('/');
   await expect(page.locator('#songs')).toContainText('아직 곡이 없어요');
   await expect(page.locator('#categoryRow')).toBeVisible();
+  await expect(page.locator('#streakDays[data-week-view=bars] small')).toHaveCount(7);
   if(mode==='ai'||mode==='partial'){
     await expect(page.locator('#recentNoteLink')).toHaveAttribute('href','note.html?id='+encodeURIComponent(note.id));
     await expect(page.locator('#recentNoteHeadline')).toHaveText(note.channel);

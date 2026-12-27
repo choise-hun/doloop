@@ -213,13 +213,13 @@ test('ST3-01 groups and native disclosure', async ({ browser }) => {
       const groups = ['account', 'credits', ...(role === 'guest' ? [] : ['community']), 'appearanceLanguage', 'advancedData', ...(role === 'owner' ? ['operations'] : [])];
       expect(await page.locator('[data-setting-disclosure]').evaluateAll(nodes => nodes.map(node => node.dataset.settingDisclosure))).toEqual(groups);
       await expect(page.locator('[data-setting-disclosure][open]')).toHaveCount(0);
-      const keys = ['account', 'credits', ...(role === 'guest' ? [] : ['community']), 'screen', 'language', 'backup', 'advanced', ...(role === 'owner' ? ['opsHost'] : [])];
+      const keys = ['account', 'credits', ...(role === 'guest' ? [] : ['community']), 'screen', 'weekView', 'language', 'backup', 'advanced', ...(role === 'owner' ? ['opsHost'] : [])];
       expect(await page.locator('[data-setting-render-key]').evaluateAll(nodes => nodes.map(node => node.dataset.settingRenderKey))).toEqual(keys);
       for (const key of keys) {
         const contract = ST1_RENDERED.find(item => item.renderKey === key);
         await expect(page.locator(`#${contract.targetId}`)).toBeAttached();
         // Full conditional ID coverage remains in ST1; baseline controls must stay mounted.
-        if (['screen', 'language', 'backup', 'advanced'].includes(key)) {
+        if (['screen', 'weekView', 'language', 'backup', 'advanced'].includes(key)) {
           for (const id of contract.descendantIds) await expect(page.locator(`#${contract.targetId} #${id}`)).toBeAttached();
         }
       }
@@ -268,7 +268,7 @@ test('ST3-02 hashes and identities: outer groups and stale hash', async ({ page 
   const advanced = page.locator('[data-setting-disclosure="advancedData"]');
   await expect(advanced).toHaveAttribute('open', '');
   await expect(appearance).not.toHaveAttribute('open', '');
-  for (const hash of ['screen', 'hScreen', 'langSec', 'langSelect', 'nx', 'hNx', 'advanced', 'hAdvanced']) {
+  for (const hash of ['screen', 'hScreen', 'weekView', 'hWeekView', 'langSec', 'langSelect', 'nx', 'hNx', 'advanced', 'hAdvanced']) {
     await page.evaluate(hash => { location.hash = hash; }, hash);
     await expect(page.locator(`#${hash}`)).toBeFocused();
     await expect(page.locator(`#${hash}`)).toBeVisible();
@@ -1036,6 +1036,7 @@ const ST1_RENDERED = [
     descendantIds: ["hCommunity", "settingsProfileLink", "commAutosync", "commPracticeLog", "commProNotice", "commNameRequiredNotice", "commErrMsg"] },
   { renderKey: 'screen', targetId: 'screen', availability: 'always', kind: 'fixed',
     descendantIds: ["hScreen"] },
+  { renderKey: 'weekView', targetId: 'weekView', availability: 'always', kind: 'fixed', descendantIds: ['hWeekView'] },
   { renderKey: 'language', targetId: 'langSec', availability: 'always', kind: 'fixed',
     descendantIds: ["hLang", "langDesc", "langSelect"] },
   { renderKey: 'advanced', targetId: 'advanced', availability: 'always', kind: 'fixed',
@@ -1061,6 +1062,11 @@ test('ST1-02-04 registry validation and hash errors', async () => {
     mutate(input);
     expect(validate(input.groups, input.rendered, input.dictionaries)).toEqual(expected);
   };
+  const appearance = x => x.groups.find(group => group.id === 'appearanceLanguage').items;
+  check(x => appearance(x).splice(1, 1), [{ code: 'MISSING_RENDER_KEY', subject: 'weekView' }]);
+  check(x => appearance(x)[1].aliases.push('hWeekView'), [{ code: 'DUPLICATE_ALIAS', subject: 'hWeekView' }]);
+  check(x => appearance(x)[1].aliases[0] = 'hWeekViwe', [{ code: 'UNKNOWN_TARGET', subject: 'hWeekViwe' }]);
+  check(x => delete x.dictionaries.ja['settings.secWeekView'], [{ code: 'MISSING_I18N_KEY', subject: 'ja:settings.secWeekView' }]);
   check(x => x.groups[1].id = 'account', [{ code: 'DUPLICATE_ID', subject: 'account' }]);
   check(x => x.groups[1].items[0].aliases.push('account'), [{ code: 'DUPLICATE_ALIAS', subject: 'account' }, { code: 'UNKNOWN_TARGET', subject: 'account' }]);
   check(x => x.groups[0].items[0].aliases.push('absent'), [{ code: 'UNKNOWN_TARGET', subject: 'absent' }]);
@@ -1087,9 +1093,9 @@ test('ST1-01 role DOM, group navigation, keyboard and hash focus', async ({ brow
   test.setTimeout(60000);
   const { groups, dictionaries } = await st1Modules();
   const cases = [
-    { role: 'guest', lang: 'ko', width: 390, state: STATES.guest, keys: ['account', 'credits', 'screen', 'language', 'backup', 'advanced'], targets: ['account', 'credits', 'screen', 'nx'] },
-    { role: 'user', lang: 'en', width: 768, state: STATES.user, keys: ['account', 'credits', 'community', 'screen', 'language', 'backup', 'advanced'], targets: ['account', 'credits', 'community', 'screen', 'nx'] },
-    { role: 'owner', lang: 'ja', width: 1280, state: USER_OWNER, keys: ['account', 'credits', 'community', 'screen', 'language', 'backup', 'advanced', 'opsHost'], targets: ['account', 'credits', 'community', 'screen', 'nx', 'ops'] },
+    { role: 'guest', lang: 'ko', width: 390, state: STATES.guest, keys: ['account', 'credits', 'screen', 'weekView', 'language', 'backup', 'advanced'], targets: ['account', 'credits', 'screen', 'nx'] },
+    { role: 'user', lang: 'en', width: 768, state: STATES.user, keys: ['account', 'credits', 'community', 'screen', 'weekView', 'language', 'backup', 'advanced'], targets: ['account', 'credits', 'community', 'screen', 'nx'] },
+    { role: 'owner', lang: 'ja', width: 1280, state: USER_OWNER, keys: ['account', 'credits', 'community', 'screen', 'weekView', 'language', 'backup', 'advanced', 'opsHost'], targets: ['account', 'credits', 'community', 'screen', 'nx', 'ops'] },
   ];
   for (const entry of cases) {
     const context = await browser.newContext({ viewport: { width: entry.width, height: 900 }, reducedMotion: 'reduce' });
@@ -1473,4 +1479,140 @@ test('ST1-08-09 disabled target focus to section title, deep scroll, and edge ca
     await expect(page.locator('h1')).toBeFocused();
     expect(await page.evaluate(() => location.hash)).toBe(malformed);
   }
+});
+
+const weekKey = 'ulp:week-view';
+const choice = (page, mode) => page.locator('#weekView button[data-week-view="' + mode + '"]');
+async function selected(page, mode) {
+  await expect(page.locator('#weekView [aria-pressed=true]')).toHaveCount(1);
+  await expect(choice(page, mode)).toHaveAttribute('aria-pressed', 'true');
+}
+
+test('HM3 W02 hash history, keyboard and stale focus', async ({ page }) => {
+  await mockApp(page, STATES.user);
+  const writes = [];
+  page.on('request', r => { if (/POST|PUT|PATCH|DELETE/.test(r.method())) writes.push(r.url()); });
+  for (const id of ['weekView', 'hWeekView']) {
+    await page.goto('/settings.html#' + id);
+    await expect(page.locator('#' + id)).toBeFocused();
+    await expect(page.locator('#' + id)).toBeInViewport();
+  }
+  await page.goBack();
+  await expect(page.locator('#weekView')).toBeFocused();
+  await page.goForward();
+  await expect(page.locator('#hWeekView')).toBeFocused();
+  const state = () => page.evaluate(() => [location.href, history.length, localStorage['ulp:theme'], localStorage['ulp:lang']]);
+  const before = await state();
+  await page.keyboard.press('Tab');
+  await expect(choice(page, 'letters')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await selected(page, 'bars');
+  await page.keyboard.press('Space');
+  await selected(page, 'bars');
+  await expect(choice(page, 'bars')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Space');
+  await selected(page, 'letters');
+  expect(await state()).toEqual(before);
+  expect(writes).toEqual([]);
+  await page.evaluate(() => {
+    window.focusLog = [];
+    document.addEventListener('focusin', e => window.focusLog.push(e.target.id));
+    // Avoid the browser's immediate native fragment focus. Exercise both queued app navigations.
+    history.replaceState(null, '', '#weekView');
+    dispatchEvent(new HashChangeEvent('hashchange'));
+    location.hash = 'screen';
+  });
+  await expect(page.locator('#screen')).toBeFocused();
+  await page.evaluate(() => {
+    history.replaceState(null, '', '#hWeekView');
+    dispatchEvent(new HashChangeEvent('hashchange'));
+    window.__supabaseAuthListener('SIGNED_OUT', null);
+    location.hash = 'langSec';
+  });
+  await expect(page.locator('#langSec')).toBeFocused();
+  expect(await page.evaluate(() => window.focusLog.filter(id => /weekView/i.test(id)))).toEqual([]);
+});
+
+test('HM3 W03 exact reads, no cleanup', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.goto('/settings.html#weekView');
+  for (const raw of [null, '', 'letters', 'BARS', ' bars ', '"bars"', 'bars']) {
+    await page.evaluate(([key, value]) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value), [weekKey, raw]);
+    await page.reload();
+    await selected(page, raw === 'bars' ? 'bars' : 'letters');
+    expect(await page.evaluate(key => localStorage.getItem(key), weekKey)).toBe(raw);
+  }
+});
+
+test('HM3 W04 storage faults, retry and persisted restore', async ({ page }) => {
+  await mockApp(page, STATES.guest);
+  await page.addInitScript(key => {
+    for (const method of ['getItem', 'setItem', 'removeItem']) {
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function(k, ...args) {
+        if (k === key && window.fault?.includes(method)) {
+          if (window.fault.includes('ignore')) return;
+          throw new DOMException('blocked', 'SecurityError');
+        }
+        return original.call(this, k, ...args);
+      };
+    }
+    window.fault = 'getItem';
+  }, weekKey);
+  await page.goto('/settings.html#weekView');
+  const fault = value => page.evaluate(v => { window.fault = v; }, value);
+  const status = page.locator('#weekView [role=status]');
+  await selected(page, 'letters');
+  await page.evaluate(() => localStorage.setItem('ulp:theme', 'dark'));
+  for (const [next, faults] of [['bars', ['setItem', 'ignore setItem', 'getItem']],
+    ['letters', ['removeItem', 'ignore removeItem', 'removeItem getItem', 'getItem']]]) {
+    for (const error of faults) {
+      await fault(error);
+      await choice(page, next).click();
+      await selected(page, next === 'bars' ? 'letters' : 'bars');
+      await expect(status).toHaveText('설정이 저장됐는지 확인할 수 없어요. 다시 선택해 주세요.');
+      await expect(choice(page, next)).toBeFocused();
+      await fault('');
+      expect(await page.evaluate(k => localStorage.getItem(k), weekKey))
+        .toBe((error === 'getItem') === (next === 'bars') ? 'bars' : null);
+    }
+    await choice(page, next).click();
+    await selected(page, next);
+    await expect(status).toHaveCount(0);
+  }
+  // A stored empty string reads as letters but is not proof of deletion.
+  await choice(page, 'bars').click();
+  await page.evaluate(key => localStorage.setItem(key, ''), weekKey);
+  await fault('ignore removeItem');
+  await choice(page, 'letters').click();
+  await selected(page, 'bars');
+  await expect(status).toBeVisible();
+  await fault('');
+  await choice(page, 'letters').click();
+  await selected(page, 'letters');
+  expect(await page.evaluate(k => localStorage.getItem(k), weekKey)).toBeNull();
+  await fault('getItem');
+  await choice(page, 'bars').click();
+  await expect(status).toBeVisible();
+  await fault('');
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await selected(page, 'bars');
+  await expect(status).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage['ulp:theme'])).toBe('dark');
+  await page.reload();
+  await selected(page, 'letters');
+  await fault('');
+  expect(await page.evaluate(k => localStorage.getItem(k), weekKey)).toBe('bars');
+});
+
+for (const width of [390,768,1150,1280]) test('HM3 W07 appearance '+width, async ({page}) => {
+  await page.setViewportSize({width,height:950});
+  await mockApp(page,{...STATES.user,local:{'ulp:theme':width===1280?'dark':'light'}});
+  await page.goto('/settings.html');
+  await page.click('[data-setting-disclosure=appearanceLanguage] summary');
+  await choice(page,'bars').click();
+  await selected(page,'bars');
+  if (process.env.LAYOUT_SHOTS) await page.screenshot({path:'test-results/hm3/settings-'+width+'.png',fullPage:true});
 });

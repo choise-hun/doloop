@@ -318,3 +318,21 @@ for (const width of [390,768,1150,1280]) {
     expect((await page.locator('#progRefBox').boundingBox()).width).toBe((await page.locator('#go').boundingBox()).width);
   });
 }
+
+for (const width of [390,768,1150,1280]) test('HM3 W07 weekly '+width, async ({page}) => {
+  await page.setViewportSize({width,height:950});
+  await page.clock.setFixedTime(new Date('2026-12-26T03:00:00Z'));
+  await mockApp(page,{...STATES.userData,local:{'ulp:theme':width===1280?'dark':'light'},
+    sessions:{calendar:[1200,0,60,2400,1800,1440].map((totalSeconds,i)=>({date:'2026-12-'+(21+i),totalSeconds})),sessions:[]}});
+  await page.goto('/');
+  for (const mode of ['letters','bars']) {
+    if (mode==='bars') {
+      await page.evaluate(()=>localStorage.setItem('ulp:week-view','bars'));
+      await page.reload();
+    }
+    await expect(page.locator('#streakDays')).toHaveAttribute('data-week-view',mode);
+    await expect(page.locator('#streakDays > span[data-count]')).toHaveCount(7);
+    await expect(page.locator('#weeklyStreakCard')).toHaveAttribute('href','log.html');
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({path:'test-results/hm3/home-'+width+'-'+mode+'.png',fullPage:true});
+  }
+});

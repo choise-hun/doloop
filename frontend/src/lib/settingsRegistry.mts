@@ -28,6 +28,7 @@ export const SETTINGS_GROUPS: readonly SettingGroup[] = [
   ] },
   { id: 'appearanceLanguage', titleKey: 'settings.groups.appearanceLanguage', items: [
     { id: 'screen', titleKey: 'settings.secScreen', renderKey: 'screen', targetId: 'screen', aliases: ['hScreen'], availability: 'always', kind: 'fixed' },
+    { id: 'weekView', titleKey: 'settings.secWeekView', renderKey: 'weekView', targetId: 'weekView', aliases: ['hWeekView'], availability: 'always', kind: 'fixed' },
     { id: 'language', titleKey: 'settings.secLang', renderKey: 'language', targetId: 'langSec', aliases: ['hLang', 'langDesc', 'langSelect'], availability: 'always', kind: 'fixed' },
   ] },
   { id: 'advancedData', titleKey: 'settings.groups.advancedData', items: [
