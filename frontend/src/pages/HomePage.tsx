@@ -1,5 +1,6 @@
 // frontend/src/pages/HomePage.tsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getWeekView } from '../lib/weekView';
 import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { NavIcon } from '../components/common/IconButton';
@@ -356,6 +357,16 @@ const NOT_YET = 'Do you have the time?';
 
 function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const activeUid = authState.user?.id ?? null;
+  const [weekView, selectWeekView] = useState(getWeekView);
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      selectWeekView(getWeekView());
+    };
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, []);
+
   const [dayKey, setDayKey] = useState(localDayKey);
   const today = dayKey.slice(0, 10);
   useEffect(() => {
@@ -536,13 +547,16 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
                   <span><small>{t('home.dcr.streak')}</small>{t(days === 1 ? 'home.dayUnitOne' : 'home.dayUnit')}</span>
                 </div>
               </div>
-              <div className={styles.week} id="streakDays" role="img" data-en={english}
+              <div className={weekView === 'bars' ? styles.weekBars : styles.week}
+                id="streakDays" data-week-view={weekView} role="img" data-en={english}
                 aria-label={t('home.weekAria', {days: known ? practiced || t('home.noPracticeDays') : '—'})}>
                 {streak.days.map((d,i) => {
                   const seconds = totals.get(d.dateStr) ?? 0;
                   const count = !d.practiced ? 0 : seconds >= 2400 ? 3 : seconds >= 1200 ? 2 : 1;
                   return <span key={d.dateStr} data-date={d.dateStr} data-today={d.isToday ? '1' : undefined}
-                    data-practiced={known ? Number(d.practiced) : undefined} data-count={known ? count : undefined}>{labels[i]}</span>;
+                    data-practiced={known ? Number(d.practiced) : undefined} data-count={known ? count : undefined}>
+                    {weekView === 'bars' ? <><i aria-hidden="true"/><small>{labels[i]}</small></> : labels[i]}
+                  </span>;
                 })}
               </div>
             </SafeLink>

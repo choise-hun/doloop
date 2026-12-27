@@ -1,10 +1,10 @@
 # HM 홈 문장형 진행
 
-2026-12-27 · HM-1 PR #194 main 머지 확인 · HM-2 PR #195 CI 통과 및 머지 대기([HM-2 결과](결과/HM-2.md)). [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [HM-1 계약](명세/HM-1_구현명세.md) · [HM-1 결과](결과/HM-1.md) · [HM-2 계약](명세/HM-2_구현명세.md)
+2026-12-27 · HM-1 PR #194 main 머지 확인 · HM-2 PR #195 main 머지 확인([HM-2 결과](../결과/HM-2.md)) · HM-3 PR #196 CI/리뷰 통과 및 HM 전체 마감([HM-3 결과](../결과/HM-3.md)). [원안](../명세/HM_구현명세.md) · [시안](../명세/HM_시안.html) · [HM-1 계약](../명세/HM-1_구현명세.md) · [HM-1 결과](../결과/HM-1.md) · [HM-2 계약](../명세/HM-2_구현명세.md) · [HM-3 계약](../명세/HM-3_구현명세.md)
 
-목표는 HOME 진입 즉시 링크·파일·글을 입력할 수 있게 하면서 기존 분류·저장·계정 격리를 유지하는 것이다. 현재 범위는 HM-2 시니어 구현·타깃 검증·인계까지다. 게시 권한은 포함하지 않는다.
+목표는 HOME 진입 즉시 링크·파일·글을 입력할 수 있게 하면서 기존 분류·저장·계정 격리를 유지하는 것이다. HM-1·HM-2·HM-3 전 단계 구현·검증·PR 검증을 마쳤으며, 본 파일은 `완료/`로 이동했다. 다음은 사용자의 PR #196 머지 및 Q1~Q13·F1~F5 UX 판정(별도 대기)이다.
 
-## 기준과 재개
+## HM-1 당시 기준과 재개
 
 - GitHub PR #193 열림. git ls-remote로 main 37216523, refs/pull/193/head 99fb211d 확인. docs/yt-close 99612472와 main의 tree 동일. git show로 명세·시안 복사, git hash-object와 git rev-parse로 두 원본 일치 확인. 제품·테스트 변경, 앱 실행, 빌드, CI, 화면 실측은 하지 않았다.
 - 기존 미추적 HOME_입력중심_* 세 파일은 별개다. 수정·스테이징 금지. HM_구현명세.md와 HM_시안.html은 #193 원본 사본, HM-1_구현명세.md와 이 진행 파일은 로컬 신규 문서다.
@@ -174,3 +174,96 @@ LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/home.spec.js
 - Git·PR·CI·리뷰: `step/HM-2` 커밋 `f487672d` push → [PR #195](https://github.com/choise-hun/doloop/pull/195)(`full-e2e` 라벨). [CI run 52102609851](https://github.com/choise-hun/doloop/actions/runs/52102609851) 20/20 통과(Kotlin 1건 skipped, 라벨 부여로 자동 취소된 run `52102609761` 제외 실패 0). `chatgpt-codex-connector[bot]` 코드 리뷰 지적 0건, 미해결 스레드 0건.
 - 문서 정리: [결과/HM-2.md](결과/HM-2.md) 작성, 이 파일 및 `인수인계_메모.md` 갱신.
 - 다음 단계: 사용자 PR #195 머지 확인 및 `main` 안전 동기화(`git pull --ff-only`) 후 **HM-3(설정 "이번 주 기록"·막대그래프) 명세 및 계약 작성**([HM_구현명세.md](명세/HM_구현명세.md) §3.3). 사용자 Q1~Q13·F1~F5 UX 판정 별도 대기.
+
+## 2026-12-27 시니어 HM-3 명세 및 계약 작성
+
+- `gh pr view 195 --json state,mergedAt,mergeCommit,baseRefName,url` → [#195](https://github.com/choise-hun/doloop/pull/195) MERGED, main, 2026-12-27T11:56:17Z, `1cdc7e202ec76a9b0d9f3da6c978e0e71a6beaef`. 인수인계의 머지 대기는 당시 기록이다.
+- 최초 `git status -sb`은 step/HM-2 176f0eb8, 미추적 HOME_입력중심_* 3개만 있었다. `git switch main` → `git pull --ff-only` 성공(528a1a74 → 1cdc7e20), `git merge-base --is-ancestor 1cdc7e20 HEAD` 성공. 단일 worktree. 사용자 파일은 수정·스테이징 대상에서 제외한다.
+- [HM-3 계약](명세/HM-3_구현명세.md)에 상위 §3.3·시안·HM-1:35·HM-2와 실제 저장소·설정·HOME·서버 DTO·사전·검사의 대조, P10–P15, 배치·상호작용·문구·W01–W07을 작성했다. 이 파일은 현황·과거 기록 구분·재개 순서만 갱신했다.
+- 승인 시 확인할 보완은 P10의 저장 결과 확인과 실패 문구, 기존 DOM과 테스트 변경에 따른 시니어 구현 배정이다. 기존 디자인과 HM-2 승인 사항은 유지한다. Q1–Q13·F1–F5 사용자 UX 판정은 별도 대기다.
+- 문서 작업만 수행했다. 소스·테스트 편집, 빌드·검사 실행, 앱·계산 스타일·캡처, 결과·인수인계 갱신, 커밋·push·PR·머지·배포는 하지 않았다.
+
+### HM-3 구현 재개 순서 (승인 후, 시니어)
+
+1. AGENTS.md와 최신 계약·프론트 규칙을 읽고 승인 범위, 브랜치·worktree·diff·미추적 파일을 확인한다. #195와 동기화는 위에서 확인했다. 기준이 달라졌으면 차이를 대조한다. 두 문서를 그대로 보존해 step/HM-3로 분기하고 HOME_입력중심_* 3개를 건드리지 않는다.
+2. 명세 §5 배치 표를 이곳에 구현 전 기록한다. 3000 포트 소유와 dist 출처 확인 후 W01–W07 대상 spec부터 작성한다. 기존 제품으로 필요한 경우 `npx vite build` 후 아래 타깃에서 신규 단언 실패와 기존 통과를 구분한다. 해시·저장·그래프별 Red 근거를 남긴 뒤 §2–5만 구현한다.
+3. 아래는 **다음 구현 세션용 명령**이다. 변경 후 표준 빌드와 dist/index.html 및 연결 JS·CSS의 새 키·규칙을 확인한다. 타깃 Green과 기존 동작을 확인한다. 전체 Node가 포함된 RemoteBuild verify와 전체 E2E는 시니어 범위에서 제외한다.
+
+~~~sh
+npm run build
+node --test test/{settings_registry,r0_core,r1_home,r1_settings_notes,security,i18n,design_rules,rz2_deploy}.test.js
+npm run test:e2e -- test/e2e/{home-streak,home-states,i18n-lang,theme-footer}.spec.js test/e2e/layout/{settings,home,dcr-text200,ui-polish}.spec.js
+LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/{settings,home}.spec.js -g HM3
+~~~
+
+4. 새 캡처 대상에 HM3 이름을 붙인다. 로컬 앱·합성 데이터로 설정 펼침 → 막대 선택 → HOME → 새로고침 → 뒤로 가기 → 글자 복원과 실패 재시도를 직접 조작한다. 390·768·1150·1280px 설정과 HOME 양 모드를 캡처하고 같은 폭 시안과 비교한다. 실제 복원·합성 이벤트·미확인 구분, 증거 경로·명령·종료 코드·변경 파일별 의미/로직/문구·미실행·사용자 판정 상태를 기록한다.
+5. 자체 diff·git status·diff --check 검토와 범위 내 수정·재검증 후 주니어 4단계 시작 멘트로 끝낸다. HM 마지막 중간 step의 전체 회귀 1회·결과 파일·인수인계·진행 마감·게시·CI/리뷰는 승인된 주니어 4단계에서만 한다. 머지는 사용자 몫이다.
+
+## 2026-12-27 시니어 HM-3 구현
+
+P10·시니어 직접 구현 승인. main=origin/main=원격 1cdc7e20, 단일 worktree에서 step/HM-3 생성. 기존 진행 변경과 미추적 명세·HOME_입력중심_* 보존. 3000 리스너 없음.
+
+### 구현 전 배치 약속 (§5)
+
+| 상태 | 두 모드 공통 계약 | bars |
+|---|---|---|
+| 회원 달력 성공 | 오늘 분은 초/60 내림, 정확한 연속일만 수치. 미래 날짜 제외 | 미연습 0 → 4%, 연습 1–1199초 1 → 34%, 1200–2399초 2 → 67%, 2400초 이상 3 → 100% |
+| 게스트 | 기기 곡 날짜로 연습 여부와 연속일을 계산하고 오늘 분은 — | 날짜만 있으면 기존 count 1, 없으면 0. 초를 추정하거나 회원 조회하지 않는다 |
+| 달력 대기·실패 | 숫자 둘 다 —, 요일·오늘 속성 유지, practiced/count 속성 생략. 실패 시 calendar.retry | 그래프 자리와 요일만 유지, 채움 없음. 4%나 오늘 주황 막대로 미확정을 0으로 표현하지 않는다 |
+| older만 대기·실패 | 오늘 분·요일 유지, 연속일 —, 실패 시 older.retry | 확정한 일별 막대 유지 |
+| 곡·노트·문서 모두 성공 0건 회원 | 기존 compact에서 WEEKLY 전체 없음. 일부 실패·노트만·게스트는 전체형 | 숨김 중 선호값 보존 |
+
+| 화면 | 390·768 등 ≤999px | 1150·1280 등 ≥1000px | 정렬·검사 |
+|---|---|---|---|
+| 설정 | 설명 다음 선택 쌍, 공간 부족 시 쌍 전체 다음 줄 | 같은 기존 행, 가용폭 기준 줄바꿈 허용 | appearanceDisclosure:left,right 및 col·secs 유지. 두 버튼 상하단 차 ≤1px, 각 높이 ≥44px |
+| HOME 전체형 | RECENT 다음 WEEKLY, 한 열 간격 44px. 그래프 112px | 1:1 간격 64px, 그래프 96px | homeSummary:top,bottom@1000 차 ≤1px. 숫자 줄 아래 32px. 기존 구분선·하단·입력 그룹 유지 |
+| HOME 축약형 | 입력 → 큰 코드 → 활성 FEED | 같은 순서, 전폭 | 숨은 그래프 여백·정렬 구성원 없음 |
+
+### Red
+
+기존 HM-2 dist(index-C-5_ZIaZ.js, index-DDpTwPAg.css)에서 node --test test/settings_registry.test.js 종료 1(기존 2 통과, W01 순서 weekView 누락), npx playwright test test/e2e/{home-streak,i18n-lang,layout/settings,layout/dcr-text200}.spec.js -g 'ST1-02|HM3 W02|HM3 W03 exact|HM3 W04|B05 연습 초와 요일 1200|HM3 W05|HM3 W06 localized appearance and weekly ko|HM3 W07 ko light|H04 연속일 경계 오늘 포함 83일' 종료 1. H04 통과, ST1 누락·#weekView 초점·pressed 0개(저장 초기화/읽기 거부)·bars 속성 없음·small 0개·제목 없음·버튼 0개로 8 실패. /tmp/hm3/red-node, red.
+
+### 파일별 변경과 자체 검토
+
+- frontend/src/lib/security.ts — ULPStorageKey에 ulp:week-view 한 개 추가. raw·인증·이관 그대로.
+- frontend/src/lib/weekView.ts (신규) — WeekView, getWeekView, setWeekView export. 원문 bars 외에는 letters로 읽고 저장소를 정리하지 않는다. bars 쓰기 또는 빈 값으로 삭제 요청 후 원문 bars/null 일치만 true. 예외·불일치 false. uid·연습 정보 저장 없음.
+- frontend/src/lib/settingsRegistry.mts — appearanceLanguage의 screen → weekView → language, 고정/항상 노출, 제목 settings.secWeekView, 별칭 hWeekView. 기존 요약·해시 처리 재사용.
+- frontend/src/pages/SettingsPage.tsx — 같은 순서의 section·h2·설명·그룹·두 버튼. 단일 pressed, 재클릭 유지, 확인 성공 후 선택·오류 해제. 실패 시 직전 선택과 초점을 유지하고 role=status로 안내한다. 확인 불가 시 실제 쓰기는 됐을 수도 있어 자동 원복하지 않는다. 오류 중 재선택은 다시 확인한다. 첫 렌더와 persisted 복원에서 읽고 복원 시 오류 해제·리스너 정리.
+- frontend/src/pages/SettingsPage.module.css — 320px 200% 영문 선택 쌍 307px/가용 288px, 요약 20px 고정 행간 초과를 실측했다. 새 버튼만 최소폭·줄바꿈 허용, 화면·언어 요약 자식에만 상대 행간과 20px 하한 적용.
+- frontend/src/pages/HomePage.tsx — Dashboard 최초·persisted 복원 읽기와 정리. streakDays에 모드, bars만 장식 i와 small 추가. 기존 날짜·오늘·연습 여부·단계·시간 계산, 접근 이름, 링크, 재시도, compact 조건 유지.
+- frontend/src/pages/HomePage.module.css — 막대 전용 7열·간격 10/8px, 위 32px, 높이 112/96px. count별 4/34/67/100%, 미확정 0px, 확정 오늘 orange-vivid 우선·연습 ink·나머지 surface3. 14px/1.2 요일 muted 또는 ink 700. subgrid로 확대 영문 행 높이 공유, 미지원 환경은 열별 grid. 1000px 200% 숫자와 단위의 글자 영역 2px 겹침 및 영문 연속일 겹침에 양 모드 숫자 내부 줄 간격 max(10px, .4em) 적용(기본 10px). 숫자 축소·글자 모드 밑줄 유지.
+- 사전별 추가 문구는 아래 순서대로 settings.secWeekView, weekViewDesc, weekViewLetters, weekViewBars, weekViewUnconfirmed(모두 settings 하위)다. 기존 HOME 번역 유지.
+  - frontend/src/lib/i18n/ko.mts — 이번 주 기록 / 홈의 WEEKLY에 보이는 모양이에요. / 요일 글자 / 막대그래프 / 설정이 저장됐는지 확인할 수 없어요. 다시 선택해 주세요.
+  - frontend/src/lib/i18n/en.mts — This week / How WEEKLY looks on Home. / Day letters / Bar chart / Couldn’t confirm the setting was saved. Please select it again.
+  - frontend/src/lib/i18n/ja.mts — 今週の記録 / ホームのWEEKLYの表示です。 / 曜日 / 棒グラフ / 設定の保存を確認できませんでした。もう一度選んでください。
+- test/settings_registry.test.js — W01 필드 전체·순서·두 해시.
+- test/e2e/layout/settings.spec.js — W01–04·07 ST1 음성 검사·세 역할 DOM·해시 이력·키보드·변경 요청·오류/재시도·저장소 예외/무시·빈 문자열 삭제 오판·복원·캡처. 그룹 수 유지.
+- test/e2e/home-streak.spec.js — W03·05 같은 context 저장 왕복, 타 계정/게스트 공유·context 분리, pageshow, B05 초 경계 8개 양 모드 비교·미래/loops·미확정/재시도·older·자정·A→B 달력 및 이전 기간 지연.
+- test/e2e/home-states.spec.js — W05 게스트 날짜·축약 중 저장 유지·노트만/부분 실패에 막대 단언 추가.
+- test/e2e/i18n-lang.spec.js — W06 세 언어 원문·요약 순서·언어 전환·양 모드 요일/접근 이름.
+- test/e2e/layout/dcr-text200.spec.js — W07 9폭 × 3언어 × 2테마 × 2배율, 설정·HOME 각각 108조건. 버튼·열 표시, 터치/초점, 간격·선·실높이·색·긴 숫자·넘침·겹침. test/e2e/layout/home.spec.js — W07 4폭 양 모드·기록 링크·캡처.
+- 개발산출물/진행_HM_홈문장형.md — 현재 단계·배치 약속·검증·인계. 기존 미추적 개발산출물/명세/HM-3_구현명세.md는 원본 유지, 승인 근거는 이번 요청. HOME_입력중심_* 3개 작업 전후 shasum 일치, 인계에서 제외.
+- 자체 diff에서 저장 후 원문 비교·단일 선택·이벤트 정리·미확정 0 구별·권한/데이터 경계 및 CSS 범위를 확인했다. API·DB·전역 토큰·공통 검사·기존 글자 단언 변경 없음.
+
+### Green 및 검증 이력
+
+로그는 /tmp/hm3/ 아래. 위 재개 순서 3의 명령 사용(E2E --reporter=list).
+- npm run build 종료 0. 최종 build4의 dist/index.html 1902 B, 연결 assets/index-BHPBp6gw.js 1686061 B, assets/index-SEL36YfW.css 250238 B. bash /tmp/hm3/check로 키·오류·data-week-view·weekBars 검사 및 3000 서버 3개 응답 cmp 일치(artifacts4). Vite CJS deprecation, config.js 비모듈, 500kB 초과 경고.
+- Node 8파일 첫 실행 77/79(종료 1). 사전 생성 때 해시 설명까지 키로 들어간 오류를 I0-3·I0-6에서 발견해 삭제, 동일 명령 79/79(종료 0, node2). 최종 CSS 후 node --test test/{design_rules,rz2_deploy,r1_home}.test.js 26/26(0, node4).
+- E2E 8파일 첫 실행 271/278(1, e2e). W02 브라우저 자체 즉시 초점과 앱 예약 초점을 분리하도록 경합 입력만 replaceState+hashchange로 조정, 실제 해시·이력 검사는 유지. W02 및 추가 W05 지연 달력 2/2(0, focus). W07 6건은 요약/버튼 보정 후 숫자 line-height 1에서 visible인 글꼴 여백까지 잘림으로 잡는 문제 확인(num.png). 가로 넘침과 실제 클리핑·텍스트 Range 교차를 검사한다. 기존 공통 가드는 그대로다. size·size3·size4(각 1)에서 영문 요일 높이와 숫자 줄 간격 보정까지 진행.
+- 최종 npx playwright test test/e2e/layout/{settings,home,dcr-text200}.spec.js test/e2e/{home-streak,i18n-lang}.spec.js -g 'HM3|B09|B05|HM2 B10|ST2-08|ST1-01|E2E-L1' --fully-parallel --workers=6 --reporter=list 49/49(0, green). 최초 실패 7건 모두 포함. W04에 빈 문자열 잔존 단언 추가 후 npx playwright test test/e2e/layout/settings.spec.js -g 'HM3 W04' --reporter=list 1/1(0, null). 8파일 전체를 최종본에서 일괄 재실행하지 않았다.
+- LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/{settings,home}.spec.js -g HM3 --reporter=list 11/11(0, shots). node server.js + node test-results/hm3/direct.cjs(0, direct.log). 처음 시안 캡처 두 번은 다중 요소 선택 오류로 중지, WEEKLY와 wkl을 포함하는 행으로 한정 후 전폭 통과. 로컬 Chromium·mockApp 합성 계정/API로 4폭 모두 설정 펼침 → 막대 탭 → 로고로 HOME → 새로고침 → 뒤로 → 글자 복원 → 저장 차단 안내 → 재시도 → 글자 → HOME → WEEKLY 탭 log.html. 실제 이력 이동 pageshow.persisted=false, true 분기는 합성 이벤트로 양 화면 확인. 실제 BFCache 적중 미확인. 검증 서버 종료.
+
+### 4폭 대조와 주니어 인계
+
+test-results/hm3/ (ignored) 아래 settings-폭, home-폭-letters/bars, error-폭, ref-폭-모드, review-폭 PNG. 시안 원본 수정 없이 브라우저에서 fr 폭만 맞춰 대조했다. 시안은 일요일·3일, 합성 앱은 토요일·4일, 앱의 제목과 행 라벨 반복은 §3 계약이다. 390은 선택 쌍이 설명 아래, 768은 오른쪽이며 두 폭 모두 RECENT 아래 WEEKLY와 112px 그래프. 1150·1280은 양 열 윗선·아랫선과 96px 그래프, 1280 다크에서 연습 막대는 밝고 오늘은 주황이다. 실패 문구와 직전 선택 유지 확인. 모바일 전체 페이지 캡처 중간에 고정 탭이 찍혀 있어 직접 스크롤·조작과 구분한다. 사용자 Q1–Q13·F1–F5 판정 별도 대기.
+
+마감 종류 **중간 step 끝(HM 마지막)**. step/HM-3, HEAD 1cdc7e20, 미커밋·스테이징 없음. 위 제품 10개·테스트 7개·진행 파일 및 기존 HM-3 명세만 인계한다. 전체 Node를 포함하는 RemoteBuild verify, 전체 회귀, 실계정/실기기·Kotlin·DB, 결과 파일·인수인계 마감·커밋·push·PR·CI·리뷰·머지·배포 미실행. 주니어 4단계 시작 지시 후 전체 회귀 1회·문서 마감·승인된 게시와 최신 CI/리뷰 판정. 단순 결함은 수정·재검증, 계약 변경·광범위 수정·경합/트랜잭션/보안 판단은 시니어 3/3-P. 머지는 사용자 담당.
+
+## 2026-12-27 주니어 4단계 마무리 — HM-3 (중간 step 끝, HM 마지막)
+
+- 선행 조건 확인: `step/HM-3` HEAD `1cdc7e20`(PR #195 머지), 시니어 인계 제품 10개·테스트 7개·문서 2개 대조 완료, `git diff --check` 0. 기존 미추적 `HOME_입력중심_*` 3개 미수정·미스테이징 보존.
+- 전체 회귀(제품·테스트 코드 무수정): `npm test` **682 pass · 5 skipped · 0 fail**(687건), `npx playwright test --reporter=list` **1,945 passed (3.7m), 0 failed, 0 skipped**. Kotlin은 서버·DB 무변경으로 미실행.
+- Git·PR·CI·리뷰: `step/HM-3` 커밋 `c73d0fef` push → [PR #196](https://github.com/choise-hun/doloop/pull/196)(`full-e2e` 라벨). [CI run 52108561555](https://github.com/choise-hun/doloop/actions/runs/52108561555) 20/20 통과(Kotlin 1건 skipped, 라벨 부여로 자동 취소된 run `52108560346` 제외 실패 0). `chatgpt-codex-connector[bot]` 코드 리뷰 지적 0건, 미해결 스레드 0건.
+- 문서 정리: [결과/HM-3.md](../결과/HM-3.md) 작성, 이 파일을 `개발산출물/완료/진행_HM_홈문장형.md`로 이동, `인수인계_메모.md` 현행화.
+- 다음 단계: HM 대기능 전 Step 완료(다음 구현 작업 없음). 사용자 PR #196 머지 및 Q1~Q13·F1~F5 UX 판정(별도 대기).

@@ -25,3 +25,17 @@ test('all three locales cover email auth, including the browser reset handoff', 
   assert.match(JA['auth.resetSameBrowser'], /同じ.*ブラウザ/);
   assert.match(JA['auth.titleSignup'], /アカウントをつくる/);
 });
+
+test('HM3 W01 appearance order and exact targets', async () => {
+  const { SETTINGS_GROUPS, resolveSettingsHash } = await import('../frontend/src/lib/settingsRegistry.mts');
+  const { items } = SETTINGS_GROUPS.find(group => group.id === 'appearanceLanguage');
+  assert.deepEqual(items.map(item => item.id), ['screen', 'weekView', 'language']);
+  assert.deepEqual(items[1], {
+    id: 'weekView', titleKey: 'settings.secWeekView', renderKey: 'weekView', targetId: 'weekView',
+    aliases: ['hWeekView'], availability: 'always', kind: 'fixed',
+  });
+  for (const targetId of ['weekView', 'hWeekView']) {
+    assert.deepEqual(resolveSettingsHash('#' + targetId, SETTINGS_GROUPS),
+      { groupId: 'appearanceLanguage', renderKey: 'weekView', targetId });
+  }
+});

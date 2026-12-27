@@ -1,5 +1,6 @@
 // frontend/src/pages/SettingsPage.tsx
 import React, { useEffect, useRef, useState } from 'react';
+import { getWeekView, setWeekView } from '../lib/weekView';
 import { AppShell } from '../components/layout/AppShell';
 import { OpsPanel } from '../components/ops/OpsPanel';
 import { SafeLink } from '../components/common/SafeLink';
@@ -223,6 +224,18 @@ export function SettingsPage(): React.ReactElement {
   const [nlPractice, setNlPractice] = useState(() => raw.get('ulp:notion-practice'));
   const [nlNotes, setNlNotes] = useState(() => raw.get('ulp:notion-notes'));
   const [nlMsg, setNlMsg] = useState('');
+  const [weekView, selectWeekView] = useState(getWeekView);
+  const [weekUnconfirmed, setWeekUnconfirmed] = useState(false);
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      selectWeekView(getWeekView());
+      setWeekUnconfirmed(false);
+    };
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, []);
+
   const [themeVal, setThemeVal] = useState<'light' | 'dark' | ''>(() => getTheme());
   useEffect(() => {
     const sync = () => setThemeVal(getTheme());
@@ -837,6 +850,31 @@ export function SettingsPage(): React.ReactElement {
                 }}
               >
                 {t(labelKey)}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className={`set-sec ${styles.groupItem}`} id="weekView" data-setting-render-key="weekView" aria-labelledby="hWeekView">
+        <h2 id="hWeekView">{t('settings.secWeekView')}</h2>
+        <div className={styles.settingRow}>
+          <div className={styles.settingRowInfo}>
+            <span className={styles.settingRowLabel}>{t('settings.secWeekView')}</span>
+            <p>{t('settings.weekViewDesc')}</p>
+            {weekUnconfirmed && <p role="status">{t('settings.weekViewUnconfirmed')}</p>}
+          </div>
+          <div className={`seg-pill ${styles.segPill}`} role="group" aria-labelledby="hWeekView">
+            {(['letters', 'bars'] as const).map(mode => (
+              <button key={mode} type="button" className={styles.segBtn}
+                data-week-view={mode} aria-pressed={weekView === mode}
+                onClick={() => {
+                  if (mode === weekView && !weekUnconfirmed) return;
+                  const confirmed = setWeekView(mode);
+                  setWeekUnconfirmed(!confirmed);
+                  if (confirmed) selectWeekView(mode);
+                }}>
+                {mode === 'letters' ? t('settings.weekViewLetters') : t('settings.weekViewBars')}
               </button>
             ))}
           </div>

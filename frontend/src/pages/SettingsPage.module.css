@@ -608,3 +608,13 @@
   border-style: solid;
   border-color: transparent;
 }
+
+[data-setting-disclosure="appearanceLanguage"] .serviceSummary > * {
+  line-height: max(20px, 1.35em);
+}
+
+.segBtn[data-week-view] {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

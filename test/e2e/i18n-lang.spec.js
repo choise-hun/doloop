@@ -351,3 +351,44 @@ for (const lang of ['ko', 'en', 'ja']) {
     }
   });
 }
+
+for (const [lang, title, desc, letters, bars, error, labels, aria] of [
+  ['ko','이번 주 기록','홈의 WEEKLY에 보이는 모양이에요.','요일 글자','막대그래프',
+    '설정이 저장됐는지 확인할 수 없어요. 다시 선택해 주세요.','월 화 수 목 금 토 일','이번 주 연습한 날: 월, 토'],
+  ['en','This week','How WEEKLY looks on Home.','Day letters','Bar chart',
+    'Couldn’t confirm the setting was saved. Please select it again.','Mo Tu We Th Fr Sa Su','Days practiced this week: Mo, Sa'],
+  ['ja','今週の記録','ホームのWEEKLYの表示です。','曜日','棒グラフ',
+    '設定の保存を確認できませんでした。もう一度選んでください。','月 火 水 木 金 土 日','今週練習した日: 月, 土'],
+]) test('HM3 W06 localized appearance and weekly '+lang, async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-26T03:00:00Z'));
+  await mockApp(page, {...STATES.userData, me:{locale:lang}, local:{'ulp:lang':lang},
+    sessions:{calendar:['2026-12-21','2026-12-26'].map(date=>({date,totalSeconds:60})),sessions:[]}});
+  await page.goto('/settings.html#weekView');
+  await expect(page.locator('#hWeekView')).toHaveText(title);
+  await expect(page.locator('#weekView p').first()).toHaveText(desc);
+  await expect(page.locator('#weekView button')).toHaveText([letters,bars]);
+  const headings = await page.locator('[data-setting-disclosure=appearanceLanguage] h2').allTextContents();
+  await expect(page.locator('[data-setting-disclosure=appearanceLanguage] summary span').first()).toHaveText(headings.join(' · '));
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'ulp:week-view') { Storage.prototype.setItem = original; return; }
+      original.call(this,key,value);
+    };
+  });
+  await page.click('[data-week-view=bars]');
+  await expect(page.locator('#weekView [role=status]')).toHaveText(error);
+  for (const mode of ['letters','bars']) {
+    if (mode === 'bars') {
+      await page.goto('/settings.html#weekView');
+      await page.click('[data-week-view=bars]');
+      await page.click('#langSelect [data-lang='+(lang === 'en' ? 'ja' : 'en')+']');
+      await expect(page.locator('#hWeekView')).not.toHaveText(title);
+      await expect(page.locator('[data-week-view=bars]')).toHaveAttribute('aria-pressed','true');
+    }
+    await page.goto('/index.html');
+    await expect(page.locator('#streakDays')).toHaveAttribute('data-week-view',mode);
+    await expect(page.locator('#streakDays > span')).toHaveText(labels.split(' '));
+    await expect(page.locator('#streakDays')).toHaveAccessibleName(aria);
+  }
+});

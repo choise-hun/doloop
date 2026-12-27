@@ -4,6 +4,7 @@ export type ULPStorageKey =
   | 'ulp:auth'
   | 'ulp:keys'
   | 'ulp:theme'
+  | 'ulp:week-view'
   | 'ulp:tab'
   | 'ulp:lead'
   | 'ulp:copied'
