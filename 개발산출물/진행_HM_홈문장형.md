@@ -1,6 +1,6 @@
 # HM 홈 문장형 진행
 
-2026-12-27 · 명세 검토까지. [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [판정과 HM-1 계약](명세/HM-1_구현명세.md)
+2026-12-27 · HM-1 구현·전체 회귀·PR #194 검증 완료(머지 대기). [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [판정과 HM-1 계약](명세/HM-1_구현명세.md) · [HM-1 결과](결과/HM-1.md)
 
 목표는 HOME 진입 즉시 링크·파일·글을 입력할 수 있게 하면서 기존 분류·저장·계정 격리를 유지하는 것이다. 이번 요청은 자료 확보·검토·세부 명세·인계까지다. 구현·게시 승인은 포함하지 않는다.
 
@@ -72,3 +72,11 @@ npm run test:e2e -- test/e2e/layout/{dcr-home,home,playlist-links,ui-polish}.spe
 - 자체 diff에서 유일 호출부·사전·이벤트 해제·취소/업로드 소유권·미확정 차단·본문 보존과 변경된 단언을 대조했다. `git diff --check` 0. step/HM-1, tracked 18개 수정·신규 로컬 명세와 진행 2개, staged 없음. 별개 HOME_입력중심_* 3개와 ignored 문서/증거 제외.
 - 미실행은 전체 회귀, 실제 계정/서버·DB, OS 실기기 IME(Chromium 합성 이벤트로만 검증), 배포, 커밋·push·PR·CI·리뷰 대기·결과 파일 작성, HM-2/3. 시니어 범위 종료.
 - 다음은 사용자 지시를 받은 주니어 4단계(중간 step 끝). 위 인계 파일만 검토하고 전체 회귀 한 번, 결과·진행·인수인계 정리, 해당 단계에서 게시 승인 시 커밋·push·main PR과 pr-wait.sh로 최신 CI·리뷰 판정까지. 단순 결함은 수정·재검증, 계약 변경·광범위 수정·경합·트랜잭션·보안 판단은 시니어 3/3-P로 인계. 사용자 머지 전 HM-2 착수 금지.
+
+## 2026-12-27 주니어 4단계 마무리 (중간 step 끝)
+
+- 선행 조건 확인: PR #193 MERGED(`252012b6`), `step/HM-1` 시니어 변경 18개 + 신규 문서 2개 대조 완료, `git diff --check` 0. 기존 `HOME_입력중심_*` 3개 미수정·미스테이징.
+- 전체 회귀(제품 코드 무수정): `npm test` 682 pass · 5 skipped · 0 fail(687건), `npx playwright test --reporter=list` **1,891 passed (3.2m), 0 failed, 0 skipped**. Kotlin은 서버 무변경으로 미실행.
+- Git·PR·CI·리뷰: `step/HM-1` 커밋 `86f9a7fa` push → [PR #194](https://github.com/choise-hun/doloop/pull/194)(`full-e2e` 라벨). [CI run 52096880140](https://github.com/choise-hun/doloop/actions/runs/52096880140) 20/20 통과(Kotlin 1건 skipped, 라벨 부여로 자동 취소된 run `52096878678` 제외 실패 0). `chatgpt-codex-connector[bot]` 코드 리뷰 지적 0건, 미해결 스레드 0건.
+- 문서 정리: [결과/HM-1.md](결과/HM-1.md) 작성, 이 파일 및 `인수인계_메모.md` 갱신.
+- 다음 단계: 사용자 PR #194 머지 확인 및 `main` 안전 동기화(`git pull --ff-only`) 후 **HM-2(본문: RECENT·WEEKLY·내 연습 곡·코드 진행·최근 노트·FEED 박스) 세부 명세(Q1~Q4 및 P5~P7 확인) 작성**([HM_구현명세.md](명세/HM_구현명세.md) §3.2·[HM-1_구현명세.md](명세/HM-1_구현명세.md) §2). 사용자 Q1~Q13·F1~F5 UX 판정 대기.
