@@ -11,15 +11,13 @@ import { thumb, videoIdFrom } from '../lib/security';
 import { playlistUrlFrom } from '../lib/community.mts';
 import styles from './HomePage.module.css';
 
-export function useHomeLoad(session: ReturnType<typeof useAuth>, onPlaylist: (url: string) => void) {
-  const [open, setOpen] = useState(false);
+export function useHomeLoad(session: ReturnType<typeof useAuth>, onPlaylist: (url: string) => void, phrase: string) {
   const [text, setText] = useState('');
   const [file, setFile] = useState<File>();
   const [folders, setFolders] = useState<NoteFolderDto[]>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState<string>();
-  const trigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const uploaded = useRef<string>();
   const picker = useRef<HTMLInputElement>(null);
@@ -40,7 +38,6 @@ export function useHomeLoad(session: ReturnType<typeof useAuth>, onPlaylist: (ur
   useEffect(() => {
     const el = field.current;
     if (!el) return;
-    el.focus();
     const input = () => {
       pasteSeq.current++;
       setText(el.value);
@@ -48,42 +45,38 @@ export function useHomeLoad(session: ReturnType<typeof useAuth>, onPlaylist: (ur
     };
     el.addEventListener('input', input);
     return () => el.removeEventListener('input', input);
-  }, [open]);
+  }, []);
 
-  function toggle() {
-    pasteSeq.current++;
-    setOpen(!open);
-    if (open) trigger.current?.focus();
-  }
+  const sameOwner = () => uid === auth.getUser()?.id && ownerGeneration === auth.getSessionGeneration();
   async function paste() {
     const seq = ++pasteSeq.current;
+    const current = () => seq === pasteSeq.current && sameOwner();
     try {
       const value = await navigator.clipboard.readText();
-      if (seq === pasteSeq.current) {
-        setText(value);
-        setMessage('');
-      }
+      if (!current()) return;
+      setText(value);
+      setMessage('');
     } catch {
-      if (seq === pasteSeq.current) setMessage(t('home.dcr.denied'));
+      if (!current()) return;
+      setMessage(t('home.dcr.denied'));
     }
-    if (seq === pasteSeq.current) field.current?.focus();
+    field.current?.focus();
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (request.current || folders || unsure) return;
     pasteSeq.current++;
+    if (request.current || folders || unsure) return;
     if (!file && !note) {
       if (!video && playlist) return onPlaylist(playlist);
       window.location.href = 'practice.html' + (video ? '?v=' + encodeURIComponent(video) : '');
       return;
     }
-    if (!uid || uid !== auth.getUser()?.id) return setMessage(t('home.playerLoginPrompt'));
+    if (!uid || !sameOwner()) return setMessage(t('home.playerLoginPrompt'));
     if (!session.me) return setMessage(t('home.loading'));
     if (file && text.trim() && session.me.limits?.noteFiles === false) return setMessage(t('home.dcr.attachPro'));
     const ctl = new AbortController();
     request.current = ctl;
-    const generation = auth.getSessionGeneration();
-    const live = () => !ctl.signal.aborted && auth.getSessionGeneration() === generation && auth.getUser()?.id === uid;
+    const live = () => !ctl.signal.aborted && sameOwner();
     setBusy(true);
     setMessage('');
     try {
@@ -107,50 +100,67 @@ export function useHomeLoad(session: ReturnType<typeof useAuth>, onPlaylist: (ur
     request.current = undefined;
     setBusy(false);
   }
-  const action = <button type="button" ref={trigger} className={styles.start} aria-expanded={open}
-    aria-controls="go" data-align-group="navRow:center-y" onClick={toggle}>
-    {open ? <NavIcon icon="close" size={16}/> : <NavIcon icon="add" size={16}/>}
-    {open ? t('home.dcr.close') : t('home.dcr.start')}
-  </button>;
-  const form = open && <form id="go" className={styles.load} onSubmit={submit} onKeyDown={e => {
+  const practice = !file && !note && (!playlist || !!video);
+  const hint = file ? t('home.hint.file') : video ? t('home.hint.video') : playlist ? t('home.hint.list')
+    : note ? t('home.hint.note') : t('home.hint.empty');
+  const form = <form id="go" className={styles.load} onSubmit={submit} onKeyDown={e => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) {
-      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter' || e.key === 'Escape') e.preventDefault();
       return;
     }
-    if (e.key === 'Escape' && !folders) toggle();
+    if (e.key === 'Escape' && !folders) {
+      pasteSeq.current++;
+      (e.target as HTMLElement).blur();
+    }
   }}>
     <div className={styles.entry}>
-      <input id="goUrl" ref={field} value={text} disabled={busy} autoComplete="off" className="inpField"
-        onChange={e => setText(e.target.value)} placeholder={t('home.dcr.input')} aria-label={t('home.dcr.input')}/>
+      <div className={styles.field} data-filled={text.length > 0 || undefined} data-dim={file ? true : undefined} data-align-group="homeEntry:center-y@1000">
+        <span id="goPhrase" className={styles.phrase} aria-hidden="true"
+          data-layout-ignore="G2: decorative prompt overlays its own transparent input">
+          {file ? 'Add a line' : phrase}
+          {(file || phrase) && <i/>}
+        </span>
+        <input id="goUrl" ref={field} value={text} disabled={busy} autoComplete="off"
+          onChange={e => setText(e.target.value)} aria-label={t('home.dcr.input')} aria-describedby="goHelp"/>
+      </div>
       <input type="file" hidden disabled={busy} ref={picker} onChange={e => {
+        pasteSeq.current++;
         if (e.target.files?.[0]) setFile(e.target.files[0]);
         e.target.value = '';
         setMessage('');
       }}/>
-      <button type="button" disabled={busy} aria-label={t('home.dcr.attach')} onClick={() => picker.current?.click()}><NavIcon icon="attach" size={18}/></button>
-      <button type="button" disabled={busy} aria-label={t('home.dcr.paste')} onClick={paste}><NavIcon icon="paste" size={18}/></button>
-      <button id={playlist && !video ? 'goImport' : 'goPlay'} disabled={busy || unsure} className={styles.start}>
-        {file ? t('home.dcr.upload') : note ? t('home.dcr.save') : playlist && !video ? t('playlist.open') : t('home.dcr.practice')}
+      <button type="button" disabled={busy} aria-label={t('home.dcr.attach')} title={t('home.dcr.attach')}
+        data-align-group="homeActions:center-y" onClick={() => picker.current?.click()}><NavIcon icon="attach" size={22}/></button>
+      <button type="button" disabled={busy} aria-label={t('home.dcr.paste')} title={t('home.dcr.paste')}
+        data-align-group="homeActions:center-y" onClick={paste}><NavIcon icon="paste" size={22}/></button>
+      <button id={playlist && !video ? 'goImport' : 'goPlay'} disabled={busy || unsure} className={styles.start}
+        data-align-group="homeActions:center-y; homeEntry:center-y@1000">
+        <span>{file ? t('home.dcr.upload') : note ? t('home.dcr.save') : playlist && !video ? t('playlist.open') : t('home.dcr.practice')}</span>
+        {practice && <NavIcon icon="go" size={20}/>}
       </button>
     </div>
-    {file && <button type="button" disabled={busy} onClick={() => { setFile(undefined); setMessage(''); }}>
-      {file.name} · {t('home.dcr.remove')}</button>}
-    {video && <div id="goPick" className={styles.preview}>
-      <img key={video} id="goThumb" width="72" height="40" onError={e => { e.currentTarget.hidden = true; }} src={thumb(video)} alt=""/>
-      <SafeLink id="goNote" href={'notes.html?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + video)}>{t('home.dcr.videoNote')}</SafeLink>
-      {playlist && <button type="button" id="goImport" onClick={() => onPlaylist(playlist)}>{t('playlist.open')}</button>}
-    </div>}
-    {unsure ? <SafeLink href="notes.html">{t('home.dcr.check')}</SafeLink> :
-      message && <p role="status" id="goMsg">{message} {!uid && <SafeLink href="settings.html#account">{t('home.linkGoLogin')}</SafeLink>}</p>}
+    <div className={styles.helpRow}>
+      <div id="goHelp" className={styles.help}>
+        {unsure ? <SafeLink href="notes.html">{t('home.dcr.check')}</SafeLink> :
+          message ? <p role="status" id="goMsg">{message} {!uid && <SafeLink href="settings.html#account">{t('home.linkGoLogin')}</SafeLink>}</p> : hint}
+      </div>
+      {file && <button type="button" disabled={busy} onClick={() => { pasteSeq.current++; setFile(undefined); setMessage(''); }}>
+        {file.name} · {t('home.dcr.remove')}</button>}
+      {video && <div id="goPick" className={styles.preview}>
+        <img key={video} id="goThumb" width="72" height="40" onError={e => { e.currentTarget.hidden = true; }} src={thumb(video)} alt=""/>
+        <SafeLink id="goNote" href={'notes.html?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + video)}>{t('home.dcr.videoNote')}</SafeLink>
+        {playlist && <button type="button" id="goImport" onClick={() => { pasteSeq.current++; onPlaylist(playlist); }}>{t('playlist.open')}</button>}
+      </div>}
+    </div>
   </form>;
   const dialog = folders && uid && file && <NoteUploadDialog uid={uid} me={session.me} folders={folders}
     folder="none" initialFile={file} memo={text.trim() ? text : undefined} onUnconfirmed={() => setUncertain(entry)} trigger={field.current} onClose={() => {
       setFolders(undefined);
-      if (uploaded.current && auth.getUser()?.id === uid && auth.getSessionGeneration() === ownerGeneration) {
+      if (uploaded.current && sameOwner()) {
         setFile(undefined);
         window.location.href = 'note.html?doc=' + encodeURIComponent(uploaded.current);
       }
     }}
     onUploaded={doc => { if (doc.fileCount > 0) uploaded.current = doc.id; }}/>;
-  return { action, form, dialog };
+  return { form, dialog };
 }

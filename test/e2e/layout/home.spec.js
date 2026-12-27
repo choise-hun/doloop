@@ -447,7 +447,6 @@ test('DS22-6 버튼 3단계 (1280)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApp(page, STATES.guest);
   await page.goto('/index.html', { waitUntil: 'load' });
-  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   await expect(page.locator('#goPick')).toBeVisible();
 
@@ -468,8 +467,8 @@ test('DS22-6 버튼 3단계 (1280)', async ({ page }) => {
   expect(rand.bg).toBe('rgba(0, 0, 0, 0)');
   await expect(page.locator('#btnRandRef')).toHaveText('랜덤 ↻');
   await expect(page.locator('#progRefPlay')).toHaveText('연주하기 →');
-  // iOS 확대 방지 16px는 유지한다(UXN)
-  expect(await page.locator('#goUrl').evaluate((el) => window.getComputedStyle(el).fontSize)).toBe('16px');
+  // HM-1 입력 글자 크기
+  expect(await page.locator('#goUrl').evaluate((el) => window.getComputedStyle(el).fontSize)).toBe(page.viewportSize().width >= 1000 ? '32px' : '24px');
 });
 
 test('DS22-7 터치 (390)', async ({ page }) => {

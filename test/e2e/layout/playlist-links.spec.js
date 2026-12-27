@@ -8,7 +8,6 @@ const url = 'https://www.youtube.com/watch?v=abcdefghij1&list=PL1';
 async function openImport(page, options = {}) {
   await mockApp(page, { ...STATES.userData, me: COMMUNITY_FREE_ME, routes: communityRoutes(options) });
   await page.goto('/index.html');
-  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill(url);
   await page.locator('#goImport').click();
 }

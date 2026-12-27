@@ -1070,7 +1070,6 @@ for (const text of ['한글 초안  그대로', 'https://example.org/?q=a&b=1'])
   test('DCR H02 H03 글·일반 링크를 블록 노트로 한 번만 저장 '+text, async ({page}) => {
     const db = fixture(), calls = [];
     await open(page, {db, calls, path:'/index.html'});
-    await page.click('[aria-controls=go]');
     const input = page.locator('#goUrl');
     await input.fill(text);
     await input.dispatchEvent('keydown', {key:'Enter',isComposing:true});
@@ -1092,7 +1091,6 @@ for (const text of ['한글 초안  그대로', 'https://example.org/?q=a&b=1'])
 test('DCR H03 파일 우선, 동시 메모는 한 노트로 안내, 파일만 올리면 기존 문서 노트', async ({page}) => {
   const db = fixture(), calls = [];
   await open(page,{db,calls,path:'/index.html'});
-  await page.click('[aria-controls=go]');
   await page.fill('#goUrl','원문');
   const file = {name:'sample.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')};
   const picker=page.locator('#go input[type=file]');
@@ -1125,7 +1123,6 @@ test('DCR H03 파일 우선, 동시 메모는 한 노트로 안내, 파일만 �
 test('DCR H03 응답 유실 시 같은 글을 다시 만들지 않는다', async ({page})=>{
   const calls=[];
   await open(page,{path:'/index.html',calls,opts:{createDoc:route=>route.abort('failed')}});
-  await page.click('[aria-controls=go]');
   await page.fill('#goUrl','확인 전');
   await page.click('#goPlay');
   await expect(page.locator('#goPlay')).toBeDisabled();
@@ -1135,4 +1132,19 @@ test('DCR H03 응답 유실 시 같은 글을 다시 만들지 않는다', async
   await page.fill('#goUrl','확인 전');
   await expect(page.locator('#goPlay')).toBeDisabled();
   expect(calls.filter(([method])=>method==='POST')).toHaveLength(1);
+});
+
+test('HM-1 H3 503 뒤 Esc와 원복으로도 중복 저장 차단',async({page})=>{
+  const calls=[];
+  await open(page,{path:'/index.html',calls,opts:{createDoc:r=>r.fulfill({status:503,json:{message:'failed'}})}});
+  const input=page.locator('#goUrl');
+  await input.fill('원문');
+  await input.press('Enter');
+  await expect(page.locator('#go a[href="notes.html"]')).toBeVisible();
+  await input.press('Escape');
+  await input.fill('수정');
+  await input.fill('원문');
+  await expect(page.locator('#goPlay')).toBeDisabled();
+  await input.press('Enter');
+  expect(calls.filter(([m])=>m==='POST')).toHaveLength(1);
 });

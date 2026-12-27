@@ -128,7 +128,12 @@ test('DR-6: 글자 크기는 단계 값만 쓰고 11px 이하는 허용 표의 �
     for (const m of src.matchAll(/(?:^|[\s;{])font-size\s*:\s*([^;}]+)/g)) {
       const val = m[1].replace(/!important/i, '').trim().replace(/\s+/g, ' ');
       if (SMALL_TEXT.has(val)) small += 1;
-      else if (!FONT_STEPS.has(val)) offStep.push(rel + ' → font-size: ' + val);
+      else if (!FONT_STEPS.has(val)) {
+        // HM-1: 999px 이하 문장형 입력에만 고정 48px을 허용한다.
+        const homePhrase = rel === 'frontend/src/pages/HomePage.module.css' && val === '48px'
+          && /@media\s*\(max-width: 999px\)\s*\{\s*\.phrase\s*\{\s*$/.test(src.slice(0, m.index));
+        if (!homePhrase) offStep.push(rel + ' → font-size: ' + val);
+      }
     }
     for (const m of src.matchAll(/(?:^|[\s;{])font\s*:\s*([^;}]+)/g)) {
       if (/\d(?:px|rem|em|pt|%)/.test(m[1])) shorthand.push(rel + ' → font: ' + m[1].trim());

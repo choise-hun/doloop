@@ -360,6 +360,10 @@ export function HomePage(): React.ReactElement {
   return <Dashboard key={JSON.stringify([authState.user?.id, auth.getSessionGeneration()])} authState={authState}/>;
 }
 
+const STORY = 'What’s the story?';
+const PLAYED = 'Let it happen';
+const NOT_YET = 'Do you have the time?';
+
 function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const activeUid = authState.user?.id ?? null;
   const [dayKey, setDayKey] = useState(localDayKey);
@@ -385,7 +389,6 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const [lastTab] = useState<string>(() => getLastChordTab());
 
   // 3. 연습 곡, 주간 스트릭, 최근 노트, 코드 진행 상태
-  const load = useHomeLoad(authState, setImportModalUrl);
   const [localSongs] = useState(() => apiClient.listLocalSongs());
   const songList = useResource(activeUid, () => apiClient.songs.list());
   const songs = songList.data ?? [];
@@ -521,6 +524,18 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   // calendar는 이미 일별 합산된 값이다. 세션과 곡 목록을 다시 더하지 않는다.
   const totals = new Map((calendar.data?.calendar ?? []).map(d => [d.date, d.totalSeconds]));
   const dates = activeUid ? practicedDates(calendar.data) : localSongs.map(s => s.date || '');
+  // 목록 오류와 빈 목록을 구분한다. 날짜 변경·재시도 중에는 이 Dashboard의 마지막 문구만 유지한다.
+  const phrase = !activeUid
+    ? !localSongs.length ? STORY : dates.includes(today) ? PLAYED : NOT_YET
+    : songList.pending ? undefined
+    : songList.data?.length === 0 ? STORY
+    : calendar.pending ? undefined
+    : calendar.error || (totals.get(today) ?? 0) > 0 ? PLAYED : NOT_YET;
+  const [lastPhrase, setLastPhrase] = useState('');
+  useEffect(() => {
+    if (phrase) setLastPhrase(phrase);
+  }, [phrase]);
+  const load = useHomeLoad(authState, setImportModalUrl, phrase ?? lastPhrase);
   const recent = computeWeeklyStreak(dates.filter(d => d <= today), today);
   const known = Boolean(calendar.data || !activeUid);
   // 기본 응답은 84일치다. 첫날까지 이어지면 더 길 수 있어 앞 기간을 끊길 때까지 조회한다(DCR §4.1 H04).
@@ -607,7 +622,7 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const recording = feed.data?.posts.find(p => p.attachments?.length);
   const playing = recording && audioState.postId === recording.postId;
   return (
-    <AppShell variant="home" activeNav="home" homeAction={load.action}>
+    <AppShell variant="home" activeNav="home">
       <h1 className="srOnly">HOME</h1>
       {load.form}
       {load.dialog}
