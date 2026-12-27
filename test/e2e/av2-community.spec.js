@@ -9,7 +9,7 @@ async function settle(page, response) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 async function open(page, folder) {
-  await page.locator(`#discover [data-folder-id="${folder.id}"]`).click();
+  await page.locator(`[data-row] [data-folder-id="${folder.id}"]`).click();
   await expect(page.locator('#folderSheetTitle')).toHaveText(folder.title);
   await expect(page.locator('#folderFollow')).toHaveAttribute('aria-checked', 'false');
 }
@@ -21,7 +21,7 @@ async function act(page, action) {
   } else await page.locator({ like: '#folderLike', follow: '#folderFollow', clone: '#folderClone' }[action]).click();
 }
 async function snapshot(page) {
-  return page.locator('#discover').evaluate(el => ({
+  return page.locator('#root').evaluate(el => ({
     text: el.innerText,
     switches: [...el.querySelectorAll('[role="switch"]')].map(x => [x.id, x.getAttribute('aria-checked')]),
     report: el.querySelector('#folderReportDetail')?.value,
@@ -44,7 +44,7 @@ for (const action of ['like', 'follow', 'clone', 'report']) {
         await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes({
           [{ like: 'onLike', follow: 'onFollow', clone: 'onClone', report: 'onReport' }[action]]: handler,
         }) });
-        await page.goto('/index.html');
+        await page.goto('/community.html');
         await open(page, A);
         await act(page, action); await requested;
         // 진행 중 재클릭도 같은 요청을 보내지 않는다.
@@ -57,7 +57,7 @@ for (const action of ['like', 'follow', 'clone', 'report']) {
             window.ULAuth.getClient().auth.getSession = async () => ({ data: { session: null } });
             window.__supabaseAuthListener('SIGNED_OUT', null);
           });
-          await expect(page.locator('#discover')).toHaveCount(0);
+          await expect(page.locator('[data-row]')).toHaveCount(0);
           const id = '00000000-0000-4000-8000-000000000099';
           await page.route('**/api/v1/me', route => route.fulfill({ json: { ...DEFAULT_ME, ...COMMUNITY_PRO_ME, id, email: 'b@example.com' } }));
           await page.evaluate(id => {
@@ -67,7 +67,7 @@ for (const action of ['like', 'follow', 'clone', 'report']) {
           }, id);
           await expect.poll(() => page.evaluate(() => window.ULAuth.getMe()?.id)).toBe(id);
           expect(await page.evaluate(async () => (await window.ULAuth.getClient().auth.getSession()).data.session.user.id)).toBe(id);
-          await expect(page.locator('#discover')).toBeVisible();
+          await expect(page.locator('[data-row]').first()).toBeVisible();
         } else await page.locator('#folderClose').click();
         await open(page, transition === 'other-folder' ? B : A);
         // 신고 성공이 새 시트의 작성 중 폼을 닫아 버리는 경우도 단언한다.
@@ -96,7 +96,7 @@ for (const action of ['like', 'follow', 'clone', 'report']) {
       await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes({
         [{ like: 'onLike', follow: 'onFollow', clone: 'onClone', report: 'onReport' }[action]]: handler,
       }) });
-      await page.goto('/index.html'); await open(page, A); await act(page, action);
+      await page.goto('/community.html'); await open(page, A); await act(page, action);
       if (outcome === 'failure') {
         await expect(page.locator('#folderSheetAlert')).toHaveText('요청을 처리하지 못했어요');
         await expect(page.locator('#folderLike')).toHaveAttribute('aria-checked', 'false');
@@ -120,7 +120,7 @@ for (const action of ['like', 'follow', 'clone', 'report']) {
     await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes({
       [{ like: 'onLike', follow: 'onFollow', clone: 'onClone', report: 'onReport' }[action]]: handler,
     }) });
-    await page.goto('/index.html'); await open(page, A);
+    await page.goto('/community.html'); await open(page, A);
     await act(page, action); await expect.poll(() => calls).toBe(1);
     await page.locator('#folderClose').click(); await open(page, A);
     if (action === 'report') await expect(page.locator('#folderReportDetail')).toHaveCount(0);
@@ -154,8 +154,8 @@ for (const stage of ['folder', 'user']) {
       await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes({
         [stage === 'folder' ? 'onFolderDetail' : 'onUser']: handler,
       }) });
-      await page.goto('/index.html');
-      await page.locator(`#discover [data-folder-id="${A.id}"]`).click();
+      await page.goto('/community.html');
+      await page.locator(`[data-row] [data-folder-id="${A.id}"]`).click();
       await expect.poll(() => calls).toBe(1);
       await page.locator('#folderClose').click(); await open(page, B);
       const before = await snapshot(page);

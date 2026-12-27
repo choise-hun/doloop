@@ -120,7 +120,7 @@ async function bands(page, row) {
 test('G01 반복 행 1px과 가짜 선 반례',async({page})=>{
   await mockApp(page,STATES.userData);
   await page.goto('/index.html');
-  const row=page.locator('#modes li').nth(1);
+  const row=page.locator('#songs li').nth(1);
   for(const theme of ['light','dark']){
     await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
     expect(await bands(page,row)).toEqual([1]);

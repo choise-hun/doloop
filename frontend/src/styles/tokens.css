@@ -52,6 +52,7 @@
   --scrim: rgb(0 0 0 / 0.45);
   --media-bg: #000000;
   --media-ink: #F1F4F7;
+  --feed-block: #1D1D1F;
 
   /* 6. 타이포그래피 */
   --font-body: "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -138,6 +139,7 @@
     --scrim: rgb(0 0 0 / 0.6);
     --media-bg: #000000;
     --media-ink: #F1F4F7;
+    --feed-block: #202226;
     --paper: #1A1B1F;
     --cream: #16171A;
     --surface3: #3A3D42;
@@ -199,6 +201,7 @@
   --scrim: rgb(0 0 0 / 0.6);
   --media-bg: #000000;
   --media-ink: #F1F4F7;
+  --feed-block: #202226;
   --paper: #1A1B1F;
   --cream: #16171A;
   --surface3: #3A3D42;

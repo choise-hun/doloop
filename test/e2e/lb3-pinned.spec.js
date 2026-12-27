@@ -122,9 +122,9 @@ test.describe('LB-3 T3-2·T3-3 커뮤니티 FolderSheet 참조·복제', () => {
         ],
       ],
     });
-    await page.goto('/index.html', { waitUntil: 'load' });
+    await page.goto('/community.html', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-    await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+    await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
 
     const pin = page.locator('#folderPin');
     await expect(pin).toHaveText('내 목록에 참조');
@@ -172,9 +172,9 @@ test.describe('LB-3 T3-2·T3-3 커뮤니티 FolderSheet 참조·복제', () => {
         ],
       ],
     });
-    await page.goto('/index.html', { waitUntil: 'load' });
+    await page.goto('/community.html', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-    await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+    await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
     await page.locator('#folderPin').click();
     await expect(page.locator('#folderSheetAlert')).toHaveText(
       '참조 폴더 한도에 도달했어요. 기존 참조를 해제하거나 플랜을 업그레이드해 주세요.'
@@ -195,9 +195,9 @@ test.describe('LB-3 T3-2·T3-3 커뮤니티 FolderSheet 참조·복제', () => {
         },
       }),
     });
-    await page.goto('/index.html', { waitUntil: 'load' });
+    await page.goto('/community.html', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-    await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+    await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
     await expect(page.locator('#folderClone')).toHaveText('내 폴더로 복제');
     await page.locator('#folderClone').click();
     await expect(page.locator('#folderSheetAlert')).toHaveText('Pro로 업그레이드하면 쓸 수 있어요');
@@ -246,9 +246,9 @@ test.describe('LB-3 T3-2·T3-3 커뮤니티 FolderSheet 참조·복제', () => {
   test('⋯ 더보기: Esc는 메뉴만 닫고 시트는 유지, 바깥 누름도 메뉴만 닫음', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
-    await page.goto('/index.html', { waitUntil: 'load' });
+    await page.goto('/community.html', { waitUntil: 'load' });
     test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-    await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+    await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
     await page.locator('#folderMoreBtn').click();
     await expect(page.locator('#folderMoreBtn')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#folderMoreMenu #folderShare')).toBeVisible();

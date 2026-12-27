@@ -3,6 +3,7 @@
 const { test, expect } = require('@playwright/test');
 const { mockApp, STATES, FIXTURES, DEFAULT_ME } = require('./support/mock-app');
 
+const gsiStub = `window.google = { accounts: { oauth2: { initTokenClient: (cfg) => ({ requestAccessToken: () => setTimeout(() => cfg.callback({ access_token: 'mock-drive-token', expires_in: '3600' }), 0) }) } } };`;
 const SONGS = FIXTURES.longSongs(3);
 const SONG = SONGS[0];
 const OLD_TAKE = {
@@ -68,6 +69,7 @@ test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회
   await expect(page.locator('#recentTakeTime')).toHaveText('0:45'); // 최신(NEW_TAKE) 길이
   await expect(page.locator('#recentTakeProgress')).toHaveCount(0);
 
+  expect(urlHits).toHaveLength(0);
   await btn.click();
   await expect(btn).toHaveText('❚❚');
   await expect(btn).toHaveAttribute('aria-label', '일시정지');
@@ -77,16 +79,12 @@ test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회
   expect(urlHits[0]).toContain(NEW_TAKE.id);
   expect(await page.evaluate(() => window.__audioLog)).toContain('play:' + takeUrl);
 
-  // H05 실제 미디어 길이와 DTO 중 짧은 쪽으로 제한하고 부모 이동은 하지 않는다.
+  await expect(page.locator('#recentSongCard button')).toHaveCount(1);
   await page.locator('#recentSongCard audio').evaluate(el => {
-    Object.defineProperty(el, 'duration', {value: 45});
     Object.defineProperty(el, 'currentTime', {value: 43, writable: true});
+    el.dispatchEvent(new Event('timeupdate'));
   });
-  await page.getByRole('button',{name:'+5',exact:true}).click();
-  await expect(page.locator('#recentTakeTime')).toHaveText('0:45 / 0:45');
-  await page.locator('#recentSongCard audio').evaluate(el => { el.currentTime = 2; });
-  await page.getByRole('button',{name:'−5',exact:true}).click();
-  await expect(page.locator('#recentTakeTime')).toHaveText('0:00 / 0:45');
+  await expect(page.locator('#recentTakeTime')).toHaveText('0:43 / 0:45');
   await expect(page).toHaveURL(/index\.html$/);
 
   // 다시 누르면 일시정지, 그다음 재생은 URL을 다시 받지 않는다
@@ -95,6 +93,10 @@ test('WP2-E1 supabase 최신 녹음: ▶ 표시, 클릭 시 /takes/{id}/url 1회
   await btn.click();
   await expect(btn).toHaveText('❚❚');
   expect(urlHits).toHaveLength(1);
+  await page.locator('#recentSongCard audio').evaluate(el=>el.dispatchEvent(new Event('ended')));
+  await expect(btn).toHaveText('▶');
+  await expect(page.locator('#recentTakeProgress')).toHaveCount(0);
+  expect(await page.locator('#recentSongCard audio').evaluate(el=>el.currentTime)).toBe(0);
 });
 
 test('WP2-R1 첫 재생 및 일시정지 후 재개 실패 → 재클릭마다 새 URL로 재생', async ({ page }) => {
@@ -173,7 +175,7 @@ test('WP2-E3 Drive 녹음 → 로드 에러 시 blob 해제 후 새 미디어 �
       }
     }, true);
   });
-  const gsiStub = `window.google = { accounts: { oauth2: { initTokenClient: (cfg) => ({ requestAccessToken: () => setTimeout(() => cfg.callback({ access_token: 'mock-drive-token', expires_in: '3600' }), 0) }) } } };`;
+
   let driveHits = 0;
   await mockApp(page, {
     ...STATES.userData,
@@ -284,3 +286,122 @@ test('WP2-E5 비로그인 → GET /songs/{id} 미호출·버튼 없음', async (
   await expect(page.locator('#recentTakePlay')).toHaveCount(0);
   expect(detailHits).toHaveLength(0);
 });
+
+test('HM2 B02 B06 응답 순서·유효한 첫 곡·목록 제외', async ({page}) => {
+  const songs = FIXTURES.longSongs(6);
+  const b = {...songs[1],memo:'  solo  '};
+  songs[1] = b;
+  await mockApp(page,{...STATES.userData,songs});
+  const calls = [];
+  await page.route(DETAIL_RE, route => {
+    calls.push(route.request().url().split('/').pop());
+    return route.fulfill({json:{song:b,sessions:[],takes:[NEW_TAKE]}});
+  });
+  let release;
+  const hold = new Promise(r => {release=r;});
+  await page.route('**/api/v1/sessions?*',async route=>{
+    const date = new URL(route.request().url()).searchParams.get('today');
+    await hold;
+    const sessions = ['X',songs[0].id,b.id,songs[2].id].map((songId,i)=>({songId,date,seconds:i===0||i===3?1:0,loops:i===2?1:0}));
+    await route.fulfill({json:{calendar:[],sessions}});
+  });
+  await page.goto('/');
+  await expect.soft(page.locator('#songs')).toContainText('불러', {timeout:1500});
+  expect.soft(calls).toEqual([]);
+  release();
+  await expect(page.locator('#recentSongTitle')).toHaveText(b.title);
+  await expect(page.locator('#recentSongGo')).toHaveAttribute('href','practice.html?v='+b.videoId+'&t=30&a=12&b=48&r=0.75');
+  await expect(page.locator('#recentSongMemo')).toHaveText('solo');
+  await expect(page.locator('#recentTakePlay')).toBeVisible();
+  expect(calls).toEqual([b.id]);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('ulp:recentSong')).song.memo)).toBe('solo');
+  expect(await page.locator('#songs a').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('v')))).toEqual([0,2,3,4].map(i=>songs[i].videoId));
+});
+
+for (const status of [200,404,500]) test('B03 상세 불일치·실패 후 재시도 '+status,async({page})=>{
+  const detail={song:SONG,sessions:[],takes:[NEW_TAKE,{...NEW_TAKE,id:'tie',durationSec:3}]};
+  await mockApp(page,{...STATES.userData,songDetail:detail});
+  await page.route(DETAIL_RE,r=>r.fulfill({status,json:{...detail,song:SONGS[1]}}),{times:1});
+  await page.goto('/');
+  const retry=page.locator('#recentSongCard [role=status] button');
+  await expect(retry).toBeVisible();
+  await expect(page.locator('#recentSongTitle')).toHaveText(SONG.title);
+  await expect(page.locator('#recentTakePlay')).toHaveCount(0);
+  await retry.click();
+  await expect(page.locator('#recentTakeTime')).toHaveText('0:45');
+});
+
+for(const hq of [0,120,121,-1]) test('B04 고화질 표지와 대체 횟수 '+hq,async({page})=>{
+  await mockApp(page,{...STATES.user,songs:[SONG]});
+  const hits=[];
+  await page.route('https://i.ytimg.com/**',r=>{
+    const file=r.request().url().split('/').pop();
+    hits.push(file);
+    const w=file==='hq720.jpg'?hq:320;
+    return w<=0||hq===-1?r.abort():r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="90"/>'});
+  });
+  await page.goto('/');
+  await expect(page.locator('#recentSongTitle')).toHaveText(SONG.title);
+  if(hq===-1) await expect(page.locator('#recentSongThumbLink svg')).toBeVisible();
+  else await expect.poll(()=>page.locator('#recentSongThumb').evaluate(el=>el.naturalWidth)).toBe(hq===121?121:320);
+  expect(hits).toEqual(hq===121?['hq720.jpg']:['hq720.jpg','mqdefault.jpg']);
+  await expect(page.locator('#songs li')).toHaveCount(0);
+});
+
+for (const stage of ['url','drive','play','peaks']) for(const failed of [false,true]){
+  test('B03 계정 A→B→A 늦은 '+stage+' 실패='+failed,async({page})=>{
+    await stubAudio(page);
+    const take=stage==='drive'?DRIVE_TAKE:NEW_TAKE;
+    const url=STORAGE_ORIGIN+'/take-new.wav';
+    await mockApp(page,{...STATES.userData,songDetail:{song:SONG,sessions:[],takes:[take]},takeUrl:{url}});
+    await page.route('https://accounts.google.com/gsi/client*',r=>r.fulfill({contentType:'application/javascript',body:gsiStub}));
+    await page.addInitScript(({stage,url})=>{
+      const original=window.fetch;
+      window.revoked=[];
+      const revoke=URL.revokeObjectURL;
+      URL.revokeObjectURL=u=>{window.revoked.push(u);revoke(u);};
+      const hold=()=>new Promise((ok,no)=>{window.release=failed=>failed?no(new Error('OLD-A')):ok();});
+      window.fetch=async (input,init)=>{
+        const path=String(input);
+        if(stage==='peaks' && path===url) {
+          init.signal.addEventListener('abort',()=>{window.aborted=true;});
+          await hold();
+          return new Response(new Blob(['invalid']));
+        }
+        if(stage==='drive' && path.includes('/drive/v3/files/')){
+          await hold();
+          return new Response(new Blob(['drive']));
+        }
+        if(stage==='url' && path.includes('/takes/') && path.endsWith('/url')){
+          await hold();
+          return Response.json({url});
+        }
+        if(path===url) return new Response('',{status:500});
+        return original(input,init);
+      };
+      if(stage==='play') HTMLMediaElement.prototype.play=hold;
+    },{stage,url});
+    await page.goto('/');
+    const btn=page.locator('#recentTakePlay');
+    await btn.click();
+    await expect.poll(()=>page.evaluate(()=>Boolean(window.release))).toBe(true);
+    for(const id of [B_ID,DEFAULT_ME.id]){
+      await page.route('**/api/v1/me',r=>r.fulfill({json:{...DEFAULT_ME,id}}));
+      await page.evaluate(id=>{
+        const session={access_token:id,user:{id}};
+        window.ULAuth.getClient().auth.getSession=async()=>({data:{session}});
+        window.__supabaseAuthListener('SIGNED_IN',session);
+      },id);
+      await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ulp:recentSong')).uid)).toBe(id);
+      await expect(btn).toHaveText('▶');
+    }
+    await page.evaluate(async failed=>{
+      window.release(failed);
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    },failed);
+    if(stage==='drive'&&!failed) await expect.poll(()=>page.evaluate(()=>window.revoked.length)).toBe(1);
+    if(stage==='peaks') expect(await page.evaluate(()=>window.aborted)).toBe(true);
+    await expect(btn).toHaveText('▶');
+    await expect(page.locator('#recentTakeMsg,#recentTakeProgress,#recentSongCard audio[src],#recentSongCard svg rect')).toHaveCount(0);
+  });
+}

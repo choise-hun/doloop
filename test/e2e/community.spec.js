@@ -18,7 +18,7 @@ const {
   skipNameModal,
 } = require('./support/community-fixtures');
 
-test('CM-1 홈 줄: 순서 curated·monthly·showcase·following, 빈 줄 제외, 이달의 곡 href에 a=·b=', async ({ page }) => {
+test('CM-1 FEED 줄: 순서 curated·monthly·showcase·following, 빈 줄 제외, 이달의 곡 href에 a=·b=', async ({ page }) => {
   const customCuration = {
     ...CURATION_HOME_FIXTURE,
     following: [], // 빈 줄은 렌더하지 않아야 함
@@ -28,15 +28,15 @@ test('CM-1 홈 줄: 순서 curated·monthly·showcase·following, 빈 줄 제외
     me: COMMUNITY_FREE_ME,
     routes: communityRoutes({ curationHome: customCuration }),
   });
-  await page.goto('/index.html', { waitUntil: 'load' });
+  await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  const rows = page.locator('#discover [data-row]');
-  await expect(rows).toHaveCount(3);
+  const rows = page.locator('[data-row]');
+  await expect(rows).toHaveCount(4);
   const rowKeys = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
-  expect(rowKeys).toEqual(['curated', 'monthly', 'showcase']);
+  expect(rowKeys).toEqual(['curated', 'monthly', 'posts', 'showcase']);
 
-  const firstMonthlyLink = page.locator('#discover [data-row="monthly"] a').first();
+  const firstMonthlyLink = page.locator('[data-row="monthly"] a').first();
   const href = await firstMonthlyLink.getAttribute('href');
   expect(href).toContain('practice.html?v=abcdefghij1');
   expect(href).toContain('a=38');
@@ -81,10 +81,10 @@ test('CM-3 시트·좋아요: 카드 클릭 → #folderLike 클릭 시 낙관적
       },
     }),
   });
-  await page.goto('/index.html', { waitUntil: 'load' });
+  await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+  await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
   await expect(page.locator('#folderSheet')).toBeVisible();
   await expect(page.locator('#folderSheetMeta')).toContainText('좋아요 12');
   await expect(page.locator('#folderLike')).toHaveAttribute('aria-checked', 'false');
@@ -131,15 +131,15 @@ test('CM-4 늦은 응답: 폴더 A 상세 지연 중 닫고 폴더 B를 열면 B
       },
     }),
   });
-  await page.goto('/index.html', { waitUntil: 'load' });
+  await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+  await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
   await expect(page.locator('#folderSheet')).toBeVisible();
   await page.locator('#folderClose').click();
   await expect(page.locator('#folderSheet')).toHaveCount(0);
 
-  await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_2.id}"]`).click();
+  await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_2.id}"]`).click();
   await expect(page.locator('#folderSheetTitle')).toHaveText(FOLDER_CURATED_2.title);
 
   // 뒤늦게 폴더 A 응답 도착해도 B가 유지되어야 함
@@ -159,10 +159,10 @@ test('CM-5 무료 담기: 무료 계정에서 #folderClone 클릭 시 서버 호
       },
     }),
   });
-  await page.goto('/index.html', { waitUntil: 'load' });
+  await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+  await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
   await expect(page.locator('#folderClone')).toBeVisible();
   await page.locator('#folderClone').click();
 
@@ -636,11 +636,11 @@ test('CM-13 계정 전환: 사용자 A 줄·시트 표시 후 로그아웃 시 �
     me: COMMUNITY_PRO_ME,
     routes: communityRoutes(),
   });
-  await page.goto('/index.html', { waitUntil: 'load' });
+  await page.goto('/community.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await expect(page.locator('#discover')).toBeVisible();
-  await page.locator(`#discover [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
+  await expect(page.locator('[data-row]').first()).toBeVisible();
+  await page.locator(`[data-row] [data-folder-id="${FOLDER_CURATED_1.id}"]`).click();
   await expect(page.locator('#folderSheet')).toBeVisible();
 
   // Supabase auth listener로 로그아웃 이벤트 전달
@@ -651,7 +651,7 @@ test('CM-13 계정 전환: 사용자 A 줄·시트 표시 후 로그아웃 시 �
   });
 
   await expect(page.locator('#folderSheet')).toHaveCount(0);
-  await expect(page.locator('#discover')).toHaveCount(0);
+  await expect(page.locator('[data-row]')).toHaveCount(0);
 });
 
 test('CM-14 개인정보: /privacy.html에 #privH5(5. 커뮤니티 공개 범위)와 7개 항목이 있음', async ({ page }) => {
@@ -1210,14 +1210,11 @@ test('CMR3-2 showcase prefers a thumbnail and falls back to a pattern', async ({
   await expect(row.locator(`[data-folder-id="${fallback.id}"] [data-cover-pattern]`)).toHaveCount(1);
 });
 
-test('CMR3-3 홈 보존: #discover 카드에 셸·빠른 추가 0, 표지 단일', async ({ page }) => {
-  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes() });
-  await page.goto('/index.html', { waitUntil: 'load' });
-  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  await expect(page.locator('#discover')).toBeVisible();
-  await expect(page.locator('#discover [class*="cardShell"]')).toHaveCount(0);
-  await expect(page.locator('#discover [data-quick-add]')).toHaveCount(0);
-  await expect(page.locator('#discover [class*="coverMosaic"]')).toHaveCount(0);
+test('CMR3-3 HOME 배너 → FEED 카드·빠른 추가', async ({page}) => {
+  await mockApp(page, {...STATES.userData, me:COMMUNITY_PRO_ME, routes:communityRoutes()});
+  await page.goto('/');
+  await page.locator('#homeCommunityBanner').click();
+  await expect(page.locator('[data-row=curated] [data-quick-add]').first()).toBeAttached();
 });
 
 test('CMR3-4 + 노출: 1280 hover 시 opacity 1, 클릭하면 빠른 추가 시트만 열림', async ({ page }) => {
@@ -2597,14 +2594,11 @@ test('CV4-E5 키보드: ←/→로 탭 전환, aria-selected·포커스·tabinde
   await expect(page.locator(`${CV4_ROW} [data-rank]`)).toHaveCount(0);
 });
 
-test('CV4-E6 홈 보존: #discover 이달의 곡 줄에는 탭·순위 카드 없음', async ({ page }) => {
-  await mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes({ curationHome: CURATION_HOME_TOP_PICKS }) });
-  await page.goto('/index.html', { waitUntil: 'load' });
-  test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
-  await expect(page.locator('#discover')).toBeVisible();
-  await expect(page.locator('#discover [data-row="monthly"] h3')).toHaveText('이달의 곡');
-  await expect(page.locator('#discover [role="tablist"]')).toHaveCount(0);
-  await expect(page.locator('#discover [data-rank]')).toHaveCount(0);
+test('CV4-E6 HOME 배너 → FEED 이달의 곡과 순위 탭', async ({page}) => {
+  await mockApp(page, {...STATES.userData, me:COMMUNITY_PRO_ME, routes:communityRoutes({curationHome:CURATION_HOME_TOP_PICKS})});
+  await page.goto('/');
+  await page.locator('#homeCommunityBanner').click();
+  await expect(page.locator('[data-row=monthly] [role=tab]')).toHaveCount(2);
 });
 
 // DP-3: 화면계약_FEED.md §8
@@ -2731,7 +2725,7 @@ test.describe('DP-3 터치', () => {
   });
 });
 
-test('DCR H06 HOME 공개 기록과 ON AIR 재생 대상, CUE·OUT 독립',async({page})=>{
+test('HM2 HOME 공개 기록·OUT 제거와 코드 독립',async({page})=>{
   const hits=[];
   await page.addInitScript(()=>{ HTMLMediaElement.prototype.play=async function(){}; });
   await mockApp(page,{...STATES.userData,me:COMMUNITY_FREE_ME,
@@ -2741,14 +2735,10 @@ test('DCR H06 HOME 공개 기록과 ON AIR 재생 대상, CUE·OUT 독립',async
       return json(route,{url:'/mock-audio/take.webm',expiresIn:300});
     }})});
   await page.goto('/index.html');
-  const air=page.locator('[data-align-group^="homeTools:"]').last();
-  await expect(air).toContainText(EPISODE_POST_1.youtubeTitle);
-  await air.locator('button').click();
-  await expect.poll(()=>hits).toEqual([[EPISODE_POST_1.postId,EPISODE_POST_1.attachments[0].attachmentId]]);
-  await expect(page).toHaveURL(/index\.html$/);
-  await expect(page.locator('#nlPractice')).toHaveAttribute('target','_blank');
-  await expect(page.locator('#nlNotes')).toHaveAttribute('href','settings.html#links');
-  await page.locator('#progScope [data-scope=reference]').click();
+  await expect(page.locator('#progRefChords')).toBeVisible();
+  await expect(page.locator('#feedChannel,#nlPractice,#nlNotes,#progScope,[data-align-group^="homeTools:"]')).toHaveCount(0);
+  expect(hits).toEqual([]);
+  await page.evaluate(()=>{ Math.random=()=>.999; });
   const current=await page.locator('#progRefChords').innerText();
   await page.click('#btnRandRef');
   await expect(page.locator('#progRefChords')).not.toHaveText(current);
@@ -2925,4 +2915,36 @@ test.describe('DCR F03 터치 레일', () => {
     expect(await page.locator('[data-row="curated"] [data-rail-scroll]').evaluate(el=>el.scrollLeft)).toBe(0);
     await expect(page.locator('#quickAddSheet')).toBeHidden();
   });
+});
+
+test('B08 FEED 추천 오류 복구와 로그 탭 전환', async ({page}) => {
+  await mockApp(page, {...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes()});
+  await skipNameModal(page);
+  await page.route('**/api/v1/curation/home', route => route.fulfill({status:500,json:{code:'INTERNAL_ERROR'}}), {times:1});
+  await page.goto('/community.html');
+  await page.locator('[role=alert] button').click();
+  await expect(page.locator('[data-row=following]')).toBeVisible();
+  await page.locator('#chipLog').click();
+  await expect(page.locator('[data-row=curated]')).toHaveCount(0);
+  await page.locator('#chipAll').click();
+  await expect(page.locator('[data-row=curated]')).toBeVisible();
+});
+
+for (const mode of ['guest','error','wrong']) test('B08 배너 진입·프로필 확인 '+mode,async({page})=>{
+  await mockApp(page,mode==='guest'?STATES.guest:{...STATES.userData,me:COMMUNITY_PRO_ME,routes:communityRoutes()});
+  await page.goto('/');
+  let recover=false;
+  if(mode!=='guest') await page.route('**/api/v1/me',r=>recover?r.fulfill({json:{...DEFAULT_ME,...COMMUNITY_PRO_ME}}):
+    r.fulfill({status:mode==='error'?500:200,json:{...COMMUNITY_PRO_ME,id:'other'}}));
+  await page.locator('#homeCommunityBanner').click();
+  await expect(page.locator(mode==='guest'?'#communityGuest':'#communityError')).toBeVisible();
+  await expect(page.locator('[data-folder-id],[data-quick-add]')).toHaveCount(0);
+  if(mode==='guest'){
+    await page.locator('#communityGuest a').click();
+    await expect(page).toHaveURL(/settings\.html#account$/);
+  } else {
+    recover=true;
+    await page.locator('#communityError button').click();
+    await expect(page.locator('[data-row=curated]')).toBeVisible();
+  }
 });

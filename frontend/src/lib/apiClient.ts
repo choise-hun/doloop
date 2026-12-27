@@ -1780,11 +1780,12 @@ async function getNoteJob(jobId: string): Promise<AnalysisJobDto> {
   return await getAuthRef().apiFetch(path);
 }
 
-async function listNotes(tag?: string): Promise<NoteSummaryDto[]> {
+async function listNotes(tag?: string, strict?: boolean): Promise<NoteSummaryDto[]> {
   requireLogin();
   let path = '/api/v1/notes';
   if (tag) path += '?tag=' + encodeURIComponent(tag);
   const r = await getAuthRef().apiFetch(path);
+  if (strict && !Array.isArray(r?.notes)) throw new Error(t('home.invalidList'));
   return r && Array.isArray(r.notes) ? r.notes : [];
 }
 
@@ -1877,10 +1878,11 @@ async function deleteNoteFolder(folderId: string): Promise<{ ok: boolean }> {
 }
 
 /** folder: 없으면 전부, 'none'이면 기본 노트북, uuid면 그 노트북 */
-async function listNoteDocs(folder?: string, signal?: AbortSignal): Promise<NoteDocSummaryDto[]> {
+async function listNoteDocs(folder?: string, signal?: AbortSignal, strict?: boolean): Promise<NoteDocSummaryDto[]> {
   requireLogin();
   const path = '/api/v1/note-docs' + (folder ? '?folder=' + enc(folder) : '');
   const r = await getAuthRef().apiFetch(path, { signal, cache: 'no-store' });
+  if (strict && !Array.isArray(r?.docs)) throw new Error(t('home.invalidList'));
   return r && Array.isArray(r.docs) ? r.docs : [];
 }
 

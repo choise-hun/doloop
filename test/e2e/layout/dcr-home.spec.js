@@ -21,13 +21,13 @@ test('H01 H02 LOAD D', async ({page}) => {
 test('G01 G02 H05 H06 D grid', async ({page}) => {
   for (const width of [1280,1150,1000,999,821,820,768,767,390,374,320]) {
     await page.setViewportSize({width,height:900});
-    for (const [id,n] of [['homeSummary',2],['homeChannels',4],['homeTools',3]]) {
+    for (const [id,n] of [['homeSummary',2]]) {
       const boxes = await page.locator('[data-align-group^="'+id+':"]').evaluateAll(els=>els.map(e=>e.getBoundingClientRect().toJSON()));
       expect(boxes,id).toHaveLength(n);
       boxes.slice(1).forEach((b,i)=>{
         if(width>=1000) {
           expect(Math.abs(b.top-boxes[0].top)).toBeLessThanOrEqual(1);
-          expect(Math.round(b.left-boxes[i].right)).toBe(24);
+          expect(Math.round(b.left-boxes[i].right)).toBe(64);
           if(n===2) expect(Math.abs(b.bottom-boxes[0].bottom)).toBeLessThanOrEqual(1);
         } else expect(b.top).toBeGreaterThanOrEqual(boxes[i].bottom);
       });
@@ -64,15 +64,12 @@ test('G03 H01 계정 변경 시 입력·첨부 제거',async ({page})=>{
   await expect(page.locator('#goUrl')).toHaveValue('');
   await expect(page.locator('#go')).not.toContainText('private.txt');
 });
-test('G04 H05 H06 기능 끄기·채널 보조 동작·공백 시작',async({page})=>{
+test('G04 H05 H06 기능 끄기·FEED 숨김·공백 시작',async({page})=>{
   await page.evaluate(()=>localStorage.setItem('ulp-feature-community','0'));
   await page.reload();
-  await expect(page.locator('#betterPlayerBtn')).toBeVisible();
+  await expect(page.locator('#recentSongGo')).toBeVisible();
   await expect(page.locator('#feedChannel,#homeCommunityBanner,#discover')).toHaveCount(0);
-  await expect(page.locator('#modes a')).toHaveCount(3);
-  await page.locator('#betterFrame summary').click();
-  await expect(page.locator('#betterFrame a[href^="chords.html#"]:visible')).toHaveCount(7);
-  await expect(page.locator('#notionLinks a[href="settings.html#links"]')).toHaveCount(3);
+  await expect(page.locator('#modes,#notionLinks')).toHaveCount(0);
   await page.fill('#goUrl','   ');
   await page.click('#goPlay');
   await expect(page).toHaveURL(/practice\.html$/);
@@ -109,22 +106,22 @@ test('G04 H04 월요일 자정과 달력 오류 재시도',async({page})=>{
     return route.fulfill(hits===1?{status:503,json:{message:'failed'}}:{json:{sessions:[],calendar:[{date:'2026-12-27',totalSeconds:60}]}});
   });
   await page.reload();
-  await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['—','—','—']);
+  await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['—','—']);
   await expect(page.locator('#goPhrase')).toHaveText('Let it happen');
   await page.getByRole('button',{name:'다시 시도'}).first().click();
-  await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['1','1','1']);
+  await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['1','1']);
   await page.clock.fastForward(6000);
   await expect(page.locator('#streakDays > span').first()).toHaveAttribute('data-date','2026-12-28');
   await expect.poll(()=>hits).toBe(3);
   await expect(page.locator('#goPhrase')).toHaveText('Let it happen');
   release();
-  await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['0','1','0']);
+  await expect(page.locator('#weeklyStreakCard strong')).toHaveText(['0','1']);
   expect(hits).toBe(3);
   await expect(page.locator('#goPhrase')).toHaveText('Do you have the time?');
 });
 
-test('H05 제목·통계·그래프·요약과 각 채널의 클릭 대상',async({page})=>{
-  for(const [selector,href] of [['#weeklyStreakCard','log.html'],['#betterPlayerBtn','practice.html'],['#betterChordsBtn','chords.html'],['#recentNoteCard','notes.html'],['#feedChannel','community.html'],['#recentSongGo','practice.html']]){
+test('H05 요약·FEED의 클릭 대상',async({page})=>{
+  for(const [selector,href] of [['#weeklyStreakCard','log.html'],['#homeCommunityBanner','community.html'],['#recentSongGo','practice.html']]){
     const link=page.locator(selector);
     await expect(link).toBeVisible();
     expect((await link.getAttribute('href')).split('?')[0]).toBe(href);

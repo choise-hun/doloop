@@ -112,6 +112,9 @@ async function setupLoggedIn(page, categoryHandler) {
     })
   );
   await page.route((url) => url.pathname.startsWith('/api/v1/songs'), (route) => json(route, { songs: [] }));
+  await page.route('**/api/v1/notes', route => json(route, {notes: [{id:'n',title:'note',createdAt:'2026-12-01'}]}));
+  await page.route('**/api/v1/note-docs', route => json(route, {docs: []}));
+  await page.route('**/api/v1/sessions?*', route => json(route, {calendar: [],sessions: []}));
   await page.route((url) => url.pathname.startsWith('/api/v1/categories'), categoryHandler);
 }
 

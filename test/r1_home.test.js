@@ -138,13 +138,13 @@ test('R1-H2: formatSec, formatRecentSongSegment, buildPracticeResumeHref 포맷 
   assert.equal(href, 'practice.html?v=jNQXAC9IVRw&t=15&a=10&b=25&r=0.75');
 });
 
-test('R1-H3: 홈 취향 코드 진행은 서버 진행 목록을 쓴다 — 노트 화성 읽기·편곡 태그 규칙 없음(CH-6)', () => {
+test('R1-H3: 홈 코드 진행은 서버 진행 목록을 쓴다 — 노트 화성 읽기·편곡 태그 규칙 없음(CH-6)', () => {
   const progSrc = readText('frontend/src/lib/progressions.ts');
   assert.ok(!progSrc.includes('extractProgressionsFromNotes'), 'progressions.ts에 노트 진행 추출이 남아 있음');
   assert.ok(!progSrc.includes("'편곡'"), '편곡 태그 규칙이 남아 있음');
   const homeTsx = readText('frontend/src/pages/HomePage.tsx');
   assert.ok(homeTsx.includes('apiClient.progressions'), '홈이 진행 API를 읽어야 함');
-  assert.ok(homeTsx.includes('tasteStats') && homeTsx.includes('pickRandom'), '홈이 stats.mts를 써야 함');
+  assert.ok(!homeTsx.includes('tasteStats') && homeTsx.includes('pickRandom'), '홈이 stats.mts를 써야 함');
   assert.ok(homeTsx.includes('playHref('), '홈 카드에 연주하기 링크(playHref)가 있어야 함');
   assert.ok(!homeTsx.includes('apiClient.notes.get('), '홈이 노트 상세를 읽지 않아야 함');
 });
@@ -171,49 +171,27 @@ test('R1-H5: HomePage.module.css 순백(#ffffff/#fff) 0건 및 중간 곡률 0�
   }
 });
 
-test('R1-H6: HomePage.tsx, App.tsx 핵심 위젯 ID 및 7개 모드 구성 검증', () => {
+test('R1-H6: HomePage.tsx, App.tsx 핵심 위젯 ID 및 제거 영역 검증', () => {
   const homeTsx = readText('frontend/src/pages/HomePage.tsx');
   const appTsx = readText('frontend/src/App.tsx');
 
-  assert.match(homeTsx, /'NOTES',\s*'notes.html',\s*'recentNoteCard'/);
+  assert.doesNotMatch(homeTsx, /betterFrame|vaultFrame|progScope|progArchBox|progTasteLink|episodeLogs|instrumentPractice|CurationRows/);
+  assert.match(homeTsx, /cardAudio.stop\(\)/);
   assert.ok(appTsx.includes('<HomePage />'), 'App.tsx가 <HomePage />를 렌더링해야 함');
   for (const id of [
     'weeklyStreakCard',
     'streakDays',
     'streakChallengeBar',
     'recentSongCard',
-    'betterFrame',
-    'vaultFrame',
-    'modes',
+    'recentNoteCard',
+    'recentNoteBody',
+    'homeCommunityBanner',
     'songs',
     'progressionPickerSection',
     'progRefBox',
-    'progArchBox',
     'btnRandRef',
-    'progScope',
     'progRefPlay',
-    'progTasteLink',
   ]) {
     assert.ok(homeTsx.includes(`id="${id}"`), `HomePage.tsx 누락 ID: ${id}`);
   }
-});
-
-test('DCR-4a H06-1 PLAYER 10분 간격과 양 끝', async () => {
-  const { practiceCells } = await import('../frontend/src/lib/homeMetrics.mts');
-  assert.deepEqual([0,1,599,600,1199,1200,12000,12060].map(practiceCells), [0,1,1,1,1,2,20,20]);
-});
-
-test('DCR-4a H06-3 현지 월요일 경계와 본인 제외, 첫 페이지 끝 시각으로 + 판정', async () => {
-  const { localWeek, weeklyShares } = await import('../frontend/src/lib/homeMetrics.mts');
-  const inWeek = localWeek('2026-12-27');
-  const post = (iso, id = 'other') => ({publishedAt:new Date(iso).toISOString(), owner:{id}});
-  const start = post('2026-12-21T00:00:00');
-  const before = post('2026-12-20T23:59:59');
-  const own = post('2026-12-21T00:00:00','me');
-  assert.equal(inWeek(post('2026-12-28T00:00:00').publishedAt), false);
-  const shares = (posts, next = 'more') => weeklyShares({posts,next}, 'me', inWeek);
-  assert.deepEqual(shares([start, own, before]), {count:1,value:'1'});
-  assert.deepEqual(shares([...Array(19).fill(start),own]), {count:19,value:'19+'});
-  assert.deepEqual(shares(Array(20).fill(start)), {count:20,value:'20+'});
-  assert.deepEqual(shares([own],null), {count:0,value:'0'});
 });

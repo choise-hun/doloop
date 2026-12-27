@@ -205,7 +205,7 @@ async function open(page, path = '/progressions.html') {
   await page.route(/youtube\.com|ytimg\.com|doubleclick\.net/, (route) => route.abort());
   await page.goto(path, { waitUntil: 'load' });
   if ((await page.locator('#root').count()) === 0) return false;
-  await page.locator('#progScope').waitFor();
+  await page.locator(path === '/' ? '#progRefBox' : '#progScope').waitFor();
   return true;
 }
 
@@ -575,32 +575,26 @@ test('P10 로그인 취향: 두 곡의 I - V - vi - IV가 자주 나오는 진�
   await expect(taste.locator('#tastePatterns')).toContainText('아직 없어요');
 });
 
-test('P11 홈 비로그인: 취향 카드 범위 토글 + 연주하기 + 취향 통계 링크', async ({ page }) => {
-  test.skip(!(await open(page, '/')), 'legacy 모드: React 화면 아님');
+test('P11 홈 비로그인 전체 시드·랜덤·연주', async ({ page }) => {
+  await open(page, '/');
   const box = page.locator('#progRefBox');
   await expect(box.locator('#progRefPlay')).toHaveAttribute('href', /^chords\.html#prog\?c=.+&from=ref-seed-1$/);
-  await expect(box.locator('#progRefChords')).toHaveAttribute('href', /^chords\.html#prog\?/);
   await expect(page.locator('#progRefTitle')).toContainText('출처: 기본');
-  const before = await box.locator('#progRefChords').textContent();
+  await expect(page.locator('#progScope,#progArchBox,#progTasteLink')).toHaveCount(0);
+  await box.locator('button:not(#btnRandRef)').first().click();
+  await page.evaluate(() => { Math.random = () => .999; });
   await box.locator('#btnRandRef').click();
-  await expect(box.locator('#progRefChords')).not.toHaveText(before);
-  await page.locator('#progScope [data-scope="analysis"]').click();
-  await expect(box.locator('#progRefPlay')).toHaveAttribute('href', /from=arch-seed-1$/);
-  await expect(page.locator('#progArchKey')).toHaveText('진행 5개');
-  await expect(page.locator('#progTasteLink')).toHaveAttribute('href', 'progressions.html?scope=analysis#progTaste');
+  await expect(box.locator('#progRefPlay')).toHaveAttribute('href', /from=arch-seed-/);
+  await expect(box.locator('#progRefChords')).toHaveAttribute('href', await box.locator('#progRefPlay').getAttribute('href'));
 });
 
-test('P12 홈 로그인: 서버 진행으로 카드, 자주 나오는 진행 요약, 범위에 없으면 안내', async ({ page }) => {
-  const store = fakeStore(TASTE_ROWS.slice(0, 2));
+test('P12 홈 로그인 서버 진행 한 개·랜덤 비활성', async ({ page }) => {
+  const store = fakeStore(TASTE_ROWS.slice(0, 1));
   await setupLoggedIn(page, store);
-  test.skip(!(await open(page, '/')), 'legacy 모드: React 화면 아님');
+  await open(page, '/');
   await expect(page.locator('#progRefChords')).toHaveText('C - G - Am - F');
   await expect(page.locator('#progRefTitle')).toContainText('출처: 직접');
-  await expect(page.locator('#progArchChords')).toHaveText('I - V - vi - IV');
-  await expect(page.locator('#progArchTitle')).toContainText('자주 나오는 진행 · 2번');
-  await page.locator('#progScope [data-scope="analysis"]').click();
-  await expect(page.locator('#progRefTitle')).toContainText('분석 범위에 모은 진행이 없어요');
-  await expect(page.locator('#btnRandRef')).toHaveAttribute('href', 'progressions.html');
+  await expect(page.locator('#btnRandRef')).toBeDisabled();
   expect(store.calls.some((c) => /^\/api\/v1\/notes\/[^/]+$/.test(c.path) && c.method === 'GET')).toBe(false);
 });
 

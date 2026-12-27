@@ -5,7 +5,7 @@ const { COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixt
 const { blankDoubleLines } = require('../support/line-scan');
 
 const PAGES = [
-  ['HOME', 'index.html', '#discover [data-row]'],
+  ['HOME', 'index.html', '#songs li:nth-child(2)'],
   ['TRAILS', 'log.html', '#daySessions .take-row'],
   ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord .take-row'],
   ['PRACTICE', 'chords.html', '[data-testid=practice-laps]'],

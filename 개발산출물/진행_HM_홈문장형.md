@@ -1,8 +1,8 @@
 # HM 홈 문장형 진행
 
-2026-12-27 · HM-1 구현·전체 회귀·PR #194 검증 완료(머지 대기). [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [판정과 HM-1 계약](명세/HM-1_구현명세.md) · [HM-1 결과](결과/HM-1.md)
+2026-12-27 · HM-1 PR #194 main 머지 확인 · [HM-2 세부 명세](명세/HM-2_구현명세.md) Q1–Q4·P5–P9 승인, 시니어 구현 및 검증은 하단 참조. [원안](명세/HM_구현명세.md) · [시안](명세/HM_시안.html) · [판정과 HM-1 계약](명세/HM-1_구현명세.md) · [HM-1 결과](결과/HM-1.md)
 
-목표는 HOME 진입 즉시 링크·파일·글을 입력할 수 있게 하면서 기존 분류·저장·계정 격리를 유지하는 것이다. 이번 요청은 자료 확보·검토·세부 명세·인계까지다. 구현·게시 승인은 포함하지 않는다.
+목표는 HOME 진입 즉시 링크·파일·글을 입력할 수 있게 하면서 기존 분류·저장·계정 격리를 유지하는 것이다. 현재 범위는 HM-2 시니어 구현·타깃 검증·인계까지다. 게시 권한은 포함하지 않는다.
 
 ## 기준과 재개
 
@@ -80,3 +80,89 @@ npm run test:e2e -- test/e2e/layout/{dcr-home,home,playlist-links,ui-polish}.spe
 - Git·PR·CI·리뷰: `step/HM-1` 커밋 `86f9a7fa` push → [PR #194](https://github.com/choise-hun/doloop/pull/194)(`full-e2e` 라벨). [CI run 52096880140](https://github.com/choise-hun/doloop/actions/runs/52096880140) 20/20 통과(Kotlin 1건 skipped, 라벨 부여로 자동 취소된 run `52096878678` 제외 실패 0). `chatgpt-codex-connector[bot]` 코드 리뷰 지적 0건, 미해결 스레드 0건.
 - 문서 정리: [결과/HM-1.md](결과/HM-1.md) 작성, 이 파일 및 `인수인계_메모.md` 갱신.
 - 다음 단계: 사용자 PR #194 머지 확인 및 `main` 안전 동기화(`git pull --ff-only`) 후 **HM-2(본문: RECENT·WEEKLY·내 연습 곡·코드 진행·최근 노트·FEED 박스) 세부 명세(Q1~Q4 및 P5~P7 확인) 작성**([HM_구현명세.md](명세/HM_구현명세.md) §3.2·[HM-1_구현명세.md](명세/HM-1_구현명세.md) §2). 사용자 Q1~Q13·F1~F5 UX 판정 대기.
+
+## 2026-12-27 시니어 HM-2 명세 및 계약 작성
+
+- 현재 재개 기준은 [HM-2 세부 명세](명세/HM-2_구현명세.md)다. 위 HM-1 머지 대기와 인수인계 메모의 같은 표기는 당시 기록이다. `gh pr view 194 --json state,baseRefName,mergeCommit,mergedAt,url`에서 [#194](https://github.com/choise-hun/doloop/pull/194) MERGED, main, 2026-12-27T10:54:35Z, `528a1a74606746cd22cf1642a0b77186790ca09d` 확인.
+- 최초 `git status -sb -uall`은 step/HM-1 c3aaaf73에 HOME_입력중심_* 미추적 3개만 있었다. `git fetch origin main`, `git merge-base --is-ancestor 528a1a74 origin/main`, `git merge-base --is-ancestor main origin/main`, `git switch main`, `git pull --ff-only` 성공. main 252012b6 → 528a1a74, 단일 worktree. 별도 스테이징·게시 없음.
+- AGENTS.md, 협업·문서 운영, 인수인계, 상위 §3.2와 HM-1 §2, 시안 소스, 계획 119·124·127행, 인증·캐시·세션·상세·FEED·CSS·테스트를 정적 대조했다. 신규 명세에 대상 파일·계약·상태·배치·실패·B01–B11을 작성하고 이 파일의 상태·재개 순서를 갱신했다. 계획 문구는 변경안만 명세 §5에 남겼다.
+- Q1/P6 주간 PRACTICE 수치 접근 소실, Q2/P6 FEED 모두 탭의 로그인·권한·기능 이전 확인 전 제거 보류, Q3/P5 84일 내 보유 곡의 날짜·수정순 근사, Q4/P7 WEEKLY 숫자만 96px 예외. 설정 저장은 제외. P8 HOME 한정 notes/docs 배열 검증 선택 인자 및 P9 빈 회원 분류 숨김·게스트 전체형은 승인할 보정안이다. 정확한 연주 시각 순서가 필수면 Q3 변경만 보류한다.
+- 이번에는 명세와 진행 파일만 작성했다. 소스·테스트·계획·인수인계·결과 파일 수정, 빌드·테스트·앱 조작·캡처·FEED 실증·게시·배포·HM-3은 미실행이다. 기존 UX 판정 대기 유지.
+
+### HM-2 구현 재개 순서 (승인 후, 시니어)
+
+1. 명세 §1 보정과 구현 승인 범위 확인. main과 작업 트리 재확인 후 기존 두 문서를 보존하여 step/HM-2로 분기한다. 미추적 시안 3개는 혼입하지 않는다. main이 달라졌으면 앵커와 계약 차이를 먼저 대조한다.
+2. §6 배치 약속 기록 → §5 FEED 기존 경로 직접 확인 → §7 타깃 spec Red → 승인 범위 구현 → 빌드·산출물·타깃 Green → 로컬 직접 조작과 4폭 캡처 검토. 3000 포트와 dist 출처 확인. FEED 이전 증거가 없으면 추천 경로와 계획 두 행 제거·수정 보류.
+3. 다음 명령은 **구현용이며 아직 실행하지 않았다**. 전체 Node를 포함하는 RemoteBuild verify와 전체 회귀는 시니어 범위 밖이다.
+
+~~~sh
+npm run build
+node --test test/{r0_core,r1_home,r1_settings_notes,design_rules,i18n,rz2_deploy}.test.js
+npm run test:e2e -- test/e2e/{home-streak,home-states,home-recent-take,home-category,home-linked-note,progressions,i18n-lang,community,cm-ui,av2-community,lb3-pinned,notes-workspace}.spec.js test/e2e/layout/{home,dcr-home,dcr-lines,dcr-double-lines,dcr-text200,ui-polish,playlist-links}.spec.js
+LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/home.spec.js
+~~~
+
+4. 파일별 의미·로직·문구 차이, Red·Green·종료 코드·증거·시안 대조·미실행·사용자 판정 여부를 기록하고 자체 diff 검토 후 주니어 4단계 시작 멘트로 끝낸다. 다음 단계 게시 권한은 별도다.
+
+## 2026-12-27 시니어 HM-2 구현
+
+- Q1–Q4, P5–P9 승인. main·원격 528a1a74 동일, 단일 worktree, step/HM-2 생성. 기존 명세·진행 내용과 HOME_입력중심_* 3개 보존.
+- 배치 약속(구현 전) — HM-1 homeActions:center-y, homeEntry:center-y@1000 유지. 전체형 입력 → RECENT → WEEKLY → 곡·분류 → 코드 → 노트 → 활성 FEED. 390·768 등 999 이하 1열 44px, 1150·1280 등 1000 이상 상하 1:1 간격 64px, homeSummary:top,bottom@1000 오차 1px 이하, 하단 시작선 일치. 중간 1px 선 위/아래 40/36 또는 48/44, FEED 양끝 일치. homeChannels·homeTools 제거. 세 목록 성공 0건 회원만 입력 → 전폭 큰 코드 → 활성 FEED. 꺼지면 박스와 간격 없음.
+
+### 실행 순서와 수정 근거
+
+- 포트 3000에 기존 리스너 없음. 변경 전 소스에서 `npx vite build` 후 Playwright의 로컬 node server.js + mockApp 합성 데이터로 FEED부터 검사했다. 로그는 `/tmp/hm2/`, 최종 증거는 `test-results/hm2-528a1a74/`(Git 제외)다.
+- B08 관문 — `bash /tmp/hm2/gate.sh`. 첫 실행 17 통과·2 실패. FEED에는 monthly와 showcase 사이에 posts가 있다. 이 줄을 포함한 순서·following 공백과 추천 실패 후 재시도·로그 탭 왕복까지 수정 후 20 통과(0, gate2). 네 추천, 카드 닫기·포커스, 무료 복제 0·PRO 1, 단곡 a/b/r, 참조, A→B 지연을 확인한 뒤 HOME 호출과 계획 문구 변경.
+- Red — `npm run test:e2e -- test/e2e/layout/home.spec.js test/e2e/home-states.spec.js test/e2e/home-recent-take.spec.js -g HM2 --timeout=8500` 종료 1, 8 실패(red2). 처음의 복수 retry 선택 오류는 근거에서 빼고 구역별로 다시 검사. 기존 홈은 세 목록 성공 후에도 전체형, 배열 누락 시 노트 복구 없음, 달력 전 첫 곡·3행 선노출, TODAY가 먼저 나옴. 새 계약 8건 모두 구현 후 통과.
+- 중간 수정 — DR-12가 찾아낸 HomeLoad.preview 공유 스타일 복원. 기존 ±5·ON AIR·범위 대기를 시간 이벤트·재생·FEED·코드 검사로 이전. 첫 19파일 실행은 532 통과·5 실패(all2). RECENT 링크와 재생 줄 48px 겹침은 표지 높이만 확장해 해소. 공용 main의 16px gap 중복, 200% 요일 넘침은 본문 묶음과 줄바꿈으로 해소. 잘못된 프로필 mock에 uid 복구, Drive는 GSI 스크립트 대역 사용, CSP에서 평가 문자열 대신 expect.poll 사용. 중간 594 통과 후 시안 대조로 WEEKLY 이름 위치 추가 Red 1건(labelred), 숫자 옆 이름과 단위로 정정 후 표준 빌드부터 재검사.
+- 빌드 — 위 `npm run build`(tsc --noEmit + Vite) 종료 0. dist/index.html 1902 B, assets/index-C-5_ZIaZ.js 1683364 B, assets/index-DDpTwPAg.css 249008 B. 두 파일 모두 weeklyNumber 포함, 3147 로컬 응답과 바이트 일치. 해시는 artifacts.log. Vite CJS deprecation, config.js 비모듈, 500kB 초과 경고. 전체 Node를 포함하는 RemoteBuild verify는 시니어 범위에서 제외.
+- B11 — 위 Node 6개 파일 50 통과·0 실패·0 skip(0, nodefinal). 사전 대칭·빈 번역·미사용, CSS 참조·토큰, 앱 진입 및 제거 대상, DR-6 반례 포함.
+
+### 변경 파일과 계약 차이
+
+기준은 `528a1a74`. F는 frontend/src, E는 test/e2e. 신규 명세는 착수 전부터 있던 `개발산출물/명세/HM-2_구현명세.md` 원문이며 본문은 수정하지 않았다. 이 진행 파일에 승인 및 증거·인계를 추가했다.
+
+| 파일 | 변경한 의미·로직·문구 |
+|---|---|
+| F/pages/HomePage.tsx | B01–B07. HM-1 폼·대화상자·분류·가져오기 유지. 세 목록 성공 0건 회원만 전폭 코드와 활성 배너. 게스트 로컬 첫 곡·로그인 안내. 목록과 달력의 최근 84일 유효 보유 곡 첫 행, 없거나 최초 달력 실패 시 첫 곡, 재조회 중 기존 보유 선택 유지. 제목·표지·쿼리·메모·목록 제외·캐시 일원화. 상세 id와 배열 검증, 첫 유효 세션 ×반복·시각과 곡 전체 최신 녹음. uid·세대 캐시 보호, 키 왕복 버전 갱신, 날짜별 달력 배열 검사. Transport를 곡·take별 분리, 이탈 시 정지·abort·blob 해제, 클릭 전 무요청·선만, 진행률·종료·실패 복구. RECENT hq720 → mqdefault → photoOff. WEEKLY 오늘 분과 연속일, 7요일·aria·연습량·오늘 밑줄, older 날짜 키, 구역별 retry. 선택 제외 4곡과 분류, 전체 범위 진행 한 개·미리 듣기·랜덤·연주, AI/문서 최신 한 개, 배너 전체 링크. TODAY·RESUME·도전·/7·±5·CHANNELS·7모드·취향/범위·BANK·ON AIR·OUT·홈 추천과 전용 통계·조회·구독 제거. PRACTICE 주간 수치 노출 종료, 기록 수집 유지 |
+| F/pages/HomePage.module.css | 1:1·단일 열, 중간 선, 제목·표지·재생·숫자·요일·행·분류 한 줄과 줄바꿈·패드·FEED·키보드 초점. 기존 입력·모달 유지. 목록·노트만 흑백과 hover 복원 |
+| F/lib/apiClient.ts | notes.list 두 번째, noteWorkspace.listNoteDocs 세 번째 선택 인자 strict. HOME만 true로 누락·비배열 거부, 기존 호출 기본 동작 그대로 |
+| F/lib/homeMetrics.mts | HOME 전용 주간 날짜·미터·공유 계산 삭제 |
+| F/styles/tokens.css | --feed-block 기본 #1D1D1F, 자동·명시 다크 #202226 |
+| F/components/community/CurationRows.tsx, Community.module.css | variant community로 한정, home 전용 반환·경고·discover 스타일 제거. FEED·모달 링크 스타일과 기존 curation/home API 유지 |
+| F/lib/i18n/{ko,en,ja}.mts | 세부 명세 §6 번역 그대로 home.songsTitle, progTitle, noteTitle, linkResume, linkLog, linkAll, dayUnit, dayUnitOne, weekAria, noPracticeDays, invalidList 각 11개 추가. 아래 미사용 30개씩 제거 |
+| 계획/앱_명세.md | 119행 홈·플레이어 탐색의 → FEED 모두 탭·플레이어 탐색의, 124행 이번 달 것이 아직 없으면 홈은 → 이번 달 것이 아직 없으면 FEED 모두 탭은. 월 대체 정책 유지 |
+| test/design_rules.test.js, test/r1_home.test.js, test/r1_settings_notes.test.js | 단독 .weeklyNumber 한 곳·파일·값·목록 반례와 기존 .phrase, H3/H6·OUT 제거·설정 보존. 사라진 지표 단위 검사만 제거 |
+| E/support/mock-app.js | 노트 목록을 쓰는 정상 상태 docs 배열과 요청 ID별 상세. 명시 routes 우선 |
+| E/home-states.spec.js, home-recent-take.spec.js, home-streak.spec.js | B01–B06 지연/누락/500/재시도, 경계·목록 제외, 계정 전환·저장 거부·상세 불일치/404, URL·Drive·play·peaks 역순 성공/실패와 해제, 자정 동일·신규·다른 곡·빈 take, 표지 오류/120/121, 초 경계·미래 제외·older. B07 노트 혼합·부분 실패 |
+| E/home-category.spec.js, progressions.spec.js, i18n-lang.spec.js | 0곡 노트 회원 C4a, P11/P12 전체 시드·랜덤과 서버 1개, 첫 화면 축약 확정 대기 |
+| E/community.spec.js, cm-ui.spec.js, av2-community.spec.js, lb3-pinned.spec.js | B08 HOME 전용 모양 검사 교체, 배너·게스트·잘못된 프로필·복구·추천·폴더·빠른 담기·고정·시트 경합을 FEED에서 검사 |
+| E/layout/home.spec.js, dcr-home.spec.js, ui-polish.spec.js | B09 전체·축약·구역 순서·정렬·간격·표지·테마·Enter와 포커스, 제거 영역·요청 0, 입력 회귀·스위치 |
+| E/layout/dcr-lines.spec.js, dcr-double-lines.spec.js, dcr-text200.spec.js | B10 실제 곡 행과 선, 320·374·375·390·768·820·999·1000·1150·1280 × ko/en/ja × light/dark × 100/200%, 999+1과 1000+1의 자릿수 경계·요일·44px·넘침 |
+
+제거 키는 discover.title과 home 아래 scopeReference, scopeAnalysis, scopeAll, tasteFrequentPattern, tasteMostMove, dcr.songs, dcr.notes, dcr.weekMinutes, dcr.weekUnderMinute, dcr.weekNotes, dcr.weekShares, dcr.week, dcr.takes, titleChordModes, tagContinue, titleTasteProgressions, ariaProgScope, emptyScopeProg, btnGoAddProg, badgeTaste, progCount, noOverlapProg, tasteSummaryCount, tasteSummaryEmpty, topKeyPrefix, btnViewTasteStats, footerPractice, footerNotes, communityLink이다. 공용 mode·streakChallenge·dcr.together 유지.
+
+- 로컬 예외 — .team_docs/rules/frontend-design.md는 ~/config/redo/docs/rules/frontend-design.md 링크다. HM-1 등 기존 편집을 보존하고 HM-2 예외 한 행만 삽입했다. 해당 행을 제외한 바이트가 /tmp/hm2/design.before와 동일하다. 전역 FONT_STEPS 무변경, config와 로컬 규칙 강제 추가·게시 금지.
+
+### 로컬 직접 조작과 시안 대조
+
+`HOST=127.0.0.1 PORT=3147 node server.js`에서 같은 dist로 `node test-results/hm2-528a1a74/direct.cjs`, `probe.cjs`, `compare.cjs` 각각 종료 0. 합성 계정과 로컬 API 대역이며 외부 썸네일은 빈 응답이다. 실사용자 데이터 변경 없음. 네 폭에서 Chromium 오디오 요소로 합성 무음 WAV 재생 시간 증가와 일시정지, 분류 열기·Esc, 랜덤과 패드 클릭 확인. 1280에서 각 링크 클릭과 뒤로가기, FEED 배너 Enter → 폴더 열기·닫기 → 이달의 곡 빠른 담기 → 성공과 복귀. 추가로 회원·게스트 FEED off 링크·요청 0과 직접 경로 복귀, 영문 복수, Tab 순서와 접근 이름, 로그아웃 후 같은 uid 재로그인 시 이전 목록 성공·실패 폐기 확인.
+
+| 요소 | 시안 | 구현에서 관찰한 내용 | 차이·근거 |
+|---|---|---|---|
+| 입력과 2단 | 문장과 4px 밑선, 넓은 폭 반반 | 390·768 한 열, 1150·1280 상하 1:1과 64px 간격, 중간 선과 FEED 양끝 일치 | HM-1 입력 동작과 §6 경계 유지 |
+| RECENT | 컬러 일러스트·예시 파형 | 120×90 / 264×최소 165, 한 번 눌러 선택 곡 practice.html?v=abcdefghij2&t=30&a=12&b=48&r=0.75 이동, 재생 버튼 분리 | §3에 따라 사진 실패 아이콘, 재생 전 선만 노출. 120/121과 실패 단계는 별도 합성 이미지 검증 |
+| WEEKLY | 두 숫자 옆 이름·단위, 요일 밑줄 | 25분·3일, 금토일 진하게, 일요일 주황 밑줄. 한 번 눌러 log.html 이동 | 합성 날짜·연습량 사용, 좁은 화면 고정 탭 뒤는 weekly-390/768.png 추가 확인 |
+| 곡·분류 | 나머지 4행 아래 분류 | 5곡 중 2번째 제외, 1·3·4·5번째 순서, 분류와 설정 가로 배치 | 합성 분류 1개, 실제 설정 아이콘 유지 |
+| 코드·노트 | 코드 버튼·랜덤·연주와 노트 하나 | key·제목·출처·코드 문자열 링크와 패드, chords.html#prog 이동, 노트 한 번 눌러 note.html?id=… 이동 | §4의 두 연주 링크와 §6의 모두 보기 → 적용. HTML 예시는 전체 노트 → |
+| FEED | 마지막 검정 박스 | 전체 링크 1개. Enter 뒤 빠른 담기와 곡 추가 각 1회, POST 1건 a=38 b=55 rate=0.75 | 추천은 FEED 모두 탭에 유지 |
+
+같은 폭 쌍은 `test-results/hm2-528a1a74/compare.html`과 같은 폴더의 design-{390,768,1150,1280}.png / direct-{390,768,1150,1280}.png. 원본 시안 파일 무수정. Q1–Q13·F1–F5 UX 판정은 사용자 대기이며 명세 보정 승인과 구별한다.
+
+### 최종 검증과 주니어 4단계 인계
+
+- B01–B11 타깃 통과. 위 19개 파일 명령에 PW_WORKERS=10을 지정한 최종 E2E 594 통과·실패 및 건너뜀 0(종료 0, 2.3분, targets.log). LAYOUT_SHOTS=1 캡처 재실행 51 통과(종료 0, 41.9초, shots.log). 중복이므로 합산하지 않는다.
+- 표준 HOME 캡처 25장을 같은 증거 폴더에 복사하고 기존 layout-shots의 HOME 캡처를 복원했다. review.png에서 390 긴 곡명 말줄임과 녹음 재생 줄 분리, 768 한 열의 곡·분류와 코드 순서, 1150 양 열의 시작선과 구분선, 1280 다크의 FEED 폭과 대비를 확인했다. 3147 검증 서버 종료.
+- layout.log의 userData 검사 실패는 네 폭 모두 0. 390·768·1150·1280 순으로 경고 18·19·15·15건. G7b 하단 테마 버튼 높이 27px, G8 글자 크기·자간 등은 남아 있다. 실행 환경 NO_COLOR/FORCE_COLOR 경고도 있었다.
+- 자체 diff 검토 및 git diff --check 통과. 추적 변경 32개(프론트 10·테스트 20·계획과 진행 각 1), 스테이징 없음. 주니어는 위 목록과 미추적 HM-2 세부 명세 원문을 대조한다. HOME_입력중심_* 3개·기타 사용자 변경·외부 config·로컬 증거는 제외한다.
+- 실계정·실기기, 전체 회귀, 결과 파일, 커밋·push·PR·CI·리뷰·배포, HM-3 미실행. 서버·DB 변경 없음. 사용자 지시로 주니어 4단계를 시작할 때 중간 step 전체 회귀 1회와 문서 마감, 승인 범위의 게시 및 pr-wait.sh로 최신 CI·리뷰 판정까지 진행한다. 사용자 UX 판정은 별도로 남긴다.
