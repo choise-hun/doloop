@@ -26,7 +26,7 @@ function folderIdFromHash(): string | null {
 }
 
 export interface CurationRowsProps {
-  variant: 'home' | 'community';
+  variant: 'community';
   me: MeProfile | null;
   /** community 변형 전용: 이달의 곡 줄 다음에 끼우는 게시물 선반 */
   postsSlot?: React.ReactNode;
@@ -83,7 +83,6 @@ export function CurationRows({
       setData(normalizeCurationHome(raw) as CurationHomeDto);            // D12
     }).catch((e) => {
       if (my === seq.current) {
-        if (variant === 'home') console.warn('curation home fetch failed', e);
         setError(communityErrorKey(e));
       }
     });
@@ -150,61 +149,6 @@ export function CurationRows({
     monthlyItems.length > 0 ||
     showcase.length > 0 ||
     following.length > 0;
-
-  if (variant === 'home') {
-    if (!me?.id || error || !data || !hasHomeRows) return null;
-    return (
-      <section
-        id="discover"
-        className={styles.discoverSection}
-        aria-labelledby="discoverHeading"
-      >
-        <h2 id="discoverHeading" className={styles.discoverTitle}>
-          {t('discover.title')}
-        </h2>
-        <div className={styles.rowsStack}>
-          <FolderRow
-            appearance="home"
-            showAllToggle
-            rowKey="curated"
-            title={t('discover.curated')}
-            folders={curated}
-            onOpenFolder={setActiveFolderId}
-          />
-          <FolderRow
-            appearance="home"
-            showAllToggle
-            rowKey="monthly"
-            title={t('discover.monthly')}
-            songItems={monthlyItems}
-            onOpenFolder={setActiveFolderId}
-          />
-          <FolderRow
-            appearance="home"
-            showAllToggle
-            rowKey="showcase"
-            title={t('discover.showcase')}
-            folders={showcase}
-            onOpenFolder={setActiveFolderId}
-          />
-          <FolderRow
-            appearance="home"
-            showAllToggle
-            rowKey="following"
-            title={t('discover.following')}
-            folders={following}
-            onOpenFolder={setActiveFolderId}
-          />
-        </div>
-        <FolderSheet
-          folderId={activeFolderId}
-          me={me}
-          onClose={() => setActiveFolderId(null)}
-          onPatchFolder={handlePatchFolder}
-        />
-      </section>
-    );
-  }
 
   return (
     <div className={styles.rowsStack}>

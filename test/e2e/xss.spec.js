@@ -252,19 +252,18 @@ async function assertNoXssOrCsp(page) {
 
 // -------------------- 테스트 케이스 표 (E1~E7) --------------------
 
-test('E1 첫 화면(index.html) 곡 목록 및 노션 바로가기', async ({ page }) => {
+test('E1 첫 화면(index.html) RECENT·곡 목록 XSS 차단', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('ulp:notion-practice', 'javascript:window.__xss=1');
   });
   await setupMockAuthAndApi(page);
   await page.goto('/');
 
-  // 곡 목록 로드 대기 (첫 곡의 텍스트가 표시될 때까지)
+  // HM-2: 첫 곡은 RECENT(#recentSongTitle), 나머지 곡은 #songs에 표시된다. OUT(#nlPractice)는 HOME에서 제거됨.
+  await expect(page.locator('#recentSongTitle')).toHaveText(PAYLOADS.P_IMG);
   const songsList = page.locator('#songs');
-  await expect(songsList).toContainText('<img src=x onerror="window.__xss=1">');
-
-  // 위험한 주소는 버리고 미설정과 같이 설정으로 보낸다(DCR 구현명세 §4 OUT)
-  await expect(page.locator('#nlPractice')).toHaveAttribute('href', 'settings.html#links');
+  await expect(songsList).toContainText(PAYLOADS.P_SVG);
+  await expect(page.locator('#nlPractice')).toHaveCount(0);
 
   // 안전 단언
   await assertNoXssOrCsp(page);

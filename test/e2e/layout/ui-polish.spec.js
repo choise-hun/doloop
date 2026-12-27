@@ -385,7 +385,10 @@ test('CV3-E5 community entry points open with a fresh storage default', async ({
   expect(await page.evaluate(() => localStorage.getItem('ulp-feature-community'))).toBeNull();
   await expect(page.locator('nav.site-nav a[href="community.html"]')).toBeVisible();
   await expect(page.locator('#homeCommunityBanner')).toBeVisible();
-  await expect(page.locator('#discover [data-row="curated"]')).toBeVisible();
+  await expect(page.locator('#discover')).toHaveCount(0);
+  await page.locator('#homeCommunityBanner').click();
+  await expect(page.locator('[data-row="curated"]')).toBeVisible();
+  await page.goBack();
   await page.setViewportSize({ width: 390, height: 800 });
   const tabs = page.locator('nav[data-tabbar="1"]');
   await expect(tabs.locator(':scope > a, :scope > span')).toHaveText(['PLAYER', 'PRACTICE', 'TRAILS', 'FEED', 'NOTES']);

@@ -1,13 +1,13 @@
 // DCR-1 G03·G04 잔여: HOME 전 구역의 계정 역순 응답, 재생 전환·중복, 링크 동등성, 모달 중복 — 검증명세 §2
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { mockApp, STATES, FIXTURES } = require('./support/mock-app');
-const { COMMUNITY_PRO_ME, EPISODE_POST_1, communityRoutes } = require('./support/community-fixtures');
+const { mockApp, STATES, FIXTURES, DEFAULT_ME } = require('./support/mock-app');
+const { COMMUNITY_PRO_ME, communityRoutes } = require('./support/community-fixtures');
 
 const B = '00000000-0000-4000-8000-000000000099';
 const SONG = STATES.userData.songs[0];
-const ZONES = '#weeklyStreakCard,#recentSongCard,#betterFrame,#vaultFrame,#discover';
-const LISTS = ['songs', 'sessions', 'me/instrument-practice-runs/summary', 'notes', 'note-docs', 'progressions', 'community/episode-logs', 'categories', 'curation/home'];
+const ZONES = '#weeklyStreakCard,#recentSongCard,#songs,#categoryRow,#progressionPickerSection,#recentNoteCard,#homeCommunityBanner';
+const LISTS = ['songs', 'sessions', 'notes', 'note-docs', 'progressions', 'categories'];
 const api = (url) => url.pathname.slice('/api/v1/'.length);
 const open = (page, over = {}) => mockApp(page, { ...STATES.userData, me: COMMUNITY_PRO_ME, routes: communityRoutes(), ...over });
 
@@ -21,13 +21,11 @@ async function signInB(page) {
 }
 
 const OLD = {
-  'me/instrument-practice-runs/summary': { thisWeekSeconds: 7380 },
   songs: { songs: [{ ...SONG, title: 'OLD-A' }] }, notes: { notes: [{ ...FIXTURES.note, title: 'OLD-A' }] }, 'note-docs': { docs: [] },
   sessions: { calendar: [{ date: '2026-12-26', totalSeconds: 6600 }], sessions: [] }, progressions: { progressions: [] },
-  'community/episode-logs': { posts: [{ ...EPISODE_POST_1, title: 'OLD-A', youtubeTitle: 'OLD-A' }] },
   ['songs/' + SONG.id]: { song: SONG, sessions: [{ loops: 9123, lastPracticedAt: '2026-12-21T05:32:00Z' }], takes: [] },
 };
-for (const status of [200, 503]) for (const [zone, paths] of [['목록 9종', LISTS], ['곡 상세', ['songs/' + SONG.id]]])
+for (const status of [200, 503]) for (const [zone, paths] of [['목록 6종', LISTS], ['곡 상세', ['songs/' + SONG.id]]])
   test(`G03 A의 ${zone} ${status} 응답이 B 조회 뒤 역순으로 와도 B 화면 불변`, async ({ page }) => {
     await open(page);
     const held = [], done = [], asB = new Set();
@@ -44,8 +42,8 @@ for (const status of [200, 503]) for (const [zone, paths] of [['목록 9종', LI
     phase = 'B';
     await signInB(page);
     await expect.poll(() => asB.size).toBe(paths.length);
-    await expect(page.locator('#songs a')).toHaveCount(3);
-    await expect(page.locator('#feedChannel ~ ul li')).toHaveCount(2);
+    await expect(page.locator('#songs a')).toHaveCount(4);
+    await expect(page.locator('#recentNoteBody li')).toHaveCount(1);
     let before = [];
     await expect.poll(async () => { // B 화면이 다 그려져 더 바뀌지 않을 때까지
       const last = before.join();
@@ -73,7 +71,7 @@ const TAKE = { id: '00000000-0000-4000-8000-00000000c002', sessionId: '00000000-
 const withTake = { songDetail: { song: SONG, sessions: [], takes: [TAKE] }, takeUrl: { url: 'https://vefrfhafmiiivpgjhqiu.supabase.co/take-new.wav' } };
 const live = (page) => page.evaluate(() => window.__live.size);
 
-test('G04 최근 녹음 이중 클릭은 한 번만 재생하고, ON AIR와 번갈아 눌러도 동시에 울리지 않는다', async ({ page }) => {
+test('G04 최근 녹음 이중 클릭·정지·재개', async ({ page }) => {
   await audioProbe(page);
   await open(page, withTake);
   const urls = [];
@@ -84,14 +82,13 @@ test('G04 최근 녹음 이중 클릭은 한 번만 재생하고, ON AIR와 번�
   await expect(take).toHaveText('❚❚');
   expect(urls).toHaveLength(1);
   expect(await page.evaluate(() => window.__plays)).toBe(1);
-  const air = page.locator('[data-align-group^="homeTools"]').getByRole('button', { name: '최근 녹음 재생' });
-  await air.click();
+  await take.click();
   await expect(take).toHaveText('▶');
   await expect.poll(() => live(page)).toBeLessThanOrEqual(1);
   await take.click();
   await expect(take).toHaveText('❚❚');
   await expect.poll(() => live(page)).toBe(1);
-  await expect(air).toHaveText('▶');
+  expect(urls).toHaveLength(1);
 });
 
 test('G03 재생 중 계정 전환·로그아웃·화면 이동이면 소리가 멈추고 이전 녹음이 남지 않는다', async ({ page }) => {
@@ -123,7 +120,7 @@ test('G04 HOME의 모든 내부 링크: 눌러서 이동한 화면과 주소로 
   test.setTimeout(90000);
   await open(page, withTake);
   await page.goto('/index.html');
-  await expect(page.locator('#songs a')).toHaveCount(3);
+  await expect(page.locator('#songs a')).toHaveCount(4);
   await page.waitForLoadState('networkidle');
   const links = () => page.locator('main a[href]:not([target="_blank"]):visible');
   const hrefs = await links().evaluateAll((items) => [...new Set(items.map((item) => item.getAttribute('href')))]);
@@ -167,25 +164,18 @@ test('DCR-4a 자정 재조회 중 같은 곡의 재생을 끊지 않고 월요�
   await page.clock.pauseAt(new Date('2026-12-20T14:59:58Z'));
   await audioProbe(page);
   await open(page,withTake);
-  await page.route('**/instrument-practice-runs/summary?*', route => {
-    const monday = new URL(route.request().url()).searchParams.get('today') === '2026-12-21';
-    return route.fulfill({json:{thisWeekSeconds:monday ? 1 : 1200}});
-  });
   await page.route('**/api/v1/sessions?*', route => {
     const monday = new URL(route.request().url()).searchParams.get('today') === '2026-12-21';
-    return route.fulfill({json:{...FIXTURES.sessions,summary:{thisWeekSeconds:monday ? 0 : 600}}});
+    return route.fulfill({json:{...FIXTURES.sessions,calendar:monday ? [] : [{date:'2026-12-20',totalSeconds:600}]}});
   });
   await page.goto('/index.html');
-  const player = page.locator('#betterPlayerBtn small');
-  await expect(player).toHaveText('이번 주 10분');
-  await expect(page.locator('#betterChordsBtn small')).toHaveText('이번 주 20분');
+  const player = page.locator('#weeklyStreakCard strong').first();
+  await expect(player).toHaveText('10');
   const play = page.locator('#recentTakePlay');
   await play.click();
   await expect(play).toHaveText('❚❚');
   await page.clock.fastForward(3000);
-  await expect(player).toHaveText('이번 주 0분');
-  await expect(page.locator('#betterChordsBtn small')).toHaveText('이번 주 1분 미만');
-  await expect(page.locator('#betterPlayerBtn i[data-lit=true]')).toHaveCount(0);
+  await expect(player).toHaveText('0');
   await expect(play).toHaveText('❚❚');
   expect(await live(page)).toBe(1);
 });
@@ -205,7 +195,8 @@ for (const [songsFirst,empty,seconds] of [[true,true,1],[true,false,0],[false,fa
     const songs=()=>held.songs.fulfill({json:{songs:empty?[]:[SONG]}});
     const calendar=()=>held.sessions.fulfill({json:{calendar:[{date:'2026-12-27',totalSeconds:seconds}],sessions:[]}});
     await (songsFirst?songs:calendar)();
-    if (songsFirst) await expect(page.locator('#songs')).not.toContainText('불러오는 중');
+    if (songsFirst && !empty) await expect(page.locator('#songs')).toContainText('불러오는 중');
+    else if (songsFirst) await expect(page.locator('#songs')).toContainText('아직 곡이 없어요');
     else await expect(page.locator('#weeklyStreakCard strong').first()).toHaveText('0');
     await expect(phrase).toHaveText(songsFirst&&empty?story:'');
     const input=page.locator('#goUrl');
@@ -253,4 +244,133 @@ test('HM-1 H2 목록 오류·재시도와 계정 전환 중 붙여넣기 폐기'
   await page.evaluate(()=>window.finishPaste('A'));
   await expect(page.locator('#goUrl')).toHaveValue('');
   await expect(page.locator('#goUrl')).not.toBeFocused();
+});
+
+for (const path of ['songs','notes','note-docs']) for (const status of [200,500]) {
+  test('HM2 B01 '+path+' 지연·잘못된 응답·재시도 '+status, async ({page}) => {
+    await mockApp(page, STATES.user);
+    let release;
+    const hold = new Promise(r => { release = r; });
+    await page.route('**/api/v1/'+path, async route => {
+      await hold;
+      await route.fulfill({status,json:{}});
+    }, {times:1});
+    await page.goto('/');
+    const input = page.locator('#goUrl');
+    await input.fill('keep');
+    await expect(page.locator('#weeklyStreakCard')).toBeVisible();
+    release();
+    await page.locator(path === 'songs' ? '#songs [role=status] button' : '#recentNoteCard [role=status] button').click();
+    await expect(page.locator('#weeklyStreakCard,#categoryRow,#songs,#recentNoteBody')).toHaveCount(0);
+    await expect(input).toHaveValue('keep');
+    await expect(input).toBeAttached();
+    await expect(page.locator('#progRefBox')).toBeVisible();
+  });
+}
+
+for(const mode of ['ai','doc','both','partial']) test('B01 B07 노트 단독과 부분 실패 '+mode,async({page})=>{
+  const doc={id:'D /?',title:'DOC',updatedAt:'2026-12-25T00:00:00Z'};
+  const note={...FIXTURES.note,id:'A /?',headline:'',title:'AI'};
+  await mockApp(page,{...STATES.user,notes:mode==='doc'?[]:[note],docs:mode==='ai'?[]:[doc]});
+  const reads=[];
+  page.on('request', r=>{if(/\/api\/v1\/(notes|note-docs)\//.test(r.url())) reads.push(r.url());});
+  if(mode==='partial') await page.route('**/api/v1/note-docs',r=>r.fulfill({json:{docs:null}}),{times:1});
+  await page.goto('/');
+  await expect(page.locator('#songs')).toContainText('아직 곡이 없어요');
+  await expect(page.locator('#categoryRow')).toBeVisible();
+  if(mode==='ai'||mode==='partial'){
+    await expect(page.locator('#recentNoteLink')).toHaveAttribute('href','note.html?id='+encodeURIComponent(note.id));
+    await expect(page.locator('#recentNoteHeadline')).toHaveText(note.channel);
+  }
+  if(mode==='partial') await page.locator('#recentNoteCard [role=status] button').click();
+  if(mode!=='ai'){
+    await expect(page.locator('#recentNoteTitle')).toHaveText(doc.title);
+    await expect(page.locator('#recentNoteLink')).toHaveAttribute('href','note.html?doc='+encodeURIComponent(doc.id));
+    await expect(page.locator('#recentNoteThumbLink,#recentNoteHeadline')).toHaveCount(0);
+  }
+  await expect(page.locator('#recentNoteBody li')).toHaveCount(1);
+  expect(reads).toEqual([]);
+});
+
+for (const offset of [-84,-83,0,1]) test('B02 달력 실패 후 경계 재선택 '+offset,async({page})=>{
+  const today='2026-12-27';
+  await page.clock.setFixedTime(new Date(today+'T03:00:00Z'));
+  const date=new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10);
+  const songs=FIXTURES.longSongs(2);
+  await mockApp(page,{...STATES.user,songs,sessions:{calendar:[],sessions:[{date,seconds:1,songId:songs[1].id}]}});
+  await page.route('**/api/v1/sessions?*',r=>r.fulfill({status:500,json:{message:'calendar'}}),{times:1});
+  await page.goto('/');
+  await expect(page.locator('#recentSongTitle')).toHaveText(SONG.title);
+  await expect(page.locator('#streakDays [data-count]')).toHaveCount(0);
+  await page.getByRole('button',{name:'다시 시도'}).click();
+  await expect(page.locator('#streakDays [data-count]')).toHaveCount(7);
+  await expect(page.locator('#recentSongTitle')).toHaveText(songs[offset>=-83&&offset<=0?1:0].title);
+});
+
+for(const mode of ['same','new','other','empty']) test('B04 자정 녹음 교체 '+mode,async({page})=>{
+  await page.clock.install({time:new Date('2026-12-20T14:59:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-20T14:59:58Z'));
+  await audioProbe(page);
+  await open(page,withTake);
+  const other=STATES.userData.songs[1];
+  await page.route('**/api/v1/sessions?*',route=>{
+    const date=new URL(route.request().url()).searchParams.get('today');
+    return route.fulfill({json:{calendar:[],sessions:[{date,seconds:1,songId:mode==='other'&&date.endsWith('21')?other.id:SONG.id}]}});
+  });
+  let calls=0, release;
+  const hold=new Promise(r=>{release=r;});
+  await page.route(/\/api\/v1\/songs\/[a-f0-9-]+$/,async route=>{
+    const song=route.request().url().endsWith(other.id)?other:SONG;
+    if(++calls>1) await hold;
+    const takes=calls===1?[TAKE]:mode==='empty'?[]:mode==='new'?[{...TAKE,id:'new',durationSec:12}]:[TAKE];
+    await route.fulfill({json:{song,sessions:[{loops:calls,seconds:10,date:'2026-12-21'}],takes}});
+  });
+  await page.goto('/');
+  const play=page.locator('#recentTakePlay');
+  await play.click();
+  await expect(play).toHaveText('❚❚');
+  await page.clock.fastForward(3000);
+  await expect.poll(()=>calls).toBeGreaterThanOrEqual(mode==='other'?3:2);
+  if(mode==='other') await expect(play).toHaveCount(0);
+  else await expect(play).toHaveText('❚❚');
+  release();
+  await expect(page.locator('#recentSongBody small')).toContainText('×'+calls);
+  await expect.poll(()=>live(page)).toBe(mode==='same'?1:0);
+  if(mode==='empty') await expect(play).toHaveCount(0);
+  else await expect(play).toHaveText(mode==='same'?'❚❚':'▶');
+  if(mode==='new') await expect(page.locator('#recentTakeTime')).toHaveText('0:12');
+});
+
+for(const mode of ['broken','other','empty','denied','unowned']) test('B03 캐시 '+mode,async({page})=>{
+  const key='ulp:recentSong';
+  const cached={uid:mode==='other'?B:DEFAULT_ME.id,
+    song:{...SONG,title:'CACHE',videoId:mode==='unowned'?'abcdefghij9':SONG.videoId}};
+  const value=mode==='broken'?'{':JSON.stringify(cached);
+  await mockApp(page,{...STATES.userData,local:{[key]:value}});
+  if(mode==='denied') await page.addInitScript(()=>{
+    const save=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){
+      if(k==='ulp:recentSong'&&v.includes('Neo-Soul')) throw new Error('denied');
+      return save.call(this,k,v);
+    };
+  });
+  let songs,calendar;
+  await page.route('**/api/v1/songs',r=>{songs=r;});
+  await page.route('**/api/v1/sessions?*',r=>{calendar=r;});
+  await page.goto('/');
+  await expect.poll(()=>!!songs&&!!calendar).toBe(true);
+  if(mode==='broken'||mode==='other') await expect(page.locator('#recentSongTitle')).toHaveCount(0);
+  else await expect(page.locator('#recentSongTitle')).toHaveText('CACHE');
+  await songs.fulfill({json:{songs:mode==='empty'?[]:[SONG]}});
+  if(mode==='unowned') await expect(page.locator('#recentSongTitle')).toHaveCount(0);
+  await calendar.fulfill({json:FIXTURES.sessions});
+  const read=()=>page.evaluate(k=>localStorage.getItem(k),key);
+  if(mode==='empty'){
+    await expect.poll(read).toBeNull();
+    await expect(page.locator('#recentSongTitle')).toHaveCount(0);
+  }else{
+    await expect(page.locator('#recentSongTitle')).toHaveText(SONG.title);
+    if(mode==='denied') expect(await read()).toBe(value);
+    else await expect.poll(async()=>JSON.parse(await read()).song.title).toBe(SONG.title);
+  }
 });

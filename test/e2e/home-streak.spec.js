@@ -37,8 +37,9 @@ for (const [name, skip, length, extra] of [
 ]) test('H04 연속일 경계 ' + name, async ({ page }) => {
   const hits = [];
   await open(page, { skip, length, hits });
-  await expect(stats(page)).toHaveText([skip ? '0' : '25', String(length), skip ? '5' : '6']);
-  await expect(page.locator('#streakChallengeBar [data-on=true]')).toHaveCount((length - 1) % 3 + 1);
+  await expect(stats(page)).toHaveText([skip ? '0' : '25', String(length)]);
+  await expect(page.locator('#streakChallengeBar')).toHaveText(String(length));
+  await expect(page.locator('#streakDays [data-practiced="1"]')).toHaveCount(skip ? 5 : 6);
   await page.waitForLoadState('networkidle');
   expect(hits).toEqual([[null, null, TODAY], ...extra]);
 });
@@ -52,12 +53,12 @@ test('H04 두 번째 구간 실패 → 두 값만 — → 재시도로 확정', 
     return true;
   } });
   await expect(page.getByText('앞 기간 실패')).toBeVisible();
-  await expect(stats(page)).toHaveText(['25', '—', '6']);
+  await expect(stats(page)).toHaveText(['25', '—']);
   await expect(page.locator('#streakChallengeBar')).toHaveText('—');
   await expect(page.locator('#streakDays [data-practiced="1"]')).toHaveCount(6);
   fail = false;
   await page.getByRole('status').filter({ hasText: '앞 기간 실패' }).getByRole('button', { name: '다시 시도' }).click();
-  await expect(stats(page)).toHaveText(['25', '500', '6']);
+  await expect(stats(page)).toHaveText(['25', '500']);
   expect(hits.filter(([from]) => from === null)).toHaveLength(1); // 오늘·이번 주는 다시 읽지 않는다
 });
 
@@ -73,13 +74,13 @@ test('H04 자정: 늦게 온 어제 기준 앞 기간 응답을 버린다', asyn
     return true;
   } })] });
   await page.goto('/index.html');
-  await expect(stats(page)).toHaveText(['25', '—', '6']);
+  await expect(stats(page)).toHaveText(['25', '—']);
   await page.clock.fastForward(6000);
   // 27일은 아직 연습 전. 26일부터 100일, 기본 구간 첫날(10-05)까지 83일이 이어져 다시 앞 기간을 읽는다
-  await expect(stats(page)).toHaveText(['0', '100', '6']);
+  await expect(stats(page)).toHaveText(['0', '100']);
   release();
   await page.waitForLoadState('networkidle');
-  await expect(stats(page)).toHaveText(['0', '100', '6']);
+  await expect(stats(page)).toHaveText(['0', '100']);
   expect(hits.filter(([from]) => from)).toEqual([WINDOW1, ['2025-10-04', '2026-10-04', '2026-12-27']]);
 });
 
@@ -97,7 +98,7 @@ test('H04 계정 A→B: A의 늦은 앞 기간 응답이 B에 나타나지 않�
     await gate;
     return false;
   } });
-  await expect(stats(page)).toHaveText(['25', '—', '6']);
+  await expect(stats(page)).toHaveText(['25', '—']);
   await expect.poll(() => seen.length).toBe(2);
   user = 'B';
   await page.evaluate(() => {
@@ -105,11 +106,32 @@ test('H04 계정 A→B: A의 늦은 앞 기간 응답이 B에 나타나지 않�
     window.ULAuth.getClient().auth.getSession = async () => ({ data: { session }, error: null });
     window.__supabaseAuthListener('SIGNED_IN', session);
   });
-  await expect(stats(page)).toHaveText(['1', '1', '1']);
+  await expect(stats(page)).toHaveText(['1', '1']);
   const settled = page.waitForResponse((r) => r.url().includes('from=' + WINDOW1[0]));
   release();
   await settled;
   await page.waitForLoadState('networkidle');
-  await expect(stats(page)).toHaveText(['1', '1', '1']);
+  await expect(stats(page)).toHaveText(['1', '1']);
   expect(seen.filter(([who]) => who === 'A')).toHaveLength(2); // 전환 뒤 A의 다음 구간을 더 읽지 않는다
 });
+
+for (const [seconds,count] of [[0,0],[1,1],[59,1],[60,1],[1199,1],[1200,2],[2399,2],[2400,3]]) {
+  test('B05 연습 초와 요일 '+seconds,async({page})=>{
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockApp(page,{...STATES.userData,sessions:{
+      calendar:[{date:TODAY,totalSeconds:seconds},{date:shift(TODAY,1),totalSeconds:100}],
+      sessions:[{date:TODAY,loops:1,seconds:0,songId:STATES.userData.songs[1].id}],
+    }});
+    await page.goto('/');
+    await expect(stats(page)).toHaveText([String(Math.floor(seconds/60)),seconds?'1':'0']);
+    const week=page.locator('#streakDays');
+    await expect(week.locator('span')).toHaveText(['월','화','수','목','금','토','일']);
+    await expect(week).toHaveAttribute('aria-label','이번 주 연습한 날: '+(seconds?'토':'없음'));
+    const today=week.locator('[data-today]');
+    await expect(today).toHaveAttribute('data-count',String(count));
+    await expect(today).toHaveAttribute('data-practiced',seconds?'1':'0');
+    await expect(today).toHaveCSS('border-bottom-width','4px');
+    expect(await today.evaluate(el=>getComputedStyle(el).borderBottomColor===getComputedStyle(el).getPropertyValue('--orange-vivid').trim() ||
+      getComputedStyle(el).borderBottomColor.startsWith('rgb('))).toBe(!!seconds);
+  });
+}

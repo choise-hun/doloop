@@ -4,44 +4,34 @@ import { AppShell } from '../components/layout/AppShell';
 import { SafeLink } from '../components/common/SafeLink';
 import { NavIcon } from '../components/common/IconButton';
 import { useHomeLoad } from './HomeLoad';
-import { localWeek, practiceCells, weeklyShares } from '../lib/homeMetrics.mts';
 import { workspaceItems } from '../lib/noteWorkspace.mts';
 import { loadPeaks } from '../lib/takeAudio';
 import { cardAudio } from '../lib/cardAudio';
 import { chordPcs, parseChord } from '../lib/chords/symbol.mts';
-import type { EpisodeLogListResponse, SessionListResponse, SongDetailResponse } from '../lib/apiClient';
+import type { SessionListResponse, SongDetailResponse } from '../lib/apiClient';
 import { auth, useAuth } from '../lib/auth';
-import { apiClient, CategoryDto, ProgressionDto, ProgressionScope, TakeDto } from '../lib/apiClient';
+import { apiClient, CategoryDto, ProgressionDto, TakeDto } from '../lib/apiClient';
 import { drive } from '../lib/drive';
-import { raw, safeAudioUrl, safeUrl, thumb } from '../lib/security';
+import { safeAudioUrl, thumb } from '../lib/security';
 import {
   buildPracticeResumeHref,
-  CHORD_MODES,
   computeWeeklyStreak,
   DEFAULT_ARCHIVE_PROGRESSIONS,
   DEFAULT_REFERENCE_PROGRESSIONS,
   formatRecentSongSegment,
-  getLastChordTab,
   getLocalTodayStr,
 } from '../lib/progressions';
-import { chordLine, filterScope, KIND_LABEL, ORIGIN_LABEL, playHref, seedToDto } from '../components/progressions/model.mts';
-import { pickRandom, tasteStats } from '../lib/chords/stats.mts';
+import { chordLine, ORIGIN_LABEL, playHref, seedToDto } from '../components/progressions/model.mts';
+import { pickRandom } from '../lib/chords/stats.mts';
 import { CATEGORY_NAME_MAX, homeCategories, setOpenCategory } from '../lib/categories';
 import { readRecentSongCache, writeRecentSongCache, type RecentSongCache } from '../lib/recentSongCache.mts';
 
-import { t, type I18nKey } from '../lib/i18n.mts';
-import { CurationRows } from '../components/community/CurationRows';
+import { t, getLang } from '../lib/i18n.mts';
 import { communityEnabled } from '../lib/features';
 import { PlaylistImportModal } from '../components/community/PlaylistImportModal';
 import styles from './HomePage.module.css';
 
-// 홈 "취향 코드 진행 꺼내보기"(CH-6): 서버 진행 목록(없으면 기본 시드) + 범위 토글. 노트 화성 읽기·`편곡` 태그 규칙은 없앴다(설계 §8)
 const PROG_SEEDS: ProgressionDto[] = [...DEFAULT_REFERENCE_PROGRESSIONS, ...DEFAULT_ARCHIVE_PROGRESSIONS].map(seedToDto);
-const PROG_SCOPES: ReadonlyArray<readonly [ProgressionScope, I18nKey]> = [
-  ['all', 'home.scopeAll'],
-  ['reference', 'home.scopeReference'],
-  ['analysis', 'home.scopeAnalysis'],
-];
 
 // BANK — 분류 바로가기와 관리 팝업(서버 저장)
 function CategoryShortcuts({ uid }: { uid: string | null }): React.ReactElement {
@@ -385,141 +375,69 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const [importModalUrl, setImportModalUrl] = useState<string | null>(null);
   const [catRefreshKey, setCatRefreshKey] = useState(0);
 
-  // 2. 코드 연습실 마지막 탭
-  const [lastTab] = useState<string>(() => getLastChordTab());
-
-  // 3. 연습 곡, 주간 스트릭, 최근 노트, 코드 진행 상태
   const [localSongs] = useState(() => apiClient.listLocalSongs());
   const songList = useResource(activeUid, () => apiClient.songs.list());
   const songs = songList.data ?? [];
-  const first = songs[0];
   const dailyKey = activeUid && activeUid + ':' + dayKey;
-  const detail = useResource<SongDetailResponse>(dailyKey && first && dailyKey + ':' + first.id, () => apiClient.songs.get(first.id));
-  const instrument = useResource(dailyKey, () => apiClient.instrumentPractice.summary(today));
-  const calendar = useResource<SessionListResponse>(dailyKey, () => apiClient.sessions.list({ today }));
-  const notes = useResource(dailyKey, () => apiClient.notes.list());
-  const docs = useResource(dailyKey, () => apiClient.noteWorkspace.listNoteDocs());
+  const calendar = useResource<SessionListResponse>(dailyKey, () => readCalendar({today}));
+  const notes = useResource(dailyKey, () => apiClient.notes.list(undefined, true));
+  const docs = useResource(dailyKey, () => apiClient.noteWorkspace.listNoteDocs(undefined, undefined, true));
   const items = useMemo(() => workspaceItems(notes.data ?? [], docs.data ?? [], 'all', 'all'),
     [notes.data, docs.data]);
   const progressions = useResource(activeUid, () => apiClient.progressions.list());
   const feedEnabled = communityEnabled();
-  const feed = useResource<EpisodeLogListResponse>(feedEnabled && dailyKey, () => apiClient.community.episodeLogs('all', null));
-  const posts = feed.data?.posts.slice(0, 3) ?? [];
   const progSeeded = !activeUid || progressions.data?.length === 0;
   const progAll = progSeeded ? PROG_SEEDS : progressions.data ?? [];
-  const [recentCache] = useState(() => readRecentSongCache(activeUid));
+  const [recentCache, setRecentCache] = useState(() => readRecentSongCache(activeUid));
+
+  const generation = auth.getSessionGeneration();
+  const [confirmed, setConfirmed] = useState<string | null>();
+  const held = songs.find(song => song.id === confirmed);
+  const start = shiftDate(today, 1 - CALENDAR_DAYS);
+  // 기본 달력의 서버 정렬 순서만 사용한다. older는 연속일 전용이다.
+  const candidate = useMemo(() => {
+    if (!songList.data || !calendar.data) return undefined;
+    const owned = new Set(songList.data.map(song => song.id));
+    return calendar.data.sessions.find(row =>
+      row.date >= start && row.date <= today && (row.seconds > 0 || row.loops > 0) && owned.has(row.songId));
+  }, [songList.data, calendar.data, start, today]);
+  const resumeId = !songList.data ? undefined : !songs.length ? null
+    : calendar.data ? candidate?.songId ?? songs[0].id
+    : held?.id ?? (calendar.error ? songs[0].id : undefined);
+  const resumeSong = songs.find(song => song.id === resumeId);
+  const detail = useResource<SongDetailResponse>(dailyKey && resumeId && dailyKey + ':' + resumeId, async () => {
+    if (!resumeId) throw new Error(t('home.songsLoadFailed'));
+    const data = await apiClient.songs.get(resumeId);
+    if (data.song.id !== resumeId || !Array.isArray(data.sessions) || !Array.isArray(data.takes)) {
+      throw new Error(t('home.songsLoadFailed'));
+    }
+    return data;
+  });
   useEffect(() => {
-    if (activeUid && songList.data) writeRecentSongCache(activeUid, first ? {
-      videoId: first.videoId, title: first.title, a: first.a, b: first.b,
-      pos: first.pos, rate: first.rate, memo: (first.memo || '').trim(),
-    } : null);
-  }, [activeUid, songList.data, first]);
-  const [progScope, setProgScope] = useState<ProgressionScope>('all');
+    if (!activeUid || resumeId === undefined || auth.getUser()?.id !== activeUid ||
+        auth.getSessionGeneration() !== generation) return;
+    setRecentCache(null);
+    setConfirmed(resumeId);
+    if (resumeSong) {
+      const {videoId, title, a, b, pos, rate, memo} = resumeSong;
+      writeRecentSongCache(activeUid, {videoId, title, a, b, pos, rate, memo: (memo || '').trim()});
+    } else if (readRecentSongCache(activeUid)) {
+      writeRecentSongCache(activeUid, null);
+    }
+  }, [activeUid, generation, resumeId, resumeSong]);
+  useEffect(() => { if (songList.error) setRecentCache(null); }, [songList.error]);
   const [progPickId, setProgPickId] = useState<string | null>(null);
+
 
   // WP-2: RECENT 곡의 최신 녹음(로그인 사용자만). 캐시에 저장하지 않는다(WP 명세 §3.1)
   // 자정 재조회 중 같은 곡의 재생만 유지한다. 계정 전환은 Dashboard를 다시 마운트한다.
   const [previousTake, setPreviousTake] = useState<{songId: string; take: TakeDto} | null>(null);
   const take = useMemo(() => latestTake(detail.data?.takes), [detail.data]);
   useEffect(() => {
-    if (!detail.pending) setPreviousTake(first && take ? {songId:first.id, take} : null);
-  }, [detail.pending, first, take]);
-  const recentTake = detail.pending && previousTake?.songId === first?.id ? previousTake
-    : first && take ? {songId:first.id, take} : null;
-  const [takeStatus, setTakeStatus] = useState<RecentTakeStatus>('idle');
-  const [takeTime, setTakeTime] = useState(0);
-  const [takeMsg, setTakeMsg] = useState('');
-  const takeAudioRef = useRef<HTMLAudioElement | null>(null);
-  const takeSrcRef = useRef<{ url: string; blob: boolean } | null>(null);
-  const takePlaySeqRef = useRef(0);
-
-  const [peaks, setPeaks] = useState<number[] | null>(null);
-  const peakRequest = useRef<AbortController>();
-  const resetTakeSource = useCallback((audio: HTMLAudioElement | null) => {
-    takePlaySeqRef.current++;
-    peakRequest.current?.abort();
-    setPeaks(null);
-    const src = takeSrcRef.current;
-    takeSrcRef.current = null;
-    if (audio && src) {
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-    }
-    if (src?.blob) URL.revokeObjectURL(src.url);
-  }, []);
-
-  // WP-2: uid·녹음이 바뀌거나 화면을 떠나면 재생을 멈추고 URL을 해제한다(frontend-state.md §3)
-  const recentTakeId = recentTake ? recentTake.take.id : null;
-  useEffect(() => {
-    const audio = takeAudioRef.current;
-    setTakeStatus('idle');
-    setTakeTime(0);
-    setTakeMsg('');
-    return () => resetTakeSource(audio);
-  }, [activeUid, recentTakeId, resetTakeSource]);
-
-  const failRecentTake = (audio: HTMLAudioElement, message: string) => {
-    resetTakeSource(audio);
-    setTakeStatus('idle');
-    setTakeTime(0);
-    setTakeMsg(message);
-  };
-
-  const handleRecentTakePlay = async () => {
-    const audio = takeAudioRef.current;
-    const take = recentTake?.take;
-    if (!audio || !take || takeStatus === 'loading') return;
-    if (takeSrcRef.current && takeStatus === 'playing') {
-      audio.pause();
-      setTakeStatus('paused');
-      return;
-    }
-    cardAudio.stop();
-    const mySeq = ++takePlaySeqRef.current;
-    const myUid = activeUid;
-    const isCurrent = () => takePlaySeqRef.current === mySeq && myUid === (auth.getUser()?.id ?? null);
-    if (!isCurrent()) return;
-    setTakeMsg('');
-    try {
-      if (!takeSrcRef.current) {
-        setTakeStatus('loading');
-        let url = '';
-        const blob = take.storage === 'drive';
-        if (blob) {
-          // 사용자 클릭 안에서 호출해 Drive 인증 팝업을 허용한다
-          const objectUrl = await drive.fetchMediaObjectUrl(take.storageKey);
-          if (!isCurrent()) {
-            URL.revokeObjectURL(objectUrl);
-            return;
-          }
-          url = safeAudioUrl(objectUrl);
-          if (!url) URL.revokeObjectURL(objectUrl);
-        } else {
-          const r = await apiClient.takes.getUrl(take.id);
-          if (!isCurrent()) return;
-          url = r && r.url ? safeAudioUrl(r.url) : '';
-        }
-        if (!url) {
-          failRecentTake(audio, t('record.urlIssueFailed'));
-          return;
-        }
-        takeSrcRef.current = { url, blob };
-        audio.setAttribute('src', url);
-        const ctl = new AbortController();
-        peakRequest.current = ctl;
-        void loadPeaks(url, 48, ctl.signal).then(values => {
-          if (!ctl.signal.aborted) setPeaks(values);
-        });
-      }
-      await audio.play();
-      if (!isCurrent()) return;
-      setTakeStatus('playing');
-    } catch (err: any) {
-      if (!isCurrent()) return;
-      failRecentTake(audio, (err && err.message) || t('record.playFailed'));
-    }
-  };
+    if (!detail.pending) setPreviousTake(resumeSong && take ? {songId:resumeSong.id, take} : null);
+  }, [detail.pending, resumeSong, take]);
+  const recentTake = detail.pending && previousTake?.songId === resumeSong?.id ? previousTake
+    : resumeSong && take ? {songId:resumeSong.id, take} : null;
 
   // calendar는 이미 일별 합산된 값이다. 세션과 곡 목록을 다시 더하지 않는다.
   const totals = new Map((calendar.data?.calendar ?? []).map(d => [d.date, d.totalSeconds]));
@@ -540,22 +458,14 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
   const known = Boolean(calendar.data || !activeUid);
   // 기본 응답은 84일치다. 첫날까지 이어지면 더 길 수 있어 앞 기간을 끊길 때까지 조회한다(DCR §4.1 H04).
   const reachesStart = Boolean(calendar.data) && recent.streakDays >= (totals.get(today) ? CALENDAR_DAYS : CALENDAR_DAYS - 1);
-  const older = useResource(reachesStart && today, live => olderPracticeRun(today, live));
+  const older = useResource(reachesStart && dayKey, live => olderPracticeRun(today, live));
   const streak = older.data ? computeWeeklyStreak([...dates.filter(d => d <= today), ...older.data], today) : recent;
   const exact = known && (!reachesStart || Boolean(older.data));
-  const cachedRecent = !songList.data && activeUid ? recentCache : null;
+
+  const cached = confirmed === undefined && resumeId === undefined && !songList.error &&
+    (!songList.data || songs.some(song => song.videoId === recentCache?.videoId)) ? recentCache : null;
   const recentSong: RecentSongCache | null = activeUid
-    ? songs[0]
-      ? {
-          videoId: songs[0].videoId,
-          title: songs[0].title,
-          a: songs[0].a,
-          b: songs[0].b,
-          pos: songs[0].pos,
-          rate: songs[0].rate,
-          memo: (songs[0].memo || '').trim(),
-        }
-      : cachedRecent
+    ? resumeSong ? {...resumeSong, memo:(resumeSong.memo || '').trim()} : cached
     : localSongs[0]
         ? {
             videoId: localSongs[0].videoId,
@@ -568,369 +478,144 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
           }
         : null;
 
-  // 노션 바로가기 링크 — 노션 연동은 동결·은닉(계획/앱_명세.md §5). 설정 고급 메뉴에 주소를 넣은 사용자에게만 보인다
-  const nlPracticeUrl = safeUrl(raw.get('ulp:notion-practice'));
-  const nlNotesUrl = safeUrl(raw.get('ulp:notion-notes'));
-  const mainNotionUrl = nlPracticeUrl || nlNotesUrl;
-
-  const progInScope = useMemo(() => filterScope(progAll, progScope), [progAll, progScope]);
-  const progStats = useMemo(() => tasteStats(progInScope), [progInScope]);
-  const progCurrent = progInScope.find((p) => p.id === progPickId) || progInScope[0] || null;
-  const progScopeLabel = t(PROG_SCOPES.find(([s]) => s === progScope)?.[1] || 'home.scopeReference');
-  const progTasteTop = progStats.patterns[0] || progStats.moves[0] || null;
-  const progTasteKind = progStats.patterns[0] ? t('home.tasteFrequentPattern') : progStats.moves[0] ? t('home.tasteMostMove') : '';
-  const progTasteHref = 'progressions.html?scope=' + progScope + '#progTaste';
-
-  // WP-2: ▶는 로그인 사용자 RECENT 곡(songs[0])의 녹음이 있을 때만(D2)
-  const showRecentTake = Boolean(activeUid && recentTake && songs[0] && songs[0].id === recentTake.songId);
-  const takeHasStarted = takeStatus === 'playing' || takeStatus === 'paused';
-  const takeTotal = Math.max(0, Number(recentTake?.take.durationSec) || 0);
-  const takeProgressPct = takeTotal > 0 ? Math.min(100, Math.max(0, (takeTime / takeTotal) * 100)) : 0;
-
-  const audioState = React.useSyncExternalStore(cardAudio.subscribe, cardAudio.getSnapshot);
-  useEffect(() => () => cardAudio.stop(), []);
-  function seek(delta: number) {
-    const audio = takeAudioRef.current;
-    if (!audio || !takeSrcRef.current) return;
-    audio.currentTime = Math.max(0, Math.min(takeTotal, audio.duration || takeTotal, audio.currentTime + delta));
-    setTakeTime(audio.currentTime);
-  }
   const practice = recentSong ? buildPracticeResumeHref(recentSong) : 'practice.html';
-  const modes = [...CHORD_MODES].sort(([a],[b]) => Number(b === lastTab) - Number(a === lastTab));
-  const inWeek = useMemo(() => localWeek(today), [dayKey]);
-  const seconds = calendar.data?.summary?.thisWeekSeconds;
-  const noteCount = useMemo(() => notes.data && docs.data
-    ? items.filter(item => inWeek(item.type === 'doc' ? item.doc.createdAt : item.note.createdAt)).length
-    : null, [notes.data, docs.data, items, inWeek]);
-  const shares = feed.data && activeUid ? weeklyShares(feed.data, activeUid, inWeek) : null;
-  const unknown = t('home.dcr.week') + ' —';
-  const practiceSeconds = instrument.data?.thisWeekSeconds;
-  const minutes = (value?: number) => value == null ? unknown : value > 0 && value < 60
-    ? t('home.dcr.weekUnderMinute') : t('home.dcr.weekMinutes', {count:Math.floor(value/60)});
-  const channels = [
-    ['PLAYER','practice.html','betterPlayerBtn', songList.data ? t('home.dcr.songs', {count:songs.length}) : '—',
-      practiceCells(seconds ?? 0), minutes(seconds)],
-    ['PRACTICE','chords.html','betterChordsBtn', modes[0]?.[0] === lastTab ? t(modes[0][1]) : '—',
-      practiceCells(practiceSeconds ?? 0), minutes(practiceSeconds)],
-    ['NOTES','notes.html','recentNoteCard',noteCount == null ? '—' : t('home.dcr.notes', {count:items.length}),
-      Math.min(20, noteCount ?? 0), noteCount == null ? unknown : t('home.dcr.weekNotes', {count:noteCount})],
-    ['FEED','community.html','feedChannel',shares?.value ?? '—', Math.min(20, shares?.count ?? 0),
-      shares ? t('home.dcr.weekShares', {count:shares.value}) : unknown],
-  ] as const;
-  // SongService orders sessions by date and then update time, newest first.
-  const latest = detail.data?.sessions?.find(row => row.seconds > 0 || row.loops > 0);
-  const recording = feed.data?.posts.find(p => p.attachments?.length);
-  const playing = recording && audioState.postId === recording.postId;
+  const latest = detail.data?.sessions.find(row => row && (row.seconds > 0 || row.loops > 0));
+  const progCurrent = progAll.find(p => p.id === progPickId) ?? progAll[0];
+  const compact = songList.data?.length === 0 && notes.data?.length === 0 && docs.data?.length === 0;
+  const item = items[0];
+  const minutes = calendar.data ? Math.floor((totals.get(today) ?? 0) / 60) : '—';
+  const days = exact ? streak.streakDays : '—';
+  const digits = (String(minutes) + days).replace(/—/g, '').length;
+  const english = getLang() === 'en';
+  const labels = english ? ['Mo','Tu','We','Th','Fr','Sa','Su'] :
+    [t('log.weekdayMon'), t('log.weekdayTue'), t('log.weekdayWed'), t('log.weekdayThu'),
+      t('log.weekdayFri'), t('log.weekdaySat'), t('log.weekdaySun')];
+  const practiced = labels.filter((_, i) => streak.days[i].practiced).join(', ');
   return (
     <AppShell variant="home" activeNav="home">
       <h1 className="srOnly">HOME</h1>
       {load.form}
       {load.dialog}
-      <section className={styles.summary} aria-label={t('home.ariaDashboard')}>
-        <SafeLink id="weeklyStreakCard" href="log.html" className={styles.panel} data-align-group="homeSummary:top,bottom@1000">
-          <h2>TODAY · {today.slice(5).replace('-', '.')} ›</h2>
-          <div className={styles.stats}>
-            <span>{t('home.dcr.today')}<br/><strong>{calendar.data ? Math.floor((totals.get(today) || 0)/60) : '—'}</strong>{t('home.dcr.minutes')}</span>
-            <span>{t('home.dcr.streak')}<br/><strong>{exact ? streak.streakDays : '—'}</strong></span>
-            <span>{t('home.dcr.week')}<br/><strong>{known ? streak.days.filter(d=>d.practiced).length : '—'}</strong>/7</span>
-          </div>
-          <div className={styles.week} id="streakDays">
-            {streak.days.map(d => {
-              const seconds = totals.get(d.dateStr) ?? 0;
-              const count = !d.practiced ? 0 : seconds >= 2400 ? 3 : seconds >= 1200 ? 2 : 1;
-              return <span key={d.dateStr} data-date={d.dateStr} data-today={d.isToday ? '1' : undefined}
-                data-practiced={d.practiced ? '1' : '0'} data-count={count}>
-                {[1,2,3].map(i => <i key={i} data-lit={count >= i} data-now={d.isToday && count === i}/>)}
-                {d.dowLabel}
-              </span>;
-            })}
-          </div>
-          <span id="streakChallengeBar">
-            {exact && <span className={styles.dots} aria-hidden="true">
-              {[1,2,3].map(i => <i key={i} data-on={i <= streak.cycleStep}/>)}
-            </span>}
-            {exact ? streak.challengeText : '—'}
-          </span>
-        </SafeLink>
-        <div className={styles.panel} id="recentSongCard" data-align-group="homeSummary:top,bottom@1000">
-          <SafeLink href={practice} id="recentSongGo" className={styles.resume}>
-            <h2>RESUME ›</h2>
-            {recentSong ? <div id="recentSongBody" className={styles.song}>
-              <span id="recentSongThumbLink" className={styles.cover}>
-                <Cover key={recentSong.videoId} id="recentSongThumb" videoId={recentSong.videoId}/>
-              </span>
-              <div>
-                <strong id="recentSongTitle" className={styles.clip}
-                  data-layout-ignore="G3: 한 줄 곡 제목" // i18n-keep: G3 레이아웃 무시 속성(DCR-1)
-                >{recentSong.title}</strong>
-                <small id="recentSongSegment">{formatRecentSongSegment(recentSong)}</small>
-                {recentSong.memo && <p className={styles.clip} id="recentSongMemo" title={recentSong.memo}
-                  data-layout-ignore="G3: 한 줄 메모" // i18n-keep: G3 레이아웃 무시 속성(DCR-1)
-                >{recentSong.memo}</p>}
-              </div>
-              <b>{latest && '×' + latest.loops}</b>
-            </div> : <p id="recentSongEmpty">{songList.pending ? t('home.loading') : songList.error ? '—' : t('home.emptyRecentSong')}</p>}
-            {showRecentTake && <div className={styles.timeline}>
-              {peaks && <svg className={styles.wave} viewBox="0 0 192 24" aria-hidden="true">
-                {peaks.map((v,i) => <rect key={i} x={4*i} y={12-v*12} width="3" height={v*24}/>)}
-              </svg>}
-              <progress id={takeHasStarted ? 'recentTakeProgress' : undefined} value={takeProgressPct} max={100}/>
-              <span id="recentTakeTime">{takeHasStarted && fmtClock(takeTime) + ' / '}{fmtClock(takeTotal)}</span>
-            </div>}
-          </SafeLink>
-          {showRecentTake && <div className={styles.transport}>
-            <button type="button" disabled={!takeHasStarted} onClick={() => seek(-5)}>−5</button>
-            <button
-              type="button"
-              id="recentTakePlay"
-              className={styles.recentTakeBtn}
-              aria-label={takeStatus === 'playing' ? t('home.recentTakePause') : t('home.recentTakePlay')}
-              aria-busy={takeStatus === 'loading' ? 'true' : undefined}
-              disabled={takeStatus === 'loading'}
-              onClick={handleRecentTakePlay}
-            >
-              {takeStatus === 'playing' ? '❚❚' : '▶'}
-            </button>
-            <button type="button" disabled={!takeHasStarted} onClick={() => seek(5)}>+5</button>
-          </div>}
-          {takeMsg && <p id="recentTakeMsg" role="status">{takeMsg}</p>}
-          {recentSong && <small>{latest ? practiceTime(latest, today) : '—'} · {t('home.dcr.takes')} {detail.data?.takes.length ?? '—'}</small>}
-          {detail.retry}
-          <audio
-            ref={takeAudioRef}
-            preload="none"
-            hidden
-            onTimeUpdate={(e) => setTakeTime(Math.max(0, Math.min(takeTotal, e.currentTarget.currentTime || 0)))}
-            onPause={() => setTakeStatus((s) => (s === 'playing' ? 'paused' : s))}
-            onError={(e) => {
-              const audio = e.currentTarget;
-              if (audio.error && takeSrcRef.current && activeUid === (auth.getUser()?.id ?? null)) {
-                failRecentTake(audio, t('record.playFailed'));
-              }
-            }}
-            onEnded={() => {
-              setTakeStatus('idle');
-              setTakeTime(0);
-            }}
-          />
 
-        </div>
-      </section>
-      {calendar.retry}
-      {older.retry}
-      <h2 className={styles.channelsTitle}>CHANNELS</h2>
-      <section className={styles.channels} id="betterFrame">
-        {channels.map(([label,href,id,value,cells,description]) => label === 'FEED' && !feedEnabled ? null :
-          <div key={id} className={styles.panel} data-align-group="homeChannels:top@1000">
-            <SafeLink id={id} href={href} className={styles.channel}>
-              <h2>{label} ›</h2>
-              <strong>{value}</strong>
-              <span className={styles.meter} aria-hidden="true">{Array.from({length:20},(_,i)=><i key={i} data-lit={i < cells}/>)}</span>
-              <small>{description}</small>
+      <div>
+        {!compact && <>
+          <section className={styles.summary} aria-label={t('home.ariaDashboard')}>
+            <section className={styles.panel} id="recentSongCard" data-align-group="homeSummary:top,bottom@1000">
+              <SafeLink href={practice} id="recentSongGo" className={styles.resume}>
+                <div className={styles.heading}><h2>RECENT</h2>{t('home.linkResume')}</div>
+                {recentSong ? <div id="recentSongBody" className={styles.song}>
+                  <span id="recentSongThumbLink" className={styles.cover}>
+                    <Cover recent key={recentSong.videoId} id="recentSongThumb" videoId={recentSong.videoId}/>
+                  </span>
+                  <div>
+                    <strong id="recentSongTitle" className={styles.clip} title={recentSong.title}
+                      data-layout-ignore="G3: 한 줄 곡 제목" // i18n-keep: G3
+                    >{recentSong.title}</strong>
+                    <span id="recentSongSegment">{formatRecentSongSegment(recentSong)}</span>
+                    {recentSong.memo && <p className={styles.clip} id="recentSongMemo" title={recentSong.memo}
+                      data-layout-ignore="G3: 한 줄 메모" // i18n-keep: G3
+                    >{recentSong.memo}</p>}
+                    <small>{latest ? '×' + latest.loops + ' · ' + practiceTime(latest, today) : '—'}</small>
+                  </div>
+                </div> : <p id="recentSongEmpty">{songList.error ? '—' :
+                  activeUid && resumeId === undefined ? t('home.loading') : t('home.emptyRecentSong')}</p>}
+              </SafeLink>
+              {activeUid && recentTake && <Transport key={JSON.stringify([recentTake.songId, recentTake.take.id])}
+                activeUid={activeUid} take={recentTake.take}/>}
+              {detail.retry}
+            </section>
+            <SafeLink id="weeklyStreakCard" href="log.html" className={styles.panel} data-align-group="homeSummary:top,bottom@1000">
+              <div className={styles.heading}><h2>WEEKLY</h2>{t('home.linkLog')}</div>
+              <div className={styles.stats} data-small={digits >= 5}>
+                <div>
+                  <strong className={styles.weeklyNumber}>{minutes}</strong>
+                  <span><small>{t('home.dcr.today')}</small>{t('home.dcr.minutes')}</span>
+                </div>
+                <div>
+                  <strong className={styles.weeklyNumber} id="streakChallengeBar">{days}</strong>
+                  <span><small>{t('home.dcr.streak')}</small>{t(days === 1 ? 'home.dayUnitOne' : 'home.dayUnit')}</span>
+                </div>
+              </div>
+              <div className={styles.week} id="streakDays" role="img" data-en={english}
+                aria-label={t('home.weekAria', {days: known ? practiced || t('home.noPracticeDays') : '—'})}>
+                {streak.days.map((d,i) => {
+                  const seconds = totals.get(d.dateStr) ?? 0;
+                  const count = !d.practiced ? 0 : seconds >= 2400 ? 3 : seconds >= 1200 ? 2 : 1;
+                  return <span key={d.dateStr} data-date={d.dateStr} data-today={d.isToday ? '1' : undefined}
+                    data-practiced={known ? Number(d.practiced) : undefined} data-count={known ? count : undefined}>{labels[i]}</span>;
+                })}
+              </div>
             </SafeLink>
-            {label === 'PLAYER' && <>
-              <ul id="songs" className={styles.rows}>
-                {!activeUid ? <li>{t('home.playerLoginPrompt')} <SafeLink href="settings.html#account">{t('home.linkGoLogin')}</SafeLink></li>
-                  : songList.pending ? <li>{t('home.loading')}</li> : songList.error ? <li>{songList.retry}</li>
-                  : !songs.length ? <li>{t('home.emptySongs')}</li>
-                  : songs.slice(0,3).map(s=><li key={s.id}><SafeLink href={buildPracticeResumeHref(s)}>
+          </section>
+          {calendar.retry}{older.retry}
+        </>}
+        <div className={compact ? styles.first : styles.lower}>
+          {!compact && <section className={styles.panel}>
+            <div className={styles.heading}><h2>{t('home.songsTitle')}</h2>
+              <SafeLink href="log.html#songs">{t('home.linkSongLibrary')}</SafeLink></div>
+            <ul id="songs" className={styles.rows}>
+              {!activeUid ? <li>{t('home.playerLoginPrompt')} <SafeLink href="settings.html#account">{t('home.linkGoLogin')}</SafeLink></li>
+                : songList.error ? <li>{songList.retry}</li> : resumeId === undefined ? <li>{t('home.loading')}</li>
+                : !songs.length ? <li>{t('home.emptySongs')}</li>
+                : songs.filter(s => s.id !== resumeId).slice(0,4).map(s => <li key={s.id}>
+                  <SafeLink href={buildPracticeResumeHref(s)}>
+                    <span className={styles.cover}><Cover key={s.videoId} videoId={s.videoId}/></span>
                     <span className={styles.clip} title={s.title}
-                      data-layout-ignore="G3: 한 줄 곡 제목" // i18n-keep: G3 레이아웃 무시 속성(DCR-1)
-                    >{s.title}</span><small>{[s.status,s.rate && s.rate+'×',s.lastDate?.slice(5)].filter(Boolean).join(' · ')}</small>
-                  </SafeLink></li>)}
-              </ul>
-              <SafeLink href="log.html#songs">{t('home.linkSongLibrary')}</SafeLink>
-            </>}
-            {label === 'PRACTICE' && <><ul id="modes" className={styles.rows}>
-              {modes.slice(0,3).map(([key,name]) => <li key={key} className={key === lastTab ? 'cur' : undefined}><SafeLink href={'chords.html#' +encodeURIComponent(key)}>
-                {t(name)}<small>{key === lastTab && t('home.tagContinue')}</small>
-              </SafeLink></li>)}
-            </ul>
-              <details><summary>{t('home.titleChordModes')}</summary>
-                <ul className={styles.rows}>{modes.slice(3).map(([key,name]) =>
-                  <li key={key}><SafeLink href={'chords.html#'+encodeURIComponent(key)}>{t(name)}</SafeLink></li>)}</ul>
-              </details>
-            </>}
-            {label === 'NOTES' && <>
-              {notes.retry}{docs.retry}
-              {items.length ? <ul id="recentNoteBody" className={styles.rows}>
-                {items.slice(0,3).map((item,i) => item.type === 'doc'
-                  ? <li key={item.key}><SafeLink href={'note.html?doc='+encodeURIComponent(item.doc.id)}>{item.doc.title}</SafeLink></li>
-                  : <li key={item.key}>
-                  <SafeLink id={!i ? 'recentNoteLink' : undefined} href={'note.html?id='+encodeURIComponent(item.note.id)}>
-                    {!i && <span id="recentNoteThumbLink" className={styles.cover}>
-                      <Cover key={item.note.videoId} videoId={item.note.videoId}/>
-                    </span>}
-                    <span className={styles.clip} title={item.note.title}
-                      data-layout-ignore="G3: 한 줄 노트 제목" // i18n-keep: G3 레이아웃 무시 속성(DCR-1)
-                    id={!i ? 'recentNoteTitle' : undefined}>{item.note.title || t('home.noTitle')}</span>
-                    <small className={styles.clip} title={item.note.headline || item.note.channel}
-                      data-layout-ignore="G3: 한 줄 노트 요약" // i18n-keep: G3 레이아웃 무시 속성(DCR-1)
-                    id={!i ? 'recentNoteHeadline' : undefined}>{item.note.headline || item.note.channel || t('home.defaultNoteHeadline')}</small>
-                  </SafeLink></li>)}
-              </ul> : !notes.error && !docs.error && <div id="recentNoteEmpty">{notes.pending || docs.pending ? t('home.loading') :
-                <SafeLink href="notes.html">{t('home.emptyRecentNote')} ›</SafeLink>}</div>}
-            </>}
-            {label === 'FEED' && <>{feed.retry}<ul className={styles.rows}>
-              {posts.map(p=><li key={p.postId}><SafeLink href="community.html">
-                <span className={styles.clip} title={p.youtubeTitle || p.title}
-                  data-layout-ignore="G3: 한 줄 공개 기록 제목" // i18n-keep: G3 레이아웃 무시 속성(DCR-1)
-                >{p.youtubeTitle || p.title || t('episode.defaultTitle')}</span>
-                <small>{p.date?.slice(5)}</small>
-              </SafeLink></li>)}
-            </ul></>}
-          </div>)}
-      </section>
-      <section className={styles.tools} id="vaultFrame">
-        <div className={styles.panel} id="progressionPickerSection" data-align-group="homeTools:top@1000">
-          <SafeLink href="progressions.html"><h2>CUE · {t('home.titleTasteProgressions')} ›</h2></SafeLink>
-          {progressions.pending ? t('home.loading') : progressions.error ? progressions.retry : <>
-            <div className={styles.progScopeRow} id="progScope" role="group" aria-label={t('home.ariaProgScope')}>
-              {PROG_SCOPES.map(([s, labelKey]) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`${styles.progScopeBtn} ${progScope === s ? styles.progScopeBtnOn : ''}`}
-                  aria-pressed={progScope === s}
-                  data-scope={s}
-                  onClick={() => {
-                    setProgScope(s);
-                    setProgPickId(null);
-                  }}
-                >
-                  {t(labelKey)}
-                </button>
-              ))}
-            </div>
-            <div className={styles.progGrid}>
-              <div className={styles.progCard} id="progArchBox">
-                <div className={styles.progHead}>
-                  <span className={styles.progBadge}>{t('home.badgeTaste')}</span>
-                  <span className={styles.progKey} id="progArchKey">
-                    {t('home.progCount', { count: progStats.total })}
-                  </span>
-                </div>
-                <SafeLink href={progTasteHref} className={styles.progChordsLink} id="progArchChords">
-                  {progTasteTop ? progTasteTop.label : t('home.noOverlapProg')}
-                </SafeLink>
-                <p className={styles.progSub} id="progArchTitle">
-                  {progTasteTop ? t('home.tasteSummaryCount', { kind: progTasteKind, count: progTasteTop.count }) : t('home.tasteSummaryEmpty')}
-                  <span className={styles.progSource}>
-                    {t('home.topKeyPrefix')} {progStats.keys[0] ? progStats.keys[0].label : '—'}
-                  </span>
-                </p>
-                <div className={styles.progActs}>
-                  <SafeLink href={progTasteHref} className={styles.randBtn} id="progTasteLink">
-                    {t('home.btnViewTasteStats')}
+                      data-layout-ignore="G3: 한 줄 곡 제목" // i18n-keep: G3
+                    >{s.title}</span>
+                    <small>{[s.status,s.rate && s.rate+'×',s.lastDate?.slice(5)].filter(Boolean).join(' · ')}</small>
                   </SafeLink>
-                </div>
-              </div>
-              <div className={styles.progCard} id="progRefBox">
-                <div className={styles.progHead}>
-                  <span className={styles.progBadge}>{progCurrent ? KIND_LABEL[progCurrent.kind] : progScopeLabel}</span>
-                  <span className={styles.progKey} id="progRefKey">
-                    {progCurrent ? progCurrent.key || t('home.noKey') : ''}
-                  </span>
-                </div>
-                {progCurrent ? (
-                  <>
-                    <SafeLink href={playHref(progCurrent)} className={styles.progChordsLink} id="progRefChords">
-                      {chordLine(progCurrent)}
-                    </SafeLink>
-                    <Pads key={progCurrent.id} chords={progCurrent.chords}/>
-                      <p className={styles.progSub} id="progRefTitle">
-                      {progCurrent.title || t('home.noTitle')}
-                      <span className={styles.progSource}>
-                        {t('home.originPrefix')} {progSeeded ? t('home.originBasic') : ORIGIN_LABEL[progCurrent.origin] || progCurrent.origin}
-                      </span>
-                    </p>
-                    <div className={styles.progActs}>
-                      <button
-                        type="button"
-                        className={styles.randBtn}
-                        id="btnRandRef"
-                        disabled={progInScope.length < 2}
-                        onClick={() => {
-                          const next = pickRandom(progInScope, progCurrent.id);
-                          setProgPickId(next ? next.id : null);
-                        }}
-                      >
-                        {t('home.btnPickRandom')}
-                      </button>
-                      <SafeLink href={playHref(progCurrent)} className={styles.randBtn} id="progRefPlay">
-                        {t('home.btnPlayProg')}
-                      </SafeLink>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className={styles.progSub} id="progRefTitle">
-                      {t('home.emptyScopeProg', { scope: progScopeLabel })}
-                    </p>
-                    <div className={styles.progActs}>
-                      <SafeLink href="progressions.html" className={styles.randBtn} id="btnRandRef">
-                        {t('home.btnGoAddProg')}
-                      </SafeLink>
-                    </div>
-                  </>
-                )}
-              </div>
-
-            </div>
-
-          </>}
+                </li>)}
+            </ul>
+            <CategoryShortcuts key={catRefreshKey} uid={activeUid}/>
+          </section>}
+          <div className={styles.stack}>
+            <section className={styles.panel} id="progressionPickerSection">
+              <div className={styles.heading}><h2>{t('home.progTitle')}</h2>
+                <SafeLink href="progressions.html">{t('home.linkAll')}</SafeLink></div>
+              {progressions.pending ? t('home.loading') : progressions.error ? progressions.retry : progCurrent &&
+                <div id="progRefBox">
+                  <div className={styles.progHead}>
+                    <strong id="progRefKey">{progCurrent.key || t('home.noKey')}</strong>
+                    <span id="progRefTitle">{progCurrent.title || t('home.noTitle')} · {t('home.originPrefix')} {
+                      progSeeded ? t('home.originBasic') : ORIGIN_LABEL[progCurrent.origin] || progCurrent.origin}</span>
+                  </div>
+                  <SafeLink href={playHref(progCurrent)} className={styles.chords} id="progRefChords">{chordLine(progCurrent)}</SafeLink>
+                  <Pads key={progCurrent.id} chords={progCurrent.chords}/>
+                  <div className={styles.progActs}>
+                    <button type="button" className={styles.randBtn} id="btnRandRef" disabled={progAll.length < 2}
+                      onClick={() => setProgPickId(pickRandom(progAll, progCurrent.id)?.id ?? null)}>
+                      {t('home.btnPickRandom')}
+                    </button>
+                    <SafeLink href={playHref(progCurrent)} id="progRefPlay">{t('home.btnPlayProg')}</SafeLink>
+                  </div>
+                </div>}
+            </section>
+            {!compact && <section className={styles.panel} id="recentNoteCard">
+              <div className={styles.heading}><h2>{t('home.noteTitle')}</h2>
+                <SafeLink href="notes.html">{t('home.linkAll')}</SafeLink></div>
+              {notes.retry}{docs.retry}
+              {(notes.pending || docs.pending) && t('home.loading')}
+              {item ? <ul id="recentNoteBody" className={styles.rows}><li>
+                {item.type === 'doc'
+                  ? <SafeLink id="recentNoteLink" href={'note.html?doc='+encodeURIComponent(item.doc.id)}>
+                    <strong id="recentNoteTitle">{item.doc.title || t('home.noTitle')}</strong>
+                  </SafeLink>
+                  : <SafeLink id="recentNoteLink" href={'note.html?id='+encodeURIComponent(item.note.id)}>
+                    <span id="recentNoteThumbLink" className={styles.cover}><Cover key={item.note.videoId} videoId={item.note.videoId}/></span>
+                    <span><strong id="recentNoteTitle">{item.note.title || t('home.noTitle')}</strong>
+                      <small id="recentNoteHeadline">{item.note.headline || item.note.channel || t('home.defaultNoteHeadline')}</small></span>
+                  </SafeLink>}
+              </li></ul> : notes.data && docs.data && <p id="recentNoteEmpty">{t('home.emptyRecentNote')}</p>}
+            </section>}
+          </div>
         </div>
-        <div className={styles.panel} data-align-group="homeTools:top@1000">
-          <h2>BANK · {t('home.catAriaShortcut')}</h2>
-          <CategoryShortcuts key={catRefreshKey} uid={activeUid}/>
-        </div>
-        {feedEnabled && <div className={styles.panel} data-align-group="homeTools:top@1000">
-          <SafeLink href="community.html"><h2>ON AIR ›</h2></SafeLink>
-          {recording ? <>
-            <SafeLink href="community.html"><strong>{recording.youtubeTitle || recording.title || t('episode.defaultTitle')}</strong>
-              <p>{recording.owner?.publicName} · {recording.date}</p></SafeLink>
-            <button type="button" className={styles.recentTakeBtn} disabled={playing && audioState.status === 'loading'}
-              aria-label={playing && audioState.status === 'playing' ? t('home.recentTakePause') : t('home.recentTakePlay')}
-              onClick={() => {
-                if (takeStatus === 'loading') {
-                  resetTakeSource(takeAudioRef.current);
-                  setTakeStatus('idle');
-                } else takeAudioRef.current?.pause();
-                void cardAudio.toggle(recording.postId, recording.attachments![0].attachmentId);
-              }}>{playing && audioState.status === 'playing' ? '❚❚' : '▶'}</button>
-            {playing && audioState.error && <p role="status">{t('record.playFailed')}</p>}
-          </> : feed.error ? feed.retry : <span>{feed.pending ? t('home.loading') : '—'}</span>}
-        </div>}
-      </section>
-      <div className={styles.out} id="notionLinks">
-        {[[mainNotionUrl,'NOTION','notionBig'],[nlPracticeUrl,t('home.footerPractice'),'nlPractice'],[nlNotesUrl,t('home.footerNotes'),'nlNotes']].map(([url,name,id],i)=>
-          <SafeLink key={id} id={id} href={url || 'settings.html#links'} external={!!url}>OUT {i+1} · {name} ›</SafeLink>)}
+        {feedEnabled && <SafeLink href="community.html" className={styles.communityBanner} id="homeCommunityBanner">
+          <div><h2 id="homeCommunityTitle">{t('home.communityTitle')}</h2>
+            <p>{t('home.communityDescription')}</p></div>
+          <strong>FEED <span aria-hidden="true">→</span></strong>
+        </SafeLink>}
       </div>
-      {communityEnabled() ? <>
-      <section
-        className={`card ${styles.communityBanner}`}
-        id="homeCommunityBanner"
-        aria-labelledby="homeCommunityTitle"
-      >
-        <div className={styles.communityBannerContent} data-align-group="bannerText:left">
-          <h2 className={styles.communityBannerTitle} id="homeCommunityTitle">
-            {t('home.communityTitle')}
-          </h2>
-          <p className={styles.communityBannerDesc}>{t('home.communityDescription')}</p>
-        </div>
-        <SafeLink
-          href="community.html"
-          className={styles.communityBannerLink}
-          id="homeCommunityLink"
-          data-align-group="bannerText:left"
-        >
-          {t('home.communityLink')}
-        </SafeLink>
-      </section>
-
-      <CurationRows variant="home" me={authState.me} />
-      </> : null}
-
       <PlaylistImportModal
         url={importModalUrl}
         me={authState.me}
@@ -949,7 +634,6 @@ function Dashboard({ authState }: { authState: ReturnType<typeof useAuth> }) {
         }}
       />
 
-
     </AppShell>
   );
 }
@@ -959,6 +643,12 @@ export default HomePage;
 /** GET /api/v1/sessions 기본 기간(SessionService.DEFAULT_CALENDAR_DAYS)과 양끝 포함 최대 기간(MAX_RANGE_DAYS + 1) */
 const CALENDAR_DAYS = 84;
 const SESSION_RANGE_DAYS = 366;
+
+async function readCalendar(range: {today: string; from?: string; to?: string}): Promise<SessionListResponse> {
+  const data = await apiClient.sessions.list(range);
+  if (!Array.isArray(data.calendar)) throw new Error(t('home.songsLoadFailed'));
+  return data;
+}
 
 function practicedDates(response?: SessionListResponse): string[] {
   return (response?.calendar ?? []).filter(d => d.totalSeconds > 0).map(d => d.date);
@@ -988,7 +678,7 @@ async function olderPracticeRun(today: string, live: () => boolean): Promise<str
   let to = shiftDate(today, -CALENDAR_DAYS);
   while (live()) {
     const from = shiftDate(to, 1 - SESSION_RANGE_DAYS);
-    const practiced = new Set(practicedDates(await apiClient.sessions.list({ from, to, today })));
+    const practiced = new Set(practicedDates(await readCalendar({ from, to, today })));
     for (let day = to; day >= from; day = shiftDate(day, -1)) {
       if (!practiced.has(day)) return run;
       run.push(day);
@@ -1000,7 +690,11 @@ async function olderPracticeRun(today: string, live: () => boolean): Promise<str
 
 // Each resource has its own retry boundary. Dashboard remounts on auth generation changes.
 function useResource<T>(key: string | false | null | undefined, read: (live: () => boolean) => Promise<T>) {
-  const [version, reload] = React.useReducer(n => n + 1, 0);
+  // A → B → A에서도 첫 요청의 상태가 다시 일치하지 않게 한다.
+  const [request, setRequest] = useState({key, version: 0});
+  const reload = () => setRequest({key, version: request.version + 1});
+  if (request.key !== key) reload();
+  const {version} = request;
   const [result, setResult] = useState<{ key: string; version: number; data?: T; error?: string }>();
   useEffect(() => {
     if (!key) return;
@@ -1046,8 +740,145 @@ function Pads({ chords }: Pick<ProgressionDto, 'chords'>) {
   })}</div>;
 }
 
-function Cover({ videoId, id }: { videoId: string; id?: string }) {
-  const [failed, setFailed] = useState(false);
-  return failed ? <NavIcon icon="photoOff" size={16}/> :
-    <img id={id} src={thumb(videoId)} alt="" onError={() => setFailed(true)}/>;
+function Cover({videoId, id, recent}: {videoId:string; id?:string; recent?:boolean}): React.ReactElement {
+  const [stage, setStage] = useState(recent ? 0 : 1);
+  const src = thumb(videoId);
+  if (!src || stage === 2) return <NavIcon icon="photoOff" size={16}/>;
+  const fallback = () => setStage(stage + 1);
+  return <img key={stage} id={id} src={stage ? src : src.replace('mqdefault.jpg','hq720.jpg')} alt=""
+    onError={fallback} onLoad={e => { if (e.currentTarget.naturalWidth <= 120) fallback(); }}/>;
+}
+
+// Dashboard와 곡·녹음 key가 바뀌면 DOM과 상태를 함께 폐기한다.
+function Transport({activeUid, take}: {activeUid:string; take:TakeDto}) {
+  const generation = auth.getSessionGeneration();
+  const ownsAudio = () => activeUid === auth.getUser()?.id && generation === auth.getSessionGeneration();
+  const [takeStatus, setTakeStatus] = useState<RecentTakeStatus>('idle');
+  const [takeTime, setTakeTime] = useState(0);
+  const [takeMsg, setTakeMsg] = useState('');
+  const takeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const takeSrcRef = useRef<{ url: string; blob: boolean } | null>(null);
+  const takePlaySeqRef = useRef(0);
+
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const peakRequest = useRef<AbortController>();
+  const resetTakeSource = useCallback((audio: HTMLAudioElement | null) => {
+    takePlaySeqRef.current++;
+    peakRequest.current?.abort();
+    setPeaks(null);
+    const src = takeSrcRef.current;
+    takeSrcRef.current = null;
+    if (audio && src) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    if (src?.blob) URL.revokeObjectURL(src.url);
+  }, []);
+
+  React.useLayoutEffect(() => {
+    const audio = takeAudioRef.current;
+    return () => resetTakeSource(audio);
+  }, [resetTakeSource]);
+  const failRecentTake = (audio: HTMLAudioElement, message: string) => {
+    resetTakeSource(audio);
+    setTakeStatus('idle');
+    setTakeTime(0);
+    setTakeMsg(message);
+  };
+
+  const handleRecentTakePlay = async () => {
+    const audio = takeAudioRef.current;
+    if (!audio || !ownsAudio() || takeStatus === 'loading') return;
+    if (takeSrcRef.current && takeStatus === 'playing') {
+      audio.pause();
+      setTakeStatus('paused');
+      return;
+    }
+    cardAudio.stop();
+    const mySeq = ++takePlaySeqRef.current;
+    const isCurrent = () => takePlaySeqRef.current === mySeq && ownsAudio() && audio === takeAudioRef.current;
+    if (!isCurrent()) return;
+    setTakeMsg('');
+    setTakeStatus('loading');
+    try {
+      if (!takeSrcRef.current) {
+        let url = '';
+        const blob = take.storage === 'drive';
+        if (blob) {
+          // 사용자 클릭 안에서 호출해 Drive 인증 팝업을 허용한다
+          const objectUrl = await drive.fetchMediaObjectUrl(take.storageKey);
+          if (!isCurrent()) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          url = safeAudioUrl(objectUrl);
+          if (!url) URL.revokeObjectURL(objectUrl);
+        } else {
+          const r = await apiClient.takes.getUrl(take.id);
+          if (!isCurrent()) return;
+          url = r && r.url ? safeAudioUrl(r.url) : '';
+        }
+        if (!url) {
+          failRecentTake(audio, t('record.urlIssueFailed'));
+          return;
+        }
+        takeSrcRef.current = { url, blob };
+        audio.setAttribute('src', url);
+        const ctl = new AbortController();
+        peakRequest.current = ctl;
+        void loadPeaks(url, 48, ctl.signal).then(values => {
+          if (!ctl.signal.aborted && ownsAudio() && peakRequest.current === ctl) setPeaks(values);
+        });
+      }
+      await audio.play();
+      if (!isCurrent()) return;
+      setTakeStatus('playing');
+    } catch (err: any) {
+      if (!isCurrent()) return;
+      failRecentTake(audio, (err && err.message) || t('record.playFailed'));
+    }
+  };
+
+  const takeHasStarted = takeStatus === 'playing' || takeStatus === 'paused';
+  const takeTotal = Math.max(0, Number(take.durationSec) || 0);
+  const takeProgressPct = takeTotal > 0 ? Math.min(100, Math.max(0, (takeTime / takeTotal) * 100)) : 0;
+
+  const current = (audio: HTMLAudioElement) => audio === takeAudioRef.current && ownsAudio() &&
+    takeSrcRef.current !== null && audio.getAttribute('src') === takeSrcRef.current.url;
+  return <>
+    <div className={styles.transport}>
+      <button
+        type="button"
+        id="recentTakePlay"
+        className={styles.recentTakeBtn}
+        aria-label={takeStatus === 'playing' ? t('home.recentTakePause') : t('home.recentTakePlay')}
+        aria-busy={takeStatus === 'loading' ? 'true' : undefined}
+        disabled={takeStatus === 'loading'}
+        onClick={handleRecentTakePlay}
+      >
+        {takeStatus === 'playing' ? '❚❚' : '▶'}
+      </button>
+      <div className={styles.timeline}>
+        {peaks && <svg className={styles.wave} viewBox="0 0 192 24" preserveAspectRatio="none" aria-hidden="true">
+          {peaks.map((v,i) => <rect key={i} x={4*i} y={12-v*12} width="3" height={v*24}/>)}
+        </svg>}
+        {takeHasStarted && <progress id="recentTakeProgress" value={takeProgressPct} max={100}/>}
+      </div>
+      <span id="recentTakeTime">{takeHasStarted && fmtClock(takeTime) + ' / '}{fmtClock(takeTotal)}</span>
+    </div>
+    {takeMsg && <p id="recentTakeMsg" role="status">{takeMsg}</p>}
+    <audio ref={takeAudioRef} preload="none" hidden
+      onTimeUpdate={e => current(e.currentTarget) && setTakeTime(Math.max(0, Math.min(takeTotal, e.currentTarget.currentTime || 0)))}
+      onPause={e => current(e.currentTarget) && setTakeStatus(s => s === 'playing' ? 'paused' : s)}
+      onError={e => {
+        if (e.currentTarget.error && current(e.currentTarget)) failRecentTake(e.currentTarget, t('record.playFailed'));
+      }}
+      onEnded={e => {
+        if (!current(e.currentTarget)) return;
+        e.currentTarget.currentTime = 0;
+        setTakeStatus('idle');
+        setTakeTime(0);
+      }}/>
+  </>;
 }

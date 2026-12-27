@@ -5,7 +5,7 @@ const { COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixt
 
 const date = '2026-12-10';
 const PAGES = [
-  ['HOME', 'index.html', '#modes li:nth-child(2)'],
+  ['HOME', 'index.html', '#songs li:nth-child(2)'],
   ['TRAILS', 'log.html', '#daySessions .take-row'],
   ['PLAYER', 'practice.html?v=abcdefghij1', '#songRecord .take-row'],
   ['PRACTICE', 'chords.html', '[data-testid=practice-laps]'],
@@ -61,3 +61,45 @@ for (const [name, path, ready] of PAGES) test('G02 글자 200% ' + name, async (
     if (i) expect.soft(label.left, 'tab ' + i).toBeGreaterThanOrEqual(result.labels[i - 1].right);
   });
 });
+
+for (const lang of ['ko','ja','en']) for (const minutes of [999,1000]) {
+  test('HM2 B10 본문 확대 '+lang+' '+minutes, async ({page})=>{
+    await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
+    await mockApp(page,{...STATES.userData,local:{'ulp:lang':lang},sessions:{calendar:[{date:'2026-12-27',totalSeconds:minutes*60}],sessions:[]}});
+    await page.goto('/');
+    await expect(page.locator('#weeklyStreakCard strong')).toHaveText([String(minutes),'1']);
+    await expect(page.locator('#streakDays span')).toHaveText(({ko:'월 화 수 목 금 토 일',ja:'月 火 水 木 金 土 日',en:'Mo Tu We Th Fr Sa Su'})[lang].split(' '));
+    if (lang==='en') await expect(page.locator('#streakChallengeBar + span')).toHaveText('Streakday');
+    await page.locator('#recentNoteTitle').waitFor();
+    await page.evaluate(()=>document.fonts.ready);
+    for(const width of [320,374,375,390,768,820,999,1000,1150,1280]){
+      await page.setViewportSize({width,height:900});
+      const failures = await page.evaluate(({width,minutes})=>{
+        const bad=[];
+        const root=document.documentElement;
+        const card=document.querySelector('#weeklyStreakCard');
+        const number=card.querySelector('strong');
+        const size=width<=374 || minutes>=1000 ? Math.max(48,Math.min(82,width*.07)) : 96;
+        if(Math.abs(parseFloat(getComputedStyle(number).fontSize)-size)>.1) bad.push('size');
+        for(const theme of ['light','dark']){
+          root.dataset.theme=theme;
+          const sizes=[...document.querySelectorAll('main,main *')].filter(el=>el instanceof HTMLElement)
+            .map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]);
+          for(const scale of [1,2]){
+            if(scale===2) for(const [el,px] of sizes) el.style.fontSize=px*2+'px';
+            if(root.scrollWidth>width) bad.push([theme,scale,root.scrollWidth]);
+            for(const el of document.querySelectorAll('#streakDays span,#weeklyStreakCard strong,#progRefBox button, #homeCommunityBanner')){
+              if(el.scrollWidth>el.clientWidth+1) bad.push([scale,el.tagName,el.innerText,el.scrollWidth,el.clientWidth]);
+            }
+            for(const el of document.querySelectorAll('main a,main button')){
+              if(el.offsetHeight && el.getBoundingClientRect().height<43.9) bad.push(['touch',el.id,el.innerText]);
+            }
+          }
+          for(const [el] of sizes) el.style.removeProperty('font-size');
+        }
+        return bad;
+      },{width,minutes});
+      expect.soft(failures,lang+width).toEqual([]);
+    }
+  });
+}

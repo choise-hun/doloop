@@ -239,7 +239,7 @@ async function mockApp(page, opts = {}) {
       if (p.includes('/by-video/')) return json(route, { song: songs[0] || null });
       if (p.includes('/migrate-local')) return json(route, { created: 0, skipped: 0, migratedLocalAt: me.migratedLocalAt });
       if (/\/api\/v1\/songs\/([a-f0-9-]+)$/.test(p)) {
-        return json(route, opts.songDetail !== undefined ? opts.songDetail : { song: songs[0] || null, sessions: [], takes: [] });
+        return json(route, opts.songDetail !== undefined ? opts.songDetail : { song: songs.find(s => s.id === p.split("/").pop()) || null, sessions: [], takes: [] });
       }
       if (route.request().method() === 'POST') return json(route, { song: songs[0], created: true }, 201);
       return json(route, { songs });
@@ -264,6 +264,7 @@ async function mockApp(page, opts = {}) {
     });
   }
   if (opts.notes !== undefined) {
+    await page.route("**/api/v1/note-docs", route => json(route, { docs: opts.docs ?? [] }));
     const notes = opts.notes;
     await page.route((url) => url.pathname.startsWith('/api/v1/notes'), (route) => {
       const p = new URL(route.request().url()).pathname;

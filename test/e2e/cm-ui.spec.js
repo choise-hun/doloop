@@ -99,7 +99,7 @@ test('CUI-01 독립 라우트 /community.html 진입, 내비게이션 aria-curre
   await page.goto('/index.html', { waitUntil: 'load' });
   const homeBanner = page.locator('#homeCommunityBanner');
   await expect(homeBanner).toBeVisible();
-  const bannerLink = page.locator('#homeCommunityBanner a');
+  const bannerLink = page.locator('a#homeCommunityBanner');
   await expect(bannerLink).toHaveAttribute('href', 'community.html');
 
   // 3. /log.html#community 진입 시 community.html로 replace 리다이렉트
@@ -1139,12 +1139,12 @@ for (const status of [200,503]) test('CMR1-11 account switch discards a late fee
   await expect(page.locator('#episodeError, #episodeFeed article')).toHaveCount(0);
 });
 
-test('CMR1-12 home discover rows keep their order and copy', async ({ page }) => {
+test('CMR1-12 FEED rows keep their order and copy', async ({ page }) => {
   await mockApp(page, COMMUNITY_PRO);
-  await page.goto('/index.html');
-  await page.locator('#discover').waitFor();
-  const order = await page.evaluate(() => [...document.querySelectorAll('#discover [data-row]')].map((e) => e.getAttribute('data-row')));
-  expect(order).toEqual(['curated', 'monthly', 'showcase', 'following']);
+  await page.goto('/community.html');
+  await page.locator('[data-row]').nth(4).waitFor();
+  const order = await page.evaluate(() => [...document.querySelectorAll('[data-row]')].map((e) => e.getAttribute('data-row')));
+  expect(order).toEqual(['curated', 'monthly', 'posts', 'showcase', 'following']);
 });
 
 // ── S3b-3 시니어 표적 테스트: U4 칩 선택·원곡 확인, U15 미리 듣기 분리 ──

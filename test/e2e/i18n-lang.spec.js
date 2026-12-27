@@ -216,7 +216,8 @@ const PAGES = [
     mock: { ...STATES.user },
     options: { forbidColors: ['--link'] },
     ready: async (page) => {
-      await page.locator('#weeklyStreakCard').waitFor();
+      await page.locator('#progRefBox').waitFor();
+      await expect(page.locator('#weeklyStreakCard')).toHaveCount(0);
     },
   },
   {

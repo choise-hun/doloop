@@ -118,6 +118,22 @@ function walkFiles(dir, exts, out = []) {
   return out;
 }
 
+function weeklyException(rel, prefix, val) {
+  return rel === 'frontend/src/pages/HomePage.module.css' && val === '96px'
+    && /(?:^|})\s*\.weeklyNumber\s*\{\s*$/.test(prefix);
+}
+
+test('HM-2 DR-6 숫자 단독 규칙만 허용', () => {
+  const path = 'frontend/src/pages/HomePage.module.css';
+  assert.ok(!FONT_STEPS.has('96px'));
+  assert.ok(weeklyException(path, '.weeklyNumber { ', '96px'));
+  for (const sel of ['.other', '.panel .weeklyNumber', '.other, .weeklyNumber', '.weeklyNumber, .other'])
+    assert.ok(!weeklyException(path, sel+' { ', '96px'));
+  assert.ok(!weeklyException('Other.css', '.weeklyNumber { ', '96px'));
+  assert.ok(!weeklyException(path, '.weeklyNumber { ', '97px'));
+  assert.equal(cssFiles.find(f => f.rel === path).src.match(/font-size:\s*96px/g)?.length, 1);
+});
+
 test('DR-6: 글자 크기는 단계 값만 쓰고 11px 이하는 허용 표의 파일에만 있다', () => {
   const offStep = [];
   const shorthand = [];
@@ -132,7 +148,7 @@ test('DR-6: 글자 크기는 단계 값만 쓰고 11px 이하는 허용 표의 �
         // HM-1: 999px 이하 문장형 입력에만 고정 48px을 허용한다.
         const homePhrase = rel === 'frontend/src/pages/HomePage.module.css' && val === '48px'
           && /@media\s*\(max-width: 999px\)\s*\{\s*\.phrase\s*\{\s*$/.test(src.slice(0, m.index));
-        if (!homePhrase) offStep.push(rel + ' → font-size: ' + val);
+        if (!homePhrase && !weeklyException(rel, src.slice(0, m.index), val)) offStep.push(rel + ' → font-size: ' + val);
       }
     }
     for (const m of src.matchAll(/(?:^|[\s;{])font\s*:\s*([^;}]+)/g)) {

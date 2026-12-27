@@ -6,27 +6,8 @@
  * - 카드·패널·모달·썸네일은 var(--radius-card) (0px), 컨트롤·칩·단일행 인풋은 var(--radius-block) (3px)
  */
 
-.discoverSection {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  min-width: 0;
-  margin-top: 24px;
-}
-
-.discoverSection a,
 .communityPane a,
 .modalBackdrop a {
-  color: var(--ink);
-}
-
-.discoverTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: -0.01em;
   color: var(--ink);
 }
 
