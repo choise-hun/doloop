@@ -155,7 +155,6 @@ test('G04 HOME의 모든 내부 링크: 눌러서 이동한 화면과 주소로 
 test('G04 가져오기를 연달아 눌러도 모달은 하나, 닫으면 0', async ({ page }) => {
   await open(page);
   await page.goto('/index.html');
-  await page.click('[aria-controls=go]');
   await page.fill('#goUrl', 'https://www.youtube.com/watch?v=abcdefghij1&list=PL1');
   await page.locator('#goImport').evaluate((button) => { button.click(); button.click(); });
   await expect(page.locator('#playlistImportModal')).toHaveCount(1);
@@ -189,4 +188,69 @@ test('DCR-4a 자정 재조회 중 같은 곡의 재생을 끊지 않고 월요�
   await expect(page.locator('#betterPlayerBtn i[data-lit=true]')).toHaveCount(0);
   await expect(play).toHaveText('❚❚');
   expect(await live(page)).toBe(1);
+});
+
+const story = 'What’s the story?', yet = 'Do you have the time?', played = 'Let it happen';
+for (const [songsFirst,empty,seconds] of [[true,true,1],[true,false,0],[false,false,1],[false,true,0]]) {
+  test('HM-1 H2 응답 순서 '+[songsFirst,empty,seconds], async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
+    await open(page);
+    const held = {};
+    await page.route(url=>['songs','sessions'].includes(api(url)),r=>{ held[api(new URL(r.request().url()))]=r; });
+    await page.goto('/index.html');
+    await expect.poll(()=>Object.keys(held).length).toBe(2);
+    const phrase=page.locator('#goPhrase');
+    await expect(phrase).toHaveCount(1);
+    await expect(phrase).toBeEmpty();
+    const songs=()=>held.songs.fulfill({json:{songs:empty?[]:[SONG]}});
+    const calendar=()=>held.sessions.fulfill({json:{calendar:[{date:'2026-12-27',totalSeconds:seconds}],sessions:[]}});
+    await (songsFirst?songs:calendar)();
+    if (songsFirst) await expect(page.locator('#songs')).not.toContainText('불러오는 중');
+    else await expect(page.locator('#weeklyStreakCard strong').first()).toHaveText('0');
+    await expect(phrase).toHaveText(songsFirst&&empty?story:'');
+    const input=page.locator('#goUrl');
+    await input.fill('원문');
+    await input.evaluate(el=>el.setSelectionRange(0,1));
+    await (songsFirst?calendar:songs)();
+    await expect(phrase).toHaveText(empty?story:seconds?played:yet);
+    await expect(input).toBeFocused();
+    expect(await input.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd])).toEqual(['원문',0,1]);
+  });
+}
+for (const [date,expected] of [['',story],['2026-12-26',yet],['2026-12-27',played]]) {
+  test('HM-1 H2 guest '+expected, async ({page})=>{
+    await page.clock.setFixedTime(new Date('2026-12-27T03:00:00Z'));
+    await mockApp(page,{...STATES.guest,local:date?{'ulp:v:jNQXAC9IVRw':JSON.stringify({date,pos:10})}:{}});
+    await page.goto('/index.html');
+    await expect(page.locator('#goPhrase')).toHaveText(expected);
+  });
+}
+
+test('HM-1 H2 목록 오류·재시도와 계정 전환 중 붙여넣기 폐기',async({page})=>{
+  await open(page,{sessions:{calendar:[],sessions:[]}});
+  let hits=0;
+  await page.route(url=>api(url)==='songs',r=>++hits===1?r.fulfill({status:503,json:{message:'failed'}}):r.fulfill({json:{songs:hits===2?[]:[SONG]}}));
+  await page.goto('/index.html');
+  const phrase=page.locator('#goPhrase');
+  await expect(phrase).toHaveText(yet);
+  await page.getByRole('button',{name:'다시 시도'}).first().click();
+  await expect(phrase).toHaveText(story);
+  const original = await page.evaluate(async()=> (await window.ULAuth.getClient().auth.getSession()).data.session);
+  await page.fill('#goUrl','계정 A');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{readText:()=>new Promise(ok=>window.finishPaste=ok)}}));
+  await page.getByRole('button',{name:'붙여넣기'}).click();
+  await signInB(page);
+  await expect(phrase).toHaveText(yet);
+  await expect(page.locator('#goUrl')).toHaveValue('');
+  await page.fill('#goUrl','계정 B');
+  await page.route('**/api/v1/me',r=>r.fulfill({json:COMMUNITY_PRO_ME}));
+  await page.evaluate(session=>{
+    window.ULAuth.getClient().auth.getSession=async()=>({data:{session},error:null});
+    window.__supabaseAuthListener('SIGNED_IN',session);
+  },original);
+  await expect.poll(()=>hits).toBe(4);
+  await expect(phrase).toHaveText(yet);
+  await page.evaluate(()=>window.finishPaste('A'));
+  await expect(page.locator('#goUrl')).toHaveValue('');
+  await expect(page.locator('#goUrl')).not.toBeFocused();
 });

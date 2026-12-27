@@ -196,7 +196,6 @@ test('CM-6 가져오기(홈): watch?v=x&list=PL1 입력 → #goImport → 새 �
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
   const plUrl = 'https://www.youtube.com/watch?v=abcdefghij1&list=PL1';
-  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill(plUrl);
   await expect(page.locator('#goImport')).toBeVisible();
   await page.locator('#goImport').click();
@@ -243,7 +242,6 @@ test('CM-7 분류 칸 없음: remainingCategorySlots:0이면 새 분류 라디�
   await page.goto('/index.html', { waitUntil: 'load' });
   test.skip((await page.locator('#root').count()) === 0, 'legacy 모드: React 화면 아님');
 
-  await page.locator('[aria-controls=go]').click();
   await page.locator('#goUrl').fill('https://www.youtube.com/playlist?list=PL1');
   await page.locator('#goImport').click();
 

@@ -118,7 +118,6 @@ function server(on = {}) {
 async function compose(page, db, file, { me = PRO_ME, memo = MEMO, submit = true } = {}) {
   await mockApp(page, { ...STATES.user, me, routes: db.routes });
   await page.goto('/index.html');
-  await page.click('[aria-controls=go]');
   await page.fill('#goUrl', memo);
   await page.locator('#go input[type=file]').setInputFiles(file);
   await page.click('#goPlay');
@@ -383,7 +382,6 @@ test('H03 G03 업로드 중 계정 전환: A의 창과 입력이 사라지고 �
   await page.waitForLoadState('networkidle');
   await expect(page).toHaveURL(/index\.html$/);
   expect(steps(db)).toEqual(['create', 'upload']);
-  await page.click('[aria-controls=go]');
   await expect(page.locator('#goUrl')).toHaveValue('');
 });
 
@@ -470,7 +468,6 @@ for (const [name, file] of [['글만', null], ['글+파일', 'a.pdf']])
     else {
       await mockApp(page, { ...STATES.user, me: PRO_ME, routes: db.routes });
       await page.goto('/index.html');
-      await page.click('[aria-controls=go]');
       await page.fill('#goUrl', memo);
       await page.click('#goPlay');
     }
