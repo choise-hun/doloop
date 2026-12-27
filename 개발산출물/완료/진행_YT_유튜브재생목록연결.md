@@ -1,10 +1,12 @@
 # YT 유튜브 재생목록 연결 진행
 
-2026-12-26 · Mac · Codex 시니어 · `step/YT-1` · 기준 `main` `e53b65d6` · 4단계 전체 회귀 통과([결과](결과/YT-1.md))
+> **완료 2026-12-27** — 마지막 구현 PR [#190](https://github.com/choise-hun/doloop/pull/190). 첫 정기 cron 200·`links` 확인([결과/YT-4](../결과/YT-4.md)). 남은 확인은 [계획 §4](../../계획/상용_서비스_계획.md#4-유지보수외부-확인-대기-목록).
+
+2026-12-26 · Mac · Codex 시니어 · `step/YT-1` · 기준 `main` `e53b65d6` · 4단계 전체 회귀 통과([결과](../결과/YT-1.md))
 
 ## YT-1 입력과 결정
 
-- [명세](명세/YT_구현명세.md) §0~§5, §9 및 [DCR-4b 결과](결과/DCR-4b.md)를 대조했다. 사용자 요청에 따라 미추적 원본은 그대로 보존했다(SHA-1 `5d09ddefc35d347776afcc7b78a5a70ff90beafa`). 원본의 미승인 표기와 V26 예정 번호는 아래 결정으로 대체한다.
+- [명세](../명세/YT_구현명세.md) §0~§5, §9 및 [DCR-4b 결과](../결과/DCR-4b.md)를 대조했다. 사용자 요청에 따라 미추적 원본은 그대로 보존했다(SHA-1 `5d09ddefc35d347776afcc7b78a5a70ff90beafa`). 원본의 미승인 표기와 V26 예정 번호는 아래 결정으로 대체한다.
 - 2026-12-26 사용자 답변으로 Q1 실행·복귀 때 최소 2분 간격과 직접 확인, Q2 §5 서버 계약과 **V28**, Q3 자동 연동 공개 분류 연결 차단 및 동기화 중단, Q4 분류당 1개·사용자당 10개, Q5 원본에서 빠져도 앱 곡·기록 유지 확정. 앱 호출부는 YT-2에 남긴다.
 - `gh api user`에서 choise-hun 확인. `gh pr view 184 --json state,baseRefName,mergeCommit,mergedAt`에서 [#184](https://github.com/choise-hun/doloop/pull/184) main 머지 확인 후 `git switch main`, `git pull --ff-only`, `git merge-base --is-ancestor e53b65d6 HEAD`, `git switch -c step/YT-1` 성공. 그 외 Git 게시 권한은 이번 세션에 없다.
 - `git diff ad4d7f78 HEAD -- src` 기준 #176~184에서 V26 세션 최근 연습 시각, V27 악기 연습 기록·라우트와 관련 테스트가 추가됐다. SongService의 세션 DTO·시각 매핑 변경은 가져오기에 영향이 없고 기존 PlaylistImportService·YoutubePlaylistClient는 동일했다. 공개 시 프로필 잠금은 CommunityService.kt:298, 분류 소유권 복합 키는 V2__categories.sql에 있다.
@@ -23,7 +25,7 @@
 - 새 오류 문자열은 400 PLAYLIST_TOO_LARGE ‘끝까지 읽은 2000개 이하의 재생목록만 연결할 수 있습니다.’, 409 CATEGORY_AUTO_SHARED ‘자동 연동으로 공개 중인 분류에는 연결할 수 없습니다.’, PLAYLIST_ALREADY_LINKED ‘이미 연결된 재생목록입니다.’, CATEGORY_ALREADY_LINKED ‘이미 재생목록이 연결된 분류입니다.’, 403 PLAYLIST_LINK_LIMIT_EXCEEDED ‘재생목록은 최대 10개까지 연결할 수 있습니다.’, 404 NOT_FOUND ‘재생목록 연결을 찾을 수 없습니다.’다. API 키가 없으면 가져오기는 기존 503, 동기화는 200과 error다.
 - `support/ApiTestSupport.kt`에 시계·모의 응답 기록·호출 중 개입 지점 추가. `song/PlaylistLinkApiTest.kt` 신규로 T1~14·T17~25와 인증·삭제 연쇄·노션 대기열을 검사한다. T1·3·4·17은 강제 조회 횟수와 응답 영상 ID까지 검사한다. `song/PlaylistImportApiTest.kt`에 P1 상한·P6 notRead 및 T15, `song/YoutubeDataPlaylistClientTest.kt`에 T16·완료 여부를 추가했다.
 - `db/DatabaseMigrationAndIntegrityTest.kt`에서 기대 표·버전과 V16/21/24 이후 실행 수 12/7/4, `practicesettings/InstrumentPracticeSettingsTest.kt`에서 V22 이후 실행 수 6으로 조정했다. V28을 추가하면 이전 고정값이 실패하기 때문이다.
-- 문서는 이 진행 파일과 [인수인계 메모](인수인계_메모.md)만 변경했다.
+- 문서는 이 진행 파일과 [인수인계 메모](../인수인계_메모.md)만 변경했다.
 
 ## 타깃 검증
 
@@ -38,7 +40,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21); ./gradlew -Pkotlin.incremental
 
 ## YT-1 종료 시점
 
-- 2026-12-26 Mac Claude 주니어 4단계: 검토(수정 없음), 전체 회귀 Node 677·Kotlin 534·E2E 1,813 통과. 상세는 [결과](결과/YT-1.md). [PR #185](https://github.com/choise-hun/doloop/pull/185) CI 6개 통과·리뷰 지적 0건. 명세 원본은 내용 변경 없이 커밋.
+- 2026-12-26 Mac Claude 주니어 4단계: 검토(수정 없음), 전체 회귀 Node 677·Kotlin 534·E2E 1,813 통과. 상세는 [결과](../결과/YT-1.md). [PR #185](https://github.com/choise-hun/doloop/pull/185) CI 6개 통과·리뷰 지적 0건. 명세 원본은 내용 변경 없이 커밋.
 - PR #185 머지 확인은 아래 YT-2 기록 참조.
 - 실제 YouTube 계정의 항목 수 반영 지연·운영 할당량·실제 노션 전송·운영 DB 미검증. YT-2 화면과 YT-3 값 구분·만료 작업은 미구현이다. 확인 사이에 자동 공개를 켰다 꺼서 서버가 관찰하지 못한 경우에는 §5.3대로 비공개 상태에서 반영될 수 있다.
 - YT-1 운영 배포일 미정. 배포 시 여기에 일자를 기록하고 **배포 후 21일 이내 YT-3 만료 처리 배포**를 확인한다. 기한을 못 지키면 명세 §4의 연결 중지·기록 정리 조건을 적용해야 한다. 이번 세션에는 실행하지 않았다.
@@ -48,9 +50,9 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21); ./gradlew -Pkotlin.incremental
 - 사용자 지정 선행 절차 완료. 작업 전 `step/YT-1` 깨끗함. `gh api user` choise-hun, `gh pr view 185 --json state,mergedAt,baseRefName,mergeCommit` main MERGED(03:20:32 UTC). `git switch main` → `git pull --ff-only`(e53b65d6 → 78758615) → `git merge-base --is-ancestor 78758615525a7160e32a2ea01b6fd516bb7d9d36 HEAD` → `git switch -c step/YT-2` 성공. 게시 없음.
 - 인수인계 §2와 루트 진행 파일 3건 대조. CD에는 PracticePage 언급이 없고 DC의 수정 기록은 완료한 DC-3a·3b 등 과거 작업이다. 열린 PR 없음. 문서상 동시 수정 없음. 구현 전 다시 확인한다.
 - [YouTube 공식 도움말 Android](https://support.google.com/youtube/answer/3127309?co=GENIE.Platform%3DAndroid&hl=ko)와 [iOS](https://support.google.com/youtube/answer/3127309?co=GENIE.Platform%3DiOS&hl=ko) 확인. 소유자가 프로필 사진 → 재생목록 → 모두 보기 → 대상 → 수정 → 공개 범위 → 일부 공개 → 저장. PC의 Studio 경로와 링크 소지자의 열람·재공유 가능성도 반영했다. 실제 계정 설정 변경 없음.
-- [HTML 시안](명세/YT-2_시안.html) 01 기존 가져오기 선택·안내·오류, 02 분류 상태 6종·메뉴·해제, 03 공개 전 안내, 04 한도와 미조회 수 분리, 05 검색 위치 A/B. 새 탭 동작은 시안에서 모의 처리한다. 근거는 명세 §1·§2.2·§3.4·§5.4·§6, frontend/src 기준 components/community/PlaylistImportModal.tsx:189–356, pages/HomePage.tsx:919, pages/PracticePage.tsx:3314–3392,3872, components/community/MySharesPanel.tsx:105–122,196–227, components/layout/GlobalSearch.tsx:223–245.
+- [HTML 시안](../명세/YT-2_시안.html) 01 기존 가져오기 선택·안내·오류, 02 분류 상태 6종·메뉴·해제, 03 공개 전 안내, 04 한도와 미조회 수 분리, 05 검색 위치 A/B. 새 탭 동작은 시안에서 모의 처리한다. 근거는 명세 §1·§2.2·§3.4·§5.4·§6, frontend/src 기준 components/community/PlaylistImportModal.tsx:189–356, pages/HomePage.tsx:919, pages/PracticePage.tsx:3314–3392,3872, components/community/MySharesPanel.tsx:105–122,196–227, components/layout/GlobalSearch.tsx:223–245.
 - 사용자 답변 “확정”으로 01~04 배치·문구와 05 추천 A안 확정. 기본 해제, 찾지 못하면 안내 펼침, 폴더 머리 ⋯ 및 비정상 상태만 표시, 공개·자동 연동 켜기와 해제 전 확인, 한도·미조회 분리. 검색어가 있으면 앱 결과와 무관하게 입력 아래 외부 링크를 둔다. B는 비교용이다.
-- [화면계약](명세/화면계약_유튜브재생목록연결.md) §1~6 작성. 승인된 HTML은 원형 유지. 서버 응답상 간격 내 200은 전체 확인 증거가 아니며 linked만 늘면 새 곡 알림 없이 갱신한다. 문서 상대 링크·근거 ID·UTF-8/LF·공백 및 git 범위 확인. 제품·테스트·서버 변경, 빌드·회귀·배포, YT-3·4 미실행.
+- [화면계약](../명세/화면계약_유튜브재생목록연결.md) §1~6 작성. 승인된 HTML은 원형 유지. 서버 응답상 간격 내 200은 전체 확인 증거가 아니며 linked만 늘면 새 곡 알림 없이 갱신한다. 문서 상대 링크·근거 ID·UTF-8/LF·공백 및 git 범위 확인. 제품·테스트·서버 변경, 빌드·회귀·배포, YT-3·4 미실행.
 
 ## 다음 행동 — YT-2 시니어 구현
 
@@ -60,7 +62,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21); ./gradlew -Pkotlin.incremental
 ## YT-2 시니어 구현 · 2026-12-26 Mac
 
 - 사용자 지시로 위 다음 행동을 실행했다. 시작과 종료 모두 `step/YT-2`, HEAD `78758615525a7160e32a2ea01b6fd516bb7d9d36`. 기존 진행 기록에 이어 썼고 미추적 시안·화면계약은 그대로다. 인수인계의 YT-1 머지 대기 표시는 위 머지 확인 기록으로 대체한다. 활성 CD·DC·YT 기록, `git worktree list`, `gh pr list --state open`(0건), `lsof` 및 편집 직전 PracticePage.tsx SHA-1 `420fed8b2b86c9ecb73e5095502e4074a94f0895` 재확인. 동시 변경 징후 없음.
-- 입력은 [구현명세 §5.4·6](명세/YT_구현명세.md), [시안 01~04·05 A](명세/YT-2_시안.html), [화면계약 §1~6](명세/화면계약_유튜브재생목록연결.md). 서버 SongRoutes.kt:134–181, PlaylistLinkService.kt:22–30,192–198과 대조. 소스는 아래 frontend/src 기준 15개, 테스트는 4개다. 서버·DB·의존성 변경 없음.
+- 입력은 [구현명세 §5.4·6](../명세/YT_구현명세.md), [시안 01~04·05 A](../명세/YT-2_시안.html), [화면계약 §1~6](../명세/화면계약_유튜브재생목록연결.md). 서버 SongRoutes.kt:134–181, PlaylistLinkService.kt:22–30,192–198과 대조. 소스는 아래 frontend/src 기준 15개, 테스트는 4개다. 서버·DB·의존성 변경 없음.
 
 ### 파일별 변경과 문자열
 
@@ -83,7 +85,7 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 ```
 
 - 로컬 server.js가 제공한 dist를 Playwright Chromium에서 실제 클릭·키 입력으로 확인했다. 앱 API·계정·외부 이동은 모의 응답이다. 390·768·1150·1280px 공통 검사와 01~05, 390×420 다크·404, 768×360 메뉴, 한도 20−12=8, 0곡·중복 제출·늦은 응답, 취소·뒤로가기·하위 Esc, linked만 증가·실패 보존, 6종 상태·간격 내 200·404, A→B 및 해제 후 응답, 공유 취소·실패와 두 확정, 검색 공백·한글·특수문자·결과 있음/없음/부분 실패·새 탭 검사. 별도 `node /tmp/yt2-local.cjs` 종료 0(`/tmp/yt2-local.log`). 390px Pro PLAYER에서 기존 재즈 선택·체크·제출·닫기·폴더 선택·목록 외부 열기 조작. Free 안내와 영상 없는 단일 곡 버튼 없음, cat-1·keepLinked:true 1회, 클릭한 뒤 PL1 외부 요청 1회, pageerror 0.
-- [시안·로컬 같은 폭 대조판](../test-results/layout-shots/yt2-review.html)과 `test-results/layout-shots/yt2-{폭}-{01,02,02-confirm,03,04,05}[-ref].png` 및 404·dark·short·pro는 Mac 로컬 증거이며 Git 제외다. `node /tmp/yt2-review.cjs`로 시안 캡처와 비교판 생성, 이미지 52개 누락 0. 구현자 육안 검토에서 폴더 EDIT 옆 ⋯와 메뉴, 선택기 아래 사유·해제, 공개 행 아래 두 문장, 결과 숫자 열, 검색 입력 바로 아래 링크 확인. 시안은 검토용 모음, 제품은 기존 창·분류 기본값과 실제 화면 맥락을 유지하고 테스트 데이터가 다르다. 짧은 창의 긴 안내는 본문 스크롤로 제출까지 도달한다. 미리보기 후 연결 3회, 폴더 확인 2회·해제 3회, 공개 확정 2회. Q1~Q13·F1~F5 사용자 판정 대기, 자체 채점하지 않았다.
+- [시안·로컬 같은 폭 대조판](../../test-results/layout-shots/yt2-review.html)과 `test-results/layout-shots/yt2-{폭}-{01,02,02-confirm,03,04,05}[-ref].png` 및 404·dark·short·pro는 Mac 로컬 증거이며 Git 제외다. `node /tmp/yt2-review.cjs`로 시안 캡처와 비교판 생성, 이미지 52개 누락 0. 구현자 육안 검토에서 폴더 EDIT 옆 ⋯와 메뉴, 선택기 아래 사유·해제, 공개 행 아래 두 문장, 결과 숫자 열, 검색 입력 바로 아래 링크 확인. 시안은 검토용 모음, 제품은 기존 창·분류 기본값과 실제 화면 맥락을 유지하고 테스트 데이터가 다르다. 짧은 창의 긴 안내는 본문 스크롤로 제출까지 도달한다. 미리보기 후 연결 3회, 폴더 확인 2회·해제 3회, 공개 확정 2회. Q1~Q13·F1~F5 사용자 판정 대기, 자체 채점하지 않았다.
 - 미실행 범위는 실계정 YouTube·실서버·실기기·전체 회귀·Git 게시·CI·배포·YT-3·4. YT-1 서버 선행 필요. 서버 확인 사이 공개 경합과 운영 기한은 위 YT-1 제한을 따른다.
 
 ## 다음 행동 — YT-2 주니어 4단계 (중간 step 끝)
@@ -92,12 +94,12 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 
 ## YT-2 주니어 4단계 · 2026-12-26 Mac
 
-- 03 공개 경고의 줄바꿈·글자색·단어 끊김 3건만 수정(ko·en·ja 문자열, `Community.module.css`). 전체 회귀 Node 677·Kotlin 성공·E2E 1,832 통과, 수정 뒤 영향 E2E 294 통과. 상세·PR·CI는 [결과](결과/YT-2.md).
+- 03 공개 경고의 줄바꿈·글자색·단어 끊김 3건만 수정(ko·en·ja 문자열, `Community.module.css`). 전체 회귀 Node 677·Kotlin 성공·E2E 1,832 통과, 수정 뒤 영향 E2E 294 통과. 상세·PR·CI는 [결과](../결과/YT-2.md).
 - 다음: PR 머지 → YT-3 명세(시니어). YT-1 운영 배포 전후 21일 기한을 확인한다. Q1~Q13·F1~F5 사용자 판정 대기.
 
 ## YT-2 3-P · 2026-12-26 Mac 시니어(Claude)
 
-- PR #186 Codex P2 타당, 수정 완료(미커밋, 기준 head `f9c1a963`). 변경: `frontend/src/components/practice/usePlaylistLinks.tsx`, `test/e2e/layout/playlist-links.spec.js`(6건 추가, 해제·계정 전환 시험의 단언 보강). 내용·검증은 [결과 §결함](결과/YT-2.md).
+- PR #186 Codex P2 타당, 수정 완료(미커밋, 기준 head `f9c1a963`). 변경: `frontend/src/components/practice/usePlaylistLinks.tsx`, `test/e2e/layout/playlist-links.spec.js`(6건 추가, 해제·계정 전환 시험의 단언 보강). 내용·검증은 [결과 §결함](../결과/YT-2.md).
 
 ### 다음 행동 — YT-2 주니어 4단계 (재게시)
 
@@ -107,7 +109,7 @@ LAYOUT_SHOTS=1 npx playwright test layout/playlist-links layout/profile.spec.js 
 
 ## YT-2 주니어 4단계 (재게시) · 2026-12-26 Mac
 
-- 3-P 수정 검토(추가 수정 없음). 전체 회귀 Node 677·E2E 1,838 통과(Kotlin 제외). PR #186 갱신, CI·리뷰 결과는 [결과](결과/YT-2.md).
+- 3-P 수정 검토(추가 수정 없음). 전체 회귀 Node 677·E2E 1,838 통과(Kotlin 제외). PR #186 갱신, CI·리뷰 결과는 [결과](../결과/YT-2.md).
 - 다음: PR #186 머지·main 동기화 → YT-3 명세(시니어). YT-1 운영 배포 후 21일 기한 확인.
 
 ## 배포 기한 (YT-3a 연결 만료)
@@ -123,7 +125,7 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 ## YT-3 명세 · 2026-12-26 Mac 시니어(Claude)
 
 - `gh pr view 186` MERGED(`f2df67b7`) 확인 → `git switch main` → `git pull --ff-only` → `git switch -c step/YT-3`. gh 계정 choise-hun.
-- [구현 명세](명세/YT-3_구현명세.md), [화면계약](명세/화면계약_곡정보_연결만료.md), [시안](명세/YT-3_시안.html) 작성. 상위 명세 §7에 연결 한 줄 추가. **명세 작성 당시 모두 승인 대기·미커밋이었다.** 제품 코드·테스트·운영 데이터는 바꾸지 않았다.
+- [구현 명세](../명세/YT-3_구현명세.md), [화면계약](../명세/화면계약_곡정보_연결만료.md), [시안](../명세/YT-3_시안.html) 작성. 상위 명세 §7에 연결 한 줄 추가. **명세 작성 당시 모두 승인 대기·미커밋이었다.** 제품 코드·테스트·운영 데이터는 바꾸지 않았다.
 - 공식 문서로 30일 규정을 확인했다(명세 §2.1). 재생목록의 영상 수도 대상이라 `last_item_count`를 함께 다룬다. 다음 마이그레이션은 V29(3a), V30(3b)이다.
 - 상위 명세 §7과 다르게 제안한 것: 지우는 기준 29일 → 28일, 읽기 시도 시각 추가, 만료된 연결을 지우지 않고 안내로 남김(명세 D2·D3).
 - 시안은 Chromium 1150·390px·다크에서 열어 입력·취소·비우기·A/B 전환·다시 연결을 조작했다. 가로 넘침·스크립트 오류 없음. 제품 화면 검증이 아니다.
@@ -131,12 +133,12 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 | Step | 입력 | 결과 | 완료 기준 | 권장 effort | 상태 |
 | --- | --- | --- | --- | --- | --- |
 | YT-3a 연결 만료 | 명세 §3·§5, 화면계약 §4 | 결과/YT-3a.md | E1~E15, **2027-01-16까지 운영 배포** | high | PR #187 머지·운영 배포 완료 |
-| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | PR #188 머지·운영 배포 완료([결과](결과/YT-3b.md)) |
-| YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 4단계 전체 회귀 통과·게시([결과](결과/YT-3c.md)) |
+| YT-3b 값 구분(서버) | 명세 §4, 결과/YT-3a.md | 결과/YT-3b.md | V1~V15 | high | PR #188 머지·운영 배포 완료([결과](../결과/YT-3b.md)) |
+| YT-3c 화면 | 화면계약·시안, 결과/YT-3b.md | 결과/YT-3c.md | layout·E2E·로컬 조작, 전체 회귀 1회 | medium | 4단계 전체 회귀 통과·게시([결과](../결과/YT-3c.md)) |
 
 ## YT-3a 연결 만료 · 2026-12-26 Mac 시니어(Codex)
 
-- 사용자 지시로 D1~D9 추천안 전부 승인. [구현 명세 §1](명세/YT-3_구현명세.md)과 [화면계약 §5](명세/화면계약_곡정보_연결만료.md)에 먼저 반영했다. 범위는 §3과 끊긴 연결 화면뿐이다. 목표는 21일 재조회, 28일 기록 정리, 안내 유지와 재연결이다.
+- 사용자 지시로 D1~D9 추천안 전부 승인. [구현 명세 §1](../명세/YT-3_구현명세.md)과 [화면계약 §5](../명세/화면계약_곡정보_연결만료.md)에 먼저 반영했다. 범위는 §3과 끊긴 연결 화면뿐이다. 목표는 21일 재조회, 28일 기록 정리, 안내 유지와 재연결이다.
 - 착수 시 `step/YT-3` HEAD `f2df67b7`, gh 활성 계정 `choise-hun`, 미커밋 문서 6개. V28이 마지막임을 실제 경로에서 확인했다. `gcloud scheduler jobs describe ulevelp-video-titles-refresh --project ulevelp --location asia-northeast3 --format='value(attemptDeadline,state)'` 결과 `180s ENABLED`. 운영 변경 없음.
 - 기존 6개 중 위 두 문서와 이 진행 파일만 갱신했다. `명세/YT-3_시안.html`, `명세/YT_구현명세.md`, `인수인계_메모.md`의 기존 변경은 그대로다. 이전 승인 대기 표기는 명세 작성 시점 기록이다.
 
@@ -196,7 +198,7 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 
 - 문서 6개와 시니어 변경 18개(총 24개), staged 없음을 확인했다. 백엔드 소스·시험은 Kotlin 174건 결과보다 뒤에 바뀌지 않았다.
 - 버튼 글자색 변경 뒤 `layout/playlist-links` 전체를 다시 실행해 32/32, `design_rules` 12/12, `npm run build` 성공. 제품·시험 수정 없음. 전체 회귀 미실행(YT-3c 끝).
-- [결과](결과/YT-3a.md). PR #187 head `ab91245` CI 성공. Codex P2 1건 타당·미반영(스레드에 답글, 미해결).
+- [결과](../결과/YT-3a.md). PR #187 head `ab91245` CI 성공. Codex P2 1건 타당·미반영(스레드에 답글, 미해결).
 - 다음: **시니어 3-P** — `PlaylistLinkService.refreshExpiring`·`claimRefresh`에서 시작 못 한 연결이 다음 실행에 우선되도록 수정. 회귀 시험: 같은 배치의 첫 연결이 예산을 다 써도 다음 날 나머지가 먼저 읽힌다. E6(중복 실행 시 misses 1회)·E11(probe 실패 연결이 앞자리 독점 금지) 유지. 그 뒤 주니어 4단계 재게시.
 
 ## YT-3a 3-P · 2026-12-26 Mac 시니어(Claude)
@@ -228,7 +230,7 @@ PR #185의 main CI는 E2E 샤드 16번 실패로 배포가 건너뛰어졌고, #
 
 ### 착수 근거와 범위
 
-- 사용자 지시 및 [명세 §4.1~§4.6](명세/YT-3_구현명세.md)·[YT-3a 결과](결과/YT-3a.md). 최초 `step/YT-3` clean, `gh api user` choise-hun. [PR #187](https://github.com/choise-hun/doloop/pull/187) MERGED, main CI 51905353349·[배포 51905908048](https://github.com/choise-hun/doloop/actions/runs/51905908048) 성공. Cloud Run 서비스 조회로 `ulevelp-00077-z8x` 트래픽 100%, 해당 리비전 로그로 Flyway V29 성공 확인. 다음 정기 cron 200·links는 아직 미확인. `git switch main` → `git pull --ff-only` → `git switch -c step/YT-3b` 기준 `410efaef`.
+- 사용자 지시 및 [명세 §4.1~§4.6](../명세/YT-3_구현명세.md)·[YT-3a 결과](../결과/YT-3a.md). 최초 `step/YT-3` clean, `gh api user` choise-hun. [PR #187](https://github.com/choise-hun/doloop/pull/187) MERGED, main CI 51905353349·[배포 51905908048](https://github.com/choise-hun/doloop/actions/runs/51905908048) 성공. Cloud Run 서비스 조회로 `ulevelp-00077-z8x` 트래픽 100%, 해당 리비전 로그로 Flyway V29 성공 확인. 다음 정기 cron 200·links는 아직 미확인. `git switch main` → `git pull --ff-only` → `git switch -c step/YT-3b` 기준 `410efaef`.
 - 착수 전 [YouTube 정책 III.E.4.c~f](https://developers.google.com/youtube/terms/developer-policies)에서 해당 메타데이터의 보관 한도 30일·갱신 또는 삭제, [공식 비용표](https://developers.google.com/youtube/v3/determine_quota_cost)에서 videos.list 1회 1 unit 확인. oEmbed 적용 여부는 미확인, 같은 경로로 관리. 일일 2,000개 / 50개 = 최대 40 units(제목 작업만).
 - 운영 DB 읽기 전용 JDBC 트랜잭션 `SELECT count(DISTINCT video_id) FROM songs` 결과 **191**. 3b 배포 전 기준으로 곡 영상 전체가 대상이면 4회·4 units·1일 분량. 실제 대상은 캐시 누락·경과 시점, 곡 밖 캐시, 조회 실패·시간 제한에 따라 다르다. 운영 변경 없음.
 
@@ -279,7 +281,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ### 4단계 — 2026-12-26 Mac 주니어(Claude)
 
 - 시니어 시험 사본 `/tmp/yt3b-target.U37gVL`의 `src`·Gradle 입력이 작업 트리와 같고(`diff -rq`) XML 11개 139 통과·실패 0이라 다시 실행하지 않았다. `git diff --check` 통과. 제품 diff를 명세 §4와 대조했고 고친 코드는 없다.
-- [결과/YT-3b.md](결과/YT-3b.md) 작성, 인수인계 갱신(#187 머지·V29 반영). PR·CI·리뷰는 결과 파일에 적는다.
+- [결과/YT-3b.md](../결과/YT-3b.md) 작성, 인수인계 갱신(#187 머지·V29 반영). PR·CI·리뷰는 결과 파일에 적는다.
 - [PR #188](https://github.com/choise-hun/doloop/pull/188) head `6d44f14`: CI 6/6 통과, Codex 지적 0건. 다음: 사용자 머지 → 배포·V30·트래픽·정기 cron 확인 → `main` 동기화 → YT-3c.
 
 ## YT-3c — 2026-12-26 Mac 시니어(Codex) 곡 정보 화면
@@ -306,7 +308,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 - npm run build 종료 0 (tsc --noEmit && vite build), dist/index.html 및 dist/assets/index-BDZULYxE.js 안 songArtistInput 확인. Vite CJS·config.js·큰 청크 경고. 타입 선언 위치 정리 후 재빌드도 동일 JS 파일명. /tmp/yt3c-build-reviewed.log
 - node --test test/lb2_smart_paste.test.js test/i18n.test.js 종료 0, 19/19, skip 0. /tmp/yt3c-node-reviewed.log
 - LAYOUT_SHOTS=1 npx playwright test test/e2e/layout/yt3c.spec.js test/e2e/layout/practice.spec.js test/e2e/layout/practice-lb2.spec.js test/e2e/global-nav.spec.js test/e2e/trails-songs.spec.js -g 'YT-3c|SL1-0[12]|PX1-T1|아티스트|UR2S-0[345789]|DP2-(S1|S7|L1)' --workers=4 종료 0, 25/25 (신규 11·기존 14), /tmp/yt3c-finalpw.log. 13상태 합산 배치 실패 0, 중복 포함 경고 247 (G5b 다크 시간·반복 수 색 2, G7b 기존 작은 컨트롤·푸터 등 권장 높이 44, G8 간격 201). 새 예외·known 없음.
-- PORT=3127 node server.js + node /tmp/yt3c-local.cjs 종료 0. 로컬 Chromium·모의 인증/API, 실제 제품 조작. 메뉴→입력→Enter, EDIT→곡→비움→저장, 요청 {artist:'Jimi Hendrix'}와 {artist:''}, 채널 복귀 확인. 서버 종료. node /tmp/yt3c-review.cjs로 [4폭 시안 대조판](../test-results/layout-shots/yt3c-review.html) 생성. test-results/layout-shots/yt3c-{390,768,1150,1280}-{player,dialog,groups}[-ref].png, yt3c-390-dialog-dark.png, yt3c-local-{menu,input,saved,dialog}.png는 로컬 Git 제외. 좁은 폭 채널 묶음 두 줄, 제목 아래 줄·입력 양끝·수정 창 채널·푸터 확인. 선택 목록은 전체 페이지 촬영 시 닫혀 뷰포트로 촬영.
+- PORT=3127 node server.js + node /tmp/yt3c-local.cjs 종료 0. 로컬 Chromium·모의 인증/API, 실제 제품 조작. 메뉴→입력→Enter, EDIT→곡→비움→저장, 요청 {artist:'Jimi Hendrix'}와 {artist:''}, 채널 복귀 확인. 서버 종료. node /tmp/yt3c-review.cjs로 [4폭 시안 대조판](../../test-results/layout-shots/yt3c-review.html) 생성. test-results/layout-shots/yt3c-{390,768,1150,1280}-{player,dialog,groups}[-ref].png, yt3c-390-dialog-dark.png, yt3c-local-{menu,input,saved,dialog}.png는 로컬 Git 제외. 좁은 폭 채널 묶음 두 줄, 제목 아래 줄·입력 양끝·수정 창 채널·푸터 확인. 선택 목록은 전체 페이지 촬영 시 닫혀 뷰포트로 촬영.
 - F1 줄과 ⋯ 메뉴, EDIT에서 곡 선택 확인. F2 읽기 전용→성공 갱신·실패 문구와 입력 보존. F3 Esc 요청 없음, 비우면 채널 복귀. F4 직접 줄→Enter 2회, ⋯→수정→Enter 3회, EDIT→곡→저장 3회(입력 제외). F5 채널·아티스트 없음, 지연·중복, 500 재시도, 403 입력 유지, 768×600 저장 노출, A→B 지연 성공·실패 무시, 위치 저장 경합 확인. Q1~Q13·F1~F5 최종 사용자 판정은 대기.
 - git diff --check 통과. step/YT-3c 기준 ad6a02eb, 제품 8·시험 2·진행 1 전부 미커밋, 신규 spec 미추적, staged 없음. 서버·DB·API 변경, YT-4·일괄 변경·제목 되돌리기 없음. 실기기·실서비스 조작·전체 회귀·YT-3c 커밋·push·PR·머지·배포 미실행. RemoteBuild project doloop verify는 Node 전체를 포함하여 이번 타깃 전용 범위에서 제외.
 
@@ -317,14 +319,14 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ### 4단계 — 2026-12-26 Mac 주니어(Claude)
 
 - 첫 전체 회귀에서 Node 4건(인라인 `style={{`)·E2E 3건(1920 폭 첫 화면 넘침)이 실패해 `PracticePage.tsx`·`PracticePage.module.css`를 고쳤다(계약·문구 변경 없음).
-- 최종: Node 678 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,856 통과. 상세와 PR·CI·리뷰는 [결과/YT-3c.md](결과/YT-3c.md).
+- 최종: Node 678 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,856 통과. 상세와 PR·CI·리뷰는 [결과/YT-3c.md](../결과/YT-3c.md).
 - 다음: 사용자 머지 → 배포·트래픽·정기 cron(12/27 00:15 KST) 확인 → YT-4 별도 명세(시니어).
 
 ## YT-4 명세 — 2026-12-26 Mac 시니어(Claude), D1~D6 승인
 
 - `gh pr view 189` MERGED(16:28 KST, `98108e4d`), gh 활성 계정 choise-hun. `git switch main` → `git pull --ff-only` → `git switch -c step/YT-4`. 열린 PR 0건.
 - #189 main CI [51915596851](https://github.com/choise-hun/doloop/actions/runs/51915596851)·[자동 배포 51916338276](https://github.com/choise-hun/doloop/actions/runs/51916338276) 성공(SHA 일치), `ulevelp-00079-zc6` 트래픽 100%. 정기 cron은 12/27 00:15 KST라 아직 시각 전.
-- 산출물: [구현 명세](명세/YT-4_구현명세.md) · [화면계약](명세/화면계약_곡목록정렬.md) · [시안](명세/YT-4_시안.html). 모두 미커밋.
+- 산출물: [구현 명세](../명세/YT-4_구현명세.md) · [화면계약](../명세/화면계약_곡목록정렬.md) · [시안](../명세/YT-4_시안.html). 모두 미커밋.
 - 판정: `SongDto.lastDate`·`totalSeconds`로 서버·DB·API 변경 없이 된다. 단 `lastDate`는 곡 추가만 해도(0초 저장) 오늘로 바뀌므로 "아직 안 한 곡"은 `totalSeconds` 0으로 가린다(명세 §2.2).
 - 시안 확인: Chromium 390·1150px 라이트, 390px 다크에서 정렬·거르기·폴더별 기억·빈 상태·A/B 전환 조작, 가로 넘침·스크립트 오류 0. 제품 코드·시험·빌드·커밋·push·PR 없음.
 
@@ -383,7 +385,7 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 ## YT-4 4단계 — 2026-12-26 Mac 주니어(Claude)
 
 - 시작 확인: 인계 14개·HEAD·origin/main `98108e4d`·gh choise-hun 일치, 열린 PR 0건. 승인 D1~D6과 §3.4·§3.5를 코드·시험과 대조했고 제품 수정은 없다.
-- 전체 회귀 1회: Node 682 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,877 통과. 로컬 390·1280px 조작 확인. 상세와 PR·CI·리뷰는 [결과/YT-4.md](결과/YT-4.md). [PR #190](https://github.com/choise-hun/doloop/pull/190) 제품 head `13a61277` CI 통과, Codex 지적 0건.
+- 전체 회귀 1회: Node 682 통과·5 건너뜀·실패 0, Kotlin 558 통과, E2E 1,877 통과. 로컬 390·1280px 조작 확인. 상세와 PR·CI·리뷰는 [결과/YT-4.md](../결과/YT-4.md). [PR #190](https://github.com/choise-hun/doloop/pull/190) 제품 head `13a61277` CI 통과, Codex 지적 0건.
 - **완료 이동 보류:** 구현 Step은 모두 끝났지만 첫 정기 cron(12/27 00:15 KST)의 200·`links`를 아직 볼 수 없다. 만료 처리(YT-3a)가 운영에서 도는 증거이므로 확인 전에는 이 파일을 `완료/`로 옮기지 않는다.
 
 ### 다음 행동 — YT 마감 확인
@@ -391,3 +393,9 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 1. 사용자 PR 머지 → main CI·자동 배포 성공, 새 리비전 트래픽 100% 확인.
 2. 12/27 00:15 KST 이후 `video-titles-refresh` 200과 `links` 응답을 확인해 여기에 적는다.
 3. 둘 다 정상이면 `git mv`로 이 파일을 `완료/`로 옮기고 완료 줄과 인수인계 메모를 맞춘다. cron이 실패하면 원인 판정을 시니어에게 인계한다.
+
+## YT 마감 확인 — 2026-12-27 Mac 주니어(Claude)
+
+- PR #190 머지(`f1dd114d`)와 배포 `ulevelp-00080-wj4` 뒤, PR #191(AK-3) 머지(`32b98dd9`)로 다시 자동 배포되어 cron은 `ulevelp-00081-588`(트래픽 100%, YT-4 포함)에서 돌았다.
+- 12/27 00:15:02 KST `video-titles-refresh` 200, `links=LinkRefresh(due=0, refreshed=0, failed=0)`. `failed:`·ERROR·5xx 로그 0건. 상세는 [결과/YT-4.md](../결과/YT-4.md)의 "정기 cron 확인".
+- 기준 충족으로 이 파일을 `완료/`로 옮겼다. 갱신 대상이 있는 실행은 아직 없어 계획 §4에 남겼다. 다음 행동 없음.

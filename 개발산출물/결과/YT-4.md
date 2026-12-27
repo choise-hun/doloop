@@ -63,3 +63,18 @@ Q1~Q13·F1~F5의 **사용자 판정은 대기**다.
 ## 머지 뒤 할 일
 
 머지가 곧 배포다. 배포 run 성공과 새 리비전 트래픽 100%, 12/27 00:15 KST 이후 cron의 200·`links`를 확인한 뒤 진행 파일을 `완료/`로 옮긴다.
+
+## 정기 cron 확인 (2026-12-27)
+
+12/27 17시대(KST)에 `gcloud`로 읽기만 했다. 수동 실행과 설정 변경은 없다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 리비전 | `ulevelp-00081-588` 트래픽 100%. PR #190 배포(`00080-wj4`) 뒤 PR #191(AK-3, `32b98dd9`) 머지로 바뀌었다. YT-4 커밋을 포함하고, [배포 run 51926152289](https://github.com/choise-hun/doloop/actions/runs/51926152289) 성공, 이미지 digest `62abea31…` 일치 |
+| 스케줄러 | `ulevelp-video-titles-refresh` 00:15:02 KST 실행, HTTP 200, `ENABLED`, 다음 실행 12/28 00:15 KST |
+| 요청 | `POST /internal/cron/video-titles-refresh` 200, 0.63초 |
+| `links` | `LinkRefresh(due=0, refreshed=0, failed=0)`, `deferred=0`, `LinkCleanup(expired=0, removedItems=0)` |
+| `titles` | `scanned=12, updated=12, markedUnavailable=0, failedBatches=0` |
+| 오류 로그 | 00:00 KST 이후 확인 시점까지 `failed:`·ERROR·5xx 0건 |
+
+`due=0`은 정상이다. 마지막 확인 뒤 21일이 지난 연결만 대상인데 연결 기능은 12/26에 배포됐다. 따라서 이번 실행은 정기 작업이 오류 없이 도는 것까지만 보여 준다. 실제 연결을 다시 읽거나(가장 이른 날 2027-01-16) 만료시키는(28일, 2027-01-23) 운영 동작은 미확인이며 [계획 §4](../../계획/상용_서비스_계획.md#4-유지보수외부-확인-대기-목록)에 남겼다.
