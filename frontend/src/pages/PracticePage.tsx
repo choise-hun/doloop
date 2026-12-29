@@ -79,7 +79,8 @@ export function round1(x: number): number {
 
 function normalizePlaybackRate(value: number | undefined): number {
   const rate = Number(value);
-  return RATES.includes(rate) ? rate : 1;
+  // 직접 입력한 배속도 복원한다. 범위는 서버 저장 계약(0.25~2)과 같다.
+  return rate >= 0.25 && rate <= 2 ? rate : 1;
 }
 
 export function getTodayStr(): string {
@@ -371,7 +372,7 @@ export function PracticePage(): React.ReactElement {
   const [orderSaving, setOrderSaving] = useState(false);
   const [orderErr, setOrderErr] = useState('');
   const videoSheetRef = useRef<HTMLDialogElement>(null);
-  const [videoSheet, setVideoSheet] = useState<'loop' | 'preset' | 'section' | null>(null);
+  const [videoSheet, setVideoSheet] = useState<'loop' | 'rate' | 'preset' | 'section' | null>(null);
   const [markPoint, setMarkPoint] = useState<'a' | 'b' | null>(null);
   const [markError, setMarkError] = useState('');
   const [presetHintOn, setPresetHintOn] = useState(false);
@@ -718,12 +719,12 @@ export function PracticePage(): React.ReactElement {
     }
   };
 
-  const applyPlayerRate = (targetRate: number) => {
+  const applyPlayerRate = (targetRate: number, explicit = false) => {
     if (!playerRef.current || !stRef.current.ready) return;
     try {
       if (
-        typeof playerRef.current.getPlaybackRate === 'function' &&
-        Math.abs(playerRef.current.getPlaybackRate() - targetRate) > 0.001
+        // 빠른 연속 입력에서는 이전 배속 응답보다 마지막 선택을 먼저 보낼 수 있다.
+        explicit || Math.abs(playerRef.current.getPlaybackRate() - targetRate) > 0.001
       ) {
         playerRef.current.setPlaybackRate(targetRate);
       }
@@ -965,6 +966,7 @@ export function PracticePage(): React.ReactElement {
       a: null, b: null, loopOn: false, duration: 0, loops: 0, dirty: false,
     };
     stRef.current = next;
+    setAvailRates([0.25, 0.5, 0.75, 1]);
     setReady(canCue);
     setPlaying(false);
     setSong(null);
@@ -1048,7 +1050,7 @@ export function PracticePage(): React.ReactElement {
   const handleSetRate = (r: number) => {
     stRef.current.rate = r;
     setRateState(r);
-    applyPlayerRate(r);
+    applyPlayerRate(r, true);
     markDirty({ rate: r });
   };
 
@@ -1082,6 +1084,27 @@ export function PracticePage(): React.ReactElement {
     setMarkError('');
     markDirty({ a, b });
     return true;
+  };
+
+  // 첫 클릭은 지연 없이 표시하고, 같은 지점의 연속 클릭만 되돌린다.
+  const setConsolePoint = (point: 'a' | 'b') => {
+    const current = selectionGuard();
+    const cur = stRef.current;
+    const { a, b, loopOn, loops } = cur;
+    if (!setVideoLoopPoint(point)) return;
+    // B 지정 직후 재생 감시기가 먼저 A로 이동하면 연속 클릭 복원이 불가능하다.
+    if (point === 'b') seekGuardUntilRef.current = Math.max(seekGuardUntilRef.current, Date.now() + 400);
+    const applied = { a: cur.a, b: cur.b, loopOn: cur.loopOn };
+    return () => {
+      const now = stRef.current;
+      if (!current() || now.a !== applied.a || now.b !== applied.b || now.loopOn !== applied.loopOn) return;
+      Object.assign(now, { a, b, loopOn, loops });
+      setPointA(a);
+      setPointB(b);
+      setLoopOn(loopOn);
+      setLoops(loops);
+      markDirty({ a, b });
+    };
   };
 
   const closeVideoSheet = () => {
@@ -3064,8 +3087,14 @@ export function PracticePage(): React.ReactElement {
   const sideCells = threeZone && !wide;
   const cells = (
     <PlayerCells
-      loopText={formatPlayerTime(hasBothPoints ? pointB! - pointA! : duration)}
-      playing={playing}
+      key={videoId}
+      loopText={formatPlayerTime(hasBothPoints ? round1(pointB! - pointA!) : duration)}
+      times={{ a: formatPlayerTime(pointA), b: formatPlayerTime(pointB) }}
+      loopOn={loopOn}
+      canLoop={hasBothPoints && ready}
+      onPoint={setConsolePoint}
+      onToggle={handleToggleLoop}
+      onEditRate={() => setVideoSheet('rate')}
       disabled={!videoId}
       stacked={effectiveView === 'score' ? threeZone : sideCells}
       rate={rate}
@@ -3841,6 +3870,29 @@ export function PracticePage(): React.ReactElement {
       {videoSheet === 'section' && tp && (
         <SectionSheet score={tp} dialogRef={videoSheetRef} onClose={closeVideoSheet}
           onNew={() => setSectionDraft(tp.act.draftSection())} onUpdate={updateSection} onDelete={deleteSection} />
+      )}
+      {videoSheet === 'rate' && (
+        <Sheet id="rateSheet" title={t('practice.labSpeed')} closeLabel={t('practice.recPopClose')}
+          onClose={closeVideoSheet} dialogRef={videoSheetRef}>
+          <form className={styles.rateForm} onSubmit={event => {
+            event.preventDefault();
+            const input = event.currentTarget.elements.namedItem('customRate');
+            if (!(input instanceof HTMLInputElement)) return;
+            const value = input.valueAsNumber;
+            if (!availRates.includes(value) || value < 0.25 || value > 2) {
+              input.setCustomValidity(t('practice.supportedRates', { rates: availRates.filter(r => r >= 0.25 && r <= 2).join(', ') }));
+              input.reportValidity();
+              return;
+            }
+            handleSetRate(value);
+            closeVideoSheet();
+          }}>
+            <input id="customRate" type="number" inputMode="decimal" min="0.25" max="2" step="any" required
+              aria-label={t('practice.labSpeed')} defaultValue={rate} autoFocus
+              onFocus={e => e.currentTarget.select()} onInput={e => e.currentTarget.setCustomValidity('')} />
+            <button type="submit" className={controls.primary}>{t('practice.applyRate')}</button>
+          </form>
+        </Sheet>
       )}
       {!tp && videoSheet === 'loop' && (
         <LoopSheet dialogRef={videoSheetRef} a={pointA} b={pointB} format={formatPlayerTime} error={markError}
