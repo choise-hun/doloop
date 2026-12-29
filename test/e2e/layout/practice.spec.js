@@ -2715,3 +2715,13 @@ test('PLAYER 직접 조작 재생 중 B 연속 입력 복원과 속도 드래그
   await expect(page.locator('#rateSheet')).toHaveCount(0);
   await expect(page.locator('#rates')).toHaveAttribute('data-value','0.75');
 });
+
+test('PLAYER 직접 조작 직접 입력 배속 복원, 범위 밖은 1배', async ({ page }) => {
+  await setupConsole(page);
+  for (const [query, want] of [['1.25', 1.25], ['3', 1]]) {
+    await page.goto('/practice.html?v=jNQXAC9IVRw&r=' + query);
+    await expect(page.locator('#seek')).toBeEnabled();
+    await expect(page.locator('#rates')).toHaveAttribute('data-value', String(want));
+    expect(await page.evaluate(() => window.sentRate ?? 1)).toBe(want);
+  }
+});

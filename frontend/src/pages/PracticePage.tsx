@@ -79,7 +79,8 @@ export function round1(x: number): number {
 
 function normalizePlaybackRate(value: number | undefined): number {
   const rate = Number(value);
-  return RATES.includes(rate) ? rate : 1;
+  // 직접 입력한 배속도 복원한다. 범위는 서버 저장 계약(0.25~2)과 같다.
+  return rate >= 0.25 && rate <= 2 ? rate : 1;
 }
 
 export function getTodayStr(): string {
