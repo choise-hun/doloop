@@ -1381,6 +1381,8 @@ export const JA: Record<I18nKey, string> = {
   'practice.takeName': "テイク",
   'practice.cellLoop': '区間',
   'practice.cellLoopAria': '区間 {time}、押して調整',
+  'practice.applyRate': '適用',
+  'practice.supportedRates': '利用可能な再生速度 · {rates}',
   'practice.cellRateAria': '速度 {rate}倍、押すと次の速度',
   'practice.waitKey': '待機 {sec}s',
   'practice.handleA': '区間の開始',

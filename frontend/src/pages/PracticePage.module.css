@@ -1729,3 +1729,20 @@
   align-items: center;
   gap: 4px;
 }
+
+.rateForm {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.rateForm input {
+  min-width: 0;
+  flex: 1;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+}

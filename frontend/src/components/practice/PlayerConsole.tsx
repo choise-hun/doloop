@@ -31,41 +31,120 @@ export function nextRate(rate: number, available: ReadonlyArray<number>): number
   return rate;
 }
 
+// 길게 누른 뒤 발생하는 click과 터치 스크롤 취소를 구분한다.
+function HoldButton({ onHold, onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { onHold: () => void }) {
+  const press = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const suppress = useRef(false);
+  const cancel = () => {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useLayoutEffect(() => {
+    window.addEventListener('blur', cancel);
+    return () => { window.removeEventListener('blur', cancel); cancel(); };
+  }, [props.disabled]);
+  return <button {...props} type="button" aria-haspopup="dialog"
+    onPointerDown={e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      cancel();
+      suppress.current = false;
+      const target = e.currentTarget;
+      target.setPointerCapture(e.pointerId);
+      press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: window.setTimeout(() => {
+        suppress.current = true;
+        cancel();
+        onHold();
+      }, 500) };
+    }}
+    onPointerMove={e => {
+      const p = press.current;
+      if (p?.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) {
+        suppress.current = true;
+        cancel();
+      }
+    }}
+    onPointerCancel={cancel} onLostPointerCapture={cancel} onPointerUp={cancel}
+    onBlur={cancel}
+    onContextMenu={e => e.preventDefault()}
+    onKeyDown={e => {
+      if (e.key === 'F2' || (e.altKey && e.key === 'Enter')) { e.preventDefault(); onHold(); }
+    }}
+    onClick={e => { if (!suppress.current || e.detail === 0) onClick?.(e); }} />;
+}
+
+type Endpoint = 'a' | 'b';
+
 export interface PlayerCellsProps {
   loopText: string;
-  playing: boolean;
+  times: Record<Endpoint, string>;
+  loopOn: boolean;
+  canLoop: boolean;
   disabled: boolean;
-  /** 3구역의 오른쪽 칸: 세로로 쌓는다 */
   stacked: boolean;
   rate: number;
   availRates: ReadonlyArray<number>;
   loops: number;
   countdownSec: number | null;
   onLoop: () => void;
+  onPoint: (point: Endpoint) => (() => void) | undefined;
+  onToggle: () => void;
   onRate: (rate: number) => void;
+  onEditRate: () => void;
 }
 
-export function PlayerCells({ loopText, playing, disabled, stacked, rate, availRates, loops, countdownSec, onLoop, onRate }: PlayerCellsProps): React.ReactElement {
+export function PlayerCells(p: PlayerCellsProps): React.ReactElement {
+  const { loopText, disabled, stacked, rate, availRates, loops, countdownSec, onLoop, onRate } = p;
   const rateText = rate === 1 ? '1.0' : String(rate);
+  const last = useRef<{ point: Endpoint; at: number; undo?: () => void } | null>(null);
+  const open = () => { last.current = null; onLoop(); };
+  const setPoint = (point: Endpoint, e: React.MouseEvent) => {
+    const prev = last.current;
+    if (prev?.point === point && (e.detail > 1 || performance.now() - prev.at < 350)) {
+      prev.undo?.();
+      open();
+      return;
+    }
+    last.current = { point, at: performance.now(), undo: p.onPoint(point) };
+  };
   return (
     <div className={styles.cells} id="playerCells" data-stack={stacked || undefined} data-align-group="player-top:top@1000">
-      <button type="button" className={styles.cell} id="loopCell" disabled={disabled}
-        aria-label={t('practice.cellLoopAria', { time: loopText })} onClick={onLoop}>
-        <small>{t('practice.cellLoop')}</small>
-        <b data-live={playing || undefined} data-long={loopText.length > 4 || undefined}>{loopText}</b>
-      </button>
-      <button type="button" className={styles.cell} id="rates" data-value={rate} disabled={disabled}
-        aria-label={t('practice.cellRateAria', { rate: rateText })} onClick={() => onRate(nextRate(rate, availRates))}>
-        <small>{t('practice.labSpeed')}</small>
-        <b data-live={rate !== 1 || undefined}>{rateText}<span>×</span></b>
-        <span className={styles.ticks} aria-hidden="true">
-          {RATE_CYCLE.map((r) => <i key={r} data-on={r === rate || undefined} />)}
-        </span>
-      </button>
-      <div className={styles.cell} id="loopCount">
-        <small>{countdownSec != null ? t('practice.waitKey', { sec: countdownSec }) : t('practice.btnLoop')}</small>
-        <b data-live={playing || countdownSec != null || undefined} data-long={loops > 99 || undefined}>×{loops}</b>
+      <div className={styles.rangeCell} data-wide-time={Math.max(p.times.a.length, p.times.b.length) >= 5 || undefined}>
+        <button type="button" id="loopCell" disabled={disabled} aria-haspopup="dialog"
+          aria-label={t('practice.cellLoopAria', { time: loopText })} onClick={open}>
+          <small>{t('practice.cellLoop')}</small><span>{loopText}</span>
+        </button>
+        {(['a', 'b'] as const).map(point => (
+          <HoldButton key={point} data-point={point} disabled={disabled} data-align-group="player-points:top,bottom"
+            aria-label={point.toUpperCase() + ' ' + p.times[point] + ', ' + t('practice.setNow')}
+            onClick={e => setPoint(point, e)} onHold={open}>
+            <small>{point.toUpperCase()}</small>
+            <strong data-long={p.times[point].length > 5 || undefined}>{p.times[point]}</strong>
+          </HoldButton>
+        ))}
       </div>
+      <div className={styles.rateCell}>
+        <small>{t('practice.labSpeed')}</small>
+        <HoldButton id="rates" data-value={rate} disabled={disabled}
+          aria-label={t('practice.cellRateAria', { rate: rateText })} onHold={p.onEditRate}
+          onClick={() => onRate(nextRate(rate, availRates))}>
+          <b data-live={rate !== 1 || undefined}>{rateText}<span>×</span></b>
+        </HoldButton>
+        <div className={styles.rateBars}>
+          {[...RATE_CYCLE].reverse().map(r => (
+            <HoldButton key={r} data-rate={r} data-align-group="player-rates:top,bottom"
+              aria-label={t('practice.labSpeed') + ' ' + r + '×'} aria-pressed={r === rate}
+              disabled={disabled} aria-disabled={!availRates.includes(r) || undefined}
+              onClick={() => { if (availRates.includes(r)) onRate(r); }} onHold={p.onEditRate}>
+              <i data-on={r === rate || undefined} />
+            </HoldButton>
+          ))}
+        </div>
+      </div>
+      <button type="button" className={styles.cell} id="loopCount" disabled={!p.canLoop || disabled}
+        aria-pressed={p.loopOn} aria-label={t('practice.loopMenu') + ' ×' + loops} onClick={p.onToggle}>
+        <small>{countdownSec != null ? t('practice.waitKey', { sec: countdownSec }) : t('practice.btnLoop')}</small>
+        <b data-live={p.loopOn || undefined} data-long={loops > 99 || undefined}>×{loops}</b>
+      </button>
     </div>
   );
 }

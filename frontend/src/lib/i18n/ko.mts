@@ -1397,6 +1397,8 @@ export const KO = {
   'practice.takeName': "테이크",
   'practice.cellLoop': '구간',
   'practice.cellLoopAria': '구간 {time}, 눌러서 다듬기',
+  'practice.applyRate': '적용',
+  'practice.supportedRates': '지원하는 배속 · {rates}',
   'practice.cellRateAria': '속도 {rate}배, 누르면 다음 속도',
   'practice.waitKey': '대기 {sec}s',
   'practice.handleA': '구간 시작',

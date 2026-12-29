@@ -445,8 +445,8 @@ test('DC-2a 계기판 속도와 프리셋 저장 버튼 (1280)', async ({ page }
   const tk = await ds23Tokens(page);
   await expect(page.locator('#playerCells > *')).toHaveCount(3);
   await expect(page.locator('button#rates')).toHaveAttribute('data-value', '0.75');
-  await expect(page.locator('#rates i')).toHaveCount(4);
-  await expect(page.locator('#rates i[data-on]')).toHaveCount(1);
+  await expect(page.locator('#playerCells [data-rate] i')).toHaveCount(4);
+  await expect(page.locator('#playerCells [data-rate] i[data-on]')).toHaveCount(1);
   await expect(page.locator('#saveBtn')).toHaveCount(0);
   await page.locator('#presetSelect').click();
   const save = page.locator('#btnSavePreset');
@@ -2329,7 +2329,9 @@ async function setupConsole(page, count = 2, song = SONG_0) {
       queueMicrotask(() => opts.events.onReady());
       return {
         getCurrentTime: () => window.position, getDuration: () => 100,
-        getAvailablePlaybackRates: () => [1, 0.75, 0.5, 0.25], setPlaybackRate() {},
+        getAvailablePlaybackRates: () => [1.25, 1, 0.75, 0.5, 0.25],
+        getPlaybackRate: () => 1, // 마지막 응답이 늦게 오는 플레이어
+        setPlaybackRate(r) { window.sentRate = r; },
         seekTo(t) { window.position = t; }, destroy() {},
         playVideo() { opts.events.onStateChange({ data: 1 }); },
         pauseVideo() { opts.events.onStateChange({ data: 2 }); }
@@ -2617,3 +2619,99 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => window.trackStops)).toBe(3);
   });
 }
+
+for (const width of [390, 768, 1150, 1280]) {
+  test(`PLAYER 직접 조작 배치 ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await setupConsole(page);
+    await page.goto('/practice.html?v=jNQXAC9IVRw');
+    await expect(page.locator('#seek')).toBeEnabled();
+    const points = page.locator('#playerCells [data-point]');
+    const rates = page.locator('#playerCells [data-rate]');
+    await expect(points).toHaveCount(2, { timeout: 2000 });
+    await expect(rates).toHaveCount(4);
+    expect(await rates.evaluateAll(es => es.map(e => [e.dataset.rate, e.innerText.trim()]))).toEqual(
+      ['0.25', '0.5', '0.75', '1'].map(r => [r, '']));
+    for (const group of [points, rates]) {
+      const boxes = await group.evaluateAll(es => es.map(e => e.getBoundingClientRect().toJSON()));
+      for (const [i, box] of boxes.entries()) {
+        expect(box.top).toBeCloseTo(boxes[0].top);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        if (i) expect(box.left).toBeGreaterThanOrEqual(boxes[i-1].right - 0.1);
+      }
+    }
+    expect((await rates.first().locator('i').boundingBox()).width).toBeGreaterThan(12);
+    if (process.env.LAYOUT_SHOTS) await page.locator('#playerCells').screenshot({ path: 'test-results/player-cells/' + width + '.png' });
+  });
+}
+
+test('PLAYER 직접 조작 즉시 지정, 연속 복원, 길게 누르기, 속도와 반복', async ({ page }) => {
+  await setupConsole(page);
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  await expect(page.locator('#seek')).toBeEnabled();
+  const a = page.locator('[data-point="a"]'), b = page.locator('[data-point="b"]');
+  await page.evaluate(() => { window.position = 14; });
+  await a.click();
+  await expect(a).toContainText('0:14');
+  await page.evaluate(() => { window.position = 22; });
+  await b.click();
+  await expect(b).toContainText('0:22');
+  await expect(page.locator('#loopCell')).toContainText('0:08');
+  const toggle = page.locator('#loopCount');
+  await expect(toggle).toHaveAttribute('aria-pressed','true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(() => { window.position = 16; });
+  await a.dblclick();
+  await expect(page.locator('#aTime')).toHaveText('0:14.0');
+  await page.keyboard.press('Escape');
+  await b.click({ delay: 600 });
+  await expect(page.locator('#bTime')).toHaveText('0:22.0');
+  await page.keyboard.press('Escape');
+  const bars = page.locator('#playerCells [data-rate]');
+  await bars.first().dblclick();
+  await expect(page.locator('#rateSheet')).toHaveCount(0);
+  for (const i of [1, 2, 3]) await bars.nth(i).click();
+  await expect(page.locator('#rates')).toHaveAttribute('data-value','1');
+  expect(await page.evaluate(() => window.sentRate)).toBe(1);
+  await bars.first().click({delay: 600});
+  await expect(page.locator('#rates')).toHaveAttribute('data-value','1');
+  await page.locator('#customRate').fill('0.63');
+  await page.locator('#customRate').press('Enter');
+  await expect(page.locator('#rateSheet')).toBeVisible();
+  await page.locator('#customRate').fill('0.5');
+  await page.locator('#customRate').press('Enter');
+  await expect(page.locator('#rates')).toHaveAttribute('data-value','0.5');
+  await expect(bars.nth(1)).toHaveAttribute('aria-pressed','true');
+  await bars.nth(1).press('F2');
+  await page.locator('#customRate').fill('1.25');
+  await page.locator('#customRate').press('Enter');
+  await expect(page.locator('#rates')).toHaveAttribute('data-value','1.25');
+  expect(await page.evaluate(() => window.sentRate)).toBe(1.25);
+  await expect(page.locator('[data-rate][aria-pressed=true]')).toHaveCount(0);
+});
+
+test('PLAYER 직접 조작 재생 중 B 연속 입력 복원과 속도 드래그 취소', async ({ page }) => {
+  await setupConsole(page);
+  await page.goto('/practice.html?v=jNQXAC9IVRw');
+  await expect(page.locator('#seek')).toBeEnabled();
+  await page.locator('#playBtn').click();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.evaluate(() => { window.position = 26; });
+  const end = page.locator('[data-point="b"]');
+  await end.click();
+  await page.clock.runFor(150);
+  expect(await page.evaluate(() => window.position)).toBe(26);
+  await end.click();
+  await expect(page.locator('#bTime')).toHaveText('0:48.0');
+  await page.keyboard.press('Escape');
+  const bar = page.locator('#playerCells [data-rate]').first();
+  await bar.hover();
+  await page.mouse.down();
+  await page.mouse.move(10, 10);
+  await page.clock.runFor(600);
+  await page.mouse.up();
+  await expect(page.locator('#rateSheet')).toHaveCount(0);
+  await expect(page.locator('#rates')).toHaveAttribute('data-value','0.75');
+});

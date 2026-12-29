@@ -1381,6 +1381,8 @@ export const EN: Record<I18nKey, string> = {
   'practice.takeName': "Take",
   'practice.cellLoop': 'Loop',
   'practice.cellLoopAria': 'Loop {time}, press to adjust',
+  'practice.applyRate': 'Apply',
+  'practice.supportedRates': 'Available speeds · {rates}',
   'practice.cellRateAria': 'Speed {rate}×, press for the next speed',
   'practice.waitKey': 'Wait {sec}s',
   'practice.handleA': 'Loop start',
