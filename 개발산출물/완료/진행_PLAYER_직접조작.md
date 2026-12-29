@@ -1,5 +1,7 @@
 # PLAYER 직접 조작
 
+> **완료 2026-12-29** — 마지막 PR #197
+
 2026-12-29 · 사용자 승인. 기존 YOUTUBE 계기판만 변경. drawyourhtml PLAYER-1141 r29→30, PLAYER-390 r1→2. 기존 악보·API·미추적 HOME 파일 보존.
 
 | 상태 | 폭 | 열과 맞춤 |
@@ -21,3 +23,7 @@
 - ~/Documents/RemoteBuild/project doloop verify 종료 0, 8b0ada044e9a4f2a866b06ac767c36de, 웹 빌드·Node 682 통과, 5 skipped, 실패 0. /tmp/dlp-remote.log.
 - 로컬 node server.js + Chromium 터치 모의 조작 320·390·768·1150·1280에서 배속 더블 탭 후 시트 없음, 길게 누르면 시트, 반복 해제 확인. test-results/player-cells/{폭}.png, screen-{폭}.png, input-{폭}.png. 390·768은 가로 3열, 1150·1280은 세로 3행. 양 끝점·선택 막대·현재 배속 분리 확인. 정적 시안과 달리 길이는 mm:ss 표기, 배속·횟수는 현재 상태에 따름. 사용자 UX 판정 대기.
 - 미실행: 실기기·실제 YouTube 미디어·전체 Playwright 회귀·Doloop Git 게시·배포. 다음은 사용자 게시 승인 후 주니어 4단계. step/HM-3 상태와 PR #196 실제 머지 확인 후 별도 브랜치에서 이번 9개 파일만 처리. HOME_입력중심_* 3개는 제외한다.
+
+## 4단계 (2026-12-29)
+
+위 "Git 게시·전체 회귀 미실행" 기록 이후의 결과는 [결과](../결과/PLAYER_직접조작.md)에 있다.
