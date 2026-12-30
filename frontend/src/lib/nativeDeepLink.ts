@@ -106,6 +106,15 @@ export function initNativeDeepLink(ports: DeepLinkPorts) {
 
   return {
     ready,
+    /** 알림 탭처럼 URL이 없는 이동도 같은 순서로 하나씩 처리한다(M3-1a). */
+    async enqueue(task: () => void | Promise<void>) {
+      await ready.catch(() => undefined);
+      chain = chain.then(async () => {
+        if (disposed) return;
+        try { await task(); } catch { ports.debug?.('queued navigation failed'); }
+      });
+      await chain;
+    },
     async dispose() {
       disposed = true;
       await Promise.all(listeners.map(listener => listener.remove()));

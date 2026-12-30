@@ -4,6 +4,7 @@
 const { test, expect } = require('@playwright/test');
 const { checkLayout, layoutSuite } = require('../support/layout-check');
 const { mockApp, STATES, DEFAULT_ME } = require('../support/mock-app');
+const { nativeApp, REMINDER } = require('../support/native-reminders');
 const { COMMUNITY_FREE_ME, COMMUNITY_PRO_ME, communityRoutes } = require('../support/community-fixtures');
 
 // M1-3c: 유료(Pro) 계정 — /me 티어·잔액 + GET /credits(다음 지급). 무료는 STATES.user(DEFAULT_ME = free)
@@ -1034,6 +1035,8 @@ const ST1_RENDERED = [
     descendantIds: ["hCredits", "creditTier", "creditMsg", "creditTotal", "creditBuckets", "creditNext", "creditExpire"] },
   { renderKey: 'community', targetId: 'community', availability: 'signedIn', kind: 'fixed',
     descendantIds: ["hCommunity", "settingsProfileLink", "commAutosync", "commPracticeLog", "commProNotice", "commNameRequiredNotice", "commErrMsg"] },
+  { renderKey: 'practiceSchedule', targetId: 'practiceSchedule', availability: 'native', kind: 'fixed',
+    descendantIds: ['hPracticeSchedule', 'reminderBasic', 'reminderSwitch', 'reminderStatus'] },
   { renderKey: 'screen', targetId: 'screen', availability: 'always', kind: 'fixed',
     descendantIds: ["hScreen"] },
   { renderKey: 'weekView', targetId: 'weekView', availability: 'always', kind: 'fixed', descendantIds: ['hWeekView'] },
@@ -1615,4 +1618,83 @@ for (const width of [390,768,1150,1280]) test('HM3 W07 appearance '+width, async
   await choice(page,'bars').click();
   await selected(page,'bars');
   if (process.env.LAYOUT_SHOTS) await page.screenshot({path:'test-results/hm3/settings-'+width+'.png',fullPage:true});
+});
+
+// M3-1a 연습 일정(앱 전용): 그룹·편집 화면의 배치 약속. 화면 계약 개발산출물/명세/화면계약_연습일정.md §7
+const REMINDER_EDITOR = '/settings.html?schedule=reminder&id=basic';
+const REMINDER_VIEWS = {
+  scheduleEmpty: ['/settings.html#practiceSchedule', {}],
+  scheduleSet: ['/settings.html#practiceSchedule', { reminder: REMINDER }],
+  scheduleBlocked: ['/settings.html#practiceSchedule', { reminder: { ...REMINDER, weekdays: [1, 2, 3, 4, 5, 6, 7] }, permission: 'denied' }],
+  reminderEdit: [REMINDER_EDITOR, { reminder: REMINDER }],
+  reminderNew: [REMINDER_EDITOR, { permission: 'prompt' }],
+};
+async function openReminderView(page, view, { width, lang = 'ko', dark = false, text200 = false }) {
+  const [url, opts] = REMINDER_VIEWS[view];
+  await page.setViewportSize({ width, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: dark ? 'dark' : 'light' });
+  await nativeApp(page, { ...opts, state: { ...STATES.guest, local: { 'ulp:lang': lang } } });
+  await page.goto(url);
+  if (url === REMINDER_EDITOR) {
+    await page.locator('#reminderTitle').waitFor();
+    await page.locator('details summary').last().click();
+  } else await expect(page.locator('#practiceSchedule')).toBeFocused();
+  if (view === 'scheduleBlocked') await page.locator('#reminderStatus').waitFor();
+  // CSP가 인라인 <style>을 막으므로, 계산된 글자 크기를 모두 읽은 뒤 요소마다 두 배로 바꾼다
+  if (text200) await page.evaluate(() => {
+    const sized = [...document.querySelectorAll('#root *')].map(node => [node, parseFloat(getComputedStyle(node).fontSize)]);
+    for (const [node, size] of sized) node.style.fontSize = `${size * 2}px`;
+  });
+  await page.evaluate(() => document.fonts.ready);
+}
+for (const view of Object.keys(REMINDER_VIEWS)) {
+  for (const width of [390, 768, 1150, 1280]) {
+    for (const lang of ['ko', 'en', 'ja']) {
+      test(`M31A ${view} ${width}px ${lang}`, async ({ page }, testInfo) => {
+        await openReminderView(page, view, { width, lang });
+        const { fails, warns } = await checkLayout(page);
+        for (const warn of warns) testInfo.annotations.push({ type: 'layout-warn', description: warn });
+        if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: `test-results/layout-shots/settings-${view}-${width}-${lang}.png`, fullPage: true });
+        expect(fails).toEqual([]);
+        if (process.env.LAYOUT_STRICT === '1') expect(warns).toEqual([]);
+      });
+    }
+  }
+  test(`M31A ${view} 다크`, async ({ page }) => {
+    await openReminderView(page, view, { width: 1280, dark: true });
+    if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: `test-results/layout-shots/settings-${view}-1280-dark.png`, fullPage: true });
+    expect((await checkLayout(page)).fails).toEqual([]);
+  });
+}
+
+test('M31A 글자 200%에서도 요일 7개가 잘리지 않고 줄을 바꾼다', async ({ page }) => {
+  await openReminderView(page, 'reminderEdit', { width: 390, text200: true });
+  await expect(page.locator('[data-day]')).toHaveCount(7);
+  expect((await checkLayout(page)).fails).toEqual([]);
+  if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: 'test-results/layout-shots/settings-reminderEdit-390-200.png', fullPage: true });
+});
+
+test('M31A 글자 200%에서도 알림 줄의 스위치가 밀리지 않는다', async ({ page }) => {
+  await openReminderView(page, 'scheduleBlocked', { width: 390, text200: true });
+  if (process.env.LAYOUT_SHOTS === '1') await page.screenshot({ path: 'test-results/layout-shots/settings-scheduleBlocked-390-200.png', fullPage: true });
+  expect((await checkLayout(page)).fails).toEqual([]);
+  const box = await page.locator('#reminderSwitch').boundingBox();
+  expect(box.width).toBe(44);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+});
+
+test('M31A 앱에서는 연습 일정이 공개·연동과 화면·언어 사이에 있고 등록 정보와 맞는다', async ({ page }) => {
+  await nativeApp(page, { reminder: REMINDER, permission: 'denied', state: STATES.user });
+  await page.goto('/settings.html#hPracticeSchedule');
+  await settingsReady(page, 'user');
+  expect(await page.locator('[data-setting-disclosure]').evaluateAll(nodes => nodes.map(node => node.dataset.settingDisclosure)))
+    .toEqual(['account', 'credits', 'community', 'practiceSchedule', 'appearanceLanguage', 'advancedData']);
+  await page.locator('#reminderStatus').waitFor();
+  const found = await page.locator('#practiceSchedule [id]').evaluateAll(nodes => nodes.map(node => node.id));
+  expect(found.sort()).toEqual([...ST1_RENDERED.find(item => item.renderKey === 'practiceSchedule').descendantIds].sort());
+  // 계정이 바뀌면 다른 그룹처럼 접힌다
+  await page.evaluate(() => { location.hash = ''; });
+  await page.locator('#account > details > summary').click();
+  await page.locator('#btnLogout').click();
+  await expect(page.locator('[data-setting-disclosure="practiceSchedule"]')).not.toHaveAttribute('open', '');
 });

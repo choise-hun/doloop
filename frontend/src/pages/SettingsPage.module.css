@@ -609,7 +609,8 @@
   border-color: transparent;
 }
 
-[data-setting-disclosure="appearanceLanguage"] .serviceSummary > * {
+[data-setting-disclosure="appearanceLanguage"] .serviceSummary > *,
+[data-setting-disclosure="practiceSchedule"] .serviceSummary > * {
   line-height: max(20px, 1.35em);
 }
 

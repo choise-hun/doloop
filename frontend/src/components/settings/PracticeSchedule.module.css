@@ -1,0 +1,309 @@
+/* M3-1a 연습 일정 — 시안 개발산출물/명세/M3-1_시안.html. 간격 6·12·16 */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.itemLink {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.time {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.itemSub {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* 스위치: 보이는 크기 44×26, 누르는 자리 44×44 */
+.switch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.switch > i {
+  display: block;
+  box-sizing: border-box;
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+}
+
+.switch > i::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.switch[aria-checked="true"] > i {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"] > i::after {
+  margin-left: auto;
+  background: var(--accent-ink);
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.create {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.itemLink:focus-visible,
+.create:focus-visible,
+.switch:focus-visible,
+.textBtn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.status > p {
+  min-width: 0;
+}
+
+.textBtn,
+.cancel {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.textBtn:disabled,
+.cancel:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.list p.error,
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* 편집 화면 */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--seam-hairline);
+}
+
+.label {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.timeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.timeInput {
+  box-sizing: border-box;
+  /* Android WebView의 기본 폭(약 250px)은 좁은 화면에서 라벨 아래로 밀린다. 글자 크기에 맞춘 폭으로 고정 */
+  flex: 0 0 7.5em;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-block);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeInput[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+/* 요일은 여러 개를 고르는 묶음. 글자를 키우면 줄을 바꾼다 */
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day {
+  flex: 1 0 auto;
+  min-width: 40px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--seam-hairline);
+  border-radius: var(--radius-block);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.day[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 -2px 0 var(--ink-strong);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.preview > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  list-style: none;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preview > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* 열림 표시는 설정 화면의 접힘 묶음과 같은 꺾쇠 */
+.preview > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: translateY(-20%) rotate(45deg);
+}
+
+.preview[open] > summary::after {
+  transform: translateY(20%) rotate(-135deg);
+}
+
+.preview > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.previewBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius-block);
+  background: var(--surface2);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.save {
+  min-width: 120px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-block);
+  background: var(--fill1);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.save:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

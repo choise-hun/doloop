@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
   webDir: 'dist-app',
   // UXN: retain user pinch zoom, including recovery after iOS input focus.
   ios: { zoomEnabled: true },
+  // M3-1a: iOS에서 앱을 보는 중에는 알림을 띄우지 않는다. 알림마다 주는 foreground 값은 앱을 다시 켜면 사라진다.
+  plugins: { LocalNotifications: { presentationOptions: [] } },
 };
 
 export default config;

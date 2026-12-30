@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RE:DO · 연습 일정 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:26px 14px 64px;max-width:1160px;background:#dce1e6;color:#1d1d1f;font:15px/1.55 system-ui,sans-serif;letter-spacing:-.025em;accent-color:#ba4005}
+h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:19px}small,summary,p{color:#505963;font-size:14px}strong,time{font-variant-numeric:tabular-nums}time{font-size:30px;font-weight:700;letter-spacing:-1px}em{font:700 12px monospace;color:#ad3900}
+nav,.row,header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}nav{flex-wrap:wrap;justify-content:start;margin:18px 0}nav label,summary{cursor:pointer}nav label{background:#edf0f3;padding:10px 14px;border-bottom:3px solid transparent}label:has(:checked){border-color:#e64d01}input{margin:0 6px 0 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px;align-items:start}
+article{min-width:0}section{background:#edf0f3;border:1px solid #b5bec7;box-shadow:0 3px 8px #35445812;border-radius:4px;margin:8px 0 18px;padding:0 16px 16px}
+header{height:58px;border-bottom:2px solid #1d1d1f;font-size:20px;font-weight:650}header span{flex:1}header b{font-size:26px}
+.row,summary{min-height:48px;padding:10px 0;border-bottom:1px solid #c8cfd6}summary{font-weight:650;color:#1d1d1f}details p{margin:10px 0}
+.box{background:white;padding:14px;margin:14px 0 0;border-radius:3px;border-top:1px solid #ccd2d8}.days{display:flex;justify-content:space-between;margin:12px 0}.days span{padding:4px 7px;border-bottom:3px solid transparent}.days .on{font-weight:750;border-color:#e64d01}
+i{display:inline-block;flex:none;width:38px;height:22px;background:#303337;border-radius:16px;padding:3px}i:after{content:"";display:block;background:white;width:16px;height:16px;border-radius:50%;margin-left:auto}
+footer{padding-top:16px;font-weight:650}footer b{border-bottom:3px solid #e64d01}aside{margin-top:14px;padding:12px;background:#fff5eb;color:#863500}article>strong{font:700 13px monospace;letter-spacing:.03em}
+body:has(#a:checked) .b,body:has(#b:checked) .a{display:none}body:has(#b:checked) .b{display:block}
+</style>
+<body>
+<em>RE:DO &nbsp; / &nbsp; M3-1</em><h1>연습 일정을 어디서 만들까요?</h1>
+<p>진입 방식을 바꿔 비교하세요. 펼침 항목 외 화면 요소는 정적 예시입니다. 기기에 저장하거나 권한을 요청하지 않습니다.</p>
+<nav><label><input type="radio" name="v" id="a" checked>A · 설정에서 관리 (추천)</label><label><input type="radio" name="v" id="b">B · PLAYER에서도 추가</label></nav>
+<main>
+<article><strong>01 &nbsp; 시작</strong>
+<section class="a"><header><b>‹</b><span>설정</span>⋯</header>
+<div class="row">공개 및 연동 <span>›</span></div><div class="row"><strong>연습 일정</strong><span>⌄</span></div>
+<div class="box"><strong>연습 알림</strong><div class="row"><time>20:30</time><i aria-label="켜짐"></i></div>월 · 수 · 금 <p>Autumn Leaves · 0:38–0:55.2 · 1.25×</p><footer>＋ 알림 추가 <span>편집 ›</span></footer></div>
+<div class="row">캘린더 자동 기록 <span>15분 이상 ›</span></div><div class="row">화면 및 언어 <span>›</span></div></section>
+<section class="b"><header><b>‹</b><span>PLAYER</span>⋯</header><div class="box"><strong>Autumn Leaves</strong><div class="row">A 0:38　 B 0:55.2 <strong>1.25×</strong></div></div>
+<div class="row">⋯ 메뉴 발췌</div><div class="row"><strong>이 구간으로 알림 만들기</strong><em>PRO</em></div><p>현재 구간을 채워 편집을 엽니다. 전체 관리와 캘린더는 A와 같은 설정에 둡니다.</p></section>
+<strong>무료 · 첫 설정</strong><section><header><b>‹</b><span>연습 일정</span>⋯</header><div class="row">＋ 기본 알림 만들기 <span>›</span></div><p>알림을 누르면 홈이 열려요.</p><details><summary>Pro로 할 수 있는 일</summary><p>알림 여러 개 만들기 · 곡이나 구간 바로 열기 · 캘린더 자동 기록</p></details></section></article>
+<article><strong>02 &nbsp; 알림 편집 · PRO</strong><section><header><b>‹</b><span>연습 알림</span>⋯</header>
+<div class="row">기기 현지 시각 <time>20:30</time></div><div class="days"><span class="on">월</span><span>화</span><span class="on">수</span><span>목</span><span class="on">금</span><span>토</span><span>일</span></div>
+<div class="row">누르면 열기 <strong>저장 구간 ›</strong></div><div class="box"><strong>Autumn Leaves</strong><p>0:38–0:55.2　·　1.25×</p></div>
+<details><summary>잠금 화면 미리보기</summary><p>곡명과 구간은 숨겨요.</p></details><footer>취소 <b>저장</b></footer></section>
+<strong>수신 → 한 번 눌러 열기</strong><section><div class="box"><em>RE:DO　20:30</em><h2>연습할 시간이에요</h2><p>눌러서 연습을 시작하세요.</p></div><div class="row">PLAYER · 일시정지 <strong>1.25×</strong></div><p>Autumn Leaves　0:38–0:55.2</p><details><summary>권한 차단 · 배속 미지원 예시</summary><aside>알림이 꺼져 있어요.　기기 설정 열기 ›</aside><aside>이 영상은 1.25×를 지원하지 않아 1×로 열었어요.</aside></details></section></article>
+<article><strong>03 &nbsp; 캘린더 · PRO</strong><section><header><b>‹</b><span>캘린더 자동 기록</span>⋯</header>
+<div class="row">하루 연습 시간 <strong>15분 이상 ›</strong></div><div class="row">전용 캘린더 <strong>RE:DO 연습</strong></div>
+<div class="box"><em>일정 미리보기　/　종일</em><h2>연습 18분</h2><p>Autumn Leaves · 10분 · 8회<br>마지막 구간 0:38–0:55.2</p><p>Blue Sky · 8분 · 3회</p></div>
+<aside>iOS에서 오늘 일정을 찾아 갱신하려면 캘린더 전체 접근이 필요해요. 공유 계정에서는 다른 사람도 곡명과 구간을 볼 수 있어요.</aside>
+<details><summary>Android에서는?</summary><p>캘린더 읽기와 쓰기가 필요해요. 기기 전용 캘린더는 Google 계정에 동기화되지 않을 수 있어요.</p></details>
+<footer>나중에 <b>권한 요청 후 켜기</b></footer></section>
+<strong>연결 후 · 상태 예시</strong><section><div class="row">자동 기록 <i aria-label="켜짐"></i></div><p>오늘 18분 기록됨 · 21:04 갱신</p><details><summary>기록 실패 시</summary><aside>연습은 저장됐어요. 캘린더 연결을 확인하세요.　다시 연결 ›</aside></details><details><summary>연결을 끄면?</summary><p>앞으로의 기록을 멈춰요. 기존 일정은 캘린더에 남아요.</p></details></section></article>
+</main><p>가로는 화면에 따라 1~3열로 시안을 비교합니다. 제품은 한 흐름씩 표시하며 기존 화면의 가로·세로·글자 크기 변경은 없습니다.</p></body></html>

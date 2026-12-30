@@ -1,7 +1,7 @@
 // frontend/src/App.tsx
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider, useSearchParams } from 'react-router-dom';
 import { communityEnabled } from './lib/features';
 import { getLang, onLangChange } from './lib/i18n.mts';
 import { auth } from './lib/auth';
@@ -11,6 +11,7 @@ import { ChordsPage } from './pages/ChordsPage';
 import { PracticePage } from './pages/PracticePage';
 import { LogPage } from './pages/LogPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { isReminderScreen, ReminderEditor } from './components/settings/PracticeSchedule';
 import { NotesPage } from './pages/NotesPage';
 import { NoteDetailPage } from './pages/NoteDetailPage';
 import { ScorePage } from './pages/ScorePage';
@@ -32,6 +33,12 @@ function CommunityRoute(): React.ReactElement {
   return communityEnabled() ? <CommunityPage /> : <Navigate to="/" replace />;
 }
 
+/** 설정의 하위 화면(M3-1a). 웹이거나 주소가 잘못됐으면 설정을 보인다 */
+function SettingsRoute(): React.ReactElement {
+  const [params] = useSearchParams();
+  return isReminderScreen(params) ? <ReminderEditor /> : <SettingsPage />;
+}
+
 function LocalizedPage({ page }: { page: React.ReactNode }): React.ReactNode {
   useSyncExternalStore(onLangChange, getLang);
   // Route definitions are static. Render a fresh element when the language changes.
@@ -49,7 +56,7 @@ const routes = createRoutesFromElements(
     <Route path="/notes.html" element={<NotesPage />} />
     <Route path="/note.html" element={<NoteDetailPage />} />
     <Route path="/score.html" element={<ScorePage />} />
-    <Route path="/settings.html" element={<SettingsPage />} />
+    <Route path="/settings.html" element={<SettingsRoute />} />
     <Route path="/privacy.html" element={<PrivacyPage />} />
     <Route path="/community.html" element={<CommunityRoute />} />
     <Route path="/profile.html" element={<ProfilePage />} />

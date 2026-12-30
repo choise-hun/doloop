@@ -1,5 +1,5 @@
 // Settings metadata only; rendered contracts are supplied independently by DOM tests.
-type Availability = 'always' | 'signedIn' | 'owner';
+type Availability = 'always' | 'signedIn' | 'owner' | 'native';
 type Kind = 'fixed' | 'dynamicHost';
 interface SettingItem {
   id: string; titleKey: string; renderKey: string; targetId: string;
@@ -25,6 +25,10 @@ export const SETTINGS_GROUPS: readonly SettingGroup[] = [
   { id: 'publicIntegration', titleKey: 'settings.groups.publicIntegration', items: [
     { id: 'community', titleKey: 'community.settingsTitle', renderKey: 'community', targetId: 'community',
       aliases: ['hCommunity', 'settingsProfileLink', 'commAutosync', 'commPracticeLog', 'commProNotice', 'commNameRequiredNotice', 'commErrMsg'], availability: 'signedIn', kind: 'fixed' },
+  ] },
+  { id: 'practiceSchedule', titleKey: 'settings.groups.practiceSchedule', items: [
+    { id: 'practiceReminder', titleKey: 'schedule.reminder', renderKey: 'practiceSchedule', targetId: 'practiceSchedule',
+      aliases: ['hPracticeSchedule', 'reminderBasic'], availability: 'native', kind: 'fixed' },
   ] },
   { id: 'appearanceLanguage', titleKey: 'settings.groups.appearanceLanguage', items: [
     { id: 'screen', titleKey: 'settings.secScreen', renderKey: 'screen', targetId: 'screen', aliases: ['hScreen'], availability: 'always', kind: 'fixed' },
