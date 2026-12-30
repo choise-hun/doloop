@@ -17,6 +17,8 @@ import { communityEnabled } from '../lib/features';
 import { DisplayNameForm } from '../components/account/DisplayNameForm';
 import { AuthPanel, authErrorKey } from '../components/account/AuthPanel';
 import authStyles from '../components/account/AuthPanel.module.css';
+import { PracticeSchedule } from '../components/settings/PracticeSchedule';
+import { Capacitor } from '@capacitor/core';
 import styles from './SettingsPage.module.css';
 
 const LANG_LABEL_KEY: Record<LangChoice, I18nKey> = {
@@ -249,7 +251,7 @@ export function SettingsPage(): React.ReactElement {
   // Reset only the outer disclosures, before this identity's hash navigation.
   // The mounted body and nested account-deletion disclosure retain their state.
   useEffect(() => {
-    for (const id of ['account', 'credits', 'community', 'appearanceLanguage', 'advancedData']) {
+    for (const id of ['account', 'credits', 'community', 'practiceSchedule', 'appearanceLanguage', 'advancedData']) {
       const detail = document.querySelector<HTMLDetailsElement>(`details[data-setting-disclosure="${id}"]`);
       if (detail) detail.open = false;
     }
@@ -268,6 +270,7 @@ export function SettingsPage(): React.ReactElement {
       if (!destination) return;
       const item = SETTINGS_GROUPS.flatMap(group => group.items).find(item => item.renderKey === destination.renderKey);
       if (!item) return;
+      if (item.availability === 'native' && !Capacitor.isNativePlatform()) return;
       if (item.availability === 'signedIn' && !signedIn) return;
       if (item.availability === 'owner' && (!signedIn || authState.me?.id !== activeUid || authState.me?.role !== 'owner')) return;
       const target = document.getElementById(destination.targetId);
@@ -279,7 +282,7 @@ export function SettingsPage(): React.ReactElement {
         if (parent instanceof HTMLDetailsElement) details.unshift(parent);
       }
       if (target instanceof HTMLDetailsElement) details.push(target);
-      if (['account', 'credits', 'community'].includes(destination.targetId)) {
+      if (['account', 'credits', 'community', 'practiceSchedule'].includes(destination.targetId)) {
         const ownDetails = target.querySelector<HTMLDetailsElement>(`:scope > details[data-setting-disclosure="${destination.targetId}"]`);
         if (ownDetails) details.push(ownDetails);
       }
@@ -433,6 +436,7 @@ export function SettingsPage(): React.ReactElement {
     const group = SETTINGS_GROUPS.find(g => g.id === groupId);
     if (!group) return null;
     const items = group.items.filter(item => item.availability === 'always' ||
+      (item.availability === 'native' && Capacitor.isNativePlatform()) ||
       (item.availability === 'signedIn' && signedIn) ||
       (item.availability === 'owner' && signedIn && authState.me?.id === activeUid && authState.me?.role === 'owner'));
     return (
@@ -814,6 +818,20 @@ export function SettingsPage(): React.ReactElement {
               </p>
             ) : null}
           </div>
+            </div>
+          </details>
+        </section>
+      ) : null}
+
+      {/* 연습 일정(M3-1a) — 앱에서만. 웹에는 항목·해시·하위 화면이 없다 */}
+      {Capacitor.isNativePlatform() ? (
+        <section className={`set-sec ${styles.setSec} ${styles.serviceSection}`} data-align-group="col: left; secs: right"
+          id="practiceSchedule" data-setting-render-key="practiceSchedule" aria-labelledby="hPracticeSchedule">
+          <details className={styles.serviceDisclosure} data-setting-disclosure="practiceSchedule">
+            <summary className={styles.serviceSummary} data-align-group="scheduleDisclosure:left,right">{groupSummary('practiceSchedule')}</summary>
+            <div className={styles.serviceBody} data-align-group="scheduleDisclosure:left,right">
+              <h2 id="hPracticeSchedule">{t('settings.groups.practiceSchedule')}</h2>
+              <PracticeSchedule />
             </div>
           </details>
         </section>

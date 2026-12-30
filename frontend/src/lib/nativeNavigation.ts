@@ -14,10 +14,14 @@ const documentId = typeof crypto !== 'undefined' && typeof crypto.randomUUID ===
   : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 let sequence = 0;
 
-function publish(force = false) {
-  const modal = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]')]
+/** 녹음·미저장 편집·열린 창처럼 지금 화면을 떠나면 안 되는 상태인가 */
+export function isNativeNavigationBlocked(): boolean {
+  return locks.size > 0 || [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], dialog[open]')]
     .some(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
-  const blocked = locks.size > 0 || modal;
+}
+
+function publish(force = false) {
+  const blocked = isNativeNavigationBlocked();
   if (!force && window.__redoSwipeState?.blocked === blocked) return;
   const state = { document: documentId, sequence: ++sequence, blocked };
   window.__redoSwipeState = state;

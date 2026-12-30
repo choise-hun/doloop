@@ -1,0 +1,9 @@
+<!-- 상태 표시줄 아이콘: BrandLogo mark(R:)를 흰색 한 가지로 그린다 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="152" android:viewportHeight="152">
+    <group android:translateX="16" android:translateY="26">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M0,0H50C70,0 82,13 82,30C82,44 74,53 63,57L84,100H55L37,62H26V100H0Z M26,24H48C54,24 57,27 57,32C57,36 54,38 48,38H26Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M96,14H120V38H96Z M96,62H120V86H96Z" />
+    </group>
+</vector>

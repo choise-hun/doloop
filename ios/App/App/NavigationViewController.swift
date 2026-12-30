@@ -8,6 +8,7 @@ final class NavigationViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NoteFileExportPlugin())
+        bridge?.registerPluginInstance(PracticeSchedulePlugin())
         guard let webView = webView else { return }
         safety = SwipeNavigationSafety(webView: webView)
     }
@@ -165,6 +166,30 @@ final class NoteFileExportPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             presenter.present(activity, animated: true)
+        }
+    }
+}
+
+// M3-1a: opens the OS notification settings of this app.
+@objc(PracticeSchedulePlugin)
+final class PracticeSchedulePlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "PracticeSchedulePlugin"
+    let jsName = "PracticeSchedule"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var address = UIApplication.openSettingsURLString
+            if #available(iOS 16.0, *) { address = UIApplication.openNotificationSettingsURLString }
+            guard let url = URL(string: address) else {
+                call.reject("Unable to open settings")
+                return
+            }
+            UIApplication.shared.open(url) { opened in
+                if opened { call.resolve() } else { call.reject("Unable to open settings") }
+            }
         }
     }
 }
